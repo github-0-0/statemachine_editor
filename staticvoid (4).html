@@ -1,0 +1,3937 @@
+<!DOCTYPE html>
+<html lang="en" class="adaptive">
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>staticvoid</title>
+        <link rel="preconnect" href="https://googleapis.com">
+        <link rel="preconnect" href="https://gstatic.com" crossorigin>
+        <link href="https://googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+
+        <style>
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
+
+:root {
+    color-scheme: light dark;
+    interpolate-size: allow-keywords;
+
+    --bg: radial-gradient(
+        farthest-corner at 40px 40px,
+        #888 0%,
+        #ededed 100%);
+    --panel: radial-gradient(
+        farthest-corner at 40px 40px,
+        #888 0%,
+        #ededed 100%);
+    --grid: light-dark(#56555d, #555);
+    --text: light-dark(#00043c, #a0a4bc);
+    --states: light-dark(#537de8, #030d28);
+    --triggers: light-dark(#eeb20e, #3f310e);
+    --not-gate: light-dark(#b845e8, #2c0e3f);
+    --not-gate-bg: light-dark(rgba(184, 69, 232, 0.24), rgba(44, 14, 63, 0.72));
+    --subsystems: light-dark(#ec320d, #3c120d);
+    --saves: light-dark(#0bea2c, #0b3a1c);
+    --arrow: light-dark(green, #22c55e);
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: radial-gradient(
+            farthest-corner at 40px 40px,
+            #222 0%,
+            #111 100%);
+        --panel: radial-gradient(
+            farthest-corner at 40px 40px,
+            #222 0%,
+            #111 100%);
+    }
+}
+
+:root[data-theme="dark"] {
+    --bg: radial-gradient(
+        farthest-corner at 40px 40px,
+        #222 0%,
+        #111 100%);
+    --panel: radial-gradient(
+        farthest-corner at 40px 40px,
+        #222 0%,
+        #111 100%);
+}
+
+:root[data-theme="light"] {
+    --bg: radial-gradient(
+        farthest-corner at 40px 40px,
+        #888 0%,
+        #ededed 100%);
+    --panel: radial-gradient(
+        farthest-corner at 40px 40px,
+        #888 0%,
+        #ededed 100%);
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px 'Montserrat', sans-serif;
+    display: flex;
+    flex-direction: column;
+    text-transform: uppercase;
+    line-height: 2;
+}
+
+select,
+option {
+    font: 15px 'Montserrat', sans-serif;
+}
+
+.nav {
+    padding: 10px;
+    background: var(--panel);
+    white-space: pre-wrap;
+    display: flex;
+    justify-content: center;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.7);
+    flex: none;
+}
+
+.main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+}
+
+.container {
+    flex: 1;
+    overflow: auto;
+    min-width: 0;
+}
+
+.board {
+    position: relative;
+    background-image: radial-gradient(var(--grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+    background-position: -10px -10px;
+}
+
+/* Collapsible Sidebars */
+.side {
+    width: 375px;
+    flex: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    box-sizing: border-box;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    transition: width 0.25s ease;
+    position: relative;
+}
+
+.side.left-side {
+    border-right: 2px solid rgba(255, 255, 255, 0.45);
+}
+
+.side.right-side {
+    border-left: 2px solid rgba(255, 255, 255, 0.45);
+}
+
+.side-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    background: rgba(0, 0, 0, 0.18);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+    min-height: 36px;
+    box-sizing: border-box;
+    flex: none;
+}
+
+.side-header-title {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    opacity: 0.85;
+    white-space: nowrap;
+}
+
+.side-collapse-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex: none;
+}
+
+.side-content {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.side-collapsed-tab {
+    display: none;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    letter-spacing: 3px;
+    font-size: 12px;
+    opacity: 0.85;
+    padding: 12px 0;
+}
+
+.side.left-side .side-collapsed-tab {
+    transform: rotate(180deg);
+}
+
+.side-collapsed-tab:hover {
+    background: rgba(255, 255, 255, 0.12);
+    opacity: 1;
+}
+
+.side.collapsed {
+    width: 38px;
+    overflow: hidden;
+}
+
+.side.collapsed .side-header {
+    justify-content: center;
+    padding: 6px 0;
+}
+
+.side.collapsed .side-header-title,
+.side.collapsed .side-content {
+    display: none;
+}
+
+.side.collapsed .side-collapsed-tab {
+    display: flex;
+}
+
+details::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition:
+        block-size 0.3s ease,
+        opacity 0.3s ease,
+        content-visibility 0.3s allow-discrete;
+}
+
+details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+}
+
+.selection {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.selection-summary {
+    padding: 12px;
+    letter-spacing: 2px;
+    cursor: pointer;
+}
+
+.selection-summary:hover {
+    transition: 0.1s ease-in-out 0s;
+    background: rgba(0, 0, 0, 0.217);
+}
+
+.states {
+    background: var(--states);
+}
+
+.triggers {
+    background: var(--triggers);
+}
+
+.not-gate {
+    background: var(--not-gate);
+}
+
+.subsystems {
+    background: var(--subsystems);
+}
+
+.saves {
+    background: var(--saves);
+}
+
+.selection-body {
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.state {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 29px;
+    padding: 10px;
+    background: var(--states);
+    cursor: pointer;
+}
+
+.state:active {
+    transition: 0.04s ease-in-out 0s;
+    background: linear-gradient(rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.2) 30%, rgba(255, 255, 255, 0.2), 50%, rgba(255, 255, 255, 0.1) 100%);
+    transform: translateY(-2px);
+}
+
+.trigger {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 29px;
+    padding: 10px 15px;
+    background: var(--triggers);
+    cursor: pointer;
+    corner-shape: bevel;
+}
+
+.not-block {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 14px;
+    padding: 10px 15px;
+    background: var(--not-gate);
+    cursor: pointer;
+}
+
+/* Enclosing NOT Container Block on the Board */
+.not-enclosure {
+    position: absolute;
+    z-index: 1;
+    border: 2px dashed rgba(255, 255, 255, 0.75);
+    border-radius: 18px;
+    background: var(--not-gate-bg);
+    box-sizing: border-box;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 4px 10px 8px 10px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, width 0.15s ease;
+}
+
+.not-enclosure.has-trigger {
+    border-style: solid;
+    border-color: rgba(235, 175, 255, 0.95);
+    box-shadow: 0 0 14px rgba(184, 69, 232, 0.45);
+}
+
+.not-enclosure.drag-hover {
+    border-style: solid;
+    border-color: #ffffff;
+    box-shadow: 0 0 18px rgba(255, 255, 255, 0.75);
+}
+
+.not-enclosure-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    line-height: 1.2;
+    color: #f3d4ff;
+    pointer-events: auto;
+}
+
+.not-enclosure-slot {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    letter-spacing: 1px;
+    opacity: 0.75;
+    color: #f3d4ff;
+    pointer-events: none;
+    line-height: 1.1;
+}
+
+.save {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 2px;
+    padding: 10px 15px;
+    background: var(--saves);
+    cursor: pointer;
+}
+
+.trigger:active, .not-block:active {
+    transition: 0.04s ease-in-out 0s;
+    background: linear-gradient(rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.2) 30%, rgba(255, 255, 255, 0.2), 50%, rgba(255, 255, 255, 0.1) 100%);
+    transform: translateY(-2px);
+}
+
+.subsystem {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 0px;
+    padding: 10px 15px;
+    background: var(--subsystems);
+    cursor: pointer;
+}
+
+.guide {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 0px;
+    padding: 10px 15px;
+    background: var(--panel);
+}
+
+.subsystem:active {
+    transition: 0.04s ease-in-out 0s;
+    background: linear-gradient(rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.2) 30%, rgba(255, 255, 255, 0.2), 50%, rgba(255, 255, 255, 0.1) 100%);
+    transform: translateY(-2px);
+}
+
+.substate {
+    border-left: 10px solid #FFFFFF7A;
+    padding-left: 5px;
+    margin-top: 6px;
+}
+
+.unit-badge {
+    font-size: 11px;
+    opacity: 0.85;
+    padding: 0 5px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 10px;
+    margin-left: 2px;
+    white-space: nowrap;
+}
+
+.prop-manager {
+    background: inherit;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: inherit;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    margin-top: 6px;
+    box-shadow: 2px 2px 2px 2px #00000020;
+    position: relative;
+}
+
+.prop-manager-header {
+    font-size: 11px;
+    margin-bottom: 4px;
+}
+
+.add-prop-btn {
+    height: 20px;
+    font-size: 11px;
+}
+
+.prop-empty-hint {
+    font-size: 10px;
+    opacity: 0.75;
+}
+
+.prop-empty-hint.hidden {
+    display: none;
+}
+
+.prop-chip-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    padding: 2px 0;
+    gap: 4px;
+}
+
+.prop-chip-left {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+}
+
+.prop-chip-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.prop-chip-type {
+    height: 20px;
+    font-size: 10px;
+    max-width: 125px;
+}
+
+.inline-prop-adder {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.35);
+}
+
+.inline-prop-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.inline-prop-name {
+    width: 38%;
+    height: 22px;
+    font-size: 11px;
+    min-width: 0;
+}
+
+.inline-prop-type {
+    flex: 1;
+    height: 22px;
+    font-size: 10px;
+    min-width: 0;
+}
+
+.inline-prop-confirm {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 11px;
+}
+
+.inline-prop-error {
+    display: none;
+    color: #ffd4d4;
+    font-size: 10px;
+    margin-top: 2px;
+}
+
+.inline-prop-error.visible {
+    display: block;
+}
+
+.inline-rename-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.inline-rename-input {
+    height: 20px;
+    width: 105px;
+    font-size: 11px;
+    min-width: 0;
+}
+
+.subsystem-link-select {
+    width: 105px;
+    height: 24px;
+    min-width: 0;
+}
+
+.control-mode-select {
+    width: 145px;
+    height: 24px;
+    font-size: 11px;
+    min-width: 0;
+}
+
+.unit-basis-row {
+    font-size: 11px;
+    margin-bottom: 6px;
+}
+
+.unit-basis-select {
+    height: 20px;
+    font-size: 10px;
+    max-width: 135px;
+}
+
+.prop-row-spaced {
+    margin-top: 6px;
+}
+
+.prop-row-name {
+    width: 34%;
+    height: 24px;
+}
+
+.prop-row-type {
+    width: 48%;
+    height: 24px;
+}
+
+.attr-input {
+    width: 75px;
+    height: 22px;
+    min-width: 0;
+}
+
+.attr-input.disabled-mode {
+    opacity: 0.45;
+}
+
+.attr-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.substate-select {
+    width: 50%;
+    min-width: 0;
+    height: 24px;
+}
+
+.substate-add-row {
+    margin-top: 6px;
+}
+
+.substate-input {
+    width: 42%;
+    height: 24px;
+}
+
+.add-substate {
+    height: 24px;
+}
+
+.form-btn {
+    height: 24px;
+}
+
+.form-input-65 {
+    height: 24px;
+    width: 65%;
+}
+
+.form-input-60 {
+    height: 24px;
+    width: 60%;
+}
+
+.form-card-mb {
+    margin-bottom: 10px;
+}
+
+.form-row-mt {
+    margin-top: 4px;
+}
+
+.not-block-desc {
+    font-size: 10px;
+    opacity: 0.85;
+    line-height: 1.3;
+}
+
+.not-enclosure-actions {
+    display: flex;
+    gap: 3px;
+}
+
+.not-enclosure-btn {
+    color: #f3d4ff;
+}
+
+.release-trigger-btn {
+    display: none;
+}
+
+.release-trigger-btn.visible {
+    display: inline-flex;
+}
+
+.theme-section {
+    padding: 10px;
+}
+
+.workspace-board {
+    width: 1600px;
+    height: 1950px;
+}
+
+.sub-tpl-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.sub-tpl-delete-btn {
+    display: none;
+}
+
+.sub-tpl-delete-btn.visible {
+    display: inline-flex;
+}
+
+.tpl-creator-summary {
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.tpl-creator-body {
+    margin-top: 6px;
+    font-size: 11px;
+}
+
+.tpl-creator-input-65 {
+    height: 22px;
+    width: 65%;
+    font-size: 11px;
+}
+
+.tpl-creator-input-60 {
+    height: 22px;
+    width: 60%;
+    font-size: 11px;
+}
+
+.tpl-creator-input-58 {
+    height: 22px;
+    width: 58%;
+    font-size: 11px;
+}
+
+.tpl-creator-input-55 {
+    height: 22px;
+    width: 55%;
+    font-size: 11px;
+}
+
+.tpl-creator-footer {
+    margin-top: 6px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.tpl-creator-save-btn {
+    height: 24px;
+    font-size: 11px;
+    padding: 0 10px;
+}
+
+.guide-list {
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.export-header {
+    margin-bottom: 10px;
+}
+
+.export-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.export-btn {
+    color: white;
+}
+
+.inline-banner {
+    display: none;
+    position: absolute;
+    right: 14px;
+    top: 8px;
+    background: rgba(180, 35, 24, 0.92);
+    color: white;
+    padding: 4px 10px;
+    border-radius: 16px;
+    font-size: 11px;
+    align-items: center;
+    gap: 6px;
+    z-index: 10;
+}
+
+.inline-banner.success {
+    background: rgba(15, 130, 50, 0.92);
+}
+
+.inline-banner.visible {
+    display: flex;
+}
+
+.inline-banner-close {
+    color: white;
+}
+
+.is-renaming {
+    display: none;
+}
+
+#edges {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+}
+
+#arrow path {
+    fill: var(--arrow);
+}
+
+.edge {
+    fill: none;
+    stroke: var(--arrow);
+    stroke-width: 2;
+    marker-end: url(#arrow);
+}
+
+.edge.draft {
+    stroke: var(--arrow);
+    stroke-dasharray: 5 4;
+}
+
+.edge-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 14;
+    pointer-events: stroke;
+    cursor: pointer;
+}
+
+.edge-group:hover .edge {
+    stroke: var(--arrow);
+}
+
+.edge-group.selected .edge {
+    stroke: var(--arrow);
+    stroke-width: 3;
+}
+
+.waypoint {
+    stroke-width: 2;
+    fill: none;
+    stroke: var(--arrow);
+    pointer-events: all;
+}
+
+.waypoint:hover {
+    fill: #0004;
+    stroke-dasharray: 5 4;
+    transition: 0.03s ease-in-out 0s;
+}
+
+.board-node-base {
+    position: absolute;
+    z-index: 2;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    box-sizing: border-box;
+}
+
+.board-node-base.is-dragging,
+.not-enclosure.is-dragging {
+    cursor: grabbing;
+}
+
+.node {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    z-index: 2;
+    width: max-content;
+    height: 60px;
+    padding: 0 14px;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.node-load {
+    animation: fadeIn 0.3s ease-in-out forwards;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        translate: 0 -4px;
+    }
+    to {
+        opacity: 1;
+        translate: 0 0;
+    }
+}
+
+.node:active {
+    cursor: grab;
+}
+
+.pulse {
+    animation: color-pulse 1.5s infinite ease-in-out;
+}
+
+@keyframes color-pulse {
+    0%, 100% {
+        background: #33333333;
+    }
+    50% {
+        background: #FFFFFF33;
+    }
+}
+
+button {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 29px;
+    background-color: #0f02270f;
+    white-space: pre-wrap;
+    font: inherit;
+    align-items: center;
+    line-height: 1;
+    cursor: pointer;
+    color: inherit;
+}
+
+button:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+input {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 29px;
+    background-color: #0f02270f;
+    padding-left: 8px;
+    font: inherit;
+    color: inherit;
+}
+
+select {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 29px;
+    background-color: #0f02270f;
+    padding-left: 5px;
+    font: inherit;
+    color: inherit;
+}
+
+.leftright {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    max-width: stretch;
+}
+
+.card-title-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.card-name, .substate-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.icon-btn {
+    background: none;
+    padding: 2px 6px;
+    font-size: 12px;
+    line-height: 1;
+}
+
+hr {
+    border: none;
+    border-top: 5px double #FFFFFF33;
+    color: #FFFFFF33;
+    overflow: visible;
+    text-align: center;
+    height: 5px;
+}
+
+.glass {
+    position: relative;
+    box-shadow: 2px 2px 2px 2px #00000020;
+}
+
+.subsystem .prop-manager {
+    background: var(--subsystems);
+    border-radius: 0px;
+}
+
+.trigger .prop-manager {
+    background: var(--triggers);
+    border-radius: 29px;
+    corner-shape: bevel;
+}
+
+.prop-manager::after,
+.tpl-creator-details::after {
+    content: "";
+    background:
+        linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.4) 0%,
+            rgba(255, 255, 255, 0.12) 8%,
+            transparent 35%
+        ),
+        linear-gradient(
+            120deg,
+            transparent 30%,
+            rgba(255, 255, 255, 0.25) 45%,
+            rgba(255, 255, 255, 0.02) 55%,
+            transparent 70%
+        );
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    corner-shape: inherit;
+    border-width: inherit;
+}
+
+.glass::after {
+    content: "";
+    background:
+        linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.4) 0%,
+            rgba(255, 255, 255, 0.12) 8%,
+            transparent 35%
+        ),
+        linear-gradient(
+            120deg,
+            transparent 30%,
+            rgba(255, 255, 255, 0.25) 45%,
+            rgba(255, 255, 255, 0.02) 55%,
+            transparent 70%
+        );
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    corner-shape: inherit;
+    border-width: inherit;
+}
+
+.tpl-creator-details {
+    margin-top: 8px;
+    background: var(--subsystems);
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 0px;
+    padding: 10px 15px;
+    box-shadow: 2px 2px 2px 2px #00000020;
+    position: relative;
+}
+
+.dialogue {
+    position: absolute;
+    z-index: 5;
+    background: #0004;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100%;
+    width: 100%;
+}
+
+.dialogue.hidden {
+    visibility: hidden;
+}
+
+.dialogue > * {
+    width: 60%;
+    height: 60%;
+    background: #222;
+    padding: 20px;
+    border: 2px solid #000A;
+    border-radius: 10px;
+    font-size: 12px;
+    font-family: 'Courier Prime', monospace;
+    color: white;
+    overflow-y: auto;
+    overflow-x: auto;
+    text-transform: none;
+    white-space: pre-wrap;
+}
+
+.theme-switch input {
+    display: none;
+}
+
+.slider {
+    background-color: rgba(0, 0, 0, 0.25);
+    border-radius: 34px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    position: relative;
+    width: 60px;
+    height: 28px;
+    font-size: 18px;
+    user-select: none;
+}
+
+.slider::before {
+    content: "";
+    position: absolute;
+    height: 26px;
+    width: 26px;
+    left: 6px;
+    background-color: white;
+    border-radius: 50%;
+    transition: transform 0.3s;
+}
+
+input:checked + .slider::before {
+    transform: translateX(38px);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #CCC;
+  mix-blend-mode: screen;
+}
+        </style>
+    </head>
+    <body>
+        <div class="nav" id="nav">
+            <span>S T A T I C   V O I D</span>
+            <div id="statusBanner" class="inline-banner">
+                <span id="statusBannerText"></span>
+                <button type="button" class="icon-btn inline-banner-close" onclick="hideBanner()">&times;</button>
+            </div>
+        </div>
+        <div class="main">
+            <!-- Left Collapsible Sidebar: States & Triggers -->
+            <div class="side left-side" id="leftSide">
+                <div class="side-header">
+                    <span class="side-header-title">STATES &amp; LOGIC</span>
+                    <button type="button" class="side-collapse-btn" id="toggleLeftSide" title="Collapse left panel" aria-label="Collapse left panel">&laquo;</button>
+                </div>
+                <div class="side-collapsed-tab" id="expandLeftTab" title="Expand States &amp; Logic panel">STATES &amp; LOGIC</div>
+                <div class="side-content">
+                    <details class="selection states" id="states" open>
+                        <summary class="selection-summary glass">states</summary>
+                        <div class="selection-body">
+                            <div id="addState" class="state states glass">
+                                <div class="leftright">Add State <button type="button" class="form-btn" onclick="StateData.addState()">==&gt;</button></div>
+                                <div class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name"></div>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="selection triggers" id="triggers" open>
+                        <summary class="selection-summary glass">triggers &amp; logic</summary>
+                        <div class="selection-body">
+                            <!-- Custom Trigger Form -->
+                            <div id="addTrigger" class="trigger triggers glass form-card-mb">
+                                <div class="leftright">Add Trigger <button type="button" class="form-btn" onclick="TriggerData.addTrigger()">==&gt;</button></div>
+                                <div class="leftright">Name: <input id="triggerName" class="form-input-65" type="text" placeholder="name"></div><hr>
+                                <div class="leftright">Add Property: <button type="button" class="form-btn" onclick="TriggerData.addTriggerProperty()">+</button></div> 
+                            </div>
+
+                            <!-- FRC Trigger Template Block -->
+                            <div id="triggerTemplateBlock" class="trigger triggers glass form-card-mb">
+                                <div class="leftright">Trigger Template <button type="button" class="form-btn" onclick="TriggerData.spawnSelectedTemplate()">==&gt;</button></div>
+                                <div class="leftright">Preset: <select id="triggerTemplateSelect" class="form-input-65" onchange="TriggerData.onTemplateSelectChange()"></select></div>
+                                <div class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN"></div>
+                            </div>
+
+                            <!-- Logic Gate: Enclosing NOT Wrapper -->
+                            <div class="not-block not-gate glass">
+                                <div class="leftright">
+                                    <span>NOT (!)</span>
+                                    <button type="button" class="form-btn" onclick="NotEnclosure.spawn()">==&gt;</button>
+                                </div>
+                                <div class="not-block-desc">
+                                    Spawns an enclosing NOT (!) frame.<br>
+                                    Drag any Trigger node inside to invert it, or double-click a Trigger to toggle NOT.
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <div class="theme-section">
+                        <hr />
+                        <label class="theme-switch">
+                            <input type="checkbox" id="theme-toggle" aria-label="Toggle dark mode">
+                            <span class="slider">
+                                <span>☀️</span>
+                                <span>🌙</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center Workspace Canvas -->
+            <div class="container">
+                <div class="board workspace-board" id="board">
+                    <svg id="edges">
+                        <defs>
+                            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+                                <path d="M0 0L10 5L0 10z"/>
+                            </marker>
+                        </defs>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Right Collapsible Sidebar: Subsystems & Saves -->
+            <div class="side right-side" id="rightSide">
+                <div class="side-header">
+                    <button type="button" class="side-collapse-btn" id="toggleRightSide" title="Collapse right panel" aria-label="Collapse right panel">&raquo;</button>
+                    <span class="side-header-title">SUBSYSTEMS &amp; SAVES</span>
+                </div>
+                <div class="side-collapsed-tab" id="expandRightTab" title="Expand Subsystems &amp; Saves panel">SUBSYSTEMS &amp; SAVES</div>
+                <div class="side-content">
+                    <details class="selection subsystems" id="subsystems" open>
+                        <summary class="selection-summary glass">subsystems</summary>
+                        <div class="selection-body">
+                            <!-- Custom Subsystem Form -->
+                            <div id="addSubsystem" class="subsystem subsystems glass form-card-mb">
+                                <div class="leftright">Add Subsystem <button type="button" class="form-btn" onclick="SubsystemData.addSubsystem()">==&gt;</button></div>
+                                <div class="leftright">Name: <input id="subsystemName" class="form-input-60" type="text" placeholder="name"></div><hr>
+                                <div class="leftright">Add DOF / Property: <button type="button" class="form-btn" onclick="SubsystemData.addSubsystemProperty()">+</button></div>
+                            </div>
+
+                            <!-- Subsystem Templates Block (Presets + Template Creator) -->
+                            <div id="subsystemTemplateBlock" class="subsystem subsystems glass">
+                                <div class="leftright">
+                                    <span>Subsystem Template</span>
+                                    <div class="sub-tpl-actions">
+                                        <button type="button" id="deleteSubTemplateBtn" class="icon-btn sub-tpl-delete-btn" title="Delete custom template" onclick="SubsystemData.deleteSelectedTemplate()">&times;</button>
+                                        <button type="button" class="form-btn" onclick="SubsystemData.spawnSelectedTemplate()">==&gt;</button>
+                                    </div>
+                                </div>
+                                <div class="leftright">Preset: <select id="subsystemTemplateSelect" class="form-input-65" onchange="SubsystemData.onTemplateSelectChange()"></select></div>
+                                <div class="leftright form-row-mt">Name: <input id="templateSubsystemName" class="form-input-65" type="text" placeholder="ELEVATOR"></div>
+                                <div class="leftright form-row-mt">Unit Basis: <select id="templateUnitBasis" class="form-input-65">
+                                    <option value="m">Linear (m, m/s)</option>
+                                    <option value="cm">Linear (cm, cm/s)</option>
+                                    <option value="in">Linear (in, in/s)</option>
+                                    <option value="rot">Rotations (rot, rps)</option>
+                                    <option value="rot_rpm">Rotations (rot, RPM)</option>
+                                    <option value="deg">Angular (deg, deg/s)</option>
+                                </select></div>
+
+                                <!-- Inline Template Creator -->
+                                <details class="tpl-creator-details subsystem subsystems glass">
+                                    <summary class="tpl-creator-summary"> Create New Template</summary>
+                                    <div class="tpl-creator-body">
+                                        <div class="leftright">Label: <input id="newTplLabel" class="tpl-creator-input-65" type="text" placeholder="e.g. Elevator (m)"></div>
+                                        <div class="leftright form-row-mt">Default Name: <input id="newTplSubName" class="tpl-creator-input-55" type="text" placeholder="ELEVATOR"></div>
+                                        <div class="leftright form-row-mt">Unit Basis: <select id="newTplBasis" class="tpl-creator-input-60">
+                                            <option value="m">Linear (m, m/s)</option>
+                                            <option value="cm">Linear (cm, cm/s)</option>
+                                            <option value="in">Linear (in, in/s)</option>
+                                            <option value="rot">Rotations (rot, rps)</option>
+                                            <option value="rot_rpm">Rotations (rot, RPM)</option>
+                                            <option value="deg">Angular (deg, deg/s)</option>
+                                        </select></div>
+                                        <div class="leftright form-row-mt">Prop Name: <input id="newTplPropName" class="tpl-creator-input-58" type="text" value="Position"></div>
+                                        <div class="leftright form-row-mt">Prop Type: <select id="newTplPropType" class="tpl-creator-input-60"></select></div>
+                                        <div class="leftright form-row-mt">Substates: <input id="newTplSubstates" class="tpl-creator-input-60" type="text" value="STOWED, L1, L2, L3" title="Comma-separated substate names"></div>
+                                        <div class="tpl-creator-footer">
+                                            <button type="button" class="tpl-creator-save-btn" onclick="SubsystemData.createCustomTemplateFromBuilder()">Save Template</button>
+                                        </div>
+                                    </div>
+                                </details>
+                            </div>
+                        </div>  
+                    </details>
+                    <details class="selection saves">
+                        <summary class="selection-summary glass">saves</summary>
+                        <div class="selection-body">
+                            <div class="leftright save saves glass">Export JSON <button type="button" onclick="exportJava()">==&gt;</button></div>
+                        </div>  
+                    </details>
+                    <div class="selection guide" hidden>
+                        <hr />
+                        Static void is an FRC FSM (finite state machine) editing GUI.
+                        <ul class="guide-list">
+                            <li>Click a node, then click another node to draw transitions. Right-click nodes/arrows to delete.</li>
+                            <li>AND Logic (Series): Chain <code>State &rarr; Trigger A &rarr; Trigger B &rarr; State</code>.</li>
+                            <li>OR Logic (Parallel): Branch <code>State &rarr; Trigger A &rarr; State</code> and <code>State &rarr; Trigger B &rarr; State</code>.</li>
+                            <li>NOT Logic: Spawn a NOT (!) Enclosure and drag a Trigger inside it (or double-click a Trigger node on the board) to wrap and invert it.</li>
+                            <li>Use Subsystem Templates (e.g., Elevator w/ m, m/s &amp; Position) or click Save as Template on any subsystem card to reuse configurations.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Export JSON Modal Dialogue -->
+        <div class="dialogue hidden" onclick="hideExport()">
+            <div onclick="event.stopPropagation()">
+                <div class="leftright export-header">
+                    EXPORTED FSM JSON
+                    <div class="export-actions">
+                        <button type="button" id="copyExportBtn" class="export-btn" onclick="copyExportJson()">COPY JSON</button>
+                        <button type="button" class="export-btn" onclick="hideExport()">CLOSE &times;</button>
+                    </div>
+                </div>
+                <div id="export">{}</div>
+            </div>
+        </div>
+
+        <!-- ====================================================================
+             DECLARATIVE HTML TEMPLATES
+             ==================================================================== -->
+        <template id="tpl-remove-button">
+            <button type="button" class="icon-btn">&times;</button>
+        </template>
+
+        <template id="tpl-rename-button">
+            <button type="button" class="icon-btn" title="Rename">&#9998;</button>
+        </template>
+
+        <template id="tpl-save-template-button">
+            <button type="button" class="icon-btn" title="Save subsystem as template">&#128203;</button>
+        </template>
+
+        <template id="tpl-unit-badge">
+            <span class="unit-badge"></span>
+        </template>
+
+        <template id="tpl-unit-basis-row">
+            <div class="leftright unit-basis-row">
+                <span>UNIT BASIS:</span>
+                <select class="unit-basis-select">
+                    <option value="m">Linear (m, m/s)</option>
+                    <option value="cm">Linear (cm, cm/s)</option>
+                    <option value="in">Linear (in, in/s)</option>
+                    <option value="rot">Rotations (rot, rps)</option>
+                    <option value="rot_rpm">Rotations (rot, RPM)</option>
+                    <option value="deg">Angular (deg, deg/s)</option>
+                </select>
+            </div>
+        </template>
+
+        <template id="tpl-prop-manager">
+            <div class="prop-manager"></div>
+        </template>
+
+        <template id="tpl-prop-manager-header">
+            <div class="leftright prop-manager-header">
+                <span class="prop-header-title"></span>
+                <button type="button" class="add-prop-btn">+ Prop</button>
+            </div>
+        </template>
+
+        <template id="tpl-prop-empty">
+            <div class="prop-empty-hint">No properties defined.</div>
+        </template>
+
+        <template id="tpl-prop-chip-row">
+            <div class="prop-chip-row">
+                <div class="prop-chip-left">
+                    <span class="prop-chip-label"></span>
+                </div>
+                <select class="prop-chip-type"></select>
+            </div>
+        </template>
+
+        <!-- Inline "+ Prop" row inside Subsystem & Trigger .prop-manager -->
+        <template id="tpl-inline-prop-adder">
+            <div class="inline-prop-adder">
+                <div class="inline-prop-controls">
+                    <input type="text" class="inline-prop-name" placeholder="prop name">
+                    <select class="inline-prop-type"></select>
+                    <button type="button" class="inline-prop-confirm" title="Confirm property">+</button>
+                    <button type="button" class="icon-btn inline-prop-cancel" title="Cancel">&times;</button>
+                </div>
+                <div class="inline-prop-error"></div>
+            </div>
+        </template>
+
+        <!-- Inline Rename Row (avoids browser prompt/alert dialogs) -->
+        <template id="tpl-inline-rename">
+            <span class="inline-rename-row">
+                <input type="text" class="inline-rename-input">
+                <button type="button" class="icon-btn inline-rename-ok" title="Save">&#10003;</button>
+                <button type="button" class="icon-btn inline-rename-cancel" title="Cancel">&times;</button>
+            </span>
+        </template>
+
+        <template id="tpl-subsystem-select">
+            <select class="subsystem-link-select"></select>
+        </template>
+
+        <template id="tpl-control-mode-select">
+            <select class="control-mode-select"></select>
+        </template>
+
+        <template id="tpl-substates-container">
+            <div class="substates-container"></div>
+        </template>
+
+        <template id="tpl-not-enclosure">
+            <div class="not-enclosure glass">
+                <div class="not-enclosure-header">
+                    <span>NOT (!)</span>
+                    <div class="not-enclosure-actions">
+                        <button type="button" class="icon-btn not-enclosure-btn release-trigger-btn" title="Release Trigger from NOT enclosure">&#8599;</button>
+                        <button type="button" class="icon-btn not-enclosure-btn delete-enclosure-btn" title="Delete NOT enclosure (keeps trigger)">&times;</button>
+                    </div>
+                </div>
+                <div class="not-enclosure-slot">DROP TRIGGER HERE</div>
+            </div>
+        </template>
+
+        <!-- One "name: type (unit)" row in the add-property forms -->
+        <template id="tpl-property-row">
+            <div class="leftright prop-row-spaced">
+                <input class="prop-row-name" placeholder="prop">
+                <select class="prop-row-type"></select>
+            </div>
+        </template>
+
+        <!-- One "==> key (unit): [input]" row inside a substate/trigger card -->
+        <template id="tpl-attr-row">
+            <hr>
+            <div class="attr-row leftright">
+                <span class="attr-label"></span>
+                <div class="attr-controls">
+                    <input class="attr-input">
+                </div>
+            </div>
+        </template>
+
+        <!-- Container for a state card's per-subsystem rows -->
+        <template id="tpl-subsystem-list">
+            <div class="subsystem-rows"></div>
+        </template>
+
+        <!-- "==> SUBSYSTEM: [substate dropdown]" row inside a state card -->
+        <template id="tpl-subsystem-row">
+            <hr>
+            <div class="attr-row leftright">
+                <span class="sub-label"></span>
+                <select class="substate-select"></select>
+            </div>
+        </template>
+
+        <!-- Sidebar card with a collapsible list of attributes -->
+        <template id="tpl-card-expandable">
+            <div class="selection-body">
+                <div class="card glass">
+                    <details>
+                        <summary class="leftright">
+                            <span class="card-title-group">
+                                <span class="card-name"></span>
+                            </span>
+                            <button type="button" class="insert">==&gt;</button>
+                        </summary>
+                    </details>
+                </div>
+            </div>
+        </template>
+
+        <!-- Sidebar card with no attributes -->
+        <template id="tpl-card-simple">
+            <div class="selection-body">
+                <div class="card glass leftright">
+                    <span class="card-title-group">
+                        <span class="card-name"></span>
+                    </span>
+                    <button type="button" class="insert">==&gt;</button>
+                </div>
+            </div>
+        </template>
+
+        <!-- "Add substate" row at the top of a subsystem card -->
+        <template id="tpl-substate-add">
+            <div class="leftright substate-add-row">
+                Add substate: <input class="substate-input" placeholder="name">
+                <button type="button" class="add-substate">+</button>
+            </div>
+            <hr>
+        </template>
+
+        <!-- One substate inside a subsystem card -->
+        <template id="tpl-substate">
+            <details class="substate subsystem subsystems glass">
+                <summary class="leftright">
+                    <span class="card-title-group">
+                        <span class="substate-name"></span>
+                    </span>
+                </summary>
+            </details>
+        </template>
+
+        <!-- A node on the board -->
+        <template id="tpl-node">
+            <div class="board-node-base"></div>
+        </template>
+
+        <script>
+const toggle = document.getElementById('theme-toggle');
+const root = document.documentElement;
+
+const savedTheme = localStorage.getItem('theme');
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+if (savedTheme === 'dark' || (!savedTheme && systemDark)) {
+    root.setAttribute('data-theme', 'dark');
+    toggle.checked = true;
+}
+
+toggle.addEventListener('change', () => {
+    const newTheme = toggle.checked ? 'dark' : 'light';
+    root.setAttribute('data-theme', newTheme);
+    localStorage.setItem('theme', newTheme);
+});
+
+let bannerTimer = null;
+function showBanner(msg, isSuccess = false) {
+    const banner = document.getElementById("statusBanner");
+    const text = document.getElementById("statusBannerText");
+    if (!banner || !text) return;
+    text.textContent = msg;
+    banner.classList.toggle("success", isSuccess);
+    banner.classList.add("visible");
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => {
+        banner.classList.remove("visible");
+    }, 3500);
+}
+
+function hideBanner() {
+    const banner = document.getElementById("statusBanner");
+    if (banner) banner.classList.remove("visible");
+}
+
+/* Collapsible Sidebars Setup */
+function setupCollapsibleSidebar(sideId, toggleBtnId, expandTabId, storageKey, expandedSymbol, collapsedSymbol) {
+    const sideEl = document.getElementById(sideId);
+    const toggleBtn = document.getElementById(toggleBtnId);
+    const expandTab = document.getElementById(expandTabId);
+    if (!sideEl || !toggleBtn || !expandTab) return;
+
+    const applyState = (collapsed) => {
+        sideEl.classList.toggle("collapsed", collapsed);
+        toggleBtn.innerHTML = collapsed ? collapsedSymbol : expandedSymbol;
+        const label = collapsed ? "Expand panel" : "Collapse panel";
+        toggleBtn.title = label;
+        toggleBtn.setAttribute("aria-label", label);
+    };
+
+    if (localStorage.getItem(storageKey) === "true") {
+        applyState(true);
+    }
+
+    toggleBtn.addEventListener("click", () => {
+        const nextCollapsed = !sideEl.classList.contains("collapsed");
+        applyState(nextCollapsed);
+        localStorage.setItem(storageKey, String(nextCollapsed));
+    });
+
+    expandTab.addEventListener("click", () => {
+        applyState(false);
+        localStorage.setItem(storageKey, "false");
+    });
+}
+
+setupCollapsibleSidebar("leftSide", "toggleLeftSide", "expandLeftTab", "staticvoid_left_collapsed", "&laquo;", "&raquo;");
+setupCollapsibleSidebar("rightSide", "toggleRightSide", "expandRightTab", "staticvoid_right_collapsed", "&raquo;", "&laquo;");
+
+const scale = 20;
+const board = document.getElementById('board');
+const svg = document.getElementById('edges');
+const SVG_NS = "http://www.w3.org/2000/svg";
+const graphObjects = new Map();
+let nextGraphObjectId = 0;
+
+function registerGraphObject(object, prefix) {
+    const id = `${prefix}-${++nextGraphObjectId}`;
+    object.id = id;
+    graphObjects.set(id, object);
+    return id;
+}
+
+function cloneTemplate(id) {
+    const tpl = document.getElementById(id);
+    if (!tpl) {
+        throw new Error(`Missing HTML template: #${id}`);
+    }
+    return tpl.content.cloneNode(true);
+}
+
+function createRemoveButton(onRemove, label = "Remove") {
+    const button = cloneTemplate("tpl-remove-button").firstElementChild;
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onRemove();
+    });
+    return button;
+}
+
+function createRenameButton(onRename, label = "Rename") {
+    const button = cloneTemplate("tpl-rename-button").firstElementChild;
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onRename();
+    });
+    return button;
+}
+
+/* Inline Rename Helper (replaces browser prompt/alert dialogs) */
+function startInlineRename(labelEl, currentName, onCommit) {
+    if (!labelEl || labelEl.dataset.renaming === "true") return;
+    labelEl.dataset.renaming = "true";
+
+    const frag = cloneTemplate("tpl-inline-rename");
+    const row = frag.querySelector(".inline-rename-row");
+    const input = row.querySelector(".inline-rename-input");
+    const okBtn = row.querySelector(".inline-rename-ok");
+    const cancelBtn = row.querySelector(".inline-rename-cancel");
+
+    input.value = currentName;
+    labelEl.classList.add("is-renaming");
+    labelEl.after(row);
+
+    const stopPropagation = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+    };
+    row.addEventListener("click", stopPropagation);
+    input.addEventListener("click", stopPropagation);
+
+    const cleanup = () => {
+        delete labelEl.dataset.renaming;
+        row.remove();
+        labelEl.classList.remove("is-renaming");
+    };
+
+    const submit = () => {
+        const nextVal = input.value.trim();
+        cleanup();
+        if (nextVal && nextVal !== currentName) {
+            onCommit(nextVal);
+        }
+    };
+
+    okBtn.addEventListener("click", (e) => {
+        stopPropagation(e);
+        submit();
+    });
+    cancelBtn.addEventListener("click", (e) => {
+        stopPropagation(e);
+        cleanup();
+    });
+    input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            stopPropagation(e);
+            submit();
+        } else if (e.key === "Escape") {
+            stopPropagation(e);
+            cleanup();
+        }
+    });
+
+    input.focus();
+    input.select();
+}
+
+function snap(point) {
+    return [
+        Math.round(point[0] / scale) * scale,
+        Math.round(point[1] / scale) * scale
+    ];
+}
+
+const dragCallbacks = new WeakMap();
+const dragEndCallbacks = new WeakMap();
+
+function makeDraggable(el, ondrag = (x, y) => {}, ondragend = null) {
+    if (!el) return;
+
+    if (dragCallbacks.has(el)) {
+        dragCallbacks.get(el).add(ondrag);
+        if (ondragend) {
+            dragEndCallbacks.get(el).add(ondragend);
+        }
+        return;
+    }
+
+    dragCallbacks.set(el, new Set([ondrag]));
+    dragEndCallbacks.set(el, new Set(ondragend ? [ondragend] : []));
+    let isDragging = false;
+    let hasMoved = false;
+    let startX = 0;
+    let startY = 0;
+    let currentX = 0;
+    let currentY = 0;
+
+    el.addEventListener('pointerdown', (e) => {
+        if (e.button === 0) {
+            e.stopPropagation();
+            isDragging = true;
+            hasMoved = false;
+
+            const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(el.style.transform || "");
+            if (match) {
+                currentX = parseFloat(match[1]) || 0;
+                currentY = parseFloat(match[2]) || 0;
+            }
+
+            startX = e.clientX - currentX;
+            startY = e.clientY - currentY;
+
+            el.classList.add('is-dragging');
+            el.setPointerCapture(e.pointerId);
+        }
+    });
+
+    el.addEventListener('pointermove', (e) => {
+        if (isDragging) {
+            const nextX = e.clientX - startX;
+            const nextY = e.clientY - startY;
+            if (Math.abs(nextX - currentX) > 3 || Math.abs(nextY - currentY) > 3) {
+                hasMoved = true;
+            }
+
+            const [x, y] = snap([nextX, nextY]);
+            currentX = x;
+            currentY = y;
+            el.style.transform = `translate(${x}px, ${y}px)`;
+            const callbacks = dragCallbacks.get(el);
+            if (callbacks) {
+                for (const callback of callbacks) {
+                    callback(x, y);
+                }
+            }
+        }
+    });
+
+    const stopDrag = (e) => {
+        if (isDragging) {
+            isDragging = false;
+            el.dataset.hasMoved = hasMoved ? "true" : "false";
+            el.classList.remove('is-dragging');
+            if (el.hasPointerCapture(e.pointerId)) {
+                el.releasePointerCapture(e.pointerId);
+            }
+            if (hasMoved) {
+                const endCbs = dragEndCallbacks.get(el);
+                if (endCbs) {
+                    for (const cb of endCbs) {
+                        cb(currentX, currentY);
+                    }
+                }
+            }
+        }
+    };
+
+    el.addEventListener('pointerup', stopDrag);
+    el.addEventListener('pointercancel', stopDrag);
+}
+
+class Arrow {
+    constructor(startNodeId, waypoints = [], endNodeId) {
+        this.id = registerGraphObject(this, "arrow");
+        this.startNodeId = startNodeId;
+        this.endNodeId = endNodeId;
+        this.waypoints = [];
+        this.dragElements = [];
+        this.group = null;
+        this.hitPath = null;
+        this.visiblePath = null;
+        for (const wp of waypoints) {
+            this.addWaypoint(wp);
+        }
+        this.compilePoints();
+    }
+
+    static getAnchorEl(node) {
+        if (node && node.enclosure) {
+            return node.enclosure.el;
+        }
+        return node.el;
+    }
+
+    static getElementTop(el) {
+        const boardRect = board.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        return [
+            Math.round(rect.left - boardRect.left + rect.width / 2),
+            Math.round(rect.top - boardRect.top)
+        ];
+    }
+
+    static getElementBottom(el) {
+        const boardRect = board.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        return [
+            Math.round(rect.left - boardRect.left + rect.width / 2),
+            Math.round(rect.bottom - boardRect.top)
+        ];
+    }
+
+    static getMidpoint(first, second) {
+        const dx = second[0] - first[0];
+        const dy = second[1] - first[1];
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (absX === 0 || absY === 0 || absX === absY) {
+            return null;
+        }
+        if (absX > absY) {
+            return [second[0] - absY * Math.sign(dx), first[1]];
+        } else {
+            return [first[0], second[1] - absX * Math.sign(dy)];
+        }
+    }
+
+    static distToSegmentSq(p, a, b) {
+        const vx = b[0] - a[0];
+        const vy = b[1] - a[1];
+        const wx = p[0] - a[0];
+        const wy = p[1] - a[1];
+        const lenSq = vx * vx + vy * vy;
+        let t = lenSq === 0 ? 0 : (wx * vx + wy * vy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        const projX = a[0] + t * vx;
+        const projY = a[1] + t * vy;
+        const dx = p[0] - projX;
+        const dy = p[1] - projY;
+        return dx * dx + dy * dy;
+    }
+
+    static createSvgEl(tag, attrs = {}) {
+        const el = document.createElementNS(SVG_NS, tag);
+        Arrow.updateSvgEl(el, attrs);
+        return el;
+    }
+
+    static updateSvgEl(el, attrs) {
+        for (const [key, value] of Object.entries(attrs)) {
+            el.setAttribute(key, value);
+        }
+    }
+
+    getCompiledWaypoints() {
+        const startNode = graphObjects.get(this.startNodeId);
+        const endNode = graphObjects.get(this.endNodeId);
+        const startAnchor = Arrow.getAnchorEl(startNode);
+        const endAnchor = Arrow.getAnchorEl(endNode);
+        const initial = snap(Arrow.getElementBottom(startAnchor));
+        const afterInitial = [initial[0], initial[1] + scale];
+        const final = snap(Arrow.getElementTop(endAnchor));
+        const beforeFinal = [final[0], final[1] - scale];
+        return [initial, afterInitial, ...this.waypoints, beforeFinal, final];
+    }
+
+    compilePoints() {
+        const compiled_waypoints = this.getCompiledWaypoints();
+        const final = compiled_waypoints[compiled_waypoints.length - 1];
+        this.points = [];
+        for (let i = 0; i < compiled_waypoints.length - 1; i++) {
+            const first = compiled_waypoints[i];
+            const second = compiled_waypoints[i + 1];
+            this.points.push(first);
+            const midpoint = Arrow.getMidpoint(first, second);
+            if (midpoint) {
+                this.points.push(midpoint);
+            }
+        }
+        this.points.push(final);
+    }
+
+    findInsertIndex(rawPoint) {
+        const compiled_waypoints = this.getCompiledWaypoints();
+        let bestLeg = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < compiled_waypoints.length - 1; i++) {
+            const first = compiled_waypoints[i];
+            const second = compiled_waypoints[i + 1];
+            const midpoint = Arrow.getMidpoint(first, second);
+            const subSegments = midpoint
+                ? [[first, midpoint], [midpoint, second]]
+                : [[first, second]];
+            for (const [a, b] of subSegments) {
+                const dist = Arrow.distToSegmentSq(rawPoint, a, b);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestLeg = i;
+                }
+            }
+        }
+        return Math.max(0, Math.min(this.waypoints.length, bestLeg - 1));
+    }
+
+    drawArrow() {
+        const d = this.points
+            .map(([x, y], index) => `${index === 0 ? "M" : "L"}${x} ${y}`)
+            .join("");
+        if (!this.group) {
+            this.group = Arrow.createSvgEl("g", { class: "edge-group" });
+            this.hitPath = Arrow.createSvgEl("path", { class: "edge-hit", d });
+            this.visiblePath = Arrow.createSvgEl("path", {
+                class: "edge",
+                d,
+                "marker-end": "url(#arrow)"
+            });
+            this.group.appendChild(this.hitPath);
+            this.group.appendChild(this.visiblePath);
+            svg.appendChild(this.group);
+            this.hitPath.addEventListener("click", (e) => {
+                const boardRect = board.getBoundingClientRect();
+                const rawPoint = [
+                    e.clientX - boardRect.left,
+                    e.clientY - boardRect.top
+                ];
+                const snapped = snap(rawPoint);
+                const insertIndex = this.findInsertIndex(rawPoint);
+                this.addWaypoint(snapped, insertIndex);
+            });
+            this.hitPath.addEventListener("contextmenu", (e) => {
+                e.preventDefault();
+                this.remove();
+            });
+        } else {
+            Arrow.updateSvgEl(this.hitPath, { class: "edge-hit", d });
+            Arrow.updateSvgEl(this.visiblePath, {
+                class: "edge",
+                d,
+                "marker-end": "url(#arrow)"
+            });
+        }
+    }
+
+    addWaypoint(waypoint, index = this.waypoints.length) {
+        const snapped = snap(waypoint);
+        const circle = this.getDragElement(snapped);
+        this.waypoints.splice(index, 0, snapped);
+        this.dragElements.splice(index, 0, circle);
+        this.compilePoints();
+        this.drawArrow();
+    }
+
+    editWaypoint(index, waypoint) {
+        if (index >= 0 && index < this.waypoints.length) {
+            this.waypoints[index] = snap(waypoint);
+            this.compilePoints();
+            this.drawArrow();
+        }
+    }
+
+    removeWaypoint(index) {
+        if (index >= 0 && index < this.waypoints.length) {
+            const [circle] = this.dragElements.splice(index, 1);
+            if (circle) circle.remove();
+            this.waypoints.splice(index, 1);
+            this.compilePoints();
+            this.drawArrow();
+        }
+    }
+
+    remove() {
+        if (this.group) {
+            this.group.remove();
+            this.group = null;
+        }
+        for (const circle of this.dragElements) {
+            if (circle) circle.remove();
+        }
+        this.dragElements = [];
+        graphObjects.delete(this.id);
+    }
+
+    getDragElement(waypoint) {
+        const [originX, originY] = waypoint;
+        const circle = Arrow.createSvgEl("circle", {
+            class: "waypoint",
+            r: 8,
+            cx: originX,
+            cy: originY
+        });
+        svg.appendChild(circle);
+        makeDraggable(circle, (dx, dy) => {
+            const index = this.dragElements.indexOf(circle);
+            this.editWaypoint(index, [originX + dx, originY + dy]);
+        });
+        circle.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            const index = this.dragElements.indexOf(circle);
+            this.removeWaypoint(index);
+        });
+        return circle;
+    }
+}
+
+function updateArrowsForNode(nodeId) {
+    for (const object of graphObjects.values()) {
+        if (
+            object instanceof Arrow &&
+            (object.startNodeId === nodeId || object.endNodeId === nodeId)
+        ) {
+            object.compilePoints();
+            object.drawArrow();
+        }
+    }
+}
+
+/* ============================================================================
+   ENCLOSING NOT WRAPPER (Wraps around a Trigger Node on the Board)
+   ============================================================================ */
+class NotEnclosure {
+    static enclosures = new Set();
+
+    static spawn(targetTriggerNode = null) {
+        const enc = new NotEnclosure();
+        if (targetTriggerNode) {
+            const boardRect = board.getBoundingClientRect();
+            const tRect = targetTriggerNode.el.getBoundingClientRect();
+            const left = snap([tRect.left - boardRect.left - 20])[0];
+            const top = snap([tRect.top - boardRect.top - 30])[0];
+            enc.el.style.left = `${Math.max(0, left)}px`;
+            enc.el.style.top = `${Math.max(0, top)}px`;
+            enc.captureTrigger(targetTriggerNode);
+        }
+        return enc;
+    }
+
+    static findDropTarget(triggerNode) {
+        const tRect = triggerNode.el.getBoundingClientRect();
+        const tCenterX = tRect.left + tRect.width / 2;
+        const tCenterY = tRect.top + tRect.height / 2;
+
+        for (const enc of NotEnclosure.enclosures) {
+            if (enc.enclosedNode && enc.enclosedNode !== triggerNode) continue;
+            const eRect = enc.el.getBoundingClientRect();
+            if (
+                tCenterX >= eRect.left - 12 &&
+                tCenterX <= eRect.right + 12 &&
+                tCenterY >= eRect.top - 12 &&
+                tCenterY <= eRect.bottom + 12
+            ) {
+                return enc;
+            }
+        }
+        return null;
+    }
+
+    constructor() {
+        this.id = registerGraphObject(this, "not-enclosure");
+        this.enclosedNode = null;
+        this.lastDragDx = 0;
+        this.lastDragDy = 0;
+        this.createElement();
+        NotEnclosure.enclosures.add(this);
+    }
+
+    createElement() {
+        this.el = cloneTemplate("tpl-not-enclosure").firstElementChild;
+
+        const [x, y] = Node.randomPosition();
+        this.el.style.left = `${x}px`;
+        this.el.style.top = `${y}px`;
+        this.el.style.width = `${10 * scale}px`;
+        this.el.style.height = `${5 * scale}px`;
+
+        this.releaseBtn = this.el.querySelector(".release-trigger-btn");
+        this.releaseBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+        this.releaseBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.releaseTrigger(true);
+        });
+
+        const delBtn = this.el.querySelector(".delete-enclosure-btn");
+        delBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+        delBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.remove();
+        });
+
+        this.slotEl = this.el.querySelector(".not-enclosure-slot");
+        board.appendChild(this.el);
+
+        this.lastDragDx = 0;
+        this.lastDragDy = 0;
+
+        makeDraggable(this.el, (dx, dy) => {
+            const deltaX = dx - this.lastDragDx;
+            const deltaY = dy - this.lastDragDy;
+            this.lastDragDx = dx;
+            this.lastDragDy = dy;
+
+            if (this.enclosedNode) {
+                this.enclosedNode.shiftBy(deltaX, deltaY);
+                updateArrowsForNode(this.enclosedNode.id);
+            }
+        });
+
+        this.el.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.remove();
+        });
+    }
+
+    fitAroundTrigger() {
+        if (!this.enclosedNode) {
+            this.el.style.width = `${10 * scale}px`;
+            this.el.style.height = `${5 * scale}px`;
+            return;
+        }
+        const nodeWidth = this.enclosedNode.el.offsetWidth;
+        const paddedWidth = Math.max(8 * scale, nodeWidth + 2 * scale);
+        this.el.style.width = `${paddedWidth}px`;
+        this.el.style.height = `${5 * scale}px`;
+
+        const boardRect = board.getBoundingClientRect();
+        const encRect = this.el.getBoundingClientRect();
+        const targetLeft = Math.round(encRect.left - boardRect.left + (paddedWidth - nodeWidth) / 2);
+        const targetTop = Math.round(encRect.top - boardRect.top + 28);
+
+        this.enclosedNode.moveToBoardPos(targetLeft, targetTop);
+        updateArrowsForNode(this.enclosedNode.id);
+    }
+
+    captureTrigger(triggerNode) {
+        if (triggerNode.enclosure && triggerNode.enclosure !== this) {
+            triggerNode.enclosure.releaseTrigger(false);
+        }
+        if (this.enclosedNode && this.enclosedNode !== triggerNode) {
+            this.releaseTrigger(false);
+        }
+
+        this.enclosedNode = triggerNode;
+        triggerNode.enclosure = this;
+        this.el.classList.add("has-trigger");
+        this.el.classList.remove("drag-hover");
+        this.slotEl.innerText = "";
+        this.releaseBtn.classList.add("visible");
+        this.fitAroundTrigger();
+    }
+
+    releaseTrigger(nudgeOut = false) {
+        if (!this.enclosedNode) return;
+        const node = this.enclosedNode;
+        node.enclosure = null;
+        this.enclosedNode = null;
+
+        this.el.classList.remove("has-trigger");
+        this.slotEl.innerText = "DROP TRIGGER HERE";
+        this.releaseBtn.classList.remove("visible");
+        this.fitAroundTrigger();
+
+        if (nudgeOut) {
+            node.shiftBy(0, 60);
+        }
+        updateArrowsForNode(node.id);
+    }
+
+    remove() {
+        if (this.enclosedNode) {
+            this.releaseTrigger(false);
+        }
+        this.el.remove();
+        NotEnclosure.enclosures.delete(this);
+        graphObjects.delete(this.id);
+    }
+}
+
+class Node {
+    static draftNodeId = null;
+
+    constructor(data) {
+        this.id = registerGraphObject(this, "node");
+        this.data = data;
+        this.draft = false;
+        this.enclosure = null;
+        this.dragOffsetX = 0;
+        this.dragOffsetY = 0;
+        this.createElement(data.className);
+        if (!data.nodeEls) data.nodeEls = [];
+        data.nodeEls.push(this);
+    }
+
+    get name() {
+        return this.data.name;
+    }
+
+    get isInverted() {
+        return this.data.type === "trigger" && this.enclosure !== null;
+    }
+
+    refreshLabel() {
+        this.el.innerText = this.name;
+        this.el.style.width = "max-content";
+        const naturalWidth = this.el.offsetWidth;
+        let gridUnits = Math.ceil(naturalWidth / scale);
+        if (gridUnits % 2 !== 0) gridUnits += 1;
+        gridUnits = Math.max(2, gridUnits);
+        this.el.style.width = `${gridUnits * scale}px`;
+        if (this.enclosure) {
+            this.enclosure.fitAroundTrigger();
+        }
+        updateArrowsForNode(this.id);
+    }
+
+    moveToBoardPos(targetLeft, targetTop) {
+        const snapped = snap([targetLeft, targetTop]);
+        const currentLeft = parseFloat(this.el.style.left || "0");
+        const currentTop = parseFloat(this.el.style.top || "0");
+        this.dragOffsetX = snapped[0] - currentLeft;
+        this.dragOffsetY = snapped[1] - currentTop;
+        this.el.style.transform = `translate(${this.dragOffsetX}px, ${this.dragOffsetY}px)`;
+    }
+
+    shiftBy(deltaX, deltaY) {
+        this.dragOffsetX += deltaX;
+        this.dragOffsetY += deltaY;
+        this.el.style.transform = `translate(${this.dragOffsetX}px, ${this.dragOffsetY}px)`;
+    }
+
+    static canConnect(sourceNode, targetNode) {
+        if (sourceNode.id === targetNode.id) return false;
+        const srcType = sourceNode.data.type;
+        const dstType = targetNode.data.type;
+
+        if (srcType === "state" && dstType === "state") return false;
+        return true;
+    }
+
+    createElement(className) {
+        this.el = cloneTemplate("tpl-node").firstElementChild;
+        this.el.classList.add(...className.split(/\s+/), "node-load");
+
+        const [x, y] = Node.randomPosition();
+        this.el.style.left = `${x}px`;
+        this.el.style.top = `${y}px`;
+
+        board.appendChild(this.el);
+        this.refreshLabel();
+
+        setTimeout(() => this.el.classList.remove("node-load"), 300);
+
+        makeDraggable(
+            this.el,
+            (dx, dy) => {
+                this.dragOffsetX = dx;
+                this.dragOffsetY = dy;
+                updateArrowsForNode(this.id);
+
+                if (this.data.type === "trigger") {
+                    const hoverTarget = NotEnclosure.findDropTarget(this);
+                    for (const enc of NotEnclosure.enclosures) {
+                        enc.el.classList.toggle("drag-hover", enc === hoverTarget);
+                    }
+                }
+            },
+            () => {
+                if (this.data.type === "trigger") {
+                    for (const enc of NotEnclosure.enclosures) {
+                        enc.el.classList.remove("drag-hover");
+                    }
+                    const dropTarget = NotEnclosure.findDropTarget(this);
+                    if (dropTarget) {
+                        dropTarget.captureTrigger(this);
+                    } else if (this.enclosure) {
+                        this.enclosure.releaseTrigger(false);
+                    }
+                }
+            }
+        );
+
+        // Double-click a Trigger node on the board to wrap/unwrap in a NOT enclosure
+        this.el.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            if (this.data.type === "trigger") {
+                if (this.enclosure) {
+                    this.enclosure.remove();
+                } else {
+                    NotEnclosure.spawn(this);
+                }
+            }
+        });
+
+        this.el.addEventListener("pointerup", (e) => {
+            e.stopPropagation();
+
+            if (this.el.dataset.hasMoved === "false") {
+                if (Node.draftNodeId !== null) {
+                    const otherNode = graphObjects.get(Node.draftNodeId);
+
+                    if (!otherNode) {
+                        Node.draftNodeId = null;
+                        return;
+                    }
+
+                    this.draft = false;
+                    otherNode.draft = false;
+                    otherNode.el.classList.remove("pulse");
+                    Node.draftNodeId = null;
+
+                    if (Node.canConnect(otherNode, this)) {
+                        const arrow = new Arrow(otherNode.id, [], this.id);
+                        arrow.drawArrow();
+                    }
+                } else {
+                    this.el.classList.toggle("pulse");
+                    this.draft = !this.draft;
+                    Node.draftNodeId = this.id;
+                }
+            }
+        });
+
+        this.el.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            this.remove();
+        });
+    }
+
+    remove() {
+        if (Node.draftNodeId === this.id) {
+            Node.draftNodeId = null;
+        }
+
+        if (this.enclosure) {
+            this.enclosure.releaseTrigger(false);
+        }
+
+        this.el.classList.remove("pulse");
+
+        for (const object of [...graphObjects.values()]) {
+            if (
+                object instanceof Arrow &&
+                (object.startNodeId === this.id || object.endNodeId === this.id)
+            ) {
+                object.remove();
+            }
+        }
+
+        this.el.remove();
+        graphObjects.delete(this.id);
+
+        if (this.data.nodeEls) {
+            const idx = this.data.nodeEls.indexOf(this);
+            if (idx !== -1) this.data.nodeEls.splice(idx, 1);
+        }
+    }
+
+    static randomPosition() {
+        return snap([Math.random() * 350 + 80, Math.random() * 350 + 80]);
+    }
+}
+
+/* ============================================================================
+   FRC PROPERTY DEFINITIONS & CONTROL MODES (with in, in/s, cm, cm/s, rot, RPM)
+   ============================================================================ */
+const FRC_PROPERTY_TYPES = {
+    "Control Mode": { inputType: "control_mode", unit: "" },
+    "Setpoint / Value": { inputType: "mode_value", unit: "V" },
+    "Distance (m)": { inputType: "number", unit: "m" },
+    "Linear Vel (m/s)": { inputType: "number", unit: "m/s" },
+    "Distance (cm)": { inputType: "number", unit: "cm" },
+    "Linear Vel (cm/s)": { inputType: "number", unit: "cm/s" },
+    "Distance (in)": { inputType: "number", unit: "in" },
+    "Linear Vel (in/s)": { inputType: "number", unit: "in/s" },
+    "Rotations (rot)": { inputType: "number", unit: "rot" },
+    "Rotational Vel (rps)": { inputType: "number", unit: "rps" },
+    "Angular Vel (RPM)": { inputType: "number", unit: "RPM" },
+    "Angle (deg)": { inputType: "number", unit: "deg" },
+    "Angular Vel (deg/s)": { inputType: "number", unit: "deg/s" },
+    "Voltage (V)": { inputType: "number", unit: "V" },
+    "Current (A)": { inputType: "number", unit: "A" },
+    "Duty Cycle (-1..1)": { inputType: "number", unit: "%" },
+    "Time / Debounce (s)": { inputType: "number", unit: "s" },
+    "DIO / CAN ID": { inputType: "number", unit: "ID" },
+    "Button / Enum": { inputType: "text", unit: "" },
+    "Subsystem Link": { inputType: "subsystem_select", unit: "" }
+};
+
+/* ============================================================================
+   CONTROL MODES CATALOG
+   ============================================================================ */
+const CONTROL_MODES = {
+    "NEUTRAL": { label: "Neutral (Coast/Brake)", category: "neutral", disabled: true },
+    "DUTY_CYCLE": { label: "Duty Cycle", category: "duty", disabled: false },
+    "VOLTAGE": { label: "Voltage", category: "voltage", disabled: false },
+    "TORQUE_CURRENT_FOC": { label: "Current (TorqueCurrentFOC)", category: "current", disabled: false },
+    "VELOCITY_VOLTAGE": { label: "Velocity (Voltage)", category: "velocity", disabled: false },
+    "VELOCITY_TORQUE_CURRENT_FOC": { label: "Velocity (TorqueCurrentFOC)", category: "velocity", disabled: false },
+    "VELOCITY_TRAPEZOIDAL": { label: "Velocity Trapezoidal (MotionMagic)", category: "velocity", disabled: false },
+    "VELOCITY_TRAPEZOIDAL_FOC": { label: "Velocity Trapezoidal FOC", category: "velocity", disabled: false },
+    "VELOCITY_EXPONENTIAL": { label: "Velocity Exponential", category: "velocity", disabled: false },
+    "VELOCITY_EXPONENTIAL_FOC": { label: "Velocity Exponential FOC", category: "velocity", disabled: false },
+    "POSITION_VOLTAGE": { label: "Position (Voltage)", category: "position", disabled: false },
+    "POSITION_TORQUE_CURRENT_FOC": { label: "Position (TorqueCurrentFOC)", category: "position", disabled: false },
+    "POSITION_TRAPEZOIDAL": { label: "Position Trapezoidal (MotionMagic)", category: "position", disabled: false },
+    "POSITION_TRAPEZOIDAL_FOC": { label: "Position Trapezoidal FOC", category: "position", disabled: false },
+    "POSITION_EXPONENTIAL": { label: "Position Exponential (MotionMagicExpo)", category: "position", disabled: false },
+    "POSITION_EXPONENTIAL_FOC": { label: "Position Exponential FOC", category: "position", disabled: false }
+};
+
+const UNIT_BASIS_MAP = {
+    "m":       { pos: "m",   vel: "m/s" },
+    "cm":      { pos: "cm",  vel: "cm/s" },
+    "in":      { pos: "in",  vel: "in/s" },
+    "rot":     { pos: "rot", vel: "rps" },
+    "rot_rpm": { pos: "rot", vel: "RPM" },
+    "deg":     { pos: "deg", vel: "deg/s" }
+};
+
+function getControlModeUnit(modeKey, unitBasis = "rot") {
+    const mode = CONTROL_MODES[modeKey] || CONTROL_MODES["VOLTAGE"];
+    const basis = UNIT_BASIS_MAP[unitBasis] || UNIT_BASIS_MAP["rot"];
+    switch (mode.category) {
+        case "neutral":  return "";
+        case "duty":     return "%";
+        case "voltage":  return "V";
+        case "current":  return "A";
+        case "velocity": return basis.vel;
+        case "position": return basis.pos;
+        default:         return "";
+    }
+}
+
+function getSubsystemPrimaryUnit(subsystemName) {
+    if (!subsystemName) return "rot";
+    const sub = SubsystemData.subsystems.get(toSpacedUpper(subsystemName));
+    if (!sub) return "rot";
+
+    const basis = UNIT_BASIS_MAP[sub.unitBasis || "rot"] || UNIT_BASIS_MAP["rot"];
+    if (sub.attrs["Control Mode"]) {
+        const usedCategories = new Set(
+            sub.substates.map(st => CONTROL_MODES[st.values["Control Mode"]]?.category).filter(Boolean)
+        );
+        if (usedCategories.has("position")) return basis.pos;
+        if (usedCategories.has("velocity")) return basis.vel;
+        return basis.pos;
+    }
+
+    const units = Object.values(sub.attrs)
+        .map(meta => meta.unit)
+        .filter(u => u && u !== "");
+    if (units.length === 0) return basis.pos;
+    const motionUnits = ["m", "m/s", "cm", "cm/s", "in", "in/s", "rot", "rps", "RPM", "deg", "deg/s"];
+    const positional = units.find(u => motionUnits.includes(u));
+    return positional || units[0];
+}
+
+/* Reusable Inline "+ Prop" UI Builder for Subsystem & Trigger Cards */
+function buildInlinePropAdder({ defaultTypeLabel, existingKeys, onConfirm, onCancel }) {
+    const frag = cloneTemplate("tpl-inline-prop-adder");
+    const container = frag.querySelector(".inline-prop-adder");
+    const nameInput = container.querySelector(".inline-prop-name");
+    const typeSelect = container.querySelector(".inline-prop-type");
+    const confirmBtn = container.querySelector(".inline-prop-confirm");
+    const cancelBtn = container.querySelector(".inline-prop-cancel");
+    const errorEl = container.querySelector(".inline-prop-error");
+
+    for (const [typeLabel, typeMeta] of Object.entries(FRC_PROPERTY_TYPES)) {
+        const opt = new Option(
+            typeMeta.unit ? `${typeMeta.unit} (${typeLabel.split(" ")[0]})` : typeLabel,
+            typeLabel
+        );
+        typeSelect.append(opt);
+    }
+    if (defaultTypeLabel && FRC_PROPERTY_TYPES[defaultTypeLabel]) {
+        typeSelect.value = defaultTypeLabel;
+    }
+
+    const showError = (msg) => {
+        errorEl.textContent = msg;
+        errorEl.classList.add("visible");
+    };
+
+    const submit = () => {
+        const rawName = nameInput.value.trim();
+        if (!rawName) {
+            showError("Enter a property name.");
+            nameInput.focus();
+            return;
+        }
+        const duplicate = existingKeys().some(k => k.toLowerCase() === rawName.toLowerCase());
+        if (duplicate) {
+            showError(`"${rawName}" already exists.`);
+            nameInput.focus();
+            return;
+        }
+        onConfirm(rawName, typeSelect.value);
+    };
+
+    confirmBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        submit();
+    });
+
+    cancelBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        container.remove();
+        if (onCancel) onCancel();
+    });
+
+    nameInput.addEventListener("input", () => {
+        errorEl.classList.remove("visible");
+    });
+
+    nameInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            submit();
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            container.remove();
+            if (onCancel) onCancel();
+        }
+    });
+
+    return { container, nameInput };
+}
+
+/* ============================================================================
+   NAME FORMATTING HELPERS (Spaced Uppercase in UI, SCREAMING_CASE on Export)
+   ============================================================================ */
+function toSpacedUpper(s) {
+    return String(s ?? "")
+        .trim()
+        .replace(/[_-]+/g, " ")
+        .replace(/\s+/g, " ")
+        .toUpperCase();
+}
+
+function toScreaming(s) {
+    return toSpacedUpper(s).split(" ").filter(Boolean).join("_");
+}
+
+/* ============================================================================
+   STATE DATA
+   ============================================================================ */
+class StateData {
+    static states = new Map();
+    static stateBlocks = document.getElementById("states");
+
+    static addState() {
+        const input = document.getElementById("stateName");
+        try {
+            new StateData(input.value);
+            input.value = "";
+        } catch (err) {
+            showBanner(err.message);
+        }
+    }
+
+    static refreshAll() {
+        for (const value of StateData.states.values()) {
+            value.renderSubsystemRows();
+        }
+    }
+
+    constructor(name) {
+        name = toSpacedUpper(name);
+        if (name === "") throw new Error("State name cannot be empty.");
+        if (StateData.states.has(name)) throw new Error(`State "${name}" already exists.`);
+
+        this.name = name;
+        this.type = "state";
+        this.className = "state states node glass";
+        this.nodeEls = [];
+        this.substates = new Map();
+        this.subsystemList = null;
+        this.nameEl = null;
+        this.createElement();
+        StateData.states.set(name, this);
+    }
+
+    rename() {
+        startInlineRename(this.nameEl, this.name, (nextRaw) => {
+            const nextName = toSpacedUpper(nextRaw);
+            if (nextName === "" || nextName === this.name) return;
+            if (StateData.states.has(nextName)) {
+                showBanner(`State "${nextName}" already exists.`);
+                return;
+            }
+
+            StateData.states.delete(this.name);
+            this.name = nextName;
+            StateData.states.set(nextName, this);
+
+            this.nameEl.innerText = "> " + this.name;
+            for (const node of this.nodeEls) {
+                node.refreshLabel();
+            }
+        });
+    }
+
+    createElement() {
+        const body = cloneTemplate("tpl-card-expandable").firstElementChild;
+        this.el = body;
+        const div = body.querySelector(".card");
+        div.classList.add("state", "states");
+
+        const insert = body.querySelector(".insert");
+        insert.title = "Add State to Board";
+        insert.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (this.nodeEls.length === 0) new Node(this);
+        };
+
+        const titleGroup = body.querySelector(".card-title-group");
+        this.nameEl = body.querySelector(".card-name");
+        this.nameEl.innerText = "> " + this.name;
+
+        titleGroup.prepend(
+            createRemoveButton(() => this.remove(), `Remove state ${this.name}`),
+            createRenameButton(() => this.rename(), `Rename state ${this.name}`)
+        );
+
+        const details = body.querySelector("details");
+        this.subsystemList = cloneTemplate("tpl-subsystem-list").firstElementChild;
+        details.append(this.subsystemList);
+        this.renderSubsystemRows();
+        StateData.stateBlocks.append(body);
+    }
+
+    remove() {
+        for (const node of [...this.nodeEls]) {
+            node.remove();
+        }
+        this.el.remove();
+        StateData.states.delete(this.name);
+    }
+
+    renderSubsystemRows() {
+        this.subsystemList.replaceChildren();
+        for (const name of this.substates.keys()) {
+            if (!SubsystemData.subsystems.has(name)) {
+                this.substates.delete(name);
+            }
+        }
+
+        for (const subsystem of SubsystemData.subsystems.values()) {
+            if (subsystem.substates.length === 0) continue;
+
+            const fragment = cloneTemplate("tpl-subsystem-row");
+            const p = fragment.querySelector(".attr-row");
+            const label = p.querySelector(".sub-label");
+            const select = p.querySelector("select");
+
+            for (const substate of subsystem.substates) {
+                select.append(new Option(substate.name, substate.name));
+            }
+
+            const selected = this.substates.get(subsystem.name);
+            if (subsystem.substates.some(substate => substate.name === selected)) {
+                select.value = selected;
+            } else {
+                const firstSubstate = subsystem.substates[0].name;
+                this.substates.set(subsystem.name, firstSubstate);
+                select.value = firstSubstate;
+            }
+
+            select.addEventListener("change", () => {
+                this.substates.set(subsystem.name, select.value);
+            });
+
+            label.innerText = subsystem.name + ":";
+            this.subsystemList.append(fragment);
+        }
+    }
+}
+
+/* ============================================================================
+   TRIGGER DATA (Full Property Editing like Subsystems + Templates + Linking)
+   ============================================================================ */
+class TriggerData {
+    static triggers = new Map();
+    static triggerBlocks = document.getElementById("triggers");
+    static triggerProps = [];
+
+    static TEMPLATES = [
+        {
+            label: "Controller Btn",
+            name: "DRIVER BTN",
+            attrs: {
+                "Button": { inputType: "text", unit: "", default: "A" },
+                "Debounce": { inputType: "number", unit: "s", default: "0.02" }
+            }
+        },
+        {
+            label: "Beam Break",
+            name: "BEAM BREAK",
+            attrs: {
+                "DIO Port": { inputType: "number", unit: "ID", default: "0" }
+            }
+        },
+        {
+            label: "At Setpoint",
+            name: "AT SETPOINT",
+            attrs: {
+                "Subsystem": { inputType: "subsystem_select", unit: "", default: "" },
+                "Tolerance": { inputType: "number", unit: "m", default: "0.02", matchSubsystemUnit: true },
+                "Hold Time": { inputType: "number", unit: "s", default: "0.1" }
+            }
+        },
+        {
+            label: "Current Spike",
+            name: "CURRENT SPIKE",
+            attrs: {
+                "Threshold": { inputType: "number", unit: "A", default: "35" },
+                "Debounce": { inputType: "number", unit: "s", default: "0.15" }
+            }
+        },
+        {
+            label: "Vision Target",
+            name: "TAG ALIGNED",
+            attrs: {
+                "Max Dist": { inputType: "number", unit: "m", default: "2.5" },
+                "Yaw Tol": { inputType: "number", unit: "deg", default: "2.0" }
+            }
+        },
+        {
+            label: "Timer Elapsed",
+            name: "STATE TIMEOUT",
+            attrs: {
+                "Duration": { inputType: "number", unit: "s", default: "1.0" }
+            }
+        }
+    ];
+
+    static initTemplates() {
+        const select = document.getElementById("triggerTemplateSelect");
+        for (let i = 0; i < TriggerData.TEMPLATES.length; i++) {
+            const tpl = TriggerData.TEMPLATES[i];
+            select.append(new Option(tpl.label, i));
+        }
+        TriggerData.onTemplateSelectChange();
+    }
+
+    static onTemplateSelectChange() {
+        const select = document.getElementById("triggerTemplateSelect");
+        const nameInput = document.getElementById("triggerTemplateName");
+        const tpl = TriggerData.TEMPLATES[Number(select.value)];
+        if (tpl && nameInput) {
+            nameInput.placeholder = toSpacedUpper(tpl.name);
+        }
+    }
+
+    static spawnSelectedTemplate() {
+        const select = document.getElementById("triggerTemplateSelect");
+        const nameInput = document.getElementById("triggerTemplateName");
+        const tpl = TriggerData.TEMPLATES[Number(select.value)];
+        if (!tpl) return;
+
+        let baseName = toSpacedUpper(nameInput.value);
+        if (!baseName) {
+            baseName = toSpacedUpper(tpl.name);
+        }
+
+        let uniqueName = baseName;
+        let counter = 1;
+        while (TriggerData.triggers.has(uniqueName)) {
+            uniqueName = `${baseName} ${++counter}`;
+        }
+        const clonedAttrs = JSON.parse(JSON.stringify(tpl.attrs));
+        new TriggerData(uniqueName, clonedAttrs);
+        nameInput.value = "";
+    }
+
+    static refreshAllSubsystemLinks() {
+        for (const trigger of TriggerData.triggers.values()) {
+            trigger.syncSubsystemSelectors();
+        }
+    }
+
+    static addTrigger() {
+        const attrs = {};
+        for (const prop of TriggerData.triggerProps) {
+            const propName = prop.name.value.trim();
+            if (propName) {
+                const meta = FRC_PROPERTY_TYPES[prop.type.value];
+                attrs[propName] = { inputType: meta.inputType, unit: meta.unit, default: "" };
+            }
+        }
+        const input = document.getElementById("triggerName");
+        try {
+            new TriggerData(input.value, attrs);
+            TriggerData.reset();
+        } catch (err) {
+            showBanner(err.message);
+        }
+    }
+
+    static addTriggerProperty() {
+        const container = cloneTemplate("tpl-property-row").firstElementChild;
+        const name = container.querySelector("input");
+        const select = container.querySelector("select");
+        for (const type of Object.keys(FRC_PROPERTY_TYPES)) {
+            select.append(new Option(type, type));
+        }
+
+        const prop = { name, type: select, container };
+        const remove = createRemoveButton(() => {
+            const index = TriggerData.triggerProps.indexOf(prop);
+            if (index !== -1) TriggerData.triggerProps.splice(index, 1);
+            container.remove();
+        }, "Remove property");
+        container.prepend(remove);
+        document.getElementById("addTrigger").append(container);
+        TriggerData.triggerProps.push(prop);
+    }
+
+    static reset() {
+        document.getElementById("triggerName").value = "";
+        for (const prop of TriggerData.triggerProps) {
+            prop.container.remove();
+        }
+        TriggerData.triggerProps = [];
+    }
+
+    constructor(name, attrs = {}) {
+        name = toSpacedUpper(name);
+        if (name === "") throw new Error("Trigger name cannot be empty.");
+        if (TriggerData.triggers.has(name)) throw new Error(`Trigger "${name}" already exists.`);
+
+        this.name = name;
+        this.type = "trigger";
+        this.attrs = attrs;
+        this.className = "trigger triggers node glass";
+        this.nodeEls = [];
+        this.nameEl = null;
+        this.details = null;
+        this.propsContainer = null;
+        this.valuesContainer = null;
+        this.subsystemSelectEl = null;
+        this.toleranceBadgeEl = null;
+        this.createElement();
+        TriggerData.triggers.set(name, this);
+    }
+
+    rename() {
+        startInlineRename(this.nameEl, this.name, (nextRaw) => {
+            const nextName = toSpacedUpper(nextRaw);
+            if (nextName === "" || nextName === this.name) return;
+            if (TriggerData.triggers.has(nextName)) {
+                showBanner(`Trigger "${nextName}" already exists.`);
+                return;
+            }
+
+            TriggerData.triggers.delete(this.name);
+            this.name = nextName;
+            TriggerData.triggers.set(nextName, this);
+
+            this.nameEl.innerText = "> " + this.name;
+            for (const node of this.nodeEls) {
+                node.refreshLabel();
+            }
+        });
+    }
+
+    syncSubsystemSelectors() {
+        if (!this.subsystemSelectEl || !this.attrs["Subsystem"]) return;
+        const subMeta = this.attrs["Subsystem"];
+        const previousVal = toSpacedUpper(subMeta.value);
+        const availableSubs = Array.from(SubsystemData.subsystems.keys());
+
+        this.subsystemSelectEl.replaceChildren();
+        if (availableSubs.length === 0) {
+            this.subsystemSelectEl.append(new Option("(NONE)", ""));
+            subMeta.value = "";
+        } else {
+            for (const subName of availableSubs) {
+                this.subsystemSelectEl.append(new Option(subName, subName));
+            }
+            if (availableSubs.includes(previousVal)) {
+                subMeta.value = previousVal;
+                this.subsystemSelectEl.value = previousVal;
+            } else {
+                subMeta.value = availableSubs[0];
+                this.subsystemSelectEl.value = availableSubs[0];
+            }
+        }
+        this.updateMatchedToleranceUnit();
+    }
+
+    updateMatchedToleranceUnit() {
+        const subName = this.attrs["Subsystem"]?.value || "";
+        const matchedUnit = getSubsystemPrimaryUnit(subName);
+        for (const meta of Object.values(this.attrs)) {
+            if (meta.matchSubsystemUnit) {
+                meta.unit = matchedUnit;
+            }
+        }
+        if (this.toleranceBadgeEl) {
+            this.toleranceBadgeEl.innerText = matchedUnit;
+        }
+    }
+
+    createElement() {
+        const body = cloneTemplate("tpl-card-expandable").firstElementChild;
+        this.el = body;
+        const div = body.querySelector(".card");
+        div.classList.add("trigger", "triggers");
+
+        const insert = body.querySelector(".insert");
+        insert.title = "Spawn Trigger Instance on Board";
+        insert.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            new Node(this);
+        };
+
+        const titleGroup = body.querySelector(".card-title-group");
+        this.nameEl = body.querySelector(".card-name");
+        this.nameEl.innerText = "> " + this.name;
+
+        titleGroup.prepend(
+            createRemoveButton(() => this.remove(), `Remove trigger ${this.name}`),
+            createRenameButton(() => this.rename(), `Rename trigger ${this.name}`)
+        );
+
+        this.details = body.querySelector("details");
+
+        // Property Manager (identical inline editing experience to Subsystems)
+        this.propsContainer = cloneTemplate("tpl-prop-manager").firstElementChild;
+        this.details.append(this.propsContainer);
+
+        // Values / Inputs Container
+        this.valuesContainer = cloneTemplate("tpl-substates-container").firstElementChild;
+        this.details.append(this.valuesContainer);
+
+        this.renderPropertiesManager();
+        this.renderPropertyInputs();
+
+        TriggerData.triggerBlocks.append(body);
+    }
+
+    renderPropertiesManager() {
+        this.propsContainer.replaceChildren();
+
+        const headerFrag = cloneTemplate("tpl-prop-manager-header");
+        headerFrag.querySelector(".prop-header-title").textContent = "PROPERTIES";
+        const addBtn = headerFrag.querySelector(".add-prop-btn");
+        addBtn.title = "Add new property to this trigger";
+        addBtn.onclick = () => this.openInlinePropertyAdder();
+        this.propsContainer.append(headerFrag);
+
+        const entries = Object.entries(this.attrs);
+        if (entries.length === 0) {
+            this.propsContainer.append(cloneTemplate("tpl-prop-empty"));
+            return;
+        }
+
+        for (const [key, meta] of entries) {
+            const rowFrag = cloneTemplate("tpl-prop-chip-row");
+            const left = rowFrag.querySelector(".prop-chip-left");
+            const label = rowFrag.querySelector(".prop-chip-label");
+            const typeSelect = rowFrag.querySelector(".prop-chip-type");
+
+            label.innerText = key;
+            left.prepend(
+                createRemoveButton(() => this.removeProperty(key), `Remove property ${key}`),
+                createRenameButton(() => this.renameProperty(key, label), `Rename property ${key}`)
+            );
+
+            for (const [typeLabel, typeMeta] of Object.entries(FRC_PROPERTY_TYPES)) {
+                const opt = new Option(
+                    typeMeta.unit ? `${typeMeta.unit} (${typeLabel.split(" ")[0]})` : typeLabel,
+                    typeLabel
+                );
+                if (typeMeta.inputType === meta.inputType && typeMeta.unit === meta.unit) {
+                    opt.selected = true;
+                }
+                typeSelect.append(opt);
+            }
+            typeSelect.addEventListener("change", () => {
+                const chosen = FRC_PROPERTY_TYPES[typeSelect.value];
+                this.attrs[key] = {
+                    ...meta,
+                    inputType: chosen.inputType,
+                    unit: chosen.unit,
+                    matchSubsystemUnit: false
+                };
+                this.renderPropertyInputs();
+            });
+
+            this.propsContainer.append(rowFrag);
+        }
+    }
+
+    openInlinePropertyAdder() {
+        const existingAdder = this.propsContainer.querySelector(".inline-prop-adder");
+        if (existingAdder) {
+            existingAdder.querySelector(".inline-prop-name").focus();
+            return;
+        }
+
+        const emptyHint = this.propsContainer.querySelector(".prop-empty-hint");
+        if (emptyHint) emptyHint.classList.add("hidden");
+
+        const { container, nameInput } = buildInlinePropAdder({
+            defaultTypeLabel: "Time / Debounce (s)",
+            existingKeys: () => Object.keys(this.attrs),
+            onConfirm: (propName, chosenTypeLabel) => {
+                const chosen = FRC_PROPERTY_TYPES[chosenTypeLabel] || { inputType: "number", unit: "s" };
+                this.attrs[propName] = {
+                    inputType: chosen.inputType,
+                    unit: chosen.unit,
+                    value: ""
+                };
+                this.renderPropertiesManager();
+                this.renderPropertyInputs();
+            },
+            onCancel: () => {
+                if (emptyHint && Object.keys(this.attrs).length === 0) {
+                    emptyHint.classList.remove("hidden");
+                }
+            }
+        });
+
+        this.propsContainer.append(container);
+        nameInput.focus();
+    }
+
+    renderPropertyInputs() {
+        this.valuesContainer.replaceChildren();
+        this.subsystemSelectEl = null;
+        this.toleranceBadgeEl = null;
+
+        for (const [key, meta] of Object.entries(this.attrs)) {
+            const fragment = cloneTemplate("tpl-attr-row");
+            const p = fragment.querySelector(".attr-row");
+            const label = p.querySelector(".attr-label");
+            const oldInput = p.querySelector("input");
+            const controlsDiv = p.querySelector(".attr-controls");
+
+            label.innerText = key + ":";
+
+            if (meta.inputType === "subsystem_select") {
+                const select = cloneTemplate("tpl-subsystem-select").firstElementChild;
+                oldInput.replaceWith(select);
+                this.subsystemSelectEl = select;
+
+                select.addEventListener("change", () => {
+                    meta.value = select.value;
+                    this.updateMatchedToleranceUnit();
+                });
+            } else {
+                oldInput.type = meta.inputType === "number" ? "number" : "text";
+                if (meta.inputType === "number") oldInput.step = "any";
+                const initialVal = meta.value !== undefined ? meta.value : (meta.default || "");
+                oldInput.value = initialVal;
+                meta.value = initialVal;
+                oldInput.addEventListener("input", () => {
+                    meta.value = oldInput.value;
+                });
+            }
+
+            if (meta.unit || meta.matchSubsystemUnit) {
+                const badge = cloneTemplate("tpl-unit-badge").firstElementChild;
+                badge.innerText = meta.unit || "";
+                if (meta.matchSubsystemUnit) {
+                    this.toleranceBadgeEl = badge;
+                }
+                controlsDiv.append(badge);
+            }
+
+            this.valuesContainer.append(fragment);
+        }
+
+        if (this.subsystemSelectEl) {
+            this.syncSubsystemSelectors();
+        }
+    }
+
+    renameProperty(oldKey, labelEl) {
+        startInlineRename(labelEl, oldKey, (rawNew) => {
+            const newKey = rawNew.trim();
+            if (!newKey || newKey === oldKey) return;
+            if (this.attrs[newKey]) {
+                showBanner(`Property "${newKey}" already exists.`);
+                return;
+            }
+
+            const updatedAttrs = {};
+            for (const [k, v] of Object.entries(this.attrs)) {
+                updatedAttrs[k === oldKey ? newKey : k] = v;
+            }
+            this.attrs = updatedAttrs;
+            this.renderPropertiesManager();
+            this.renderPropertyInputs();
+        });
+    }
+
+    removeProperty(key) {
+        delete this.attrs[key];
+        this.renderPropertiesManager();
+        this.renderPropertyInputs();
+    }
+
+    remove() {
+        for (const node of [...this.nodeEls]) {
+            node.remove();
+        }
+        this.el.remove();
+        TriggerData.triggers.delete(this.name);
+    }
+}
+
+/* ============================================================================
+   SUBSYSTEM DATA (Built-in & Custom Templates + Control Modes + Units)
+   ============================================================================ */
+class SubsystemData {
+    static subsystems = new Map();
+    static subsystemBlocks = document.getElementById("subsystems");
+    static subsystemProps = [];
+
+    static BUILTIN_TEMPLATES = [
+        {
+            label: "Elevator (m, m/s)",
+            defaultName: "ELEVATOR",
+            unitBasis: "m",
+            custom: false,
+            attrs: {
+                "Control Mode": { inputType: "control_mode", unit: "" },
+                "Position": { inputType: "mode_value", unit: "m" }
+            },
+            substates: [
+                { name: "STOWED", values: { "Control Mode": "POSITION_TRAPEZOIDAL", "Position": "0.0" } },
+                { name: "L1",     values: { "Control Mode": "POSITION_TRAPEZOIDAL", "Position": "0.35" } },
+                { name: "L2",     values: { "Control Mode": "POSITION_TRAPEZOIDAL", "Position": "0.75" } },
+                { name: "L3",     values: { "Control Mode": "POSITION_TRAPEZOIDAL", "Position": "1.20" } }
+            ]
+        },
+        {
+            label: "Arm / Pivot (deg)",
+            defaultName: "ARM",
+            unitBasis: "deg",
+            custom: false,
+            attrs: {
+                "Control Mode": { inputType: "control_mode", unit: "" },
+                "Position": { inputType: "mode_value", unit: "deg" }
+            },
+            substates: [
+                { name: "STOWED", values: { "Control Mode": "POSITION_TRAPEZOIDAL", "Position": "0" } },
+                { name: "SCORE",  values: { "Control Mode": "POSITION_TRAPEZOIDAL", "Position": "65" } }
+            ]
+        },
+        {
+            label: "Flywheel (rot, RPM)",
+            defaultName: "FLYWHEEL",
+            unitBasis: "rot_rpm",
+            custom: false,
+            attrs: {
+                "Control Mode": { inputType: "control_mode", unit: "" },
+                "Velocity": { inputType: "mode_value", unit: "RPM" }
+            },
+            substates: [
+                { name: "OFF",   values: { "Control Mode": "NEUTRAL", "Velocity": "0" } },
+                { name: "IDLE",  values: { "Control Mode": "VELOCITY_VOLTAGE", "Velocity": "1500" } },
+                { name: "SHOOT", values: { "Control Mode": "VELOCITY_TORQUE_CURRENT_FOC", "Velocity": "4500" } }
+            ]
+        },
+        {
+            label: "Intake Roller (rot, RPM)",
+            defaultName: "INTAKE",
+            unitBasis: "rot_rpm",
+            custom: false,
+            attrs: {
+                "Control Mode": { inputType: "control_mode", unit: "" },
+                "Value": { inputType: "mode_value", unit: "V" }
+            },
+            substates: [
+                { name: "OFF",     values: { "Control Mode": "NEUTRAL", "Value": "0" } },
+                { name: "INTAKE",  values: { "Control Mode": "VOLTAGE", "Value": "8.0" } },
+                { name: "OUTTAKE", values: { "Control Mode": "VOLTAGE", "Value": "-6.0" } }
+            ]
+        },
+        {
+            label: "Generic Subsystem",
+            defaultName: "SUBSYSTEM",
+            unitBasis: "rot",
+            custom: false,
+            attrs: {
+                "Control Mode": { inputType: "control_mode", unit: "" },
+                "Value": { inputType: "mode_value", unit: "V" }
+            },
+            substates: [
+                { name: "OFF",    values: { "Control Mode": "NEUTRAL", "Value": "0" } },
+                { name: "ACTIVE", values: { "Control Mode": "VOLTAGE", "Value": "6.0" } }
+            ]
+        }
+    ];
+
+    static templates = [];
+
+    static loadCustomTemplatesFromStorage() {
+        try {
+            const raw = localStorage.getItem("staticvoid_subsystem_templates");
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+
+    static saveCustomTemplatesToStorage() {
+        try {
+            const customOnly = SubsystemData.templates.filter(t => t.custom);
+            localStorage.setItem("staticvoid_subsystem_templates", JSON.stringify(customOnly));
+        } catch {
+            // Ignore storage errors if private mode restricts localStorage
+        }
+    }
+
+    static initTemplates() {
+        const propTypeSelect = document.getElementById("newTplPropType");
+        propTypeSelect.replaceChildren();
+        for (const type of Object.keys(FRC_PROPERTY_TYPES)) {
+            propTypeSelect.append(new Option(type, type));
+        }
+        propTypeSelect.value = "Setpoint / Value";
+
+        SubsystemData.templates = [
+            ...SubsystemData.BUILTIN_TEMPLATES,
+            ...SubsystemData.loadCustomTemplatesFromStorage()
+        ];
+        SubsystemData.renderTemplateSelect(0);
+    }
+
+    static renderTemplateSelect(selectedIndex = 0) {
+        const select = document.getElementById("subsystemTemplateSelect");
+        select.replaceChildren();
+        SubsystemData.templates.forEach((tpl, idx) => {
+            const suffix = tpl.custom ? " [Custom]" : "";
+            select.append(new Option(tpl.label + suffix, idx));
+        });
+        select.value = String(Math.min(selectedIndex, SubsystemData.templates.length - 1));
+        SubsystemData.onTemplateSelectChange();
+    }
+
+    static onTemplateSelectChange() {
+        const select = document.getElementById("subsystemTemplateSelect");
+        const tpl = SubsystemData.templates[Number(select.value)];
+        if (!tpl) return;
+
+        document.getElementById("templateUnitBasis").value = tpl.unitBasis || "rot";
+        document.getElementById("templateSubsystemName").placeholder = toSpacedUpper(tpl.defaultName || "SUBSYSTEM");
+        const delBtn = document.getElementById("deleteSubTemplateBtn");
+        delBtn.classList.toggle("visible", Boolean(tpl.custom));
+    }
+
+    static deleteSelectedTemplate() {
+        const select = document.getElementById("subsystemTemplateSelect");
+        const idx = Number(select.value);
+        const tpl = SubsystemData.templates[idx];
+        if (!tpl || !tpl.custom) return;
+
+        SubsystemData.templates.splice(idx, 1);
+        SubsystemData.saveCustomTemplatesToStorage();
+        SubsystemData.renderTemplateSelect(0);
+    }
+
+    static createCustomTemplateFromBuilder() {
+        const label = document.getElementById("newTplLabel").value.trim();
+        const defaultName = toSpacedUpper(document.getElementById("newTplSubName").value.trim() || label || "CUSTOM SUB");
+        const unitBasis = document.getElementById("newTplBasis").value || "m";
+        const propName = document.getElementById("newTplPropName").value.trim() || "Position";
+        const propTypeLabel = document.getElementById("newTplPropType").value;
+        const propMeta = FRC_PROPERTY_TYPES[propTypeLabel] || { inputType: "mode_value", unit: "m" };
+
+        const rawSubstates = document.getElementById("newTplSubstates").value
+            .split(",")
+            .map(s => toSpacedUpper(s))
+            .filter(Boolean);
+        const substateNames = rawSubstates.length > 0 ? rawSubstates : ["STOWED", "ACTIVE"];
+
+        const attrs = {
+            "Control Mode": { inputType: "control_mode", unit: "" },
+            [propName]: { inputType: propMeta.inputType, unit: propMeta.unit }
+        };
+
+        const substates = substateNames.map((stName, i) => ({
+            name: stName,
+            values: {
+                "Control Mode": i === 0 ? "NEUTRAL" : "POSITION_TRAPEZOIDAL",
+                [propName]: "0"
+            }
+        }));
+
+        const newTpl = {
+            label: label || `${defaultName} (${unitBasis})`,
+            defaultName,
+            unitBasis,
+            custom: true,
+            attrs,
+            substates
+        };
+
+        SubsystemData.templates.push(newTpl);
+        SubsystemData.saveCustomTemplatesToStorage();
+        SubsystemData.renderTemplateSelect(SubsystemData.templates.length - 1);
+
+        document.getElementById("newTplLabel").value = "";
+        document.getElementById("newTplSubName").value = "";
+        showBanner(`Saved template "${newTpl.label}"`, true);
+    }
+
+    static spawnSelectedTemplate() {
+        const select = document.getElementById("subsystemTemplateSelect");
+        const tpl = SubsystemData.templates[Number(select.value)];
+        if (!tpl) return;
+
+        const nameInput = document.getElementById("templateSubsystemName");
+        const basisSelect = document.getElementById("templateUnitBasis");
+        const basis = basisSelect.value || tpl.unitBasis || "rot";
+
+        let baseName = toSpacedUpper(nameInput.value);
+        if (!baseName) {
+            baseName = toSpacedUpper(tpl.defaultName || "SUBSYSTEM");
+        }
+        let uniqueName = baseName;
+        let counter = 1;
+        while (SubsystemData.subsystems.has(uniqueName)) {
+            uniqueName = `${baseName} ${++counter}`;
+        }
+
+        const clonedAttrs = JSON.parse(JSON.stringify(tpl.attrs));
+        const sub = new SubsystemData(uniqueName, clonedAttrs, false, basis);
+        for (const st of tpl.substates) {
+            sub.addSubstate(st.name, { ...st.values });
+        }
+        nameInput.value = "";
+    }
+
+    static addSubsystem() {
+        const attrs = {};
+        for (const prop of SubsystemData.subsystemProps) {
+            const propName = prop.name.value.trim();
+            if (propName) {
+                const meta = FRC_PROPERTY_TYPES[prop.type.value];
+                attrs[propName] = { inputType: meta.inputType, unit: meta.unit };
+            }
+        }
+        const input = document.getElementById("subsystemName");
+        try {
+            new SubsystemData(input.value, attrs, true, "rot");
+            SubsystemData.reset();
+        } catch (err) {
+            showBanner(err.message);
+        }
+    }
+
+    static addSubsystemProperty() {
+        const container = cloneTemplate("tpl-property-row").firstElementChild;
+        const name = container.querySelector("input");
+        const select = container.querySelector("select");
+        for (const type of Object.keys(FRC_PROPERTY_TYPES)) {
+            select.append(new Option(type, type));
+        }
+
+        const prop = { name, type: select, container };
+        const remove = createRemoveButton(() => {
+            const index = SubsystemData.subsystemProps.indexOf(prop);
+            if (index !== -1) SubsystemData.subsystemProps.splice(index, 1);
+            container.remove();
+        }, "Remove property");
+        container.prepend(remove);
+        document.getElementById("addSubsystem").append(container);
+        SubsystemData.subsystemProps.push(prop);
+    }
+
+    static reset() {
+        document.getElementById("subsystemName").value = "";
+        for (const prop of SubsystemData.subsystemProps) {
+            prop.container.remove();
+        }
+        SubsystemData.subsystemProps = [];
+    }
+
+    constructor(name, attrs = {}, addDefaultSubstate = true, unitBasis = "rot") {
+        name = toSpacedUpper(name);
+        if (name === "") throw new Error("Subsystem name cannot be empty.");
+        if (SubsystemData.subsystems.has(name)) throw new Error(`Subsystem "${name}" already exists.`);
+
+        this.name = name;
+        this.type = "subsystem";
+        this.unitBasis = unitBasis;
+        this.attrs = attrs;
+        this.substates = [];
+        this.details = null;
+        this.propsContainer = null;
+        this.substatesContainer = null;
+        this.nameEl = null;
+        this.createElement();
+        SubsystemData.subsystems.set(name, this);
+        if (addDefaultSubstate) {
+            this.addSubstate("DEFAULT");
+        }
+        TriggerData.refreshAllSubsystemLinks();
+    }
+
+    saveAsTemplate() {
+        const label = `${this.name} (${this.unitBasis})`;
+        const tpl = {
+            label,
+            defaultName: this.name,
+            unitBasis: this.unitBasis || "rot",
+            custom: true,
+            attrs: JSON.parse(JSON.stringify(this.attrs)),
+            substates: this.substates.map(st => ({
+                name: st.name,
+                values: { ...st.values }
+            }))
+        };
+
+        SubsystemData.templates.push(tpl);
+        SubsystemData.saveCustomTemplatesToStorage();
+        SubsystemData.renderTemplateSelect(SubsystemData.templates.length - 1);
+        showBanner(`Saved "${label}" to templates`, true);
+    }
+
+    rename() {
+        startInlineRename(this.nameEl, this.name, (nextRaw) => {
+            const nextName = toSpacedUpper(nextRaw);
+            if (nextName === "" || nextName === this.name) return;
+            if (SubsystemData.subsystems.has(nextName)) {
+                showBanner(`Subsystem "${nextName}" already exists.`);
+                return;
+            }
+
+            const oldName = this.name;
+            SubsystemData.subsystems.delete(oldName);
+            this.name = nextName;
+            SubsystemData.subsystems.set(nextName, this);
+
+            for (const state of StateData.states.values()) {
+                if (state.substates.has(oldName)) {
+                    const chosen = state.substates.get(oldName);
+                    state.substates.delete(oldName);
+                    state.substates.set(nextName, chosen);
+                }
+            }
+
+            for (const trigger of TriggerData.triggers.values()) {
+                if (trigger.attrs["Subsystem"]?.value === oldName) {
+                    trigger.attrs["Subsystem"].value = nextName;
+                }
+            }
+
+            this.nameEl.innerText = "> " + this.name;
+            StateData.refreshAll();
+            TriggerData.refreshAllSubsystemLinks();
+        });
+    }
+
+    createElement() {
+        const body = cloneTemplate("tpl-card-expandable").firstElementChild;
+        this.el = body;
+        const div = body.querySelector(".card");
+        div.classList.add("subsystem", "subsystems");
+        body.querySelector(".insert").remove();
+
+        const titleGroup = body.querySelector(".card-title-group");
+        this.nameEl = body.querySelector(".card-name");
+        this.nameEl.innerText = "> " + this.name;
+
+        const saveTplBtn = cloneTemplate("tpl-save-template-button").firstElementChild;
+        saveTplBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.saveAsTemplate();
+        });
+
+        titleGroup.prepend(
+            createRemoveButton(() => this.remove(), `Remove subsystem ${this.name}`),
+            createRenameButton(() => this.rename(), `Rename subsystem ${this.name}`),
+            saveTplBtn
+        );
+
+        this.details = body.querySelector("details");
+
+        // Properties Management Section
+        this.propsContainer = cloneTemplate("tpl-prop-manager").firstElementChild;
+        this.details.append(this.propsContainer);
+        this.renderPropertiesManager();
+
+        // Add Substate Row
+        const addRow = cloneTemplate("tpl-substate-add");
+        const nameInput = addRow.querySelector(".substate-input");
+        addRow.querySelector(".add-substate").onclick = () => {
+            try {
+                this.addSubstate(nameInput.value);
+                nameInput.value = "";
+            } catch (err) {
+                showBanner(err.message);
+            }
+        };
+        this.details.append(addRow);
+
+        // Substates Container
+        this.substatesContainer = cloneTemplate("tpl-substates-container").firstElementChild;
+        this.details.append(this.substatesContainer);
+
+        SubsystemData.subsystemBlocks.append(body);
+    }
+
+    renderPropertiesManager() {
+        this.propsContainer.replaceChildren();
+
+        const basisFrag = cloneTemplate("tpl-unit-basis-row");
+        const basisSelect = basisFrag.querySelector(".unit-basis-select");
+        basisSelect.value = this.unitBasis || "rot";
+        basisSelect.addEventListener("change", () => {
+            this.unitBasis = basisSelect.value;
+            this.rerenderAllSubstates();
+            TriggerData.refreshAllSubsystemLinks();
+        });
+        this.propsContainer.append(basisFrag);
+
+        const headerFrag = cloneTemplate("tpl-prop-manager-header");
+        headerFrag.querySelector(".prop-header-title").textContent = "DOF / PROPERTIES";
+        const addBtn = headerFrag.querySelector(".add-prop-btn");
+        addBtn.title = "Add new property to this subsystem";
+        addBtn.onclick = () => this.openInlinePropertyAdder();
+        this.propsContainer.append(headerFrag);
+
+        const entries = Object.entries(this.attrs);
+        if (entries.length === 0) {
+            this.propsContainer.append(cloneTemplate("tpl-prop-empty"));
+            return;
+        }
+
+        for (const [key, meta] of entries) {
+            const rowFrag = cloneTemplate("tpl-prop-chip-row");
+            const left = rowFrag.querySelector(".prop-chip-left");
+            const label = rowFrag.querySelector(".prop-chip-label");
+            const typeSelect = rowFrag.querySelector(".prop-chip-type");
+
+            label.innerText = key;
+            left.prepend(
+                createRemoveButton(() => this.removeProperty(key), `Remove property ${key}`),
+                createRenameButton(() => this.renameProperty(key, label), `Rename property ${key}`)
+            );
+
+            for (const [typeLabel, typeMeta] of Object.entries(FRC_PROPERTY_TYPES)) {
+                const opt = new Option(
+                    typeMeta.unit ? `${typeMeta.unit} (${typeLabel.split(" ")[0]})` : typeLabel,
+                    typeLabel
+                );
+                if (typeMeta.inputType === meta.inputType && (typeMeta.unit === meta.unit || meta.inputType === "mode_value")) {
+                    opt.selected = true;
+                }
+                typeSelect.append(opt);
+            }
+            typeSelect.addEventListener("change", () => {
+                const chosen = FRC_PROPERTY_TYPES[typeSelect.value];
+                this.attrs[key] = { inputType: chosen.inputType, unit: chosen.unit };
+                this.rerenderAllSubstates();
+                TriggerData.refreshAllSubsystemLinks();
+            });
+
+            this.propsContainer.append(rowFrag);
+        }
+    }
+
+    openInlinePropertyAdder() {
+        const existingAdder = this.propsContainer.querySelector(".inline-prop-adder");
+        if (existingAdder) {
+            existingAdder.querySelector(".inline-prop-name").focus();
+            return;
+        }
+
+        const emptyHint = this.propsContainer.querySelector(".prop-empty-hint");
+        if (emptyHint) emptyHint.classList.add("hidden");
+
+        const basis = UNIT_BASIS_MAP[this.unitBasis || "rot"] || UNIT_BASIS_MAP["m"];
+        const defaultTypeByPos = {
+            "m": "Distance (m)",
+            "cm": "Distance (cm)",
+            "in": "Distance (in)",
+            "rot": "Rotations (rot)",
+            "deg": "Angle (deg)"
+        }[basis.pos] || "Distance (m)";
+
+        const { container, nameInput } = buildInlinePropAdder({
+            defaultTypeLabel: defaultTypeByPos,
+            existingKeys: () => Object.keys(this.attrs),
+            onConfirm: (propName, chosenTypeLabel) => {
+                const chosen = FRC_PROPERTY_TYPES[chosenTypeLabel] || { inputType: "number", unit: "m" };
+                this.attrs[propName] = { inputType: chosen.inputType, unit: chosen.unit };
+                for (const substate of this.substates) {
+                    if (substate.values[propName] === undefined) {
+                        substate.values[propName] = "";
+                    }
+                }
+                this.renderPropertiesManager();
+                this.rerenderAllSubstates();
+                TriggerData.refreshAllSubsystemLinks();
+            },
+            onCancel: () => {
+                if (emptyHint && Object.keys(this.attrs).length === 0) {
+                    emptyHint.classList.remove("hidden");
+                }
+            }
+        });
+
+        this.propsContainer.append(container);
+        nameInput.focus();
+    }
+
+    renameProperty(oldKey, labelEl) {
+        startInlineRename(labelEl, oldKey, (rawNew) => {
+            const newKey = rawNew.trim();
+            if (!newKey || newKey === oldKey) return;
+            if (this.attrs[newKey]) {
+                showBanner(`Property "${newKey}" already exists.`);
+                return;
+            }
+
+            const updatedAttrs = {};
+            for (const [k, v] of Object.entries(this.attrs)) {
+                updatedAttrs[k === oldKey ? newKey : k] = v;
+            }
+            this.attrs = updatedAttrs;
+
+            for (const substate of this.substates) {
+                if (Object.prototype.hasOwnProperty.call(substate.values, oldKey)) {
+                    substate.values[newKey] = substate.values[oldKey];
+                    delete substate.values[oldKey];
+                }
+            }
+
+            this.renderPropertiesManager();
+            this.rerenderAllSubstates();
+        });
+    }
+
+    removeProperty(key) {
+        delete this.attrs[key];
+        for (const substate of this.substates) {
+            delete substate.values[key];
+        }
+        this.renderPropertiesManager();
+        this.rerenderAllSubstates();
+        TriggerData.refreshAllSubsystemLinks();
+    }
+
+    rerenderAllSubstates() {
+        this.substatesContainer.replaceChildren();
+        for (const substate of this.substates) {
+            this.createSubstateElement(substate);
+        }
+    }
+
+    addSubstate(name, presetValues = {}) {
+        name = toSpacedUpper(name);
+        if (name === "") throw new Error("Substate name cannot be empty.");
+        if (this.substates.some(substate => substate.name === name)) {
+            throw new Error(`Substate "${name}" already exists on ${this.name}.`);
+        }
+
+        const substate = { name, values: { ...presetValues }, el: null, nameEl: null };
+        this.substates.push(substate);
+        this.createSubstateElement(substate);
+        StateData.refreshAll();
+        TriggerData.refreshAllSubsystemLinks();
+    }
+
+    renameSubstate(substate) {
+        startInlineRename(substate.nameEl, substate.name, (nextRaw) => {
+            const nextName = toSpacedUpper(nextRaw);
+            if (nextName === "" || nextName === substate.name) return;
+            if (this.substates.some(s => s.name === nextName)) {
+                showBanner(`Substate "${nextName}" already exists.`);
+                return;
+            }
+
+            const oldName = substate.name;
+            substate.name = nextName;
+            substate.nameEl.innerText = "> " + nextName;
+
+            for (const state of StateData.states.values()) {
+                if (state.substates.get(this.name) === oldName) {
+                    state.substates.set(this.name, nextName);
+                }
+            }
+            StateData.refreshAll();
+        });
+    }
+
+    createSubstateElement(substate) {
+        const details = cloneTemplate("tpl-substate").firstElementChild;
+        substate.el = details;
+
+        const titleGroup = details.querySelector(".card-title-group");
+        substate.nameEl = details.querySelector(".substate-name");
+        substate.nameEl.innerText = "> " + substate.name;
+
+        const controls = [];
+        if (this.substates.length > 1 || substate.name !== "DEFAULT") {
+            controls.push(createRemoveButton(
+                () => this.removeSubstate(substate),
+                `Remove substate ${substate.name}`
+            ));
+        }
+        controls.push(createRenameButton(
+            () => this.renameSubstate(substate),
+            `Rename substate ${substate.name}`
+        ));
+        titleGroup.prepend(...controls);
+
+        const modePropKey = Object.keys(this.attrs).find(
+            k => this.attrs[k].inputType === "control_mode"
+        );
+        const currentModeKey = modePropKey
+            ? (substate.values[modePropKey] || "VOLTAGE")
+            : "VOLTAGE";
+
+        const dynamicValueWidgets = [];
+
+        const syncModeWidgets = (selectedModeKey) => {
+            const modeSpec = CONTROL_MODES[selectedModeKey] || CONTROL_MODES["VOLTAGE"];
+            const unitStr = getControlModeUnit(selectedModeKey, this.unitBasis);
+            for (const widget of dynamicValueWidgets) {
+                widget.input.disabled = modeSpec.disabled;
+                widget.input.classList.toggle("disabled-mode", modeSpec.disabled);
+                if (modeSpec.disabled) {
+                    widget.input.value = "0";
+                    substate.values[widget.key] = "0";
+                }
+                widget.badge.innerText = unitStr || "neutral";
+            }
+            TriggerData.refreshAllSubsystemLinks();
+        };
+
+        for (const [key, meta] of Object.entries(this.attrs)) {
+            const fragment = cloneTemplate("tpl-attr-row");
+            const p = fragment.querySelector(".attr-row");
+            const label = p.querySelector(".attr-label");
+            const oldInput = p.querySelector("input");
+            const controlsDiv = p.querySelector(".attr-controls");
+
+            label.innerText = key + ":";
+
+            if (meta.inputType === "control_mode") {
+                const modeSelect = cloneTemplate("tpl-control-mode-select").firstElementChild;
+
+                for (const [mKey, mSpec] of Object.entries(CONTROL_MODES)) {
+                    modeSelect.append(new Option(mSpec.label, mKey));
+                }
+
+                const initMode = substate.values[key] && CONTROL_MODES[substate.values[key]]
+                    ? substate.values[key]
+                    : "VOLTAGE";
+                substate.values[key] = initMode;
+                modeSelect.value = initMode;
+
+                modeSelect.addEventListener("change", () => {
+                    substate.values[key] = modeSelect.value;
+                    syncModeWidgets(modeSelect.value);
+                });
+
+                oldInput.replaceWith(modeSelect);
+            } else if (meta.inputType === "mode_value") {
+                oldInput.type = "number";
+                oldInput.step = "any";
+                if (substate.values[key] !== undefined) {
+                    oldInput.value = substate.values[key];
+                } else {
+                    substate.values[key] = oldInput.value;
+                }
+                oldInput.addEventListener("input", () => {
+                    substate.values[key] = oldInput.value;
+                });
+
+                const badge = cloneTemplate("tpl-unit-badge").firstElementChild;
+                controlsDiv.append(badge);
+                dynamicValueWidgets.push({ key, input: oldInput, badge });
+            } else {
+                oldInput.type = meta.inputType || "number";
+                oldInput.step = "any";
+                if (substate.values[key] !== undefined) {
+                    oldInput.value = substate.values[key];
+                } else {
+                    substate.values[key] = oldInput.value;
+                }
+
+                oldInput.addEventListener("input", () => {
+                    substate.values[key] = oldInput.value;
+                });
+
+                if (meta.unit) {
+                    const badge = cloneTemplate("tpl-unit-badge").firstElementChild;
+                    badge.innerText = meta.unit;
+                    controlsDiv.append(badge);
+                }
+            }
+
+            details.append(fragment);
+        }
+
+        if (dynamicValueWidgets.length > 0) {
+            syncModeWidgets(currentModeKey);
+        }
+
+        this.substatesContainer.append(details);
+    }
+
+    removeSubstate(substate) {
+        if (this.substates.length <= 1) {
+            showBanner("Subsystem must retain at least one substate.");
+            return;
+        }
+        substate.el.remove();
+        this.substates.splice(this.substates.indexOf(substate), 1);
+        StateData.refreshAll();
+        TriggerData.refreshAllSubsystemLinks();
+    }
+
+    remove() {
+        this.el.remove();
+        SubsystemData.subsystems.delete(this.name);
+        StateData.refreshAll();
+        TriggerData.refreshAllSubsystemLinks();
+    }
+}
+
+/* ============================================================================
+   INITIALIZATION & DEFAULT ELEVATOR EXAMPLE SETUP
+   ============================================================================ */
+TriggerData.initTemplates();
+SubsystemData.initTemplates();
+
+new StateData("IDLE");
+new StateData("ACTIVE");
+new TriggerData("ACTION BTN", { "Button": { inputType: "text", unit: "", default: "RT" } });
+
+// Spawn default Elevator subsystem from the first preset (m, m/s units + Position property)
+SubsystemData.spawnSelectedTemplate();
+
+function exportJava() {
+    showExport();
+
+    const subsystems = Array.from(SubsystemData.subsystems.values()).map((subsystem) => ({
+        name: toScreaming(subsystem.name),
+        unitBasis: subsystem.unitBasis || "rot",
+        properties: Object.entries(subsystem.attrs).map(([prop, meta]) => ({
+            name: prop,
+            type: meta.inputType,
+            unit: meta.inputType === "mode_value" ? "dynamic_control_mode" : (meta.unit || null)
+        })),
+        substates: subsystem.substates.map((substate) => {
+            const modePropKey = Object.keys(subsystem.attrs).find(
+                k => subsystem.attrs[k].inputType === "control_mode"
+            );
+            const activeMode = modePropKey ? (substate.values[modePropKey] || "VOLTAGE") : "VOLTAGE";
+
+            return {
+                name: toScreaming(substate.name),
+                values: Object.entries(substate.values).map(([property, value]) => {
+                    const propMeta = subsystem.attrs[property];
+                    let resolvedUnit = propMeta?.unit || null;
+                    if (propMeta?.inputType === "mode_value") {
+                        resolvedUnit = getControlModeUnit(activeMode, subsystem.unitBasis) || null;
+                    }
+                    return {
+                        property,
+                        value: value === "" ? null : (isNaN(Number(value)) ? value : Number(value)),
+                        unit: resolvedUnit
+                    };
+                })
+            };
+        })
+    }));
+
+    const states = Array.from(StateData.states.values()).map((state) => ({
+        name: toScreaming(state.name),
+        substates: Array.from(state.substates.entries()).map(([subName, substateName]) => ({
+            subsystem: toScreaming(subName),
+            substate: toScreaming(substateName)
+        }))
+    }));
+
+    const triggers = Array.from(TriggerData.triggers.values()).map((trigger) => ({
+        name: toScreaming(trigger.name),
+        attributes: Object.fromEntries(
+            Object.entries(trigger.attrs).map(([k, meta]) => [
+                k,
+                {
+                    value: meta.inputType === "subsystem_select"
+                        ? toScreaming(meta.value ?? "")
+                        : (meta.value ?? meta.default ?? ""),
+                    unit: meta.unit || null
+                }
+            ])
+        )
+    }));
+
+    const nodes = [];
+    const transitions = [];
+    for (const obj of graphObjects.values()) {
+        if (obj instanceof Node) {
+            const nodeEntry = {
+                id: obj.id,
+                type: obj.data.type,
+                name: toScreaming(obj.data.name)
+            };
+            if (obj.data.type === "trigger") {
+                nodeEntry.inverted = obj.isInverted;
+            }
+            nodes.push(nodeEntry);
+        } else if (obj instanceof Arrow) {
+            transitions.push({
+                from: obj.startNodeId,
+                to: obj.endNodeId
+            });
+        }
+    }
+
+    document.getElementById("export").innerText = JSON.stringify(
+        { subsystems, states, triggers, graph: { nodes, transitions } },
+        null,
+        2
+    );
+}
+
+function copyExportJson() {
+    const text = document.getElementById("export").innerText;
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    document.body.removeChild(textarea);
+    const btn = document.getElementById("copyExportBtn");
+    btn.innerText = "COPIED!";
+    setTimeout(() => { btn.innerText = "COPY JSON"; }, 1500);
+}
+
+function hideExport() {
+    document.querySelector(".dialogue").classList.add("hidden");
+}
+
+function showExport() {
+    document.querySelector(".dialogue").classList.remove("hidden");
+}
+        </script>
+    </body>
+</html>
