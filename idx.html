@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en" class="adaptive">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Monophonic FSM editor</title>
+        <link rel="preconnect" href="https://googleapis.com">
+        <link rel="preconnect" href="https://gstatic.com" crossorigin>
+        <link href="https://googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="g.css">
+    </head>
+    <body>
+        <div class="nav" id="nav">
+            <span>M O N O P H O N I C</span>
+            <div class="nav-actions history-controls">
+                <button type="button" id="undoBtn" onclick="undoProject()" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
+                <button type="button" id="redoBtn" onclick="redoProject()" title="Redo (Ctrl/Cmd+Y)" disabled>&#8631; REDO</button>
+            </div>
+            <div id="statusBanner" class="inline-banner">
+                <span id="statusBannerText"></span>
+                <button type="button" class="icon-btn inline-banner-close" onclick="hideBanner()">&times;</button>
+            </div>
+        </div>
+        <div class="main">
+            <div class="side left-side" id="leftSide">
+                <div class="side-header">
+                    <span class="side-header-title">STATES &amp; LOGIC</span>
+                    <button type="button" class="side-collapse-btn" id="toggleLeftSide" title="Collapse left panel" aria-label="Collapse left panel">&laquo;</button>
+                </div>
+                <div class="side-collapsed-tab" id="expandLeftTab" title="Expand States &amp; Logic panel">STATES &amp; LOGIC</div>
+                <div class="side-content">
+                    <details class="selection states" id="states" open>
+                        <summary class="selection-summary glass">states</summary>
+                        <div class="selection-body">
+                            <div id="addState" class="state states glass no-active">
+                                <div class="leftright">Add State <button type="button" class="form-btn" onclick="StateData.addState()">==&gt;</button></div>
+                                <div class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name"></div>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="selection triggers" id="triggers" open>
+                        <summary class="selection-summary glass">triggers &amp; logic</summary>
+                        <div class="selection-body">
+                            <div id="addTrigger" class="trigger triggers glass form-card-mb no-active">
+                                <div class="leftright">Add Trigger <button type="button" class="form-btn" onclick="TriggerData.addTrigger()">==&gt;</button></div>
+                                <div class="leftright">Name: <input id="triggerName" class="form-input-65" type="text" placeholder="name"></div><hr>
+                                <div class="leftright">Add Property: <button type="button" class="form-btn" onclick="TriggerData.addTriggerProperty()">+</button></div> 
+                            </div>
+
+                            <div id="triggerTemplateBlock" class="trigger triggers glass form-card-mb">
+                                <div class="leftright">Trigger Template <button type="button" class="form-btn" onclick="TriggerData.spawnSelectedTemplate()">==&gt;</button></div>
+                                <div class="leftright">Preset: <select id="triggerTemplateSelect" class="form-input-65" onchange="TriggerData.onTemplateSelectChange()"></select></div>
+                                <div class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN"></div>
+                            </div>
+
+                            <div class="not-block not-gate glass no-active">
+                                <div class="leftright">
+                                    <span>NOT (!)</span>
+                                    <button type="button" class="form-btn" onclick="NotBlock.spawn()">==&gt;</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <div class="theme-section">
+                        <hr />
+                        <div class="switch-row">
+                            <label class="theme-switch">
+                                <input type="checkbox" id="theme-toggle" aria-label="Toggle dark mode">
+                                <span class="slider">
+                                    <span>☀️</span>
+                                    <span>🌙</span>
+                                </span>
+                            </label>
+                            <label class="style-switch" title="Original (glass) style or flat style">
+                                <input type="checkbox" id="style-toggle" aria-label="Toggle flat style">
+                                <span class="slider">
+                                    <span>🫧</span>
+                                    <span>⬜</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="container">
+                <div class="board workspace-board" id="board">
+                    <svg id="edges">
+                        <defs>
+                            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+                                <path d="M0 0L10 5L0 10z"/>
+                            </marker>
+                        </defs>
+                    </svg>
+                </div>
+            </div>
+
+            <div class="side right-side" id="rightSide">
+                <div class="side-header">
+                    <button type="button" class="side-collapse-btn" id="toggleRightSide" title="Collapse right panel" aria-label="Collapse right panel">&raquo;</button>
+                    <span class="side-header-title">SUBSYSTEMS &amp; SAVES</span>
+                </div>
+                <div class="side-collapsed-tab" id="expandRightTab" title="Expand Subsystems &amp; Saves panel">SUBSYSTEMS &amp; SAVES</div>
+                <div class="side-content">
+                    <details class="selection subsystems" id="subsystems" open>
+                        <summary class="selection-summary glass">subsystems</summary>
+                        <div class="selection-body">
+                            <div id="addSubsystem" class="subsystem subsystems glass form-card-mb no-active">
+                                <div class="leftright">Add Subsystem <button type="button" class="form-btn" onclick="SubsystemData.addSubsystem()">==&gt;</button></div>
+                                <div class="leftright">Name: <input id="subsystemName" class="form-input-60" type="text" placeholder="name"></div><hr>
+                                <div class="leftright">Add Property: <button type="button" class="form-btn" onclick="SubsystemData.addSubsystemProperty()">+</button></div>
+                            </div>
+                            <div id="subsystemTemplateBlock" class="subsystem subsystems glass">
+                                <div class="leftright">
+                                    <span>Subsystem Template</span>
+                                    <div class="sub-tpl-actions">
+                                        <button type="button" id="deleteSubTemplateBtn" class="icon-btn sub-tpl-delete-btn" title="Delete custom template" onclick="SubsystemData.deleteSelectedTemplate()">&times;</button>
+                                        <button type="button" class="form-btn" onclick="SubsystemData.spawnSelectedTemplate()">==&gt;</button>
+                                    </div>
+                                </div>
+                                <div class="leftright">Preset: <select id="subsystemTemplateSelect" class="form-input-65" onchange="SubsystemData.onTemplateSelectChange()"></select></div>
+                                <div class="leftright form-row-mt">Name: <input id="templateSubsystemName" class="form-input-65" type="text" placeholder="ELEVATOR"></div>
+                                <div class="leftright form-row-mt">Unit Basis: <select id="templateUnitBasis" class="form-input-65">
+                                    <option value="m">Linear (m, m/s)</option>
+                                    <option value="cm">Linear (cm, cm/s)</option>
+                                    <option value="in">Linear (in, in/s)</option>
+                                    <option value="rot">Rotations (rot, rps)</option>
+                                    <option value="rot_rpm">Rotations (rot, RPM)</option>
+                                    <option value="deg">Angular (deg, deg/s)</option>
+                                </select></div> 
+                                <details class="tpl-creator-details subsystem subsystems glass">
+                                    <summary class="tpl-creator-summary">Create New Template</summary>
+                                    <div class="tpl-creator-body">
+                                        <div class="leftright">Label: <input id="newTplLabel" class="tpl-creator-input-65" type="text" placeholder="e.g. Elevator (m)"></div>
+                                        <div class="leftright form-row-mt">Default Name: <input id="newTplSubName" class="tpl-creator-input-55" type="text" placeholder="ELEVATOR"></div>
+                                        <div class="leftright form-row-mt">Unit Basis: <select id="newTplBasis" class="tpl-creator-input-60">
+                                            <option value="m">Linear (m, m/s)</option>
+                                            <option value="cm">Linear (cm, cm/s)</option>
+                                            <option value="in">Linear (in, in/s)</option>
+                                            <option value="rot">Rotations (rot, rps)</option>
+                                            <option value="rot_rpm">Rotations (rot, RPM)</option>
+                                            <option value="deg">Angular (deg, deg/s)</option>
+                                        </select></div>
+                                        <div class="leftright form-row-mt">Prop Name: <input id="newTplPropName" class="tpl-creator-input-58" type="text" value="Position"></div>
+                                        <div class="leftright form-row-mt">Prop Type: <select id="newTplPropType" class="tpl-creator-input-60"></select></div>
+                                        <div class="leftright form-row-mt">Substates: <input id="newTplSubstates" class="tpl-creator-input-60" type="text" value="STOWED, L1, L2, L3" title="Comma-separated substate names"></div>
+                                        <div class="tpl-creator-footer">
+                                            <button type="button" class="tpl-creator-save-btn" onclick="SubsystemData.createCustomTemplateFromBuilder()">Save Template</button>
+                                        </div>
+                                    </div>
+                                </details>
+                            </div>
+                        </div>  
+                    </details>
+                    <details class="selection saves" open>
+                        <summary class="selection-summary glass">SAVES</summary>
+                        <div class="selection-body project-controls">
+                            <div class="save saves glass">
+                                <div class="project-row">
+                                    <label for="projectName">Project Name</label>
+                                    <input id="projectName" type="text" value="Untitled Project" maxlength="80" placeholder="Project name">
+                                </div>
+                                <div class="project-actions">
+                                    <button type="button" onclick="saveProject()">SAVE PROJECT</button>
+                                    <button type="button" onclick="exportProjectFile()">EXPORT FILE</button>
+                                    <button type="button" onclick="document.getElementById('projectImportFile').click()">IMPORT FILE</button>
+                                    <input id="projectImportFile" type="file" accept=".json,.svproj,application/json" hidden>
+                                </div>
+                                <hr>
+                                <div class="project-row">
+                                    <label for="savedProjectSelect">Saved in This Browser</label>
+                                    <select id="savedProjectSelect">
+                                        <option value="">No saved projects</option>
+                                    </select>
+                                </div>
+                                <div class="project-actions">
+                                    <button type="button" onclick="loadSelectedProject()">LOAD</button>
+                                    <button type="button" onclick="deleteSelectedProject()">DELETE</button>
+                                </div>
+                            </div><!--
+                            <br />
+                            <div class="leftright save saves glass">Export Code JSON <button type="button" onclick="exportJava()">==&gt;</button></div>
+                        --></div>
+                    </details>
+                </div>
+            </div>
+        </div>
+
+        <div class="dialogue hidden" onclick="hideExport()">
+            <div onclick="event.stopPropagation()">
+                <div class="leftright export-header">
+                    EXPORTED CODE JSON
+                    <div class="export-actions">
+                        <button type="button" id="copyExportBtn" class="export-btn" onclick="copyExportJson()">COPY JSON</button>
+                        <button type="button" class="export-btn" onclick="hideExport()">CLOSE &times;</button>
+                    </div>
+                </div>
+                <div id="export">{}</div>
+            </div>
+        </div>
+
+        <template id="tpl-remove-button">
+            <button type="button" class="icon-btn">&times;</button>
+        </template>
+
+        <template id="tpl-rename-button">
+            <button type="button" class="icon-btn" title="Rename">&#9998;</button>
+        </template>
+
+        <template id="tpl-save-template-button">
+            <button type="button" class="icon-btn" title="Save subsystem as template">⧉</button>
+        </template>
+
+        <template id="tpl-unit-badge">
+            <span class="unit-badge"></span>
+        </template>
+
+        <template id="tpl-unit-basis-row">
+            <div class="leftright unit-basis-row">
+                <span>UNIT BASIS:</span>
+                <select class="unit-basis-select">
+                    <option value="m">Linear (m, m/s)</option>
+                    <option value="cm">Linear (cm, cm/s)</option>
+                    <option value="in">Linear (in, in/s)</option>
+                    <option value="rot">Rotations (rot, rps)</option>
+                    <option value="rot_rpm">Rotations (rot, RPM)</option>
+                    <option value="deg">Angular (deg, deg/s)</option>
+                </select>
+            </div>
+        </template>
+
+        <template id="tpl-prop-manager">
+            <div class="prop-manager"></div>
+        </template>
+
+        <template id="tpl-prop-manager-header">
+            <div class="leftright prop-manager-header">
+                <span class="prop-header-title"></span>
+                <button type="button" class="add-prop-btn">+ Prop</button>
+            </div>
+        </template>
+
+        <template id="tpl-prop-empty">
+            <div class="prop-empty-hint">No properties defined.</div>
+        </template>
+
+        <template id="tpl-prop-chip-row">
+            <div class="prop-chip-row">
+                <div class="prop-chip-left">
+                    <span class="prop-chip-label"></span>
+                </div>
+                <select class="prop-chip-type"></select>
+            </div>
+        </template>
+
+        <template id="tpl-inline-prop-adder">
+            <div class="inline-prop-adder">
+                <div class="inline-prop-controls">
+                    <input type="text" class="inline-prop-name" placeholder="prop name">
+                    <select class="inline-prop-type"></select>
+                    <button type="button" class="inline-prop-confirm" title="Confirm property">+</button>
+                    <button type="button" class="icon-btn inline-prop-cancel" title="Cancel">&times;</button>
+                </div>
+                <div class="inline-prop-error"></div>
+            </div>
+        </template>
+
+        <template id="tpl-inline-rename">
+            <span class="inline-rename-row">
+                <input type="text" class="inline-rename-input">
+                <button type="button" class="icon-btn inline-rename-ok" title="Save">&#10003;</button>
+                <button type="button" class="icon-btn inline-rename-cancel" title="Cancel">&times;</button>
+            </span>
+        </template>
+
+        <template id="tpl-subsystem-select">
+            <select class="subsystem-link-select"></select>
+        </template>
+
+        <template id="tpl-control-mode-select">
+            <select class="control-mode-select"></select>
+        </template>
+
+        <template id="tpl-substates-container">
+            <div class="substates-container"></div>
+        </template>
+
+        <template id="tpl-property-row">
+            <div class="leftright prop-row-spaced">
+                <input class="prop-row-name" placeholder="prop">
+                <select class="prop-row-type"></select>
+            </div>
+        </template>
+
+        <template id="tpl-attr-row">
+            <hr>
+            <div class="attr-row leftright">
+                <span class="attr-label"></span>
+                <div class="attr-controls">
+                    <input class="attr-input">
+                </div>
+            </div>
+        </template>
+
+        <template id="tpl-subsystem-list">
+            <div class="subsystem-rows"></div>
+        </template>
+
+        <template id="tpl-subsystem-row">
+            <hr>
+            <div class="attr-row leftright">
+                <span class="sub-label"></span>
+                <select class="substate-select"></select>
+            </div>
+        </template>
+
+        <template id="tpl-card-expandable">
+            <div class="selection-body">
+                <div class="card glass">
+                    <details>
+                        <summary class="leftright">
+                            <span class="card-title-group">
+                                <span class="card-name"></span>
+                            </span>
+                            <button type="button" class="insert">==&gt;</button>
+                        </summary>
+                    </details>
+                </div>
+            </div>
+        </template>
+
+        <template id="tpl-card-simple">
+            <div class="selection-body">
+                <div class="card glass leftright">
+                    <span class="card-title-group">
+                        <span class="card-name"></span>
+                    </span>
+                    <button type="button" class="insert">==&gt;</button>
+                </div>
+            </div>
+        </template>
+
+        <template id="tpl-substate-add">
+            <div class="leftright substate-add-row">
+                Add substate: <input class="substate-input" placeholder="name">
+                <button type="button" class="add-substate">+</button>
+            </div>
+            <hr>
+        </template>
+
+        <template id="tpl-substate">
+            <details class="substate subsystem subsystems glass">
+                <summary class="leftright">
+                    <span class="card-title-group">
+                        <span class="substate-name"></span>
+                    </span>
+                </summary>
+            </details>
+        </template>
+
+        <template id="tpl-node">
+            <div class="board-node-base"></div>
+        </template>
+        <script src="t.js"></script>
+    </body>
+</html>

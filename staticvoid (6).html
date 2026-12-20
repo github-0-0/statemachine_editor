@@ -163,7 +163,6 @@ option {
 
 .side-header-title {
     font-size: 11px;
-    font-weight: 700;
     letter-spacing: 1.5px;
     opacity: 0.85;
     white-space: nowrap;
@@ -177,7 +176,6 @@ option {
     align-items: center;
     justify-content: center;
     font-size: 13px;
-    font-weight: 700;
     flex: none;
 }
 
@@ -198,7 +196,6 @@ option {
     text-orientation: mixed;
     letter-spacing: 3px;
     font-size: 12px;
-    font-weight: 700;
     opacity: 0.85;
     padding: 12px 0;
 }
@@ -303,74 +300,122 @@ details[open]::details-content {
 
 .trigger {
     border: 2px solid rgba(255, 255, 255, 0.45);
-    border-radius: 29px;
+    border-radius: 15px;
     padding: 10px 15px;
     background: var(--triggers);
     cursor: pointer;
     corner-shape: bevel;
 }
 
+.trigger.node {
+    border-radius: 999px;
+}
+
 .not-block {
     border: 2px solid rgba(255, 255, 255, 0.45);
-    border-radius: 14px;
+    border-radius: 15px;
+    corner-shape: bevel;
     padding: 10px 15px;
     background: var(--not-gate);
     cursor: pointer;
 }
 
-/* Enclosing NOT Container Block on the Board */
-.not-enclosure {
+.not-block:active {
+    transition: 0.04s ease-in-out 0s;
+    background: linear-gradient(rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.2) 30%, rgba(255, 255, 255, 0.2), 50%, rgba(255, 255, 255, 0.1) 100%);
+    transform: translateY(-2px);
+}
+
+/* NOT block: a floating "!" tile that docks onto the side of a Trigger node */
+.not-tile {
     position: absolute;
-    z-index: 1;
-    border: 2px dashed rgba(255, 255, 255, 0.75);
-    border-radius: 18px;
-    background: var(--not-gate-bg);
+    z-index: 3;
+    width: 60px;
+    height: 60px;
     box-sizing: border-box;
-    cursor: grab;
-    user-select: none;
-    touch-action: none;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 4px 10px 8px 10px;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, width 0.15s ease;
-}
-
-.not-enclosure.has-trigger {
-    border-style: solid;
-    border-color: rgba(235, 175, 255, 0.95);
-    box-shadow: 0 0 14px rgba(184, 69, 232, 0.45);
-}
-
-.not-enclosure.drag-hover {
-    border-style: solid;
-    border-color: #ffffff;
-    box-shadow: 0 0 18px rgba(255, 255, 255, 0.75);
-}
-
-.not-enclosure-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 1.5px;
-    line-height: 1.2;
-    color: #f3d4ff;
-    pointer-events: auto;
-}
-
-.not-enclosure-slot {
-    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
-    letter-spacing: 1px;
-    opacity: 0.75;
-    color: #f3d4ff;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 15px;
+    corner-shape: bevel;
+    background: var(--not-gate);
+    box-shadow: 2px 2px 2px 2px #00000020;
+    color: #ffffff;
+    font-size: 34px;
+
+    line-height: 1;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+
+.not-tile::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
     pointer-events: none;
-    line-height: 1.1;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 8%, transparent 35%);
+}
+
+.not-tile.is-dragging {
+    cursor: grabbing;
+    z-index: 4;
+}
+
+/* While hovering a valid trigger, fade the tile so the ghost tab underneath shows */
+.not-tile.over-target {
+    opacity: 0.35;
+}
+
+/* The tab itself: an SVG child of the trigger node, notched to fit its pointed end */
+.not-tab {
+    position: absolute;
+    top: -2px;
+    width: 60px;
+    height: 60px;
+    overflow: visible;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.not-tab.left {
+    left: -32px;
+}
+
+.not-tab.right {
+    right: -32px;
+}
+
+.not-tab-shape {
+    fill: var(--not-gate);
+    stroke: rgba(255, 255, 255, 0.45);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    pointer-events: all;
+    cursor: grab;
+}
+
+.not-tab-gloss {
+    pointer-events: none;
+}
+
+.not-tab-label {
+    fill: #ffffff;
+    font-size: 32px;
+    text-anchor: middle;
+    pointer-events: none;
+}
+
+.not-tab.ghost {
+    opacity: 0.55;
+}
+
+.not-tab.ghost .not-tab-shape {
+    stroke: #ffffff;
+    stroke-dasharray: 5 4;
 }
 
 .save {
@@ -381,7 +426,7 @@ details[open]::details-content {
     cursor: pointer;
 }
 
-.trigger:active, .not-block:active {
+.trigger:active, .not-block:active, .not-tile:active {
     transition: 0.04s ease-in-out 0s;
     background: linear-gradient(rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.2) 30%, rgba(255, 255, 255, 0.2), 50%, rgba(255, 255, 255, 0.1) 100%);
     transform: translateY(-2px);
@@ -639,23 +684,6 @@ details[open]::details-content {
     line-height: 1.3;
 }
 
-.not-enclosure-actions {
-    display: flex;
-    gap: 3px;
-}
-
-.not-enclosure-btn {
-    color: #f3d4ff;
-}
-
-.release-trigger-btn {
-    display: none;
-}
-
-.release-trigger-btn.visible {
-    display: inline-flex;
-}
-
 .theme-section {
     padding: 10px;
 }
@@ -682,7 +710,7 @@ details[open]::details-content {
 .tpl-creator-summary {
     cursor: pointer;
     font-size: 12px;
-    font-weight: 700;
+    
 }
 
 .tpl-creator-body {
@@ -727,7 +755,6 @@ details[open]::details-content {
 }
 
 .guide-list {
-    font-weight: 300;
     font-size: 10px;
     line-height: 1.5;
 }
@@ -840,8 +867,7 @@ details[open]::details-content {
     box-sizing: border-box;
 }
 
-.board-node-base.is-dragging,
-.not-enclosure.is-dragging {
+.board-node-base.is-dragging {
     cursor: grabbing;
 }
 
@@ -975,7 +1001,7 @@ hr {
 
 .trigger .prop-manager {
     background: var(--triggers);
-    border-radius: 29px;
+    border-radius: 15px;
     corner-shape: bevel;
 }
 
@@ -986,14 +1012,14 @@ hr {
         linear-gradient(
             to bottom,
             rgba(255, 255, 255, 0.4) 0%,
-            rgba(255, 255, 255, 0.12) 8%,
-            transparent 35%
+            rgba(255, 255, 255, 0.12) 8px,
+            transparent 35px
         ),
         linear-gradient(
             120deg,
             transparent 30%,
-            rgba(255, 255, 255, 0.25) 45%,
-            rgba(255, 255, 255, 0.02) 55%,
+            rgba(255, 255, 255, calc(var(--glass-opacity, 1) * 0.25)) 45%,
+            rgba(255, 255, 255, calc(var(--glass-opacity, 1) * 0.02)) 55%,
             transparent 70%
         );
     position: absolute;
@@ -1002,7 +1028,6 @@ hr {
     border-radius: inherit;
     corner-shape: inherit;
     border-width: inherit;
-    opacity: var(--glass-opacity, 1);
     transition: opacity 0.15s ease;
 }
 
@@ -1012,14 +1037,14 @@ hr {
         linear-gradient(
             to bottom,
             rgba(255, 255, 255, 0.4) 0%,
-            rgba(255, 255, 255, 0.12) 8%,
-            transparent 35%
+            rgba(255, 255, 255, 0.12) 8px,
+            transparent 35px
         ),
         linear-gradient(
             120deg,
             transparent 30%,
-            rgba(255, 255, 255, 0.25) 45%,
-            rgba(255, 255, 255, 0.02) 55%,
+            rgba(255, 255, 255, calc(var(--glass-opacity, 1) * 0.25)) 45%,
+            rgba(255, 255, 255, calc(var(--glass-opacity, 1) * 0.02)) 55%,
             transparent 70%
         );
     position: absolute;
@@ -1028,7 +1053,6 @@ hr {
     border-radius: inherit;
     corner-shape: inherit;
     border-width: inherit;
-    opacity: var(--glass-opacity, 1);
     transition: opacity 0.15s ease;
 }
 
@@ -1106,6 +1130,12 @@ hr {
 input:checked + .slider::before {
     transform: translateX(38px);
 }
+
+input::placeholder,
+textarea::placeholder {
+    color: #888888;
+    mix-blend-mode: screen;
+}
         </style>
     </head>
     <body>
@@ -1151,15 +1181,15 @@ input:checked + .slider::before {
                                 <div class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN"></div>
                             </div>
 
-                            <!-- Logic Gate: Enclosing NOT Wrapper -->
+                            <!-- Logic Gate: NOT block that docks onto a Trigger -->
                             <div class="not-block not-gate glass">
                                 <div class="leftright">
-                                    <span><b>NOT (!)</b> ENCLOSURE</span>
-                                    <button type="button" class="form-btn" onclick="NotEnclosure.spawn()">==&gt;</button>
+                                    <span>NOT (!) BLOCK</span>
+                                    <button type="button" class="form-btn" onclick="NotBlock.spawn()">==&gt;</button>
                                 </div>
                                 <div class="not-block-desc">
-                                    Spawns an enclosing <b>NOT (!)</b> frame.<br>
-                                    Drag any <b>Trigger</b> node inside to invert it, or double-click a Trigger to toggle NOT.
+                                    Spawns a NOT (!) block.<br>
+                                    Drag it onto the left or right side of a Trigger to invert it, or double-click a Trigger to toggle NOT.
                                 </div>
                             </div>
                         </div>
@@ -1230,7 +1260,7 @@ input:checked + .slider::before {
 
                                 <!-- Inline Template Creator -->
                                 <details class="tpl-creator-details subsystem subsystems glass">
-                                    <summary class="tpl-creator-summary">+ Create New Template</summary>
+                                    <summary class="tpl-creator-summary">Create New Template</summary>
                                     <div class="tpl-creator-body">
                                         <div class="leftright">Label: <input id="newTplLabel" class="tpl-creator-input-65" type="text" placeholder="e.g. Elevator (m)"></div>
                                         <div class="leftright form-row-mt">Default Name: <input id="newTplSubName" class="tpl-creator-input-55" type="text" placeholder="ELEVATOR"></div>
@@ -1259,15 +1289,15 @@ input:checked + .slider::before {
                             <div class="leftright save saves glass">Export JSON <button type="button" onclick="exportJava()">==&gt;</button></div>
                         </div>  
                     </details>
-                    <div class="selection guide">
+                    <div class="selection guide" hidden>
                         <hr />
                         Static void is an FRC FSM (finite state machine) editing GUI.
                         <ul class="guide-list">
                             <li>Click a node, then click another node to draw transitions. Right-click nodes/arrows to delete.</li>
-                            <li><b>AND Logic (Series):</b> Chain <code>State &rarr; Trigger A &rarr; Trigger B &rarr; State</code>.</li>
-                            <li><b>OR Logic (Parallel):</b> Branch <code>State &rarr; Trigger A &rarr; State</code> and <code>State &rarr; Trigger B &rarr; State</code>.</li>
-                            <li><b>NOT Logic:</b> Spawn a <b>NOT (!) Enclosure</b> and drag a Trigger inside it (or double-click a Trigger node on the board) to wrap and invert it.</li>
-                            <li>Use <b>Subsystem Templates</b> (e.g., Elevator w/ m, m/s &amp; Position) or click <b>Save as Template</b> on any subsystem card to reuse configurations.</li>
+                            <li>AND Logic (Series): Chain <code>State &rarr; Trigger A &rarr; Trigger B &rarr; State</code>.</li>
+                            <li>OR Logic (Parallel): Branch <code>State &rarr; Trigger A &rarr; State</code> and <code>State &rarr; Trigger B &rarr; State</code>.</li>
+                            <li>NOT Logic: Spawn a NOT (!) block and drag it onto the side of a Trigger (or double-click a Trigger node on the board) to invert it. Double-click or right-click the block to remove it.</li>
+                            <li>Use Subsystem Templates (e.g., Elevator w/ m, m/s &amp; Position) or click Save as Template on any subsystem card to reuse configurations.</li>
                         </ul>
                     </div>
                 </div>
@@ -1278,7 +1308,7 @@ input:checked + .slider::before {
         <div class="dialogue hidden" onclick="hideExport()">
             <div onclick="event.stopPropagation()">
                 <div class="leftright export-header">
-                    <b>EXPORTED FSM JSON</b>
+                    EXPORTED FSM JSON
                     <div class="export-actions">
                         <button type="button" id="copyExportBtn" class="export-btn" onclick="copyExportJson()">COPY JSON</button>
                         <button type="button" class="export-btn" onclick="hideExport()">CLOSE &times;</button>
@@ -1300,7 +1330,7 @@ input:checked + .slider::before {
         </template>
 
         <template id="tpl-save-template-button">
-            <button type="button" class="icon-btn" title="Save subsystem as template">&#128203;</button>
+            <button type="button" class="icon-btn" title="Save subsystem as template">⧉</button>
         </template>
 
         <template id="tpl-unit-badge">
@@ -1309,7 +1339,7 @@ input:checked + .slider::before {
 
         <template id="tpl-unit-basis-row">
             <div class="leftright unit-basis-row">
-                <span><b>UNIT BASIS:</b></span>
+                <span>UNIT BASIS:</span>
                 <select class="unit-basis-select">
                     <option value="m">Linear (m, m/s)</option>
                     <option value="cm">Linear (cm, cm/s)</option>
@@ -1377,19 +1407,6 @@ input:checked + .slider::before {
 
         <template id="tpl-substates-container">
             <div class="substates-container"></div>
-        </template>
-
-        <template id="tpl-not-enclosure">
-            <div class="not-enclosure glass">
-                <div class="not-enclosure-header">
-                    <span>NOT (!)</span>
-                    <div class="not-enclosure-actions">
-                        <button type="button" class="icon-btn not-enclosure-btn release-trigger-btn" title="Release Trigger from NOT enclosure">&#8599;</button>
-                        <button type="button" class="icon-btn not-enclosure-btn delete-enclosure-btn" title="Delete NOT enclosure (keeps trigger)">&times;</button>
-                    </div>
-                </div>
-                <div class="not-enclosure-slot">DROP TRIGGER HERE</div>
-            </div>
         </template>
 
         <!-- One "name: type (unit)" row in the add-property forms -->
@@ -1764,9 +1781,6 @@ class Arrow {
     }
 
     static getAnchorEl(node) {
-        if (node && node.enclosure) {
-            return node.enclosure.el;
-        }
         return node.el;
     }
 
@@ -1993,96 +2007,133 @@ function updateArrowsForNode(nodeId) {
 }
 
 /* ============================================================================
-   ENCLOSING NOT WRAPPER (Wraps around a Trigger Node on the Board)
+   NOT BLOCK
+   A purple "!" tile. Drop it next to a Trigger node and it docks onto that
+   trigger's left or right side as a tab (the trigger is then inverted).
+   The tab is a child element of the trigger node, so it follows the trigger
+   automatically when the node is dragged or relabeled.
    ============================================================================ */
-class NotEnclosure {
-    static enclosures = new Set();
+class NotBlock {
+    // 60x60 box. The inner edge (right side) is notched to match the pointed
+    // end of a trigger node; the outer corners are bevelled like the triggers.
+    static TAB_PATH = "M 12 0 H 60 L 30 30 L 60 60 H 12 L 0 48 V 12 Z";
+    static REACH_X = 70;  // how far (px) from a trigger's ends a drop still docks
+    static REACH_Y = 30;  // how far (px) above/below a trigger a drop still docks
 
-    static spawn(targetTriggerNode = null) {
-        const enc = new NotEnclosure();
-        if (targetTriggerNode) {
-            const boardRect = board.getBoundingClientRect();
-            const tRect = targetTriggerNode.el.getBoundingClientRect();
-            const left = snap([tRect.left - boardRect.left - 20])[0];
-            const top = snap([tRect.top - boardRect.top - 30])[0];
-            enc.el.style.left = `${Math.max(0, left)}px`;
-            enc.el.style.top = `${Math.max(0, top)}px`;
-            enc.captureTrigger(targetTriggerNode);
-        }
-        return enc;
+    static spawn() {
+        return new NotBlock();
     }
 
-    static findDropTarget(triggerNode) {
-        const tRect = triggerNode.el.getBoundingClientRect();
-        const tCenterX = tRect.left + tRect.width / 2;
-        const tCenterY = tRect.top + tRect.height / 2;
+    static ensureGlossDef() {
+        if (document.getElementById("notTabGlossDefs")) return;
+        const defs = Arrow.createSvgEl("svg", {
+            id: "notTabGlossDefs",
+            width: 0,
+            height: 0,
+            "aria-hidden": "true"
+        });
+        defs.style.position = "absolute";
+        const gradient = Arrow.createSvgEl("linearGradient", {
+            id: "notTabGloss",
+            x1: 0, y1: 0, x2: 0, y2: 1
+        });
+        gradient.append(
+            Arrow.createSvgEl("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": 0.4 }),
+            Arrow.createSvgEl("stop", { offset: "0.35", "stop-color": "#fff", "stop-opacity": 0.1 }),
+            Arrow.createSvgEl("stop", { offset: "0.7", "stop-color": "#fff", "stop-opacity": 0 })
+        );
+        const container = Arrow.createSvgEl("defs");
+        container.append(gradient);
+        defs.append(container);
+        document.body.append(defs);
+    }
 
-        for (const enc of NotEnclosure.enclosures) {
-            if (enc.enclosedNode && enc.enclosedNode !== triggerNode) continue;
-            const eRect = enc.el.getBoundingClientRect();
+    // Builds the SVG tab for the given side ("left" | "right").
+    static createTab(side, ghost = false) {
+        NotBlock.ensureGlossDef();
+        const mirrored = side === "right";
+        const tab = Arrow.createSvgEl("svg", {
+            class: `not-tab ${side}${ghost ? " ghost" : ""}`,
+            viewBox: "0 0 60 60",
+            width: 60,
+            height: 60
+        });
+
+        const group = Arrow.createSvgEl("g");
+        if (mirrored) group.setAttribute("transform", "translate(60 0) scale(-1 1)");
+        group.append(
+            Arrow.createSvgEl("path", { class: "not-tab-shape", d: NotBlock.TAB_PATH }),
+            Arrow.createSvgEl("path", {
+                class: "not-tab-gloss",
+                d: NotBlock.TAB_PATH,
+                fill: "url(#notTabGloss)"
+            })
+        );
+
+        const label = Arrow.createSvgEl("text", {
+            class: "not-tab-label",
+            x: mirrored ? 44 : 16,
+            y: 31,
+            dy: "0.36em"
+        });
+        label.textContent = "!";
+
+        if (!ghost) {
+            const title = Arrow.createSvgEl("title");
+            title.textContent = "NOT (!) - double-click or right-click to remove";
+            tab.append(title);
+        }
+        tab.append(group, label);
+        return tab;
+    }
+
+    // Finds the nearest not-yet-inverted trigger whose side the block is touching.
+    static findDropTarget(blockEl) {
+        const b = blockEl.getBoundingClientRect();
+        const bx = b.left + b.width / 2;
+        const by = b.top + b.height / 2;
+
+        let best = null;
+        let bestDist = Infinity;
+        for (const obj of graphObjects.values()) {
+            if (!(obj instanceof Node) || obj.data.type !== "trigger" || obj.isInverted) continue;
+
+            const r = obj.el.getBoundingClientRect();
             if (
-                tCenterX >= eRect.left - 12 &&
-                tCenterX <= eRect.right + 12 &&
-                tCenterY >= eRect.top - 12 &&
-                tCenterY <= eRect.bottom + 12
-            ) {
-                return enc;
+                bx < r.left - NotBlock.REACH_X || bx > r.right + NotBlock.REACH_X ||
+                by < r.top - NotBlock.REACH_Y || by > r.bottom + NotBlock.REACH_Y
+            ) continue;
+
+            const side = bx < r.left + r.width / 2 ? "left" : "right";
+            const edgeX = side === "left" ? r.left : r.right;
+            const dist = Math.hypot(bx - edgeX, by - (r.top + r.height / 2));
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = { node: obj, side };
             }
         }
-        return null;
+        return best;
     }
 
     constructor() {
-        this.id = registerGraphObject(this, "not-enclosure");
-        this.enclosedNode = null;
-        this.lastDragDx = 0;
-        this.lastDragDy = 0;
-        this.createElement();
-        NotEnclosure.enclosures.add(this);
-    }
+        registerGraphObject(this, "not-block");
+        this.preview = null;
 
-    createElement() {
-        this.el = cloneTemplate("tpl-not-enclosure").firstElementChild;
+        this.el = document.createElement("div");
+        this.el.className = "not-tile";
+        this.el.textContent = "!";
+        this.el.title = "NOT block - drag onto the side of a trigger. Right-click to delete.";
 
         const [x, y] = Node.randomPosition();
         this.el.style.left = `${x}px`;
         this.el.style.top = `${y}px`;
-        this.el.style.width = `${10 * scale}px`;
-        this.el.style.height = `${5 * scale}px`;
-
-        this.releaseBtn = this.el.querySelector(".release-trigger-btn");
-        this.releaseBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
-        this.releaseBtn.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            this.releaseTrigger(true);
-        });
-
-        const delBtn = this.el.querySelector(".delete-enclosure-btn");
-        delBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
-        delBtn.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            this.remove();
-        });
-
-        this.slotEl = this.el.querySelector(".not-enclosure-slot");
         board.appendChild(this.el);
 
-        this.lastDragDx = 0;
-        this.lastDragDy = 0;
-
-        makeDraggable(this.el, (dx, dy) => {
-            const deltaX = dx - this.lastDragDx;
-            const deltaY = dy - this.lastDragDy;
-            this.lastDragDx = dx;
-            this.lastDragDy = dy;
-
-            if (this.enclosedNode) {
-                this.enclosedNode.shiftBy(deltaX, deltaY);
-                updateArrowsForNode(this.enclosedNode.id);
-            }
-        });
+        makeDraggable(
+            this.el,
+            () => this.updatePreview(),
+            () => this.dropOnTrigger()
+        );
 
         this.el.addEventListener("contextmenu", (e) => {
             e.preventDefault();
@@ -2091,66 +2142,40 @@ class NotEnclosure {
         });
     }
 
-    fitAroundTrigger() {
-        if (!this.enclosedNode) {
-            this.el.style.width = `${10 * scale}px`;
-            this.el.style.height = `${5 * scale}px`;
-            return;
+    updatePreview() {
+        const hit = NotBlock.findDropTarget(this.el);
+        const same = hit && this.preview &&
+            hit.node === this.preview.node && hit.side === this.preview.side;
+        if (same) return;
+
+        this.clearPreview();
+        if (hit) {
+            hit.node.showNotPreview(hit.side);
+            this.preview = hit;
+            this.el.classList.add("over-target");
         }
-        const nodeWidth = this.enclosedNode.el.offsetWidth;
-        const paddedWidth = Math.max(8 * scale, nodeWidth + 2 * scale);
-        this.el.style.width = `${paddedWidth}px`;
-        this.el.style.height = `${5 * scale}px`;
-
-        const boardRect = board.getBoundingClientRect();
-        const encRect = this.el.getBoundingClientRect();
-        const targetLeft = Math.round(encRect.left - boardRect.left + (paddedWidth - nodeWidth) / 2);
-        const targetTop = Math.round(encRect.top - boardRect.top + 28);
-
-        this.enclosedNode.moveToBoardPos(targetLeft, targetTop);
-        updateArrowsForNode(this.enclosedNode.id);
     }
 
-    captureTrigger(triggerNode) {
-        if (triggerNode.enclosure && triggerNode.enclosure !== this) {
-            triggerNode.enclosure.releaseTrigger(false);
+    clearPreview() {
+        this.el.classList.remove("over-target");
+        if (this.preview) {
+            this.preview.node.clearNotPreview();
+            this.preview = null;
         }
-        if (this.enclosedNode && this.enclosedNode !== triggerNode) {
-            this.releaseTrigger(false);
-        }
-
-        this.enclosedNode = triggerNode;
-        triggerNode.enclosure = this;
-        this.el.classList.add("has-trigger");
-        this.el.classList.remove("drag-hover");
-        this.slotEl.innerText = "";
-        this.releaseBtn.classList.add("visible");
-        this.fitAroundTrigger();
     }
 
-    releaseTrigger(nudgeOut = false) {
-        if (!this.enclosedNode) return;
-        const node = this.enclosedNode;
-        node.enclosure = null;
-        this.enclosedNode = null;
-
-        this.el.classList.remove("has-trigger");
-        this.slotEl.innerText = "DROP TRIGGER HERE";
-        this.releaseBtn.classList.remove("visible");
-        this.fitAroundTrigger();
-
-        if (nudgeOut) {
-            node.shiftBy(0, 60);
+    dropOnTrigger() {
+        this.clearPreview();
+        const hit = NotBlock.findDropTarget(this.el);
+        if (hit) {
+            hit.node.setNot(hit.side);
+            this.remove();
         }
-        updateArrowsForNode(node.id);
     }
 
     remove() {
-        if (this.enclosedNode) {
-            this.releaseTrigger(false);
-        }
+        this.clearPreview();
         this.el.remove();
-        NotEnclosure.enclosures.delete(this);
         graphObjects.delete(this.id);
     }
 }
@@ -2162,7 +2187,9 @@ class Node {
         this.id = registerGraphObject(this, "node");
         this.data = data;
         this.draft = false;
-        this.enclosure = null;
+        this.notSide = null;        // "left" | "right" | null - side the NOT tab is docked on
+        this.notTabEl = null;
+        this.notPreviewEl = null;
         this.dragOffsetX = 0;
         this.dragOffsetY = 0;
         this.createElement(data.className);
@@ -2175,7 +2202,45 @@ class Node {
     }
 
     get isInverted() {
-        return this.data.type === "trigger" && this.enclosure !== null;
+        return this.data.type === "trigger" && this.notSide !== null;
+    }
+
+    // Docks a NOT tab on the given side, or removes it when side is null.
+    setNot(side) {
+        if (this.data.type !== "trigger") return;
+        this.clearNotPreview();
+        if (this.notTabEl) {
+            this.notTabEl.remove();
+            this.notTabEl = null;
+        }
+        this.notSide = side || null;
+        if (!this.notSide) return;
+
+        const tab = NotBlock.createTab(this.notSide);
+        tab.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            this.setNot(null);
+        });
+        tab.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.setNot(null);
+        });
+        this.notTabEl = tab;
+        this.el.append(tab);
+    }
+
+    showNotPreview(side) {
+        this.clearNotPreview();
+        this.notPreviewEl = NotBlock.createTab(side, true);
+        this.el.append(this.notPreviewEl);
+    }
+
+    clearNotPreview() {
+        if (this.notPreviewEl) {
+            this.notPreviewEl.remove();
+            this.notPreviewEl = null;
+        }
     }
 
     refreshLabel() {
@@ -2186,19 +2251,20 @@ class Node {
         if (gridUnits % 2 !== 0) gridUnits += 1;
         gridUnits = Math.max(2, gridUnits);
         this.el.style.width = `${gridUnits * scale}px`;
-        if (this.enclosure) {
-            this.enclosure.fitAroundTrigger();
-        }
+        // Setting innerText above wipes child elements, so put the NOT tab back.
+        if (this.notTabEl) this.el.append(this.notTabEl);
         updateArrowsForNode(this.id);
     }
-
+    
     moveToBoardPos(targetLeft, targetTop) {
-        const snapped = snap([targetLeft, targetTop]);
-        const currentLeft = parseFloat(this.el.style.left || "0");
-        const currentTop = parseFloat(this.el.style.top || "0");
-        this.dragOffsetX = snapped[0] - currentLeft;
-        this.dragOffsetY = snapped[1] - currentTop;
-        this.el.style.transform = `translate(${this.dragOffsetX}px, ${this.dragOffsetY}px)`;
+        const [x, y] = snap([targetLeft, targetTop]);
+
+        this.el.style.left = `${x}px`;
+        this.el.style.top = `${y}px`;
+        this.el.style.transform = "";
+
+        this.dragOffsetX = 0;
+        this.dragOffsetY = 0;
     }
 
     shiftBy(deltaX, deltaY) {
@@ -2235,38 +2301,14 @@ class Node {
                 this.dragOffsetX = dx;
                 this.dragOffsetY = dy;
                 updateArrowsForNode(this.id);
-
-                if (this.data.type === "trigger") {
-                    const hoverTarget = NotEnclosure.findDropTarget(this);
-                    for (const enc of NotEnclosure.enclosures) {
-                        enc.el.classList.toggle("drag-hover", enc === hoverTarget);
-                    }
-                }
-            },
-            () => {
-                if (this.data.type === "trigger") {
-                    for (const enc of NotEnclosure.enclosures) {
-                        enc.el.classList.remove("drag-hover");
-                    }
-                    const dropTarget = NotEnclosure.findDropTarget(this);
-                    if (dropTarget) {
-                        dropTarget.captureTrigger(this);
-                    } else if (this.enclosure) {
-                        this.enclosure.releaseTrigger(false);
-                    }
-                }
             }
         );
 
-        // Double-click a Trigger node on the board to wrap/unwrap in a NOT enclosure
+        // Double-click a Trigger node on the board to toggle its NOT tab
         this.el.addEventListener("dblclick", (e) => {
             e.stopPropagation();
             if (this.data.type === "trigger") {
-                if (this.enclosure) {
-                    this.enclosure.remove();
-                } else {
-                    NotEnclosure.spawn(this);
-                }
+                this.setNot(this.isInverted ? null : "left");
             }
         });
 
@@ -2308,10 +2350,6 @@ class Node {
     remove() {
         if (Node.draftNodeId === this.id) {
             Node.draftNodeId = null;
-        }
-
-        if (this.enclosure) {
-            this.enclosure.releaseTrigger(false);
         }
 
         this.el.classList.remove("pulse");
