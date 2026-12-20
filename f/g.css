@@ -22,6 +22,7 @@
     --subsystems: light-dark(#ec320d, #3c120d);
     --saves: light-dark(#0bea2c, #0b3a1c);
     --arrow: light-dark(green, #22c55e);
+    --select: light-dark(#0b3dff, #8fb4ff);
 }
 
 :root[data-theme="light"] {
@@ -170,10 +171,23 @@ button:disabled {
     flex-direction: row;
 }
 
+.workspace {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    position: relative;
+}
+
 .container {
     min-width: 0;
+    min-height: 0;
     overflow: auto;
     flex: 1;
+}
+
+/* Reserves the zoomed size of the board so the scrollbars match what is on screen */
+.board-sizer {
+    position: relative;
 }
 
 .board {
@@ -181,6 +195,46 @@ button:disabled {
     background-size: 20px 20px;
     background-image: radial-gradient(var(--grid) 1px, transparent 1px);
     position: relative;
+    user-select: none;
+}
+
+/* Zoom is a CSS scale on the board; its size in layout stays the same */
+.board-sizer > .board {
+    transform-origin: 0 0;
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.zoom-controls {
+    z-index: 4;
+    gap: 4px;
+    padding: 4px;
+    right: 26px;
+    bottom: 22px;
+    align-items: center;
+    display: flex;
+    position: absolute;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 29px;
+    background: var(--panel);
+    box-shadow: 2px 2px 2px 2px #00000020;
+}
+
+.zoom-controls button {
+    height: 28px;
+    min-width: 30px;
+    padding: 0 8px;
+    font-size: 13px;
+}
+
+.zoom-controls button:disabled {
+    cursor: default;
+}
+
+.zoom-controls #zoomLabel {
+    min-width: 56px;
+    font-size: 11px;
 }
 
 /* Collapsible Sidebars */
@@ -781,8 +835,8 @@ details[open]::details-content {
 }
 
 .workspace-board {
-    height: 1950px;
-    width: 1600px;
+    height: 3900px;
+    width: 3200px;
 }
 
 .sub-tpl-actions {
@@ -967,6 +1021,21 @@ details[open]::details-content {
 
 .board-node-base.is-dragging {
     cursor: grabbing;
+}
+
+/* Multi-select */
+.node.selected,
+.not-tile.selected {
+    outline: 3px solid var(--select);
+    outline-offset: 3px;
+}
+
+.marquee {
+    z-index: 5;
+    pointer-events: none;
+    position: absolute;
+    border: 1px dashed var(--select);
+    background: color-mix(in srgb, var(--select) 14%, transparent);
 }
 
 .node {

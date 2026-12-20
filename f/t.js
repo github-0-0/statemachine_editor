@@ -184,92 +184,383 @@ function snap(point) {
     ];
 }
 
-const dragCallbacks = new WeakMap();
-const dragEndCallbacks = new WeakMap();
+/* ============================================================================
+   VIEWPORT: zoom, scrolling and coordinate helpers
+   The board is scaled with a CSS transform. #boardSizer takes the scaled size
+   so the scroll container's scrollbars match what is on screen. Everything
+   below works in "board space" (unzoomed px), so zoom never leaks into the
+   rest of the editor.
+   ============================================================================ */
+const viewport = document.getElementById('viewport');
+const boardSizer = document.getElementById('boardSizer');
+const zoomLabel = document.getElementById('zoomLabel');
+const zoomInBtn = document.getElementById('zoomInBtn');
+const zoomOutBtn = document.getElementById('zoomOutBtn');
 
-function makeDraggable(el, ondrag = (x, y) => {}, ondragend = null) {
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 3;
+const ZOOM_LEVELS = [0.25, 0.4, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const WHEEL_ZOOM_SPEED = 0.0015;
+const SPAWN_JITTER = 60;       // how far (px) a new node may land from the viewport center
+const DRAG_THRESHOLD = 3;      // screen px a press must travel before it counts as a drag
+const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+
+let zoom = 1;
+
+function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+}
+
+// Screen position -> board position
+function clientToBoard(clientX, clientY) {
+    const rect = board.getBoundingClientRect();
+    return [(clientX - rect.left) / zoom, (clientY - rect.top) / zoom];
+}
+
+// An item's box in board space (read from its style, so it ignores zoom and transforms)
+function getBoardBox(el) {
+    return {
+        left: Number.parseFloat(el.style.left) || 0,
+        top: Number.parseFloat(el.style.top) || 0,
+        width: el.offsetWidth,
+        height: el.offsetHeight
+    };
+}
+
+// The part of the board currently scrolled into view, in board space
+function getVisibleBoardBox() {
+    const left = viewport.scrollLeft / zoom;
+    const top = viewport.scrollTop / zoom;
+    const right = Math.min(board.offsetWidth, (viewport.scrollLeft + viewport.clientWidth) / zoom);
+    const bottom = Math.min(board.offsetHeight, (viewport.scrollTop + viewport.clientHeight) / zoom);
+    return {
+        left,
+        top,
+        width: Math.max(0, right - left),
+        height: Math.max(0, bottom - top)
+    };
+}
+
+function applyZoom() {
+    board.style.transform = `scale(${zoom})`;
+    boardSizer.style.width = `${board.offsetWidth * zoom}px`;
+    boardSizer.style.height = `${board.offsetHeight * zoom}px`;
+    zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    zoomOutBtn.disabled = zoom <= ZOOM_MIN + 0.001;
+    zoomInBtn.disabled = zoom >= ZOOM_MAX - 0.001;
+}
+
+// Zooms while keeping the board point under (anchorX, anchorY) - screen coords,
+// defaulting to the center of the viewport - fixed on screen.
+function setZoom(next, anchorX = null, anchorY = null) {
+    next = clamp(Math.round(next * 1000) / 1000, ZOOM_MIN, ZOOM_MAX);
+    if (next === zoom) return;
+
+    const rect = viewport.getBoundingClientRect();
+    const offsetX = anchorX === null ? viewport.clientWidth / 2 : anchorX - rect.left;
+    const offsetY = anchorY === null ? viewport.clientHeight / 2 : anchorY - rect.top;
+    const boardX = (viewport.scrollLeft + offsetX) / zoom;
+    const boardY = (viewport.scrollTop + offsetY) / zoom;
+
+    zoom = next;
+    applyZoom();
+    viewport.scrollLeft = boardX * zoom - offsetX;
+    viewport.scrollTop = boardY * zoom - offsetY;
+}
+
+function stepZoom(direction) {
+    const epsilon = 0.001;
+    const next = direction > 0
+        ? ZOOM_LEVELS.find(level => level > zoom + epsilon)
+        : [...ZOOM_LEVELS].reverse().find(level => level < zoom - epsilon);
+    if (next !== undefined) setZoom(next);
+}
+
+viewport.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();                       // also stops the browser's own page zoom
+    if (board.querySelector('.is-dragging')) return;   // zooming mid-drag would move things under the cursor
+
+    let delta = e.deltaY;
+    if (e.deltaMode === 1) delta *= 33;       // lines -> px
+    else if (e.deltaMode === 2) delta *= 400; // pages -> px
+    delta = clamp(delta, -100, 100);
+    setZoom(zoom * Math.exp(-delta * WHEEL_ZOOM_SPEED), e.clientX, e.clientY);
+}, { passive: false });
+
+zoomInBtn.addEventListener('click', () => stepZoom(1));
+zoomOutBtn.addEventListener('click', () => stepZoom(-1));
+zoomLabel.addEventListener('click', () => setZoom(1));
+applyZoom();
+
+/* ============================================================================
+   DRAGGING
+   makeDraggable() is the low-level gesture: press, move past a small
+   threshold, release. It reports movement in board space, measured from where
+   the press started, so zoom and scrolling never cause drift.
+
+   makeItemDraggable() builds on it for nodes and NOT tiles. It moves the whole
+   selection together, and carries each connected arrow's waypoints along with
+   the nodes so arrows keep their shape instead of stretching across the board.
+   ============================================================================ */
+function makeDraggable(el, { onStart = null, onMove = null, onEnd = null } = {}) {
     if (!el) return;
 
-    if (dragCallbacks.has(el)) {
-        dragCallbacks.get(el).add(ondrag);
-        if (ondragend) {
-            dragEndCallbacks.get(el).add(ondragend);
-        }
-        return;
-    }
-
-    dragCallbacks.set(el, new Set([ondrag]));
-    dragEndCallbacks.set(el, new Set(ondragend ? [ondragend] : []));
-    let isDragging = false;
-    let hasMoved = false;
-    let startX = 0;
-    let startY = 0;
-    let currentX = 0;
-    let currentY = 0;
+    let active = false;
+    let activePointerId = null;
+    let moved = false;
+    let origin = null;
 
     el.addEventListener('pointerdown', (e) => {
-        if (e.button === 0) {
-            e.stopPropagation();
-            isDragging = true;
-            hasMoved = false;
+        if (e.button !== 0 || active) return;
+        e.stopPropagation();
 
-            const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(el.style.transform || "");
-            if (match) {
-                currentX = parseFloat(match[1]) || 0;
-                currentY = parseFloat(match[2]) || 0;
-            }
+        active = true;
+        activePointerId = e.pointerId;
+        moved = false;
+        origin = {
+            x: e.clientX,
+            y: e.clientY,
+            scrollX: viewport.scrollLeft,
+            scrollY: viewport.scrollTop
+        };
 
-            startX = e.clientX - currentX;
-            startY = e.clientY - currentY;
-
-            el.classList.add('is-dragging');
-            el.setPointerCapture(e.pointerId);
-        }
+        el.dataset.hasMoved = "false";
+        el.classList.add('is-dragging');
+        el.setPointerCapture(e.pointerId);
+        if (onStart) onStart(e);
     });
 
     el.addEventListener('pointermove', (e) => {
-        if (isDragging) {
-            const nextX = e.clientX - startX;
-            const nextY = e.clientY - startY;
-            if (Math.abs(nextX - currentX) > 3 || Math.abs(nextY - currentY) > 3) {
-                hasMoved = true;
-            }
+        if (!active || e.pointerId !== activePointerId) return;
 
-            const [x, y] = snap([nextX, nextY]);
-            currentX = x;
-            currentY = y;
-            el.style.transform = `translate(${x}px, ${y}px)`;
-            const callbacks = dragCallbacks.get(el);
-            if (callbacks) {
-                for (const callback of callbacks) {
-                    callback(x, y);
-                }
+        if (!moved) {
+            if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) <= DRAG_THRESHOLD) return;
+            moved = true;
+            el.dataset.hasMoved = "true";
+        }
+
+        // Scrolling mid-drag counts as movement too, so the item stays under the cursor
+        const dx = (e.clientX - origin.x + viewport.scrollLeft - origin.scrollX) / zoom;
+        const dy = (e.clientY - origin.y + viewport.scrollTop - origin.scrollY) / zoom;
+        if (onMove) onMove(dx, dy, e);
+    });
+
+    const finish = (e) => {
+        if (!active || e.pointerId !== activePointerId) return;
+
+        const wasMoved = moved;
+        active = false;
+        activePointerId = null;
+        moved = false;
+        origin = null;
+
+        el.classList.remove('is-dragging');
+        if (el.hasPointerCapture(e.pointerId)) {
+            el.releasePointerCapture(e.pointerId);
+        }
+        if (onEnd) onEnd(wasMoved, e);
+    };
+
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+}
+
+/* ---- Selection (Nodes and NOT tiles) ---- */
+const selection = new Set();
+
+function isSelectable(object) {
+    return object instanceof Node || object instanceof NotBlock;
+}
+
+// Shift (or Cmd on Mac / Ctrl elsewhere) adds to or toggles the selection
+function isAdditiveEvent(e) {
+    return e.shiftKey || (IS_MAC ? e.metaKey : e.ctrlKey);
+}
+
+function setSelected(item, selected) {
+    if (selected) selection.add(item);
+    else selection.delete(item);
+    item.el.classList.toggle('selected', selected);
+}
+
+function clearSelection() {
+    for (const item of [...selection]) {
+        setSelected(item, false);
+    }
+}
+
+/* ---- Group drag ---- */
+function beginGroupDrag(items) {
+    const members = items.map(item => ({ item, ...getBoardBox(item.el) }));
+    const movingNodeIds = new Set(items.filter(item => item instanceof Node).map(item => item.id));
+
+    // Snapshot every arrow touching a moving node, so each move is computed
+    // from the original waypoints rather than accumulating snapped steps.
+    const arrows = [];
+    for (const object of graphObjects.values()) {
+        if (!(object instanceof Arrow)) continue;
+        const startMoves = movingNodeIds.has(object.startNodeId);
+        const endMoves = movingNodeIds.has(object.endNodeId);
+        if (startMoves || endMoves) {
+            arrows.push({
+                arrow: object,
+                startMoves,
+                endMoves,
+                base: object.waypoints.map(waypoint => [...waypoint])
+            });
+        }
+    }
+
+    // How far the group can travel before something would leave the board
+    const boardWidth = board.offsetWidth;
+    const boardHeight = board.offsetHeight;
+    const bounds = {
+        minDx: Math.min(0, Math.max(...members.map(m => -m.left))),
+        maxDx: Math.max(0, Math.min(...members.map(m => boardWidth - m.width - m.left))),
+        minDy: Math.min(0, Math.max(...members.map(m => -m.top))),
+        maxDy: Math.max(0, Math.min(...members.map(m => boardHeight - m.height - m.top)))
+    };
+
+    return { members, arrows, bounds, delta: [0, 0] };
+}
+
+// Waypoints between two nodes follow them like a rubber band:
+//  - both ends move  -> waypoints move rigidly with them (shape is preserved)
+//  - one end moves   -> waypoints move by a share that fades from 100% at the
+//                       moving node to 0% at the fixed one, so the route
+//                       stretches smoothly instead of tangling around old points
+function dragArrowAlong({ arrow, startMoves, endMoves, base }, delta) {
+    const count = base.length;
+    arrow.setWaypoints(base.map(([x, y], index) => {
+        const t = (index + 1) / (count + 1);   // 0 at the start node, 1 at the end node
+        const follow = (startMoves ? 1 - t : 0) + (endMoves ? t : 0);
+        return [x + delta[0] * follow, y + delta[1] * follow];
+    }));
+}
+
+function moveGroup(drag, dx, dy) {
+    const [snappedX, snappedY] = snap([dx, dy]);
+    const delta = [
+        clamp(snappedX, drag.bounds.minDx, drag.bounds.maxDx),
+        clamp(snappedY, drag.bounds.minDy, drag.bounds.maxDy)
+    ];
+    if (delta[0] === drag.delta[0] && delta[1] === drag.delta[1]) return;
+    drag.delta = delta;
+
+    for (const member of drag.members) {
+        member.item.el.style.left = `${member.left + delta[0]}px`;
+        member.item.el.style.top = `${member.top + delta[1]}px`;
+    }
+    for (const entry of drag.arrows) {
+        dragArrowAlong(entry, delta);
+    }
+    for (const member of drag.members) {
+        if (member.item instanceof NotBlock) member.item.updatePreview();
+    }
+}
+
+function endGroupDrag(drag) {
+    // Dropping a NOT tile onto a trigger docks (and removes) it
+    for (const member of [...drag.members]) {
+        if (member.item instanceof NotBlock) member.item.dropOnTrigger();
+    }
+}
+
+function makeItemDraggable(item) {
+    let drag = null;
+    let deselectOnRelease = false;
+
+    makeDraggable(item.el, {
+        onStart(e) {
+            deselectOnRelease = false;
+            if (isAdditiveEvent(e)) {
+                // Already selected: wait for release, so dragging still moves the group
+                if (selection.has(item)) deselectOnRelease = true;
+                else setSelected(item, true);
+            } else if (!selection.has(item)) {
+                clearSelection();
             }
+            drag = beginGroupDrag(selection.has(item) ? [...selection] : [item]);
+        },
+        onMove(dx, dy) {
+            if (drag) moveGroup(drag, dx, dy);
+        },
+        onEnd(wasMoved) {
+            if (wasMoved && drag) endGroupDrag(drag);
+            else if (deselectOnRelease) setSelected(item, false);
+            drag = null;
+        }
+    });
+}
+
+/* ---- Marquee: drag on empty board to select everything it touches ---- */
+function initializeMarqueeSelection() {
+    let marquee = null;
+
+    board.addEventListener('pointerdown', (e) => {
+        // Touch keeps scrolling the board instead
+        if (e.button !== 0 || e.target !== board || e.pointerType === 'touch') return;
+
+        if (!isAdditiveEvent(e)) clearSelection();
+
+        const box = document.createElement('div');
+        box.className = 'marquee';
+        board.append(box);
+        board.setPointerCapture(e.pointerId);
+        marquee = {
+            box,
+            pointerId: e.pointerId,
+            origin: clientToBoard(e.clientX, e.clientY),
+            kept: new Set(selection)
+        };
+    });
+
+    board.addEventListener('pointermove', (e) => {
+        if (!marquee || e.pointerId !== marquee.pointerId) return;
+
+        const [x, y] = clientToBoard(e.clientX, e.clientY);
+        const [originX, originY] = marquee.origin;
+        const rect = {
+            left: Math.min(originX, x),
+            top: Math.min(originY, y),
+            width: Math.abs(x - originX),
+            height: Math.abs(y - originY)
+        };
+        Object.assign(marquee.box.style, {
+            left: `${rect.left}px`,
+            top: `${rect.top}px`,
+            width: `${rect.width}px`,
+            height: `${rect.height}px`
+        });
+
+        for (const object of graphObjects.values()) {
+            if (!isSelectable(object)) continue;
+            const itemBox = getBoardBox(object.el);
+            const touching =
+                itemBox.left < rect.left + rect.width && itemBox.left + itemBox.width > rect.left &&
+                itemBox.top < rect.top + rect.height && itemBox.top + itemBox.height > rect.top;
+            setSelected(object, touching || marquee.kept.has(object));
         }
     });
 
-    const stopDrag = (e) => {
-        if (isDragging) {
-            isDragging = false;
-            el.dataset.hasMoved = hasMoved ? "true" : "false";
-            el.classList.remove('is-dragging');
-            if (el.hasPointerCapture(e.pointerId)) {
-                el.releasePointerCapture(e.pointerId);
-            }
-            if (hasMoved) {
-                const endCbs = dragEndCallbacks.get(el);
-                if (endCbs) {
-                    for (const cb of endCbs) {
-                        cb(currentX, currentY);
-                    }
-                }
-            }
-        }
+    const endMarquee = (e) => {
+        if (!marquee || e.pointerId !== marquee.pointerId) return;
+        marquee.box.remove();
+        if (board.hasPointerCapture(e.pointerId)) board.releasePointerCapture(e.pointerId);
+        marquee = null;
     };
+    board.addEventListener('pointerup', endMarquee);
+    board.addEventListener('pointercancel', endMarquee);
 
-    el.addEventListener('pointerup', stopDrag);
-    el.addEventListener('pointercancel', stopDrag);
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || selection.size === 0) return;
+        if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+        clearSelection();
+    });
 }
+
+initializeMarqueeSelection();
 
 class Arrow {
     constructor(startNodeId, waypoints = [], endNodeId, id = null) {
@@ -292,20 +583,18 @@ class Arrow {
     }
 
     static getElementTop(el) {
-        const boardRect = board.getBoundingClientRect();
-        const rect = el.getBoundingClientRect();
+        const box = getBoardBox(el);
         return [
-            Math.round(rect.left - boardRect.left + rect.width / 2),
-            Math.round(rect.top - boardRect.top)
+            Math.round(box.left + box.width / 2),
+            Math.round(box.top)
         ];
     }
 
     static getElementBottom(el) {
-        const boardRect = board.getBoundingClientRect();
-        const rect = el.getBoundingClientRect();
+        const box = getBoardBox(el);
         return [
-            Math.round(rect.left - boardRect.left + rect.width / 2),
-            Math.round(rect.bottom - boardRect.top)
+            Math.round(box.left + box.width / 2),
+            Math.round(box.top + box.height)
         ];
     }
 
@@ -417,11 +706,7 @@ class Arrow {
             this.group.appendChild(this.visiblePath);
             svg.appendChild(this.group);
             this.hitPath.addEventListener("click", (e) => {
-                const boardRect = board.getBoundingClientRect();
-                const rawPoint = [
-                    e.clientX - boardRect.left,
-                    e.clientY - boardRect.top
-                ];
+                const rawPoint = clientToBoard(e.clientX, e.clientY);
                 const snapped = snap(rawPoint);
                 const insertIndex = this.findInsertIndex(rawPoint);
                 this.addWaypoint(snapped, insertIndex);
@@ -452,8 +737,26 @@ class Arrow {
     editWaypoint(index, waypoint) {
         if (index >= 0 && index < this.waypoints.length) {
             this.waypoints[index] = snap(waypoint);
+            this.syncWaypointHandle(index);
             this.compilePoints();
             this.drawArrow();
+        }
+    }
+
+    // Replaces every waypoint at once (used when the arrow's nodes are dragged)
+    setWaypoints(points) {
+        this.waypoints = points.map(point => snap(point));
+        for (let i = 0; i < this.waypoints.length; i++) {
+            this.syncWaypointHandle(i);
+        }
+        this.compilePoints();
+        this.drawArrow();
+    }
+
+    syncWaypointHandle(index) {
+        const circle = this.dragElements[index];
+        if (circle) {
+            Arrow.updateSvgEl(circle, { cx: this.waypoints[index][0], cy: this.waypoints[index][1] });
         }
     }
 
@@ -488,9 +791,19 @@ class Arrow {
             cy: originY
         });
         svg.appendChild(circle);
-        makeDraggable(circle, (dx, dy) => {
-            const index = this.dragElements.indexOf(circle);
-            this.editWaypoint(index, [originX + dx, originY + dy]);
+
+        let startPoint = null;
+        makeDraggable(circle, {
+            onStart: () => {
+                const index = this.dragElements.indexOf(circle);
+                startPoint = index === -1 ? null : [...this.waypoints[index]];
+            },
+            onMove: (dx, dy) => {
+                const index = this.dragElements.indexOf(circle);
+                if (startPoint && index !== -1) {
+                    this.editWaypoint(index, [startPoint[0] + dx, startPoint[1] + dy]);
+                }
+            }
         });
         circle.addEventListener("contextmenu", (e) => {
             e.preventDefault();
@@ -606,9 +919,12 @@ class NotBlock {
             if (!(obj instanceof Node) || obj.data.type !== "trigger" || obj.isInverted) continue;
 
             const r = obj.el.getBoundingClientRect();
+            // Reach is defined in board px, but the rects above are on screen
+            const reachX = NotBlock.REACH_X * zoom;
+            const reachY = NotBlock.REACH_Y * zoom;
             if (
-                bx < r.left - NotBlock.REACH_X || bx > r.right + NotBlock.REACH_X ||
-                by < r.top - NotBlock.REACH_Y || by > r.bottom + NotBlock.REACH_Y
+                bx < r.left - reachX || bx > r.right + reachX ||
+                by < r.top - reachY || by > r.bottom + reachY
             ) continue;
 
             const side = bx < r.left + r.width / 2 ? "left" : "right";
@@ -631,16 +947,12 @@ class NotBlock {
         this.el.textContent = "!";
         this.el.title = "NOT block - drag onto the side of a trigger. Right-click to delete.";
 
-        const [x, y] = position ? snap(position) : Node.randomPosition();
+        const [x, y] = position ? snap(position) : Node.spawnPosition(60, 60);
         this.el.style.left = `${x}px`;
         this.el.style.top = `${y}px`;
         board.appendChild(this.el);
 
-        makeDraggable(
-            this.el,
-            () => this.updatePreview(),
-            () => this.dropOnTrigger()
-        );
+        makeItemDraggable(this);
 
         this.el.addEventListener("contextmenu", (e) => {
             e.preventDefault();
@@ -682,6 +994,7 @@ class NotBlock {
 
     remove() {
         this.clearPreview();
+        selection.delete(this);
         this.el.remove();
         graphObjects.delete(this.id);
     }
@@ -697,8 +1010,6 @@ class Node {
         this.notSide = null;        // "left" | "right" | null - side the NOT tab is docked on
         this.notTabEl = null;
         this.notPreviewEl = null;
-        this.dragOffsetX = 0;
-        this.dragOffsetY = 0;
         this.createElement(data.className);
         if (position) this.moveToBoardPos(position[0], position[1]);
         if (!data.nodeEls) data.nodeEls = [];
@@ -769,16 +1080,6 @@ class Node {
 
         this.el.style.left = `${x}px`;
         this.el.style.top = `${y}px`;
-        this.el.style.transform = "";
-
-        this.dragOffsetX = 0;
-        this.dragOffsetY = 0;
-    }
-
-    shiftBy(deltaX, deltaY) {
-        this.dragOffsetX += deltaX;
-        this.dragOffsetY += deltaY;
-        this.el.style.transform = `translate(${this.dragOffsetX}px, ${this.dragOffsetY}px)`;
     }
 
     static canConnect(sourceNode, targetNode) {
@@ -794,23 +1095,20 @@ class Node {
         this.el = cloneTemplate("tpl-node").firstElementChild;
         this.el.classList.add(...className.split(/\s+/), "node-load");
 
-        const [x, y] = Node.randomPosition();
-        this.el.style.left = `${x}px`;
-        this.el.style.top = `${y}px`;
+        this.el.style.left = "0px";
+        this.el.style.top = "0px";
 
         board.appendChild(this.el);
         this.refreshLabel();
 
+        // Appear in the part of the board that is currently scrolled into view
+        const [x, y] = Node.spawnPosition(this.el.offsetWidth, this.el.offsetHeight);
+        this.el.style.left = `${x}px`;
+        this.el.style.top = `${y}px`;
+
         setTimeout(() => this.el.classList.remove("node-load"), 300);
 
-        makeDraggable(
-            this.el,
-            (dx, dy) => {
-                this.dragOffsetX = dx;
-                this.dragOffsetY = dy;
-                updateArrowsForNode(this.id);
-            }
-        );
+        makeItemDraggable(this);
 
         // Double-click a Trigger node on the board to toggle its NOT tab
         this.el.addEventListener("dblclick", (e) => {
@@ -822,6 +1120,9 @@ class Node {
 
         this.el.addEventListener("pointerup", (e) => {
             e.stopPropagation();
+
+            // A modifier-click only edits the selection; it never starts or finishes an edge
+            if (e.button !== 0 || isAdditiveEvent(e)) return;
 
             if (this.el.dataset.hasMoved === "false") {
                 if (Node.draftNodeId !== null) {
@@ -861,6 +1162,7 @@ class Node {
         }
 
         this.el.classList.remove("pulse");
+        selection.delete(this);
 
         for (const object of [...graphObjects.values()]) {
             if (
@@ -880,12 +1182,20 @@ class Node {
         }
     }
 
-    static randomPosition() {
-            const maxX = Math.max(30, board.clientWidth - 200);
-            const maxY = Math.max(30, board.clientHeight - 100);
+    // Near the center of whatever part of the board is scrolled into view, with a
+    // little jitter so several spawns in a row do not sit exactly on top of each other.
+    static spawnPosition(width = 0, height = 0) {
+        const view = getVisibleBoardBox();
+        const jitter = () => (Math.random() * 2 - 1) * SPAWN_JITTER;
+
+        const minX = view.left + scale;
+        const minY = view.top + scale;
+        const maxX = Math.max(minX, view.left + view.width - width - scale);
+        const maxY = Math.max(minY, view.top + view.height - height - scale);
+
         return snap([
-            Math.min(Math.random() * 100 + 30, maxX),
-            Math.min(Math.random() * 100 + 30, maxY)
+            clamp(view.left + (view.width - width) / 2 + jitter(), minX, maxX),
+            clamp(view.top + (view.height - height) / 2 + jitter(), minY, maxY)
         ]);
     }
 }
@@ -2661,6 +2971,7 @@ function clearCurrentProject() {
         else if (object instanceof NotBlock) object.remove();
     }
     graphObjects.clear();
+    selection.clear();
     Node.draftNodeId = null;
 
     for (const state of StateData.states.values()) state.el.remove();
@@ -2951,7 +3262,7 @@ function redoProject() {
 function shouldTrackHistoryEvent(event) {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return false;
-    if (target.closest(".project-controls, .history-controls, #statusBanner, .dialogue")) return false;
+    if (target.closest(".project-controls, .history-controls, .zoom-controls, #statusBanner, .dialogue")) return false;
     return true;
 }
 

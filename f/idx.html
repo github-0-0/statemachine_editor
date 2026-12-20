@@ -83,15 +83,24 @@
                 </div>
             </div>
 
-            <div class="container">
-                <div class="board workspace-board" id="board">
-                    <svg id="edges">
-                        <defs>
-                            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-                                <path d="M0 0L10 5L0 10z"/>
-                            </marker>
-                        </defs>
-                    </svg>
+            <div class="workspace">
+                <div class="container" id="viewport">
+                    <div class="board-sizer" id="boardSizer">
+                        <div class="board workspace-board" id="board">
+                            <svg id="edges">
+                                <defs>
+                                    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+                                        <path d="M0 0L10 5L0 10z"/>
+                                    </marker>
+                                </defs>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+                <div class="zoom-controls" id="zoomControls">
+                    <button type="button" id="zoomOutBtn" title="Zoom out (Ctrl + Scroll)" aria-label="Zoom out">&minus;</button>
+                    <button type="button" id="zoomLabel" title="Reset zoom to 100%">100%</button>
+                    <button type="button" id="zoomInBtn" title="Zoom in (Ctrl + Scroll)" aria-label="Zoom in">+</button>
                 </div>
             </div>
 
