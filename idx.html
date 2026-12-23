@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en" class="adaptive">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Monophonic FSM editor</title>
+        <!-- Fixed Google Fonts URLs (added fonts. subdomain) -->
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+        <!-- Apply saved theme & style immediately in <head> to avoid flash of wrong style -->
+        <script>
+            (function () {
+                try {
+                    var t = localStorage.getItem('theme');
+                    var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                    if (t === 'dark' || (!t && sysDark)) document.documentElement.setAttribute('data-theme', 'dark');
+                    var s = localStorage.getItem('monophonic-ui-style');
+                    document.documentElement.dataset.style = (s === 'flat' || s === 'original') ? s : 'original';
+                } catch (e) {}
+            })();
+        </script>
+        <link rel="stylesheet" href="g.css">
+    </head>
+    <body>
+        <header class="nav" id="nav">
+            <span class="nav-brand">M O N O P H O N I C</span>
+
+            <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
+                <button type="button" class="nav-tab active" data-view-tab="fsm" role="tab" aria-selected="true">FSM Editor</button>
+                <button type="button" class="nav-tab" data-view-tab="hardware" role="tab" aria-selected="false">Hardware &amp; Subsystems</button>
+                <button type="button" class="nav-tab" data-view-tab="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
+                <button type="button" class="nav-tab" data-view-tab="preview3d" role="tab" aria-selected="false" title="Future 3D CAD visualization">3D Preview</button>
+            </nav>
+
+            <div class="nav-actions history-controls">
+                <button type="button" id="undoBtn" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
+                <button type="button" id="redoBtn" title="Redo (Ctrl/Cmd+Y or Cmd+Shift+Z)" disabled>&#8631; REDO</button>
+            </div>
+
+            <div id="statusBanner" class="inline-banner" role="status" aria-live="polite">
+                <span id="statusBannerText"></span>
+                <button type="button" class="icon-btn inline-banner-close" id="closeBannerBtn" aria-label="Dismiss message">&times;</button>
+            </div>
+        </header>
+
+        <!-- ======================= VIEW 1: FSM EDITOR ======================= -->
+        <main class="main view-panel active" data-view-panel="fsm" id="fsmView">
+            <div class="side left-side" id="leftSide">
+                <div class="side-header">
+                    <span class="side-header-title">STATES &amp; TRIGGERS</span>
+                    <button type="button" class="side-collapse-btn" id="toggleLeftSide" title="Collapse left panel" aria-label="Collapse left panel">&laquo;</button>
+                </div>
+                <button type="button" class="side-collapsed-tab" id="expandLeftTab" title="Expand States &amp; Triggers panel">STATES &amp; TRIGGERS</button>
+                <div class="side-content">
+                    <details class="selection states" id="states" open>
+                        <summary class="selection-summary glass">states</summary>
+                        <div class="selection-body">
+                            <div id="addState" class="state states glass no-active">
+                                <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn">==&gt;</button></div>
+                                <div class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name"></div>
+                            </div>
+                        </div>
+                        <div id="statesList"></div>
+                    </details>
+
+                    <details class="selection triggers" id="triggers" open>
+                        <summary class="selection-summary glass">triggers &amp; logic</summary>
+                        <div class="selection-body">
+                            <div id="triggerTemplateBlock" class="trigger triggers glass form-card-mb no-active">
+                                <div class="leftright">Template Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn">==&gt;</button></div>
+                                <div class="leftright">Preset: <select id="triggerTemplateSelect" class="form-input-65"></select></div>
+                                <div class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN"></div>
+                            </div>
+
+                            <details class="trigger triggers glass form-card-mb no-active custom-trigger-adder">
+                                <summary class="tpl-creator-summary">+ Custom Code Trigger</summary>
+                                <div class="tpl-creator-body">
+                                    <div class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT FULL SPEED"></div>
+                                    <div class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atFullSpeed"></div>
+                                    <div class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="Java BooleanSupplier"></div>
+                                    <div class="tpl-creator-footer">
+                                        <button type="button" class="tpl-creator-save-btn" id="addCustomTriggerBtn">Add Trigger</button>
+                                    </div>
+                                </div>
+                            </details>
+
+                            <div class="not-block not-gate glass no-active">
+                                <div class="leftright">
+                                    <span>NOT (!)</span>
+                                    <button type="button" class="form-btn" id="spawnNotBtn">==&gt;</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="triggersList"></div>
+                    </details>
+
+                    <div class="theme-section">
+                        <hr />
+                        <div class="switch-row">
+                            <label class="theme-switch" title="Toggle dark mode">
+                                <input type="checkbox" id="theme-toggle" aria-label="Toggle dark mode">
+                                <span class="slider">
+                                    <span>☀️</span>
+                                    <span>🌙</span>
+                                </span>
+                            </label>
+                            <label class="style-switch" title="Toggle flat style (unchecked = glass, checked = flat)">
+                                <input type="checkbox" id="style-toggle" aria-label="Toggle flat style">
+                                <span class="slider">
+                                    <span>🫧</span>
+                                    <span>⬜</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="workspace">
+                <div class="container" id="viewport">
+                    <div class="board-sizer" id="boardSizer">
+                        <div class="board workspace-board" id="board">
+                            <svg id="edges">
+                                <defs>
+                                    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+                                        <path d="M0 0L10 5L0 10z"/>
+                                    </marker>
+                                </defs>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+                <div class="zoom-controls" id="zoomControls">
+                    <button type="button" id="zoomOutBtn" title="Zoom out (Ctrl + Scroll)" aria-label="Zoom out">&minus;</button>
+                    <button type="button" id="zoomLabel" title="Reset zoom to 100%">100%</button>
+                    <button type="button" id="zoomInBtn" title="Zoom in (Ctrl + Scroll)" aria-label="Zoom in">+</button>
+                </div>
+            </div>
+
+            <!-- Repurposed Right Sidebar: Selected Node / Edge Inspector -->
+            <div class="side right-side inspector-side" id="rightSide">
+                <div class="side-header">
+                    <button type="button" class="side-collapse-btn" id="toggleRightSide" title="Collapse inspector" aria-label="Collapse inspector">&raquo;</button>
+                    <span class="side-header-title">INSPECTOR</span>
+                </div>
+                <button type="button" class="side-collapsed-tab" id="expandRightTab" title="Expand Inspector panel">INSPECTOR</button>
+                <div class="side-content inspector-body" id="inspectorContent"></div>
+            </div>
+        </main>
+
+        <!-- =================== VIEW 2: HARDWARE & SUBSYSTEMS =================== -->
+        <section class="view-panel hw-view" data-view-panel="hardware" id="hardwareView">
+            <div class="hw-conflict-bar" id="hwConflictBar" role="alert"></div>
+            <div class="hw-layout">
+                <aside class="hw-sidebar">
+                    <div class="hw-sidebar-block subsystem glass no-active">
+                        <div class="hw-sidebar-title">SUBSYSTEMS (TalonFxSubsystem)</div>
+                        <div class="hw-add-row">
+                            <select id="hwPresetSelect"></select>
+                            <input id="hwNewSubsystemName" type="text" placeholder="Optional name">
+                            <button type="button" id="hwAddSubsystemBtn">+ Add Subsystem</button>
+                        </div>
+                        <div id="hwSubsystemsList" class="hw-list"></div>
+                    </div>
+
+                    <div class="hw-sidebar-block sensor-block glass no-active">
+                        <div class="hw-sidebar-title">SENSORS (NON-SUBSYSTEM)</div>
+                        <div class="hw-add-row">
+                            <select id="hwSensorTypeSelect"></select>
+                            <input id="hwNewSensorName" type="text" placeholder="Optional name">
+                            <button type="button" id="hwAddSensorBtn">+ Add Sensor</button>
+                        </div>
+                        <div id="hwSensorsList" class="hw-list"></div>
+                    </div>
+                </aside>
+                <div class="hw-detail-pane" id="hwDetailPane"></div>
+            </div>
+        </section>
+
+        <!-- ===================== VIEW 3: SAVES & EXPORT ====================== -->
+        <section class="view-panel saves-view" data-view-panel="saves" id="savesView">
+            <div class="saves-shell">
+                <div class="saves-toolbar save saves glass">
+                    <div class="saves-title-row">
+                        <label for="projectName">Active Project</label>
+                        <input id="projectName" type="text" value="Untitled Project" maxlength="80" placeholder="Project name">
+                        <span id="projectDirtyBadge" class="dirty-badge">Unsaved changes</span>
+                    </div>
+                    <div class="project-actions">
+                        <button type="button" id="saveProjectBtn">SAVE PROJECT</button>
+                        <button type="button" id="exportFileBtn">EXPORT .MONO.JSON</button>
+                        <button type="button" id="importFileBtn">IMPORT FILE</button>
+                        <input id="projectImportFile" type="file" accept=".json,.mono.json,application/json" hidden>
+                    </div>
+                </div>
+                <div class="saves-grid-section">
+                    <div class="hw-section-title">Saved in This Browser</div>
+                    <div id="savedProjectsGrid" class="saved-projects-grid"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================== VIEW 4: 3D PREVIEW (STUB) =================== -->
+        <section class="view-panel preview3d-view" data-view-panel="preview3d" id="preview3dView">
+            <div class="preview3d-stub glass">
+                <div class="inspector-type">PLANNED FEATURE</div>
+                <h2>3D CAD Visualization</h2>
+                <p>Future view for previewing FSM states on an exported robot CAD model (<code>.glb</code> / glTF + joint config JSON, e.g. from <code>onshape-to-robot</code> or AdvantageScope assets).</p>
+                <p class="inspector-hint">Subsystems already reserve a <code>visualization</code> field so joint bindings plug in cleanly later with zero schema rewrite.</p>
+            </div>
+        </section>
+
+        <!-- ========================= MODALS ========================= -->
+        <div class="dialogue hidden" id="confirmDialogue" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-hidden="true">
+            <div class="dialogue-panel confirm-panel">
+                <div class="confirm-title" id="confirmTitle">Confirm</div>
+                <p class="confirm-message" id="confirmMessage"></p>
+                <div class="confirm-actions">
+                    <button type="button" id="confirmCancelBtn">Cancel</button>
+                    <button type="button" id="confirmOkBtn" class="btn-danger">Confirm</button>
+                </div>
+            </div>
+        </div>
+
+        <template id="tpl-node">
+            <div class="node"><span class="node-label"></span></div>
+        </template>
+
+        <template id="tpl-inline-rename">
+            <span class="inline-rename-row">
+                <input type="text" class="inline-rename-input">
+                <button type="button" class="icon-btn inline-rename-ok" title="Save">&#10003;</button>
+                <button type="button" class="icon-btn inline-rename-cancel" title="Cancel">&times;</button>
+            </span>
+        </template>
+
+        <script type="module" src="src/main.js"></script>
+    </body>
+</html>

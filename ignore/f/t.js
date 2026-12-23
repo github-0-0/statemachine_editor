@@ -65,8 +65,8 @@ function setupCollapsibleSidebar(sideId, toggleBtnId, expandTabId, storageKey, e
     });
 }
 
-setupCollapsibleSidebar("leftSide", "toggleLeftSide", "expandLeftTab", "staticvoid_left_collapsed", "&laquo;", "&raquo;");
-setupCollapsibleSidebar("rightSide", "toggleRightSide", "expandRightTab", "staticvoid_right_collapsed", "&raquo;", "&laquo;");
+setupCollapsibleSidebar("leftSide", "toggleLeftSide", "expandLeftTab", "monophonic_left_collapsed", "&laquo;", "&raquo;");
+setupCollapsibleSidebar("rightSide", "toggleRightSide", "expandRightTab", "monophonic_right_collapsed", "&raquo;", "&laquo;");
 
 const scale = 20;
 const board = document.getElementById('board');
@@ -2047,7 +2047,7 @@ class SubsystemData {
 
     static loadCustomTemplatesFromStorage() {
         try {
-            const raw = localStorage.getItem("staticvoid_subsystem_templates");
+            const raw = localStorage.getItem("monophonic_subsystem_templates");
             if (!raw) return [];
             const parsed = JSON.parse(raw);
             return Array.isArray(parsed) ? parsed : [];
@@ -2059,7 +2059,7 @@ class SubsystemData {
     static saveCustomTemplatesToStorage() {
         try {
             const customOnly = SubsystemData.templates.filter(t => t.custom);
-            localStorage.setItem("staticvoid_subsystem_templates", JSON.stringify(customOnly));
+            localStorage.setItem("monophonic_subsystem_templates", JSON.stringify(customOnly));
         } catch {
             // Ignore storage errors if private mode restricts localStorage
         }
@@ -2712,9 +2712,9 @@ SubsystemData.spawnSelectedTemplate();
    - Verify project-file import/load can itself be undone and redone.
    - Verify Code JSON export remains independent of project-file serialization.
    ============================================================================ */
-const PROJECT_FILE_FORMAT = "staticvoid-project";
+const PROJECT_FILE_FORMAT = "monophonic-project";
 const PROJECT_FILE_VERSION = 1;
-const PROJECT_STORAGE_KEY = "staticvoid_projects";
+const PROJECT_STORAGE_KEY = "monophonic_projects";
 const MAX_HISTORY_ENTRIES = 100;
 let currentProjectName = "Untitled Project";
 let undoStack = [];
@@ -2836,7 +2836,7 @@ function validateProjectDocument(project) {
     };
 
     if (!isRecord(project) || project.format !== PROJECT_FILE_FORMAT) {
-        throw new Error("This is not a Static Void project file.");
+        throw new Error("This is not a Monophonic project file.");
     }
     if (project.version !== PROJECT_FILE_VERSION) {
         throw new Error(`Unsupported project version: ${project.version}.`);
@@ -3162,9 +3162,9 @@ function exportProjectFile() {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    const safeName = project.projectName.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "") || "staticvoid-project";
+    const safeName = project.projectName.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "") || "monophonic-project";
     link.href = url;
-    link.download = `${safeName}.svproj.json`;
+    link.download = `${safeName}.mono.json`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -3176,7 +3176,7 @@ async function importProjectFile(file) {
     try {
         const contents = await file.text();
         const project = JSON.parse(contents);
-        const fallbackName = file.name.replace(/\.svproj(?:\.json)?$|\.json$/i, "") || "Imported Project";
+        const fallbackName = file.name.replace(/\.mono(?:\.json)?$|\.json$/i, "") || "Imported Project";
         applyProjectDocument(project, fallbackName);
         refreshSavedProjects();
         showBanner(`Imported project "${currentProjectName}". Save it to keep a browser copy.`, true);

@@ -1,0 +1,98 @@
+// Detail cards for motors, followers, TalonFX settings and sensors.
+import * as store from "../core/store.js";
+import { TALON_FX_CONFIG_SCHEMA } from "../core/talonfx-config.js";
+import { nextPort } from "../core/devices.js";
+import { element, field, textInput, select, checkbox, button } from "../ui/controls.js";
+
+const openGroups = new Set(); // stays open across re-renders
+let copiedConfig = null;
+
+const number = (value, onChange) => textInput(value, (text) => {
+    if (text !== "" && Number.isFinite(Number(text))) onChange(Number(text));
+}, "number");
+
+function followerRows(subsystem) {
+    const followers = subsystem.followers ?? [];
+    const save = (next) => store.update(subsystem.id, { followers: next });
+    const rows = followers.map((follower) => {
+        const edit = (changes) => save(followers.map((f) => (f.id === follower.id ? { ...f, ...changes } : f)));
+        const row = element("div", "", "leftright form-row-mt");
+        row.append(
+            field("Name", textInput(follower.name, (name) => name && edit({ name: name.toUpperCase() }))),
+            field("CAN ID", number(follower.port, (port) => edit({ port: Math.max(0, Math.trunc(port)) }))),
+            field("Bus", textInput(follower.canBus, (canBus) => edit({ canBus }))),
+            select([["Aligned", "Aligned"], ["Opposed", "Opposed"]], follower.motorAlignment,
+                (motorAlignment) => edit({ motorAlignment })),
+            button("×", "Delete follower", () => save(followers.filter((f) => f.id !== follower.id))),
+        );
+        return row;
+    });
+    const add = button("+ Add follower", "Add a follower TalonFX", () => {
+        const canBus = subsystem.canBus || "rio";
+        save([...followers, {
+            id: crypto.randomUUID(), name: `${subsystem.name} FOLLOWER ${followers.length + 1}`,
+            port: nextPort(canBus, false), canBus, motorAlignment: "Aligned",
+            inheritLeaderConfig: true, configOverrides: {},
+        }]);
+    });
+    return [...rows, add];
+}
+
+// Only values that differ from the default are stored, keyed like "Slot0.kP".
+function configGroups(subsystem) {
+    const config = subsystem.config ?? {};
+    const save = (next) => store.update(subsystem.id, { config: next });
+    const without = (keys) => Object.fromEntries(Object.entries(config).filter(([key]) => !keys.includes(key)));
+
+    return Object.entries(TALON_FX_CONFIG_SCHEMA).map(([group, fields]) => {
+        const groupId = `${subsystem.id}.${group}`;
+        const details = element("details");
+        details.open = openGroups.has(groupId);
+        details.addEventListener("toggle", () => openGroups[details.open ? "add" : "delete"](groupId));
+        details.append(element("summary", group));
+        for (const [name, fallback, options] of fields) {
+            const key = `${group}.${name}`;
+            const value = config[key] ?? fallback;
+            const set = (next) => save({ ...config, [key]: next });
+            const control = options ? select(options.map((o) => [o, o]), value, set) : number(value, set);
+            const row = field(name, control);
+            row.append(button("↺", `Reset ${name}`, () => save(without([key]))));
+            details.append(row);
+        }
+        details.append(button("Reset group", `Reset ${group}`, () => save(without(fields.map(([n]) => `${group}.${n}`)))));
+        return details;
+    });
+}
+
+export function motorCard(subsystem) {
+    const card = element("div", "", "subsystem glass form-card-mb");
+    const set = (changes) => store.update(subsystem.id, changes);
+    const paste = button("Paste config", "Replace this config with the copied one", () => set({ config: { ...copiedConfig } }));
+    paste.disabled = !copiedConfig;
+    card.append(
+        element("h3", `${subsystem.name} motors`),
+        field("Leader CAN bus", textInput(subsystem.canBus ?? "rio", (canBus) => set({ canBus }))),
+        field("Unit basis", select(["m", "cm", "in", "rot", "rot_rpm", "deg"].map((u) => [u, u]), subsystem.unitBasis ?? "rot",
+            (unitBasis) => set({ unitBasis }))),
+        ...followerRows(subsystem),
+        ...configGroups(subsystem),
+        button("Copy config", "Copy these TalonFX settings", () => {
+            copiedConfig = { ...subsystem.config };
+            set({});
+        }),
+        paste,
+    );
+    return card;
+}
+
+export function sensorCard(sensor) {
+    const card = element("div", "", "sensor-block glass form-card-mb");
+    const set = (changes) => store.update(sensor.id, changes);
+    card.append(element("h3", sensor.name));
+    if (sensor.deviceType === "DIO_DIGITAL_INPUT") {
+        card.append(field("Inverted", checkbox(sensor.inverted, (inverted) => set({ inverted }))));
+    } else if (sensor.deviceType !== "VISION") {
+        card.append(field("CAN bus", textInput(sensor.canBus ?? "rio", (canBus) => set({ canBus }))));
+    }
+    return card;
+}
