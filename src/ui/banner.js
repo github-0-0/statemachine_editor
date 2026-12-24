@@ -2,7 +2,7 @@ import { afterPress } from "./press.js";
 
 let timer = null;
 let isOldError = false; // an error that can go before it is closed
-let refusal = ""; // why typed text was refused, while that is the message on screen
+let refusal = ""; // why typed text was refused by the last key or press
 const banner = () => document.getElementById("statusBanner");
 const text = () => document.getElementById("statusBannerText");
 
@@ -21,13 +21,15 @@ export function showBanner(message, isSuccess = false, stays = false) {
     });
 }
 
-// Says why typed text was not stored. A message about saving repeats it with shownRefusal(), instead of hiding it.
+// Says why typed text was not stored. A message about saving repeats it with newRefusal(), instead of hiding it.
 export function showRefusal(reason) {
     showBanner(reason);
     refusal = reason;
 }
 
-export const shownRefusal = () => refusal;
+// What the key or press that is being handled refused. Pressing SAVE can leave a field first, which stores its text.
+export const newRefusal = () => refusal;
+for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => { refusal = ""; }, true);
 
 export function hideBanner() {
     refusal = "";

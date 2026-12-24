@@ -8,13 +8,14 @@ import * as store from "./core/store.js";
 import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
 import { serializeGraph, restoreGraph } from "./core/project.js";
 import { copySelectedTriggers, selection } from "./graph/selection.js";
+import { cancelConnecting } from "./graph/connect.js";
 import { renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
 import { fitToScreen } from "./graph/viewport.js";
 import { clearError, closeError, hideBanner, showBanner } from "./ui/banner.js";
-import { addOnEnter, emptyField } from "./ui/controls.js";
+import { addOnEnter, emptyField, ignoreHeldKeys } from "./ui/controls.js";
 import { isModalOpen } from "./ui/modal.js";
 import { afterPress } from "./ui/press.js";
 import { setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
@@ -24,6 +25,7 @@ setupAppearanceToggles();
 // another tab are measured when it is shown.
 setupViewTabs((view) => {
     if (view === "fsm") Node.refreshLabels();
+    else cancelConnecting();
     if (view === "assign") renderAssignments();
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
     refreshPreview();
@@ -62,13 +64,10 @@ document.getElementById("addStateBtn").addEventListener("click", () => addNode("
 document.getElementById("addCustomTriggerBtn").addEventListener("click", () => addNode("trigger", "customTriggerName", { symbol: "customTriggerSymbol", description: "customTriggerDesc" }, { source: "custom" }));
 const templateSelect = document.getElementById("triggerTemplateSelect");
 templateSelect.append(...Object.entries(TRIGGER_TEMPLATES).map(([key, t]) => new Option(t.label, key)));
-// Such as "BEAM BREAK", then "BEAM BREAK 2".
-const freePresetName = (label) => (store.isNameTaken("trigger", label)
-    ? store.freeName(label, store.list("trigger").map(({ name }) => name), 2) : label);
 document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () => {
     const input = document.getElementById("triggerTemplateName");
     const template = TRIGGER_TEMPLATES[templateSelect.value];
-    const name = input.value.trim().toUpperCase() || freePresetName(template.label.toUpperCase());
+    const name = input.value.trim().toUpperCase() || store.nameOrNext(template.label.toUpperCase(), store.list("trigger").map((t) => t.name));
     if (store.isNameTaken("trigger", name)) return showBanner(`"${name}" already exists.`);
     new Node(store.add("trigger", {
         name, source: "template", templateId: templateSelect.value, params: defaultParams(template),
@@ -84,6 +83,7 @@ document.getElementById("spawnNotBtn").addEventListener("click", () => {
     NotBlock.spawn();
     clearError();
 });
+ignoreHeldKeys(document.getElementById("spawnNotBtn"));
 
 const undoBtn = document.getElementById("undoBtn");
 const redoBtn = document.getElementById("redoBtn");
@@ -110,9 +110,10 @@ onGraphChange((options) => {
 renderDetails();
 setupHardwareAdders();
 setupProblems();
+const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box
 // During a drag, undo would drop the drag and also revert the edit before it.
 const unlessDragging = (step) => () => {
-    if (!document.querySelector("#board .is-dragging")) step();
+    if (!isDragging()) step();
 };
 const undo = unlessDragging(history.undo);
 const redo = unlessDragging(history.redo);
@@ -122,7 +123,6 @@ redoBtn.addEventListener("click", redo);
 setupSavesView(history);
 setupRobotModel();
 
-const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box
 const viewKeys = { h: toggleSides, f: fitToScreen };
 
 document.addEventListener("keydown", (event) => {

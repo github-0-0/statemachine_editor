@@ -4,7 +4,7 @@ import { changed } from "../core/changes.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.js";
 import { maxPort, nextPort } from "../core/devices.js";
 import { UNIT_BASES } from "../preview/pose.js";
-import { element, field, textInput, numberInput, select, checkbox, button, named } from "../ui/controls.js";
+import { element, field, textInput, numberInput, select, checkbox, button, ignoreHeldKeys, named } from "../ui/controls.js";
 import { clearError } from "../ui/banner.js";
 import { keyed, on } from "../ui/redraw.js";
 
@@ -85,7 +85,7 @@ function followerRows(subsystem) {
         });
         clearError();
     });
-    return [...rows, buttonRow(add)];
+    return [...rows, buttonRow(ignoreHeldKeys(add))];
 }
 
 function configGroups(subsystem) {
@@ -191,7 +191,7 @@ export function decisionCard(decision) {
         clearError();
     });
     const starting = withLinked([["", "None"], ...options.map(({ id, name }) => [id, name])], decision.defaultOptionId, "option");
-    return inputCard(decision, ...rows, buttonRow(add), keyed("defaultOptionId", field("Starting option", select(starting, decision.defaultOptionId,
+    return inputCard(decision, ...rows, buttonRow(ignoreHeldKeys(add)), keyed("defaultOptionId", field("Starting option", select(starting, decision.defaultOptionId,
         (id) => store.edit(decision.id, () => ({ defaultOptionId: id || undefined }))))));
 }
 

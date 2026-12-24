@@ -1,7 +1,7 @@
 import { graphObjects } from "../graph/board.js";
 import { Arrow } from "../graph/arrow.js";
 // Right sidebar for the selected node, and the substate editor in the hardware view.
-import { element, field, textInput, numberInput, select, checkbox, button, named } from "../ui/controls.js";
+import { element, field, textInput, numberInput, select, checkbox, button, ignoreHeldKeys, named } from "../ui/controls.js";
 import { clearError } from "../ui/banner.js";
 import { keyed, redraw } from "../ui/redraw.js";
 import {
@@ -151,13 +151,14 @@ function substateCard(subsystem) {
         followSubstate(box, substate);
         card.append(box);
     }
-    card.append(buttonRow(button("+ Add substate", "Add a substate", () => {
+    const add = button("+ Add substate", "Add a substate", () => {
         store.edit(subsystem.id, ({ substates: current = [] }) => ({ substates: [...current, {
             id: crypto.randomUUID(), name: store.freeName("SUBSTATE", current.map((s) => s.name)),
             source: "template", templateId: "talonfx.neutral", params: {},
         }] }));
         clearError();
-    })));
+    });
+    card.append(buttonRow(ignoreHeldKeys(add)));
     return card;
 }
 

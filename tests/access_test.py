@@ -84,7 +84,9 @@ TEXTS = """(root) => {
     }
     return found;
 }"""
-HIDE_TEXT = "*, ::placeholder { -webkit-text-fill-color: transparent !important; } svg text { fill: transparent !important; }"
+# Firefox still draws the underline of transparent text.
+HIDE_TEXT = ("*, ::placeholder { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; }"
+             " svg text { fill: transparent !important; }")
 PIXELS = """const pixelsOf = async (image) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${image}`)).blob());
     const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true });
@@ -284,6 +286,8 @@ def keyboard():
     for view in ("assign", "hardware", "preview3d", "saves"):
         if view == "saves":
             save_as("robot")
+            banner("Project saved")
+            show_message("A message", True, True)  # stays, so that the walk always reaches its button
         tab(view)
         assert len(walk(view)) > 8, f"only a few stops in {view}"
         for key, last in (("level", "⚠ Deleted option"), ("score", "Remember early press")) if view == "hardware" else ():

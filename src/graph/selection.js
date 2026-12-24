@@ -10,7 +10,7 @@ import { isModalOpen } from "../ui/modal.js";
 
 export const selection = new Set();
 
-export function isSelectable(object) {
+function isSelectable(object) {
     return object instanceof Node || object instanceof NotBlock;
 }
 

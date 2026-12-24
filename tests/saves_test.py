@@ -154,7 +154,12 @@ def save_shortcut():
     page.click("#saveProjectBtn")
     banner("Project saved. Leader CAN ID must be a whole number from 0 to 62.")
 
+    type_unfinished(port, "99")
+    port.blur()
     tab("fsm")
+    node("READY").click()
+    page.keyboard.press("Control+s")
+    assert page.inner_text("#statusBannerText") == "Project saved.", "it repeats a refusal from before"
     add_state("late")
     kept = stored()
     box = node("LATE").bounding_box()
@@ -174,7 +179,7 @@ def save_shortcut():
     page.click("#confirmCancelBtn")
     assert stored() == kept, "cancelling saved"
     pressed = page.evaluate("prevented")
-    assert len(pressed) == 15 and all(pressed), f"the browser's own save dialog opens: {pressed}"
+    assert len(pressed) == 16 and all(pressed), f"the browser's own save dialog opens: {pressed}"
 
 
 def new_project():

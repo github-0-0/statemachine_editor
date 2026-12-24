@@ -41,7 +41,7 @@ Arrows into and out of one node combine freely: any way in can take any way out.
 
 ### Adding nodes
 
-`findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: every other column for states, the ones between for triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, with the other kind's columns last, or else the one that needs the least scrolling. The same board and view always give the same place.
+`findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: every other column for states, the ones between for triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, with the other kind's columns last, or else the one that needs the least scrolling. It keeps off the zoom buttons and the problems button with its list. The same board and view always give the same place.
 A node or NOT block made without a position uses it, and is then scrolled into view. Loading, undo and redo always give a position.
 The guide on an empty board is shown by CSS alone (`.board-guide`).
 

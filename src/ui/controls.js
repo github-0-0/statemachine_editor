@@ -93,6 +93,7 @@ export function checkbox(value, onChange) {
 
 // Enter in any of the fields does what the button does. Then the first field has focus, ready for the next name.
 export function addOnEnter(button, ...fields) {
+    ignoreHeldKeys(button);
     for (const input of fields) {
         input.addEventListener("input", () => { input.isTyping = true; });
         input.addEventListener("keydown", (event) => {
@@ -116,6 +117,7 @@ export function ignoreHeldKeys(el) {
     el.addEventListener("keydown", (event) => {
         if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
     });
+    return el;
 }
 
 // The name for screen readers, when what is on screen is a symbol or does not say which item it is about.

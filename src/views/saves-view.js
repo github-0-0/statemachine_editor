@@ -1,13 +1,13 @@
 import { deselectAll } from "../graph/selection.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, readProjects, textOf, writeProjects } from "../core/saved-projects.js";
-import { KINDS, freeName } from "../core/store.js";
+import { KINDS, nameOrNext } from "../core/store.js";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "../core/project.js";
 import { parseProject } from "../core/validate.js";
 import { addOnEnter, element, named } from "../ui/controls.js";
 import { afterPress } from "../ui/press.js";
 import { commitFocusedField, keyed, on, redraw, storeTyping } from "../ui/redraw.js";
-import { clearError, showBanner, showRefusal, shownRefusal } from "../ui/banner.js";
+import { clearError, showBanner, showRefusal, newRefusal } from "../ui/banner.js";
 import { confirmAction } from "../ui/modal.js";
 
 const byId = (id) => document.getElementById(id);
@@ -35,7 +35,7 @@ export function refreshDirty() {
 // `refusal` says why, for the message about saving.
 function finishedProject() {
     storeTyping(); // can also rename the project, so this comes first
-    return { name: projectName(), graph: serializeGraph(), refusal: shownRefusal() };
+    return { name: projectName(), graph: serializeGraph(), refusal: newRefusal() };
 }
 
 // A project name from a file name or a rename.
@@ -59,8 +59,7 @@ function openProject(name, text, history) {
 
 async function newProject(history) {
     if (!(await canReplace("start a new project"))) return;
-    const names = [...readProjects().keys()];
-    openProject(names.includes(UNTITLED) ? freeName(UNTITLED, names, 2) : UNTITLED, EMPTY_PROJECT, history);
+    openProject(nameOrNext(UNTITLED, [...readProjects().keys()]), EMPTY_PROJECT, history);
     saved = { name: projectName(), graph: serializeGraph(), text: null };
     renderProjects(history);
     showBanner("Started a new project.", true);

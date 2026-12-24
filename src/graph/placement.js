@@ -16,10 +16,13 @@ const isTooClose = (a, b) =>
 
 function takenBoxes(except) {
     const items = [...board.querySelectorAll(".node, .not-tile")].filter((el) => el !== except);
-    // The zoom buttons cover a corner of the board.
-    const buttons = document.getElementById("zoomControls").getBoundingClientRect();
-    const [left, top] = clientToBoard(buttons.left, buttons.top);
-    return [...items.map(getBoardBox), { left, top, width: buttons.width / zoom, height: buttons.height / zoom }];
+    // The zoom buttons and the list of problems cover a part of the board.
+    const covers = document.querySelectorAll("#zoomControls, #problems:not([hidden])");
+    return [...items.map(getBoardBox), ...[...covers].map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const [left, top] = clientToBoard(x, y);
+        return { left, top, width: width / zoom, height: height / zoom };
+    })];
 }
 
 // Where the first item of this kind goes.
