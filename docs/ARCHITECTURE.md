@@ -10,7 +10,7 @@
 | `src/core/project.js` | Board to JSON and back |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
-| `src/core/devices.js`, `storage.js` | CAN/DIO addresses, safe `localStorage` |
+| `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/graph/` | Nodes, arrows, NOT blocks, dragging, selection, viewport |
 | `src/views/` | Sidebar lists, inspector, hardware editor, saves |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as store from "../src/core/store.js";
 import { parseProject } from "../src/core/validate.js";
 import { createHistory } from "../src/core/history.js";
+import { conflicts, nextPort } from "../src/core/devices.js";
 
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
 const sensor = { id: "s", kind: "sensor", name: "BEAM", port: 0, deviceType: "DIO_DIGITAL_INPUT" };
@@ -62,4 +63,53 @@ test("validation checks nested IDs, config values and trigger parameters", () =>
     assert.throws(() => parseProject(project([{ ...motor, config: { "Slot0.kP": "high" } }])), /config/);
     const trigger = { id: "t", kind: "trigger", name: "WAIT", templateId: "timer_elapsed", params: {} };
     assert.throws(() => parseProject(project([trigger])), /parameter/);
+});
+
+const follower = (id, port, canBus) => ({ id, name: id.toUpperCase(), port, canBus, motorAlignment: "Aligned" });
+const device = (id, deviceType, port, canBus) => ({ id, kind: "sensor", name: id.toUpperCase(), deviceType, port, canBus });
+
+test("conflicts cover leaders, followers, CAN sensors and DIO ports", () => {
+    store.replaceAll([
+        { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "rio"), follower("g", 1, "canivore")] },
+        { id: "lift", kind: "subsystem", name: "LIFT", port: 1, canBus: "" },
+        device("coder", "CANCODER", 2),
+        device("gyro", "PIGEON2", 1, "canivore"),
+        device("beam", "DIO_DIGITAL_INPUT", 2),
+        device("limit", "DIO_DIGITAL_INPUT", 2),
+        device("free", "DIO_DIGITAL_INPUT", 1),
+        device("camera", "VISION", 1),
+    ]);
+    assert.deepEqual(conflicts().sort(), [
+        "CAN ID 1 on canivore: G, GYRO",
+        "CAN ID 1 on rio: ARM, LIFT",
+        "CAN ID 2 on rio: F, CODER",
+        "DIO port 2: BEAM, LIMIT",
+    ]);
+});
+
+test("the next free port stays in range when every port is used", () => {
+    const range = (count) => Array.from({ length: count }, (_, i) => i);
+    store.replaceAll([
+        ...range(63).map((i) => device(`can${i}`, "CANCODER", i)),
+        ...range(26).map((i) => device(`dio${i}`, "DIO_DIGITAL_INPUT", i)),
+    ]);
+    assert.equal(nextPort("rio", false), 62);
+    assert.equal(nextPort("rio", true), 25);
+    assert.equal(nextPort("canivore", false), 0);
+});
+
+test("validation rejects invalid and missing addresses", () => {
+    const load = (item) => parseProject(project([item]));
+    const motor = { id: "m", kind: "subsystem", name: "ARM", port: 62 };
+    load(motor);
+    load(device("s", "CANCODER", 62));
+    load(device("s", "DIO_DIGITAL_INPUT", 25));
+    load({ ...motor, followers: [follower("f", 62, "rio")] });
+    for (const port of [63, 500, -1, 1.5, "1", null, undefined]) {
+        assert.throws(() => load({ ...motor, port }), /address of ARM/);
+        assert.throws(() => load(device("s", "CANCODER", port)), /address of S/);
+        assert.throws(() => load({ ...motor, followers: [follower("f", port, "rio")] }), /address of F/);
+    }
+    assert.throws(() => load(device("s", "DIO_DIGITAL_INPUT", 26)), /address of S/);
+    assert.throws(() => load({ ...motor, canBus: 5 }), /address of ARM/);
 });

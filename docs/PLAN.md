@@ -71,11 +71,11 @@ Supported Phoenix 6 subset (target Java 26.3.1):
 
 Followers inherit the leader's configuration. `configOverrides` is stored but has no editor.
 
-To verify:
-- [ ] Test conflicts across leaders, followers and CAN sensors, and DIO ports
-- [ ] Reject invalid or missing addresses, including in imported files
-- [ ] Test that pasted configurations are independent copies
-- [ ] Check setting names and defaults against 26.3.1 (only the gain scheduler options were checked, against CTRE's stable docs)
+Verified:
+- [x] Test conflicts across leaders, followers and CAN sensors, and DIO ports
+- [x] Reject invalid or missing addresses, including in imported files (CAN IDs 0-62, DIO ports 0-25)
+- [x] Test that pasted configurations are independent copies
+- [x] Check setting names and defaults against 26.3.1 (CTRE's Java docs and source)
 
 ## Phase 3: templates and custom entries
 

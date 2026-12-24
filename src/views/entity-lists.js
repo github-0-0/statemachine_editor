@@ -1,4 +1,4 @@
-import { addresses, nextPort } from "../core/devices.js";
+import { conflicts, isPort, maxPort, nextPort } from "../core/devices.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
 import { graphObjects } from "../graph/board.js";
@@ -30,10 +30,10 @@ function portField(entity) {
     const label = document.createElement("label");
     label.textContent = entity.deviceType === "DIO_DIGITAL_INPUT" ? "DIO port " : "CAN ID ";
     const input = document.createElement("input");
-    Object.assign(input, { type: "number", min: 0, step: 1, value: entity.port });
+    Object.assign(input, { type: "number", min: 0, max: maxPort(entity.deviceType), step: 1, value: entity.port });
     input.addEventListener("change", () => {
         const port = Number(input.value);
-        if (input.value === "" || !Number.isInteger(port) || port < 0) input.value = entity.port;
+        if (input.value === "" || !isPort(port, entity.deviceType)) input.value = entity.port;
         else store.update(entity.id, { port });
     });
     label.append(input);
@@ -62,12 +62,6 @@ function row(entity) {
         }),
     );
     return el;
-}
-
-function conflicts() {
-    const used = new Map();
-    for (const { name, address } of addresses()) used.set(address, [...(used.get(address) ?? []), name]);
-    return [...used].filter(([, names]) => names.length > 1).map(([address, names]) => `${address}: ${names.join(", ")}`);
 }
 
 export function renderLists() {

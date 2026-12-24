@@ -1,7 +1,7 @@
 // Detail cards for motors, followers, TalonFX settings and sensors.
 import * as store from "../core/store.js";
 import { TALON_FX_CONFIG_SCHEMA } from "../core/talonfx-config.js";
-import { nextPort } from "../core/devices.js";
+import { isPort, nextPort } from "../core/devices.js";
 import { element, field, textInput, select, checkbox, button } from "../ui/controls.js";
 
 const openGroups = new Set(); // stays open across re-renders
@@ -19,7 +19,7 @@ function followerRows(subsystem) {
         const row = element("div", "", "leftright form-row-mt");
         row.append(
             field("Name", textInput(follower.name, (name) => name && edit({ name: name.toUpperCase() }))),
-            field("CAN ID", number(follower.port, (port) => edit({ port: Math.max(0, Math.trunc(port)) }))),
+            field("CAN ID", number(follower.port, (port) => edit(isPort(port) ? { port } : {}))),
             field("Bus", textInput(follower.canBus, (canBus) => edit({ canBus }))),
             select([["Aligned", "Aligned"], ["Opposed", "Opposed"]], follower.motorAlignment,
                 (motorAlignment) => edit({ motorAlignment })),

@@ -1,9 +1,10 @@
-"""Browser test: every edit must be exactly one undo step.
+"""Browser test: every edit is one undo step, and saves never lose work silently.
 
 Run from the project root: python3 tests/browser_test.py  (needs Playwright)
 """
 import functools
 import http.server
+import json
 import pathlib
 import threading
 
@@ -26,7 +27,8 @@ with sync_playwright() as playwright:
     page.set_default_timeout(3000)
     errors, failures = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(f"http://localhost:{server.server_port}/idx.html")
+    page.route("**/*", lambda route: route.continue_() if "//localhost" in route.request.url else route.abort())
+    page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=20000)  # the first launch can be slow
 
     def snapshot():
         return page.evaluate("async () => (await import('./src/core/project.js')).serializeGraph()")
@@ -60,6 +62,12 @@ with sync_playwright() as playwright:
             assert snapshot() == before, "one undo did not revert it"
             page.click("#redoBtn")
             assert snapshot() == after, "redo did not restore it"
+        except Exception as error:
+            failures.append(f"{label}: {str(error).splitlines()[0]}")
+
+    def check(label, action):
+        try:
+            action()
         except Exception as error:
             failures.append(f"{label}: {str(error).splitlines()[0]}")
 
@@ -123,9 +131,47 @@ with sync_playwright() as playwright:
     step("config value", lambda: type_into("#hwDetailPane label:text-matches('^kP') input", "3"))
     step("add substate", lambda: page.click("text=+ Add substate"))
 
+    def config_of(name):
+        items = json.loads(snapshot())["items"]
+        return next(item for item in items if item["name"] == name).get("config", {})
+
+    def port_limits():
+        before = snapshot()
+        for selector in ("#hwSubsystemsList input", "#hwSensorsList input", "#hwDetailPane label:has-text('CAN ID') input"):
+            type_into(selector, "63")
+            assert snapshot() == before, f"{selector} accepted 63"
+            assert page.input_value(selector) != "63", f"{selector} still shows 63"
+
+    check("port limits", port_limits)
+
+    def paste_config():
+        kp = "label:text-matches('^kP') input"
+        page.fill("#hwNewSubsystemName", "other")
+        page.click("#hwAddSubsystemBtn")
+        first, other = (page.locator("#hwDetailPane .subsystem", has_text=f"{name} motors")
+                        for name in ("SUBSYSTEM 1", "OTHER"))
+
+        def set_kp(card, value):
+            if not card.locator(kp).is_visible():
+                card.locator("summary:text-is('Slot0')").click()
+            card.locator(kp).fill(value)
+            card.locator(kp).blur()
+
+        first.locator("text=Copy config").click()
+        other.locator("text=Paste config").click()
+        assert config_of("OTHER") == {"Slot0.kP": 3}, "paste did not copy the config"
+        set_kp(other, "5")
+        assert config_of("SUBSYSTEM 1") == {"Slot0.kP": 3}, "editing the paste changed the source"
+        set_kp(first, "7")
+        assert config_of("OTHER") == {"Slot0.kP": 5}, "editing the source changed the paste"
+        other.locator("text=Paste config").click()
+        assert config_of("OTHER") == {"Slot0.kP": 3}, "editing the source changed the copied config"
+
+    check("paste config", paste_config)
+
     tab("fsm")
     node("READY").click()
-    step("assign substate", lambda: page.locator("#inspectorContent select").select_option(label="SUBSTATE 1"))
+    step("assign substate", lambda: page.locator("#inspectorContent select").first.select_option(label="SUBSTATE 1"))
 
     def delete_node():
         node("TIMER").click()
@@ -133,27 +179,83 @@ with sync_playwright() as playwright:
 
     step("delete node and its edge", delete_node)
 
-    # Unsaved badge and history across save, load and import.
+    # Unsaved badge and history across save, load, import, rename and delete.
     badge = page.locator("#projectDirtyBadge")
-    try:
+    dialogue = page.locator("#confirmDialogue")
+
+    def edit(name):
+        tab("fsm")
+        add_state(name)
         tab("saves")
+
+    def import_file(name, text):
+        page.set_input_files("#projectImportFile", files=[
+            {"name": name, "mimeType": "application/json", "buffer": text.encode()}])
+        page.wait_for_timeout(200)
+
+    def save_and_load():
         page.fill("#projectName", "test")
         page.click("#saveProjectBtn")
         assert not badge.is_visible(), "badge shown after save"
         saved = snapshot()
-        tab("fsm")
-        add_state("extra")
-        tab("saves")
+        edit("extra")
+        edited = snapshot()
         assert badge.is_visible(), "badge hidden after an edit"
         page.click(".save-project-card >> text=Load")
+        assert dialogue.is_visible(), "load did not ask before discarding edits"
+        page.click("#confirmCancelBtn")
+        assert snapshot() == edited and badge.is_visible(), "cancelling the load changed the project"
+        assert page.is_enabled("#undoBtn"), "cancelling the load cleared undo"
+        page.click(".save-project-card >> text=Load")
+        page.click("#confirmOkBtn")
         assert not badge.is_visible() and snapshot() == saved, "load did not restore a clean project"
         assert page.is_disabled("#undoBtn"), "undo still enabled after load"
-        page.set_input_files("#projectImportFile", files=[
-            {"name": "bad.mono.json", "mimeType": "application/json", "buffer": b"{}"}])
-        page.wait_for_timeout(200)
-        assert snapshot() == saved, "a bad import changed the project"
-    except Exception as error:
-        failures.append(f"save, load, import: {str(error).splitlines()[0]}")
+        page.click(".save-project-card >> text=Load")
+        assert not dialogue.is_visible(), "load asked with nothing to lose"
+
+    def imports():
+        saved = snapshot()
+        import_file("bad.mono.json", "{}")
+        assert snapshot() == saved and not badge.is_visible(), "a bad import changed the project"
+        import_file("fresh.mono.json", saved)
+        assert page.input_value("#projectName") == "fresh", "import did not load"
+        assert badge.is_visible(), "badge hidden for an import that is not stored"
+        assert page.is_disabled("#undoBtn"), "undo still enabled after import"
+        import_file("again.mono.json", saved)
+        assert dialogue.is_visible(), "import did not ask before replacing an unsaved project"
+        page.click("#confirmCancelBtn")
+        assert page.input_value("#projectName") == "fresh", "cancelling the import changed the project"
+        page.click("#saveProjectBtn")
+        assert not badge.is_visible(), "badge shown after saving an import"
+
+    def rename_and_delete():
+        card = page.locator(".save-project-card", has_text="fresh")
+
+        def rename_card(name):
+            card.locator("text=Rename").click()
+            page.fill(".inline-rename-input", name)
+            page.press(".inline-rename-input", "Enter")
+
+        rename_card("fresh two")
+        assert page.input_value("#projectName") == "fresh two" and not badge.is_visible(), "rename left the open project behind"
+        page.fill("#projectName", "typed")
+        rename_card("fresh three")
+        assert page.input_value("#projectName") == "typed", "rename overwrote the typed name"
+        assert badge.is_visible(), "badge hidden with an unsaved name"
+        page.fill("#projectName", "fresh three")
+        assert not badge.is_visible(), "badge shown with the saved name"
+        card.locator("text=Delete").click()
+        page.click("#confirmOkBtn")
+        assert badge.is_visible(), "badge hidden after deleting the open project's save"
+
+    tab("saves")
+    check("save and load", save_and_load)
+    if dialogue.is_visible():
+        page.click("#confirmCancelBtn")
+    check("import", imports)
+    if dialogue.is_visible():
+        page.click("#confirmCancelBtn")
+    check("rename and delete saves", rename_and_delete)
 
     browser.close()
 server.shutdown()

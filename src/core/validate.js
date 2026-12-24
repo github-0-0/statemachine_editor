@@ -1,12 +1,14 @@
 // Parses a saved project, or throws. Pure: it never touches the store or board.
 import { KINDS } from "./store.js";
+import { isPort } from "./devices.js";
 import { pruneReferences } from "./references.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "./registry.js";
 import { TALON_FX_CONFIG_SCHEMA } from "./talonfx-config.js";
 
 const isText = (value) => typeof value === "string" && value !== "";
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
-const isAddress = (n) => Number.isInteger(n) && n >= 0;
+const isAddress = ({ port, canBus, deviceType }) =>
+    isPort(port, deviceType) && (canBus === undefined || typeof canBus === "string");
 const unique = (values) => new Set(values).size === values.length;
 
 function check(ok, problem) {
@@ -17,12 +19,13 @@ const fields = Object.fromEntries(Object.entries(TALON_FX_CONFIG_SCHEMA).flatMap
     list.map(([name, fallback, options]) => [`${group}.${name}`, { fallback, options }])));
 
 function checkHardware(entity) {
-    check(isAddress(entity.port), "address");
+    check(isAddress(entity), `address of ${entity.name}`);
     const followers = entity.followers ?? [];
     const substates = entity.substates ?? [];
     check(Array.isArray(followers) && Array.isArray(substates), "lists");
-    check(followers.every((f) => isText(f?.id) && isText(f.name) && isAddress(f.port) &&
+    check(followers.every((f) => isText(f?.id) && isText(f.name) &&
         ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
+    for (const f of followers) check(isAddress(f), `address of ${f.name}`);
     check(substates.every((s) => isText(s?.id) && isText(s.name) && Object.hasOwn(SUBSTATE_TEMPLATES, s.templateId) &&
         (s.setpoint === undefined || Number.isFinite(s.setpoint))), "substate");
     for (const [key, value] of Object.entries(entity.config ?? {})) {

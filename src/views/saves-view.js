@@ -1,6 +1,7 @@
 import { startInlineRename } from "../ui/inline-rename.js";
 import { readSetting, writeSetting } from "../core/storage.js";
 import { serializeGraph, restoreGraph } from "../core/project.js";
+import { parseProject } from "../core/validate.js";
 import { showBanner } from "../ui/banner.js";
 import { confirmAction } from "../ui/modal.js";
 
@@ -20,11 +21,12 @@ function storedProjects() {
 }
 
 const snapshot = () => JSON.stringify([projectName(), serializeGraph()]);
-let saved = null;
+const isDirty = () => snapshot() !== saved;
+let saved = null; // the last stored snapshot, or null if this project is not stored
 let activeName = null; // the stored project being edited
 
 export function refreshDirty() {
-    byId("projectDirtyBadge").classList.toggle("visible", saved !== null && snapshot() !== saved);
+    byId("projectDirtyBadge").classList.toggle("visible", isDirty());
 }
 
 function markSaved() {
@@ -32,16 +34,29 @@ function markSaved() {
     refreshDirty();
 }
 
-function load(name, json, history) {
+// The project is no longer in browser storage.
+function markUnstored() {
+    activeName = saved = null;
+    refreshDirty();
+}
+
+async function load(name, json, history) {
     try {
-        restoreGraph(json);
-    } catch {
-        return showBanner("That project could not be read.");
+        parseProject(json);
+    } catch (error) {
+        return showBanner(`That project could not be read. ${error.message}`);
     }
+    if (isDirty() && !(await confirmAction(
+        `"${projectName()}" has changes that are not saved in this browser. Discard them and load "${name}"?`))) return;
+    restoreGraph(json);
     byId("projectName").value = name;
-    activeName = storedProjects()[name]?.json === json ? name : null;
     history.reset();
-    markSaved();
+    if (storedProjects()[name]?.json === json) {
+        activeName = name;
+        markSaved();
+    } else {
+        markUnstored();
+    }
     showBanner(`Loaded "${name}".`, true);
 }
 
@@ -79,7 +94,8 @@ function renameProject(from, value, history) {
     if (!writeProjects(projects)) return;
     if (activeName === from) {
         activeName = value;
-        byId("projectName").value = value;
+        // Keep a new name that was typed but not saved yet.
+        if (projectName() === from) byId("projectName").value = value;
         saved = JSON.stringify([value, JSON.parse(saved)[1]]);
         refreshDirty();
     }
@@ -98,8 +114,9 @@ async function deleteProject(name, history) {
     if (!(await confirmAction(`Delete "${name}" from this browser?`))) return;
     const projects = storedProjects();
     delete projects[name];
-    if (activeName === name) activeName = null;
-    if (writeProjects(projects)) renderProjects(history);
+    if (!writeProjects(projects)) return;
+    if (activeName === name) markUnstored();
+    renderProjects(history);
 }
 
 function renderProjects(history) {
