@@ -3,7 +3,8 @@ import { startInlineRename } from "../ui/inline-rename.js";
 import { renameEntity } from "../views/entity-lists.js";
 import { changed } from "../core/changes.js";
 import { scale, board, graphObjects, registerGraphObject, cloneTemplate, snap } from "./board.js";
-import { SPAWN_JITTER, clamp, getVisibleBoardBox } from "./viewport.js";
+import { findPlace } from "./placement.js";
+import { scrollIntoView } from "./viewport.js";
 import { selection, makeItemDraggable } from "./selection.js";
 import { Arrow, updateArrowsForNodes } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
@@ -118,10 +119,11 @@ export class Node {
         return { left: parseFloat(this.el.style.left), top: parseFloat(this.el.style.top), width, height };
     }
 
-    // Appears in the part of the board that is currently scrolled into view
+    // Appears in a free place, in the part of the board that is in view if there is one
     spawn() {
         this.refreshLabel();
-        this.moveToBoardPos(...Node.spawnPosition(...this.size));
+        this.moveToBoardPos(...findPlace(this.data.type, this.size, this.el));
+        scrollIntoView(this.el);
     }
 
     moveToBoardPos(targetLeft, targetTop) {
@@ -179,23 +181,6 @@ export class Node {
         this.el.remove();
         graphObjects.delete(this.id);
 
-    }
-
-    // Near the center of whatever part of the board is scrolled into view, with a
-    // little jitter so several spawns in a row do not sit exactly on top of each other.
-    static spawnPosition(width = 0, height = 0) {
-        const view = getVisibleBoardBox();
-        const jitter = () => (Math.random() * 2 - 1) * SPAWN_JITTER;
-
-        const minX = view.left + scale;
-        const minY = view.top + scale;
-        const maxX = Math.max(minX, view.left + view.width - width - scale);
-        const maxY = Math.max(minY, view.top + view.height - height - scale);
-
-        return snap([
-            clamp(view.left + (view.width - width) / 2 + jitter(), minX, maxX),
-            clamp(view.top + (view.height - height) / 2 + jitter(), minY, maxY)
-        ]);
     }
 }
 

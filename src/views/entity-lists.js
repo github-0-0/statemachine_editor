@@ -9,7 +9,7 @@ import { startInlineRename } from "../ui/inline-rename.js";
 import { afterPress } from "../ui/press.js";
 import { keyed, on, redraw } from "../ui/redraw.js";
 import { clearError, showBanner } from "../ui/banner.js";
-import { named } from "../ui/controls.js";
+import { addOnEnter, named } from "../ui/controls.js";
 
 const byId = (id) => document.getElementById(id);
 const nodesOf = (id) => [...graphObjects.values()].filter((o) => o instanceof Node && o.data.id === id);
@@ -131,4 +131,7 @@ export function setupHardwareAdders() {
         addHardware("sensor", "hwNewSensorName", { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT") });
     });
     byId("hwAddInputBtn").addEventListener("click", () => addHardware(byId("hwInputTypeSelect").value, "hwNewInputName"));
+    addOnEnter(byId("hwAddSubsystemBtn"), byId("hwNewSubsystemName"));
+    addOnEnter(byId("hwAddSensorBtn"), byId("hwNewSensorName"));
+    addOnEnter(byId("hwAddInputBtn"), byId("hwNewInputName"));
 }

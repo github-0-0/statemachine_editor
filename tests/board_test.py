@@ -1082,6 +1082,65 @@ with sync_playwright() as playwright:
     check("drawings of a large project", drawings, large_project(100))
     check("layouts of a large project", layouts, large_project(100))
 
+    # ---- Adding ----
+    def add(*what):
+        """Adds states and triggers by name, and a NOT block for "!"."""
+        for name in what:
+            if name == "!":
+                page.click("#spawnNotBtn")
+                continue
+            field = "#stateName" if name.startswith("S") else "#triggerTemplateName"
+            page.fill(field, name)
+            page.press(field, "Enter")
+
+    def boxes_on_screen():
+        return page.locator("#board .node, #board .not-tile").evaluate_all("""els => els.map((el) => {
+            const { left, top, right, bottom } = el.getBoundingClientRect();
+            return [left, top, right, bottom]; })""")
+
+    def assert_placed(when, count, zoom=1):
+        """All are on the grid and apart, and the last `count` are in view."""
+        everything = boxes_on_screen()
+        for i, a in enumerate(everything):
+            for b in everything[:i]:
+                assert (a[0] - b[2] >= 20 * zoom - 1 or b[0] - a[2] >= 20 * zoom - 1
+                        or a[1] - b[3] >= 40 * zoom - 1 or b[1] - a[3] >= 40 * zoom - 1), f"{when}: {a} is too close to {b}"
+        left, top, right, bottom = page.evaluate("""() => {
+            const viewport = document.getElementById('viewport');
+            const { left, top } = viewport.getBoundingClientRect();
+            return [left, top, left + viewport.clientWidth, top + viewport.clientHeight]; }""")
+        for box in everything[-count:]:
+            assert box[0] >= left and box[1] >= top and box[2] <= right and box[3] <= bottom, f"{when}: {box} is out of view"
+        positions = [o["position"] for o in graph()["nodes"] + graph()["notBlocks"]]
+        assert all(side % 20 == 0 for position in positions for side in position), f"{when}: not on the grid: {positions}"
+
+    def adding():
+        loop = [f"{kind}{n}" for kind in "ST" for n in range(1, 6)]
+        add(*loop)
+        assert_placed("a loop of five states", 10)
+        add("!", "!")
+        assert_placed("NOT blocks", 2)
+        page.evaluate("document.getElementById('viewport').scrollTo(613, 1207)")
+        add("S6", "T6", "!")
+        assert_placed("scrolled", 3)
+        for button, zoom in (("#zoomOutBtn", 0.5), ("#zoomInBtn", 1.75)):
+            page.click("#zoomLabel")
+            while page.inner_text("#zoomLabel") != f"{zoom:.0%}":
+                page.click(button)
+            add(f"S {zoom}", f"T {zoom}", "!")
+            assert_placed(f"zoom {zoom}", 3, zoom)
+
+    def full_view():
+        """The places in view run out, and each further node is scrolled into view."""
+        for n in range(1, 26):
+            add(f"S{n}")
+            assert_placed(f"state {n}", 1)
+        assert page.locator("#viewport").evaluate("el => el.scrollLeft + el.scrollTop") > 0, "the view was never full"
+
+    empty = json.dumps({**json.loads(project()), "items": [], "nodes": [], "arrows": [], "notBlocks": []})
+    check("adding in free places", adding, empty)
+    check("adding when the view is full", full_view, empty)
+
     # ---- Late fonts ----
     def late_font():
         save()

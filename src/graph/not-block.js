@@ -2,7 +2,8 @@
 // The tab is a child of the trigger's element, so it moves along with it.
 import { changed } from "../core/changes.js";
 import { scale, board, svg, graphObjects, registerGraphObject, snap } from "./board.js";
-import { zoom } from "./viewport.js";
+import { findPlace } from "./placement.js";
+import { scrollIntoView, zoom } from "./viewport.js";
 import { selection, makeItemDraggable } from "./selection.js";
 import { Arrow } from "./arrow.js";
 import { Node } from "./node.js";
@@ -122,10 +123,11 @@ export class NotBlock {
         this.el.textContent = "!";
         this.el.title = "NOT block - drag onto the side of a trigger. Right-click to delete.";
 
-        const [x, y] = position ? snap(position) : Node.spawnPosition(60, 60);
+        const [x, y] = position ? snap(position) : findPlace("not", [60, 60]);
         this.el.style.left = `${x}px`;
         this.el.style.top = `${y}px`;
         board.appendChild(this.el);
+        if (!position) scrollIntoView(this.el);
 
         makeItemDraggable(this);
 

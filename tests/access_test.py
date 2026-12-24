@@ -136,6 +136,8 @@ def measure(scene, root="body"):
 def readable():
     """Every text has the contrast that WCAG AA asks for: its declared color against what is drawn behind it."""
     unreadable.clear()
+    start_tall(None)
+    measure("an empty board", "#boardGuide")
     start_tall()
     page.fill("#stateName", "typed")
     list_buttons = page.locator("#statesList button")

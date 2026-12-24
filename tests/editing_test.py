@@ -1335,6 +1335,65 @@ def focus_while_adding_options():
     assert page.evaluate("document.activeElement.ariaLabel") == "Delete OPTION 2", "a delete lost the focus"
 
 
+def enter_adds():
+    """Enter in a name field adds, and the next name can be typed at once."""
+    def on_board():
+        return [node["itemId"] for node in json.loads(snapshot())["nodes"]]
+
+    start()
+    page.click("#stateName")
+    page.keyboard.type("idle")
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")  # held down
+    page.keyboard.up("Enter")
+    assert not page.is_visible("#statusBanner"), "holding Enter adds again"
+    before = snapshot()
+    page.keyboard.type("ready")
+    page.keyboard.press("Enter")
+    assert item("READY") and len(on_board()) == 2, "the second name was not added"
+    after = snapshot()
+    page.click("#undoBtn")
+    assert snapshot() == before, "adding is not one undo step"
+    page.click("#redoBtn")
+    assert snapshot() == after, "redo moved the node"
+    type_unfinished(page.locator("#stateName"), "idle")
+    page.keyboard.press("Enter")
+    banner("already exists")
+    assert page.input_value("#stateName") == "idle" and snapshot() == after, "an error lost the typed name"
+
+    page.click(".tpl-creator-summary")
+    page.fill("#customTriggerName", "fast")
+    page.fill("#customTriggerSymbol", "isFast")
+    page.locator("#customTriggerDesc").dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+    assert not item("FAST"), "Enter added while text was being composed"
+    page.press("#customTriggerDesc", "Enter")
+    assert item("FAST")["symbol"] == "isFast", "Enter in the notes does not add the trigger"
+    page.keyboard.type("slow")
+    assert page.input_value("#customTriggerName") == "slow", "the next name cannot be typed"
+
+    tab("hardware")
+    for name, field in (("ARM", "#hwNewSubsystemName"), ("BEAM", "#hwNewSensorName"), ("LEVEL", "#hwNewInputName")):
+        page.fill(field, name)
+        page.press(field, "Enter")
+        assert item(name) and page.input_value(field) == "", f"Enter does not add {name}"
+        assert page.evaluate("'#' + document.activeElement.id") == field, f"adding {name} moved the focus"
+
+
+def guide():
+    """An empty board says how to start, also after an undo or a load."""
+    shown = lambda: page.is_visible("#boardGuide")
+    start()
+    assert shown(), "an empty board shows no guide"
+    add_state("idle")
+    assert not shown(), "the guide covers a node"
+    page.click("#undoBtn")
+    assert shown(), "undo does not bring the guide back"
+    page.click("#spawnNotBtn")
+    assert not shown(), "the guide covers a NOT block"
+    start(TWO_NODES)
+    assert not shown(), "the guide covers a loaded project"
+
+
 run([
     ("empty project", empty_project),
     ("missing entity", missing_entity),
@@ -1380,4 +1439,6 @@ run([
     ("deleted decisions and requests", deleted_inputs),
     ("four kinds of hardware", four_kinds_of_hardware),
     ("focus while adding options", focus_while_adding_options),
+    ("Enter adds", enter_adds),
+    ("guide on an empty board", guide),
 ])

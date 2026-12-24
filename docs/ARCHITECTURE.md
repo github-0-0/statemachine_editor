@@ -12,7 +12,7 @@
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/saved-projects.js` | Projects saved in this browser, and backups of unreadable ones |
-| `src/graph/` | Nodes, arrows, connecting, NOT blocks, dragging, selection, viewport |
+| `src/graph/` | Nodes, arrows, connecting, NOT blocks, free places for new nodes, dragging, selection, viewport |
 | `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
 | `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.js` | Reads a `.glb` and moves its parts, works without WebGL |
@@ -32,6 +32,12 @@
 
 Entities are frozen. Change them with `store.update(id, fields)`. A node keeps only an entity ID.
 Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
+
+### Adding nodes
+
+`findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: columns for states and triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, or else the one that needs the least scrolling. The same board and view always give the same place.
+A node or NOT block made without a position uses it, and is then scrolled into view. Loading, undo and redo always give a position.
+The guide on an empty board is shown by CSS alone (`.board-guide`).
 
 ### Connecting nodes
 

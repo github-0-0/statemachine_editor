@@ -12,7 +12,6 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3;
 const ZOOM_LEVELS = [0.25, 0.4, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const WHEEL_ZOOM_SPEED = 0.0015;
-export const SPAWN_JITTER = 60;       // how far (px) a new node may land from the viewport center
 export const DRAG_THRESHOLD = 3;      // screen px a press must travel before it counts as a drag
 export const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
@@ -50,6 +49,23 @@ export function getVisibleBoardBox() {
         width: Math.max(0, right - left),
         height: Math.max(0, bottom - top)
     };
+}
+
+// How far the board must scroll to show a box with a small margin, in board space. [0, 0] if it is in view.
+// A box larger than the view is shown from its left or top edge.
+export function getOffsetFromView({ left, top, width, height }) {
+    const view = getVisibleBoardBox();
+    const offset = (start, end, viewStart, viewEnd) =>
+        start < viewStart ? start - viewStart : clamp(end - viewEnd, 0, start - viewStart);
+    return [
+        offset(left, left + width, view.left + scale, view.left + view.width - scale),
+        offset(top, top + height, view.top + scale, view.top + view.height - scale),
+    ];
+}
+
+export function scrollIntoView(el) {
+    const [x, y] = getOffsetFromView(getBoardBox(el));
+    if (x || y) viewport.scrollBy(x * zoom, y * zoom);
 }
 
 function applyZoom() {

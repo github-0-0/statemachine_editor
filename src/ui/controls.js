@@ -66,6 +66,19 @@ export function checkbox(value, onChange) {
     return box;
 }
 
+// Enter in any of the fields does what the button does. Then the first field has focus, ready for the next name.
+export function addOnEnter(button, ...fields) {
+    for (const input of fields) {
+        input.addEventListener("keydown", (event) => {
+            // While composing, Enter only accepts the suggested text.
+            if (event.key !== "Enter" || event.repeat || event.isComposing) return;
+            event.preventDefault();
+            button.click();
+            fields[0].focus();
+        });
+    }
+}
+
 // The name for screen readers, when what is on screen is a symbol or does not say which item it is about.
 export function named(name, el) {
     el.setAttribute("aria-label", name);

@@ -16,7 +16,7 @@ Then open http://localhost:8000/idx.html.
 ## Use
 
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions and requests](#decisions-and-requests) here too.
-2. In **FSM Editor**, add states and triggers.
+2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. Each lands in a free place, states in one column and triggers in the next.
 3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
 4. Select a state to assign substates, or a trigger to set its parameters.
 5. In **Saves & Export**, save in the browser or export a `.mono.json` file.
@@ -24,6 +24,7 @@ Then open http://localhost:8000/idx.html.
 
 | Action | How |
 |---|---|
+| Add | Type a name and press Enter, or press the button next to it |
 | Connect a path | Click the dot of the first node, then each next node. Press Escape or click the empty board to stop |
 | Connect two nodes | Drag from the dot of one to the other |
 | Connect with the keyboard | Tab to a dot and press Enter, then do the same on the next one |

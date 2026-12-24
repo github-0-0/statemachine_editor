@@ -467,7 +467,7 @@ with sync_playwright() as playwright:
         drawn = """() => [...document.querySelectorAll('#board .node, #board .edge')]
             .map((el) => el.getAttribute('d') ?? [el.textContent, el.offsetWidth])"""
         tab("fsm")
-        # Start empty: new nodes appear at a random spot, where something could cover them.
+        # Start empty, so that nothing covers the new nodes.
         page.evaluate("async () => { const { graphObjects } = await import('./src/graph/board.js');"
                       " for (const o of [...graphObjects.values()]) if (graphObjects.has(o.id)) o.remove(); }")
         add_state("a much longer name")

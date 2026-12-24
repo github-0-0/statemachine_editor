@@ -11,6 +11,7 @@ import { setupSavesView, refreshDirty } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
 import { clearError, hideBanner, showBanner } from "./ui/banner.js";
+import { addOnEnter } from "./ui/controls.js";
 import { isModalOpen } from "./ui/modal.js";
 import { afterPress } from "./ui/press.js";
 import { setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
@@ -63,6 +64,10 @@ document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () 
     input.value = "";
     clearError();
 });
+const enterAdds = (...ids) => addOnEnter(...ids.map((id) => document.getElementById(id)));
+enterAdds("addStateBtn", "stateName");
+enterAdds("spawnTriggerTemplateBtn", "triggerTemplateName");
+enterAdds("addCustomTriggerBtn", "customTriggerName", "customTriggerSymbol", "customTriggerDesc");
 document.getElementById("spawnNotBtn").addEventListener("click", () => {
     NotBlock.spawn();
     clearError();
