@@ -260,6 +260,10 @@ with sync_playwright() as playwright:
             return right(add.parentElement) - right(add); }""")
         assert 0 < gap <= 17, f"the add button is {gap}px from the right edge"
 
+    def arrow_head():
+        scales = page.evaluate("() => document.querySelector('#arrow').markerUnits.baseVal !== SVGMarkerElement.SVG_MARKERUNITS_USERSPACEONUSE")
+        assert not scales, "the arrowhead grows with the line, so it is huge when selected"
+
     def layout():
         for name in ("fsm", "hardware", "saves"):
             tab(name)
@@ -283,6 +287,7 @@ with sync_playwright() as playwright:
         tab("fsm")
 
     check("board shapes", board_shapes)
+    check("arrow head", arrow_head)
     check("layout", layout)
 
     def deleted_links():
