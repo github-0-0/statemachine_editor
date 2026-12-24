@@ -4,6 +4,7 @@ import { changed } from "./changes.js";
 
 export const KINDS = ["state", "trigger", "subsystem", "sensor"];
 const entities = new Map();
+let subsystemTemplates = [];
 
 // States and triggers share one set of names.
 const namespace = (kind) => (kind === "trigger" ? "state" : kind);
@@ -47,7 +48,10 @@ export function remove(id) {
     if (entities.delete(id)) changed();
 }
 
-export function replaceAll(items) {
+export const templates = () => subsystemTemplates;
+
+export function replaceAll(items, templates = []) {
     entities.clear();
+    subsystemTemplates = freeze(structuredClone(templates));
     for (const item of items) add(item.kind, item);
 }

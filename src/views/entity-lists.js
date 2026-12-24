@@ -73,7 +73,16 @@ function row(entity) {
     return el;
 }
 
+// The built-in subsystem type, then any templates saved in the project.
+function renderPresets() {
+    const select = byId("hwPresetSelect");
+    const current = select.value;
+    select.replaceChildren(new Option("TalonFxSubsystem", ""), ...store.templates().map((t) => new Option(t.name, t.id)));
+    select.value = store.templates().some((t) => t.id === current) ? current : "";
+}
+
 export function renderLists() {
+    renderPresets();
     const containers = { state: "statesList", trigger: "triggersList", subsystem: "hwSubsystemsList", sensor: "hwSensorsList" };
     for (const [kind, id] of Object.entries(containers)) byId(id).replaceChildren(...store.list(kind).map(row));
     const problems = conflicts().map((conflict) => `Duplicate ${conflict}`);
@@ -85,21 +94,29 @@ export function renderLists() {
 }
 
 export function setupHardwareAdders() {
-    byId("hwPresetSelect").replaceChildren(new Option("TalonFxSubsystem"));
+    renderPresets();
     const types = ["DIO_DIGITAL_INPUT", "CANCODER", "PIGEON2", "VISION"];
     byId("hwSensorTypeSelect").replaceChildren(...types.map((type) => new Option(type)));
 
-    function addHardware(kind, inputId, fields) {
+    function addHardware(kind, inputId, fields, defaultName) {
         const input = byId(inputId);
-        const name = input.value.trim().toUpperCase() || `${kind.toUpperCase()} ${store.list(kind).length + 1}`;
+        const spare = defaultName && !store.isNameTaken(kind, defaultName) ? defaultName : "";
+        const name = input.value.trim().toUpperCase() || spare || `${kind.toUpperCase()} ${store.list(kind).length + 1}`;
         if (store.isNameTaken(kind, name)) return showBanner(`"${name}" already exists.`);
         const dio = fields.deviceType === "DIO_DIGITAL_INPUT";
         const port = nextPort("rio", dio);
         store.add(kind, { ...fields, name, port });
         input.value = "";
     }
-    byId("hwAddSubsystemBtn").addEventListener("click", () =>
-        addHardware("subsystem", "hwNewSubsystemName", { classId: "TalonFxSubsystem" }));
+    byId("hwAddSubsystemBtn").addEventListener("click", () => {
+        const fields = { classId: "TalonFxSubsystem" };
+        const template = store.templates().find((t) => t.id === byId("hwPresetSelect").value);
+        if (template) {
+            fields.unitBasis = template.unitBasis;
+            fields.substates = template.substates.map((s) => ({ ...s, id: crypto.randomUUID() }));
+        }
+        addHardware("subsystem", "hwNewSubsystemName", fields, template?.defaultName);
+    });
     byId("hwAddSensorBtn").addEventListener("click", () =>
         addHardware("sensor", "hwNewSensorName", { deviceType: byId("hwSensorTypeSelect").value }));
 }

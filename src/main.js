@@ -5,6 +5,7 @@ import { createHistory } from "./core/history.js";
 import * as store from "./core/store.js";
 import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
 import { serializeGraph, restoreGraph } from "./core/project.js";
+import { graphObjects } from "./graph/board.js";
 import { selection } from "./graph/selection.js";
 import { setupSavesView, refreshDirty } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
@@ -14,7 +15,12 @@ import { hideBanner } from "./ui/banner.js";
 import { setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
 
 setupAppearanceToggles();
-setupViewTabs();
+// Nodes have no size while the board is hidden, so projects loaded or undone from
+// another tab are measured when it is shown.
+setupViewTabs((view) => {
+    if (view !== "fsm") return;
+    for (const object of graphObjects.values()) if (object instanceof Node) object.refreshLabel();
+});
 setupSidebar({
     sideId: "leftSide", toggleId: "toggleLeftSide", expandId: "expandLeftTab",
     storageKey: "monophonic_left_collapsed", openSymbol: "«", closedSymbol: "»",

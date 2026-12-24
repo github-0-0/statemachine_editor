@@ -194,9 +194,17 @@
                         <input id="projectImportFile" type="file" accept=".json,.mono.json,application/json" hidden>
                     </div>
                 </div>
+                <div id="conversionNotes" class="save-project-card" role="status" hidden>
+                    <strong id="conversionTitle"></strong>
+                    <ul id="conversionList"></ul>
+                </div>
                 <div class="saves-grid-section">
                     <div class="hw-section-title">Saved in This Browser</div>
                     <div id="savedProjectsGrid" class="saved-projects-grid"></div>
+                </div>
+                <div id="oldProjects" class="saves-grid-section" hidden>
+                    <div class="hw-section-title">From the Old Editor</div>
+                    <div id="oldProjectsGrid" class="saved-projects-grid"></div>
                 </div>
             </div>
         </section>

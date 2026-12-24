@@ -39,7 +39,7 @@ export function setupSidebar({ sideId, toggleId, expandId, storageKey, openSymbo
     byId(expandId).addEventListener("click", () => set(false));
 }
 
-export function setupViewTabs() {
+export function setupViewTabs(onShow = () => {}) {
     const tabs = document.querySelectorAll("[data-view-tab]");
     const panels = document.querySelectorAll("[data-view-panel]");
 
@@ -52,6 +52,7 @@ export function setupViewTabs() {
             for (const panel of panels) {
                 panel.classList.toggle("active", panel.dataset.viewPanel === tab.dataset.viewTab);
             }
+            onShow(tab.dataset.viewTab);
         });
     }
 }

@@ -7,6 +7,7 @@
 | `src/main.js` | Startup and event wiring |
 | `src/core/store.js` | Entities by ID, the source of truth |
 | `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities |
+| `src/core/convert-v1.js` | Converting saves from the old editor (version 1) |
 | `src/core/project.js` | Board to JSON and back |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
@@ -28,6 +29,9 @@ Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
 
 ```json
 {
+  "format": "monophonic-project",
+  "version": 2,
+  "templates": [],
   "items": [{ "id": "…", "kind": "state", "name": "IDLE", "assignments": {} }],
   "nodes": [{ "id": "…", "itemId": "…", "position": [0, 0], "notSide": null }],
   "arrows": [{ "id": "…", "startNodeId": "…", "endNodeId": "…", "waypoints": [] }],
@@ -43,7 +47,8 @@ Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 
 `config` stores only values that differ from the default, keyed like `Slot0.kP`.
-The format has no version number yet (see Phase 5 in the plan).
+`templates` holds subsystem templates saved in the old editor. Any item can also have a `description`.
+Early drafts have no `format` or `version` and still load. Raise `VERSION` in `validate.js` when old files need converting.
 
 A project is validated in full before the board is replaced. Links to deleted entities are kept and shown as warnings.
 Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).

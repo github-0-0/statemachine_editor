@@ -17,11 +17,18 @@ export const SUBSTATE_TEMPLATES = {
     "talonfx.voltage": { label: "Voltage", params: [setpoint("V"), FOC] },
     "talonfx.torque_current_foc": { label: "Torque current (FOC)", params: [setpoint("A")] },
     "talonfx.velocity_voltage": { label: "Velocity (voltage)", params: [setpoint("velocity"), FOC, ...closedLoop("V")] },
+    "talonfx.velocity_torque_current_foc": { label: "Velocity (torque current FOC)", params: [setpoint("velocity"), ...closedLoop("A")] },
     "talonfx.velocity_motion_magic": { label: "Velocity (Motion Magic)", params: [setpoint("velocity"), FOC, ...closedLoop("V")] },
+    "talonfx.velocity_motion_magic_torque_current_foc": {
+        label: "Velocity (Motion Magic, torque current FOC)", params: [setpoint("velocity"), ...closedLoop("A")] },
     "talonfx.position_voltage": { label: "Position (voltage)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
     "talonfx.position_torque_current_foc": { label: "Position (torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
     "talonfx.position_motion_magic": { label: "Position (Motion Magic)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+    "talonfx.position_motion_magic_torque_current_foc": {
+        label: "Position (Motion Magic, torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
     "talonfx.position_motion_magic_expo": { label: "Position (Motion Magic Expo)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+    "talonfx.position_motion_magic_expo_torque_current_foc": {
+        label: "Position (Motion Magic Expo, torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
 };
 
 export const TRIGGER_TEMPLATES = {

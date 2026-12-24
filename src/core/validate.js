@@ -4,6 +4,10 @@ import { isPort } from "./devices.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
 import { TALON_FX_CONFIG_SCHEMA } from "./talonfx-config.js";
 
+// Version 1 is the old editor's format. See convert-v1.js.
+export const FORMAT = "monophonic-project";
+export const VERSION = 2;
+
 const isText = (value) => typeof value === "string" && value !== "";
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const isAddress = ({ port, canBus, deviceType }) =>
@@ -36,7 +40,8 @@ function upgrade(entity) {
 }
 
 // Checks a trigger or substate against its template.
-function checkSource({ name, source, templateId, params, symbol }, templates) {
+function checkSource({ name, source, templateId, params, symbol, description }, templates) {
+    check(description === undefined || typeof description === "string", `notes of ${name}`);
     check(["template", "custom"].includes(source), `source of ${name}`);
     if (source === "custom") {
         check(templateId === undefined && params === undefined, `${name} is custom but has a template`);
@@ -69,9 +74,26 @@ function checkState({ name, assignments = {} }) {
     check(assignments && typeof assignments === "object" && Object.values(assignments).every(isText), `assignments of ${name}`);
 }
 
+export function readJson(json) {
+    try {
+        return JSON.parse(json);
+    } catch {
+        throw new Error("It is not valid JSON.");
+    }
+}
+
+// Early drafts have neither a format nor a version.
+function checkVersion({ format, version }) {
+    if (format === undefined && version === undefined) return;
+    if (format !== FORMAT) throw new Error("It is not a Monophonic project.");
+    if (version > VERSION) throw new Error(`It was made by a newer version of this editor (format ${version}).`);
+    check(version === VERSION, `unknown format version ${version}`);
+}
+
 export function parseProject(json) {
-    const graph = JSON.parse(json);
-    const { nodes, arrows, notBlocks } = graph ?? {};
+    const graph = readJson(json);
+    checkVersion(graph ?? {});
+    const { nodes, arrows, notBlocks, templates = [] } = graph ?? {};
     check([nodes, arrows, notBlocks].every(Array.isArray), "missing lists");
     // Earlier drafts kept names on the nodes and had no item list.
     graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
@@ -84,6 +106,10 @@ export function parseProject(json) {
         if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
         if (e.kind === "state") checkState(e);
     }
+
+    // Saved subsystem templates: a unit basis and substates to start from.
+    check(Array.isArray(templates) && templates.every((t) => isText(t?.id) && isText(t.name) && isText(t.defaultName)), "template");
+    for (const template of templates) checkHardware({ ...template, port: 0 });
 
     const all = [...nodes, ...arrows, ...notBlocks];
     check(all.every((object) => isText(object?.id)), "object ID");
@@ -109,5 +135,5 @@ export function parseProject(json) {
     }
     check(unique(arrows.map((a) => `${a.startNodeId}>${a.endNodeId}`)), "duplicate arrow");
 
-    return { ...graph, items };
+    return { ...graph, items, templates };
 }

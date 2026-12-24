@@ -1,0 +1,800 @@
+{
+  "format": "monophonic-project",
+  "version": 1,
+  "projectName": "Old robot",
+  "savedAt": "2026-12-20T12:00:00.000Z",
+  "data": {
+    "states": [
+      {
+        "name": "IDLE",
+        "substates": [
+          [
+            "ELEVATOR",
+            "STOWED"
+          ],
+          [
+            "ARM",
+            "STOWED"
+          ],
+          [
+            "FLYWHEEL",
+            "OFF"
+          ],
+          [
+            "INTAKE",
+            "OFF"
+          ],
+          [
+            "SUBSYSTEM",
+            "OFF"
+          ],
+          [
+            "CLIMBER",
+            "DEFAULT"
+          ]
+        ]
+      },
+      {
+        "name": "ACTIVE",
+        "substates": [
+          [
+            "ELEVATOR",
+            "STOWED"
+          ],
+          [
+            "ARM",
+            "STOWED"
+          ],
+          [
+            "FLYWHEEL",
+            "OFF"
+          ],
+          [
+            "INTAKE",
+            "OFF"
+          ],
+          [
+            "SUBSYSTEM",
+            "OFF"
+          ],
+          [
+            "CLIMBER",
+            "DEFAULT"
+          ]
+        ]
+      },
+      {
+        "name": "SCORE",
+        "substates": [
+          [
+            "ELEVATOR",
+            "STOWED"
+          ],
+          [
+            "ARM",
+            "SCORE"
+          ],
+          [
+            "FLYWHEEL",
+            "OFF"
+          ],
+          [
+            "INTAKE",
+            "OFF"
+          ],
+          [
+            "SUBSYSTEM",
+            "OFF"
+          ],
+          [
+            "CLIMBER",
+            "DEFAULT"
+          ]
+        ]
+      }
+    ],
+    "triggers": [
+      {
+        "name": "ACTION BTN",
+        "attrs": {
+          "Button": {
+            "inputType": "text",
+            "unit": "",
+            "default": "RT",
+            "value": "RT"
+          }
+        }
+      },
+      {
+        "name": "DRIVER BTN",
+        "attrs": {
+          "Button": {
+            "inputType": "text",
+            "unit": "",
+            "default": "A",
+            "value": "A"
+          },
+          "Debounce": {
+            "inputType": "number",
+            "unit": "s",
+            "default": "0.02",
+            "value": "0.02"
+          },
+          "Controller": {
+            "inputType": "number",
+            "unit": "",
+            "value": "1"
+          }
+        }
+      },
+      {
+        "name": "BEAM BREAK",
+        "attrs": {
+          "DIO Port": {
+            "inputType": "number",
+            "unit": "ID",
+            "default": "0",
+            "value": "0"
+          }
+        }
+      },
+      {
+        "name": "AT SETPOINT",
+        "attrs": {
+          "Subsystem": {
+            "inputType": "subsystem_select",
+            "unit": "",
+            "default": "",
+            "value": "ARM"
+          },
+          "Tolerance": {
+            "inputType": "number",
+            "unit": "deg",
+            "default": "0.02",
+            "matchSubsystemUnit": true,
+            "value": "0.02"
+          },
+          "Hold Time": {
+            "inputType": "number",
+            "unit": "s",
+            "default": "0.1",
+            "value": "0.1"
+          }
+        }
+      },
+      {
+        "name": "CURRENT SPIKE",
+        "attrs": {
+          "Threshold": {
+            "inputType": "number",
+            "unit": "A",
+            "default": "35",
+            "value": "35"
+          },
+          "Debounce": {
+            "inputType": "number",
+            "unit": "s",
+            "default": "0.15",
+            "value": "0.15"
+          }
+        }
+      },
+      {
+        "name": "TAG ALIGNED",
+        "attrs": {
+          "Max Dist": {
+            "inputType": "number",
+            "unit": "m",
+            "default": "2.5",
+            "value": "2.5"
+          },
+          "Yaw Tol": {
+            "inputType": "number",
+            "unit": "deg",
+            "default": "2.0",
+            "value": "2.0"
+          }
+        }
+      },
+      {
+        "name": "STATE TIMEOUT",
+        "attrs": {
+          "Duration": {
+            "inputType": "number",
+            "unit": "s",
+            "default": "1.0",
+            "value": "1.0"
+          }
+        }
+      },
+      {
+        "name": "HAS NOTE",
+        "attrs": {
+          "Source": {
+            "inputType": "text",
+            "unit": "",
+            "value": "photon"
+          }
+        }
+      },
+      {
+        "name": "IDLE",
+        "attrs": {}
+      }
+    ],
+    "subsystems": [
+      {
+        "name": "ELEVATOR",
+        "unitBasis": "m",
+        "attrs": {
+          "Control Mode": {
+            "inputType": "control_mode",
+            "unit": ""
+          },
+          "Position": {
+            "inputType": "mode_value",
+            "unit": "m"
+          }
+        },
+        "substates": [
+          {
+            "name": "STOWED",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "0.0"
+            }
+          },
+          {
+            "name": "L1",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "0.35"
+            }
+          },
+          {
+            "name": "L2",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "0.75"
+            }
+          },
+          {
+            "name": "L3",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "1.20"
+            }
+          }
+        ]
+      },
+      {
+        "name": "ARM",
+        "unitBasis": "deg",
+        "attrs": {
+          "Control Mode": {
+            "inputType": "control_mode",
+            "unit": ""
+          },
+          "Position": {
+            "inputType": "mode_value",
+            "unit": "deg"
+          }
+        },
+        "substates": [
+          {
+            "name": "STOWED",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "0"
+            }
+          },
+          {
+            "name": "SCORE",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "65"
+            }
+          },
+          {
+            "name": "NEUTRAL",
+            "values": {
+              "Control Mode": "NEUTRAL",
+              "Position": "0"
+            }
+          },
+          {
+            "name": "DUTY CYCLE",
+            "values": {
+              "Control Mode": "DUTY_CYCLE",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VOLTAGE",
+            "values": {
+              "Control Mode": "VOLTAGE",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "TORQUE CURRENT FOC",
+            "values": {
+              "Control Mode": "TORQUE_CURRENT_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY VOLTAGE",
+            "values": {
+              "Control Mode": "VELOCITY_VOLTAGE",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY TORQUE CURRENT FOC",
+            "values": {
+              "Control Mode": "VELOCITY_TORQUE_CURRENT_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY TRAPEZOIDAL",
+            "values": {
+              "Control Mode": "VELOCITY_TRAPEZOIDAL",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY TRAPEZOIDAL FOC",
+            "values": {
+              "Control Mode": "VELOCITY_TRAPEZOIDAL_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY EXPONENTIAL",
+            "values": {
+              "Control Mode": "VELOCITY_EXPONENTIAL",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY EXPONENTIAL FOC",
+            "values": {
+              "Control Mode": "VELOCITY_EXPONENTIAL_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION VOLTAGE",
+            "values": {
+              "Control Mode": "POSITION_VOLTAGE",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION TORQUE CURRENT FOC",
+            "values": {
+              "Control Mode": "POSITION_TORQUE_CURRENT_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION TRAPEZOIDAL",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION TRAPEZOIDAL FOC",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION EXPONENTIAL",
+            "values": {
+              "Control Mode": "POSITION_EXPONENTIAL",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION EXPONENTIAL FOC",
+            "values": {
+              "Control Mode": "POSITION_EXPONENTIAL_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "BLANK",
+            "values": {
+              "Control Mode": "VOLTAGE",
+              "Position": ""
+            }
+          }
+        ]
+      },
+      {
+        "name": "FLYWHEEL",
+        "unitBasis": "rot_rpm",
+        "attrs": {
+          "Control Mode": {
+            "inputType": "control_mode",
+            "unit": ""
+          },
+          "Velocity": {
+            "inputType": "mode_value",
+            "unit": "RPM"
+          }
+        },
+        "substates": [
+          {
+            "name": "OFF",
+            "values": {
+              "Control Mode": "NEUTRAL",
+              "Velocity": "0"
+            }
+          },
+          {
+            "name": "IDLE",
+            "values": {
+              "Control Mode": "VELOCITY_VOLTAGE",
+              "Velocity": "1500"
+            }
+          },
+          {
+            "name": "SHOOT",
+            "values": {
+              "Control Mode": "VELOCITY_TORQUE_CURRENT_FOC",
+              "Velocity": "4500"
+            }
+          }
+        ]
+      },
+      {
+        "name": "INTAKE",
+        "unitBasis": "rot_rpm",
+        "attrs": {
+          "Control Mode": {
+            "inputType": "control_mode",
+            "unit": ""
+          },
+          "Value": {
+            "inputType": "mode_value",
+            "unit": "V"
+          }
+        },
+        "substates": [
+          {
+            "name": "OFF",
+            "values": {
+              "Control Mode": "NEUTRAL",
+              "Value": "0"
+            }
+          },
+          {
+            "name": "INTAKE",
+            "values": {
+              "Control Mode": "VOLTAGE",
+              "Value": "8.0"
+            }
+          },
+          {
+            "name": "OUTTAKE",
+            "values": {
+              "Control Mode": "VOLTAGE",
+              "Value": "-6.0"
+            }
+          }
+        ]
+      },
+      {
+        "name": "SUBSYSTEM",
+        "unitBasis": "rot",
+        "attrs": {
+          "Control Mode": {
+            "inputType": "control_mode",
+            "unit": ""
+          },
+          "Value": {
+            "inputType": "mode_value",
+            "unit": "V"
+          }
+        },
+        "substates": [
+          {
+            "name": "OFF",
+            "values": {
+              "Control Mode": "NEUTRAL",
+              "Value": "0"
+            }
+          },
+          {
+            "name": "ACTIVE",
+            "values": {
+              "Control Mode": "VOLTAGE",
+              "Value": "6.0"
+            }
+          }
+        ]
+      },
+      {
+        "name": "CLIMBER",
+        "unitBasis": "m",
+        "attrs": {
+          "Reach": {
+            "inputType": "number",
+            "unit": "m"
+          }
+        },
+        "substates": [
+          {
+            "name": "DEFAULT",
+            "values": {
+              "Reach": ""
+            }
+          },
+          {
+            "name": "OUT",
+            "values": {
+              "Reach": "0.6"
+            }
+          }
+        ]
+      }
+    ],
+    "customTemplates": [
+      {
+        "label": "ARM (deg)",
+        "defaultName": "ARM",
+        "unitBasis": "deg",
+        "custom": true,
+        "attrs": {
+          "Control Mode": {
+            "inputType": "control_mode",
+            "unit": ""
+          },
+          "Position": {
+            "inputType": "mode_value",
+            "unit": "deg"
+          }
+        },
+        "substates": [
+          {
+            "name": "STOWED",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "0"
+            }
+          },
+          {
+            "name": "SCORE",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "65"
+            }
+          },
+          {
+            "name": "NEUTRAL",
+            "values": {
+              "Control Mode": "NEUTRAL",
+              "Position": "0"
+            }
+          },
+          {
+            "name": "DUTY CYCLE",
+            "values": {
+              "Control Mode": "DUTY_CYCLE",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VOLTAGE",
+            "values": {
+              "Control Mode": "VOLTAGE",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "TORQUE CURRENT FOC",
+            "values": {
+              "Control Mode": "TORQUE_CURRENT_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY VOLTAGE",
+            "values": {
+              "Control Mode": "VELOCITY_VOLTAGE",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY TORQUE CURRENT FOC",
+            "values": {
+              "Control Mode": "VELOCITY_TORQUE_CURRENT_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY TRAPEZOIDAL",
+            "values": {
+              "Control Mode": "VELOCITY_TRAPEZOIDAL",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY TRAPEZOIDAL FOC",
+            "values": {
+              "Control Mode": "VELOCITY_TRAPEZOIDAL_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY EXPONENTIAL",
+            "values": {
+              "Control Mode": "VELOCITY_EXPONENTIAL",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "VELOCITY EXPONENTIAL FOC",
+            "values": {
+              "Control Mode": "VELOCITY_EXPONENTIAL_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION VOLTAGE",
+            "values": {
+              "Control Mode": "POSITION_VOLTAGE",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION TORQUE CURRENT FOC",
+            "values": {
+              "Control Mode": "POSITION_TORQUE_CURRENT_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION TRAPEZOIDAL",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION TRAPEZOIDAL FOC",
+            "values": {
+              "Control Mode": "POSITION_TRAPEZOIDAL_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION EXPONENTIAL",
+            "values": {
+              "Control Mode": "POSITION_EXPONENTIAL",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "POSITION EXPONENTIAL FOC",
+            "values": {
+              "Control Mode": "POSITION_EXPONENTIAL_FOC",
+              "Position": "1.5"
+            }
+          },
+          {
+            "name": "BLANK",
+            "values": {
+              "Control Mode": "VOLTAGE",
+              "Position": ""
+            }
+          }
+        ]
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "node-1",
+          "type": "state",
+          "name": "IDLE",
+          "x": 200,
+          "y": 300,
+          "notSide": null
+        },
+        {
+          "id": "node-2",
+          "type": "state",
+          "name": "SCORE",
+          "x": 900,
+          "y": 300,
+          "notSide": null
+        },
+        {
+          "id": "node-3",
+          "type": "trigger",
+          "name": "DRIVER BTN",
+          "x": 520,
+          "y": 300,
+          "notSide": null
+        },
+        {
+          "id": "node-4",
+          "type": "trigger",
+          "name": "DRIVER BTN",
+          "x": 520,
+          "y": 600,
+          "notSide": null
+        },
+        {
+          "id": "node-5",
+          "type": "trigger",
+          "name": "BEAM BREAK",
+          "x": 520,
+          "y": 800,
+          "notSide": "right"
+        }
+      ],
+      "notBlocks": [
+        {
+          "id": "not-block-12",
+          "x": 100,
+          "y": 700
+        }
+      ],
+      "arrows": [
+        {
+          "id": "arrow-6",
+          "startNodeId": "node-1",
+          "endNodeId": "node-3",
+          "waypoints": [
+            [
+              420,
+              200
+            ],
+            [
+              460,
+              240
+            ]
+          ]
+        },
+        {
+          "id": "arrow-7",
+          "startNodeId": "node-3",
+          "endNodeId": "node-2",
+          "waypoints": []
+        },
+        {
+          "id": "arrow-8",
+          "startNodeId": "node-2",
+          "endNodeId": "node-4",
+          "waypoints": []
+        },
+        {
+          "id": "arrow-9",
+          "startNodeId": "node-4",
+          "endNodeId": "node-1",
+          "waypoints": []
+        },
+        {
+          "id": "arrow-10",
+          "startNodeId": "node-1",
+          "endNodeId": "node-3",
+          "waypoints": []
+        },
+        {
+          "id": "arrow-11",
+          "startNodeId": "node-5",
+          "endNodeId": "node-4",
+          "waypoints": []
+        }
+      ]
+    }
+  }
+}

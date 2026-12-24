@@ -11,7 +11,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 - Trigger-to-trigger chaining stays. How chains compile to code is decided when export is designed again.
 - The right sidebar is an inspector for the selected state, trigger or edge.
 - TalonFX configuration covers only the subset listed under Phase 2.
-- Saves made by the old `t.js` are left untouched until Phase 5. New saves use a separate storage key.
+- Saves made by the old `t.js` are never changed. They open as converted copies, and new saves use a separate storage key.
 - Per-follower overrides are deferred. Remote sensor selection is out of scope unless the schema grows.
 - No new features or 3D work until the Phase 0 hardening is done.
 
@@ -106,12 +106,13 @@ Done when every template has a parameter schema, invalid values cannot enter a p
 
 ## Phase 5: versioning and migration
 
-- [ ] Add a format name and version to every project (current drafts have neither)
-- [ ] Pure converter for old `t.js` saves and version 1 files, kept apart from normal loading
-- [ ] Give states, triggers, subsystems and substates stable IDs
-- [ ] Convert `Control Mode` and `mode_value` to template substates, and old triggers to template or custom
-- [ ] Keep node positions, NOT inversion, floating NOT blocks, arrows, waypoints and custom templates
-- [ ] Test with real old saves
+- [x] Add a format name and version to every project (`monophonic-project`, version 2; earlier drafts without one still load)
+- [x] Pure converter for old `t.js` saves and version 1 files, kept apart from normal loading
+- [x] Give states, triggers, subsystems and substates stable IDs
+- [x] Convert `Control Mode` and `mode_value` to template substates, and old triggers to template or custom
+- [x] Keep node positions, NOT inversion, floating NOT blocks, arrows, waypoints and custom templates
+- [x] Test with a save written by the old editor (`tests/fixtures/`)
+- [ ] Test with your own old projects
 
 Done when old saves can be recovered, conversion gives the same result each time, the original data is never changed and bad files produce a clear error.
 

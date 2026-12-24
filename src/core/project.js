@@ -1,4 +1,4 @@
-import { parseProject } from "./validate.js";
+import { FORMAT, VERSION, parseProject } from "./validate.js";
 import { selection, setSelected } from "../graph/selection.js";
 // Converts the board to plain JSON and back.
 import { graphObjects } from "../graph/board.js";
@@ -14,7 +14,7 @@ function position(el) {
 }
 
 export function serializeGraph() {
-    const graph = { items: store.list(), nodes: [], arrows: [], notBlocks: [] };
+    const graph = { format: FORMAT, version: VERSION, items: store.list(), templates: store.templates(), nodes: [], arrows: [], notBlocks: [] };
     for (const object of graphObjects.values()) {
         const { id } = object;
         if (object instanceof Node) {
@@ -30,13 +30,13 @@ export function serializeGraph() {
 }
 
 export function restoreGraph(json) {
-    const { items, nodes, arrows, notBlocks } = parseProject(json);
+    const { items, templates, nodes, arrows, notBlocks } = parseProject(json);
 
     const selected = [...selection].map((object) => object.id);
     for (const object of [...graphObjects.values()]) {
         if (graphObjects.has(object.id)) object.remove();
     }
-    store.replaceAll(items);
+    store.replaceAll(items, templates);
     for (const n of nodes) {
         new Node(store.get(n.itemId), n.position, n.id).setNot(n.notSide);
     }
