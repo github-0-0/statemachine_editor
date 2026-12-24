@@ -1,13 +1,13 @@
 import { deselectAll } from "../graph/selection.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, readProjects, textOf, writeProjects } from "../core/saved-projects.js";
-import { KINDS } from "../core/store.js";
-import { serializeGraph, restoreGraph } from "../core/project.js";
+import { KINDS, freeName } from "../core/store.js";
+import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "../core/project.js";
 import { parseProject } from "../core/validate.js";
-import { element, named } from "../ui/controls.js";
+import { addOnEnter, element, named } from "../ui/controls.js";
 import { afterPress } from "../ui/press.js";
-import { commitFocusedField, keyed, on, redraw } from "../ui/redraw.js";
-import { clearError, showBanner } from "../ui/banner.js";
+import { commitFocusedField, keyed, on, redraw, storeTyping } from "../ui/redraw.js";
+import { clearError, showBanner, showRefusal, shownRefusal } from "../ui/banner.js";
 import { confirmAction } from "../ui/modal.js";
 
 const byId = (id) => document.getElementById(id);
@@ -31,10 +31,39 @@ export function refreshDirty() {
     document.title = `${dirty ? "* " : ""}${projectName()} - Monophonic FSM editor`;
 }
 
+// What every way of saving stores: the project, with the text that is still being typed. If that text was refused,
+// `refusal` says why, for the message about saving.
+function finishedProject() {
+    storeTyping(); // can also rename the project, so this comes first
+    return { name: projectName(), graph: serializeGraph(), refusal: shownRefusal() };
+}
+
 // A project name from a file name or a rename.
 function cleanName(text) {
     const name = text.trim().replace(/(\.mono)?\.json$/i, "").trim();
     return name.slice(0, 80).replace(/[\uD800-\uDBFF]$/, "").trim() || UNTITLED; // not half an emoji
+}
+
+// Asks before unsaved changes are lost. `action` says what would replace them.
+async function canReplace(action) {
+    commitFocusedField(document.body); // it belongs to the project being replaced
+    return !isDirty() || confirmAction(`"${projectName()}" has changes that are not saved in this browser. Discard them and ${action}?`);
+}
+
+function openProject(name, text, history) {
+    deselectAll(); // the new project can use the same IDs
+    restoreGraph(text);
+    byId("projectName").value = name;
+    history.reset();
+}
+
+async function newProject(history) {
+    if (!(await canReplace("start a new project"))) return;
+    const names = [...readProjects().keys()];
+    openProject(names.includes(UNTITLED) ? freeName(UNTITLED, names, 2) : UNTITLED, EMPTY_PROJECT, history);
+    saved = { name: projectName(), graph: serializeGraph(), text: null };
+    renderProjects(history);
+    showBanner("Started a new project.", true);
 }
 
 async function load(name, text, history, isFile = false) {
@@ -43,22 +72,17 @@ async function load(name, text, history, isFile = false) {
     } catch (error) {
         return showBanner(`That project could not be read. ${error.message}`);
     }
-    commitFocusedField(document.body); // it belongs to the project being replaced
-    if (isDirty() && !(await confirmAction(
-        `"${projectName()}" has changes that are not saved in this browser. Discard them and load "${name}"?`))) return;
-    deselectAll(); // the new project can use the same IDs
-    restoreGraph(text);
-    byId("projectName").value = name;
-    history.reset();
+    if (!(await canReplace(`load "${name}"`))) return;
+    openProject(name, text, history);
     saved = textOf(readProjects().get(name)) === text ? { name, graph: serializeGraph(), text } : null;
     if (isFile) inFile = serializeGraph();
-    refreshDirty();
+    renderProjects(history);
     showBanner(`Loaded "${name}".`, true);
 }
 
-function store(projects) {
+function store(projects, refusal = "") {
     const problem = writeProjects(projects);
-    if (problem) showBanner(problem, false, [STORAGE_FULL, NO_BACKUP].includes(problem));
+    if (problem) showBanner(`${problem} ${refusal}`.trim(), false, [STORAGE_FULL, NO_BACKUP].includes(problem));
     return !problem;
 }
 
@@ -92,7 +116,7 @@ function renameProject(from, value, history) {
     const projects = findProject(from, history);
     const name = cleanName(value);
     if (!projects || name === from) return;
-    if (projects.has(name)) return showBanner(`A project called "${name}" already exists.`);
+    if (projects.has(name)) return showRefusal(`A project called "${name}" already exists.`);
     projects.set(name, projects.get(from));
     projects.delete(from);
     if (!store(projects)) return;
@@ -136,10 +160,9 @@ async function deleteProject(name, history) {
     renderProjects(history);
 }
 
-async function saveProject(history) {
+export async function saveProject(history) {
     // Kept from before the question, so the badge is right if something changes meanwhile.
-    const name = projectName();
-    const graph = serializeGraph();
+    const { name, graph, refusal } = finishedProject();
     const stored = () => readProjects().get(name);
     let agreed; // the entry the user agreed to replace
     for (let entry = stored(); entry !== undefined && JSON.stringify(entry) !== agreed; entry = stored()) {
@@ -150,10 +173,11 @@ async function saveProject(history) {
         agreed = JSON.stringify(entry);
     }
     const wasUnreadable = isUnreadable();
-    if (!store(readProjects().set(name, { json: graph, savedAt: Date.now() }))) return;
+    if (!store(readProjects().set(name, { json: graph, savedAt: Date.now() }), refusal)) return;
     saved = { name, graph, text: graph };
     renderProjects(history);
-    showBanner(wasUnreadable ? "Project saved. A backup of the unreadable saves was kept." : "Project saved.", true);
+    const message = wasUnreadable ? "Project saved. A backup of the unreadable saves was kept." : "Project saved.";
+    showBanner(`${message} ${refusal}`.trim(), !refusal);
 }
 
 function button(label, onClick) {
@@ -179,6 +203,10 @@ function projectCard(name, entry, history) {
         })),
         named(`Duplicate ${name}`, button("Duplicate", act(duplicateProject))),
         named(`Delete ${name}`, button("Delete", act(deleteProject))));
+    if (isActive(name)) {
+        card.setAttribute("aria-current", "true");
+        card.firstElementChild.after(element("span", "Open", "open-mark"));
+    }
     return keyed(name, card);
 }
 
@@ -198,12 +226,15 @@ function renderProjects(history) {
 
 export function setupSavesView(history) {
     byId("saveProjectBtn").addEventListener("click", () => saveProject(history));
+    addOnEnter(byId("saveProjectBtn"), byId("projectName"));
+    byId("newProjectBtn").addEventListener("click", () => newProject(history));
 
     byId("exportFileBtn").addEventListener("click", () => {
-        inFile = serializeGraph();
+        const { name, graph } = finishedProject();
+        inFile = graph;
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([inFile], { type: "application/json" }));
-        link.download = `${projectName()}.mono.json`;
+        link.download = `${name}.mono.json`;
         link.click();
         URL.revokeObjectURL(link.href);
     });

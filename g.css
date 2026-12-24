@@ -75,7 +75,8 @@ h2 {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
     padding: 8px 14px;
     border-bottom: 2px solid rgba(255, 255, 255, 0.7);
     background: var(--panel);
@@ -84,8 +85,40 @@ h2 {
 
 .nav-brand {
     font-weight: 700;
-    letter-spacing: 2px;
+    letter-spacing: 3px;
     white-space: nowrap;
+}
+
+.nav-project {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.nav-project input {
+    width: 190px;
+    font-weight: 600;
+    text-transform: none;
+}
+
+.nav-project button {
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* It keeps its room while it is hidden, so that nothing moves. */
+.dirty-badge {
+    visibility: hidden;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #d97706;
+    color: #00043c;
+}
+
+.dirty-badge.visible {
+    visibility: visible;
 }
 
 .nav-tabs {
@@ -619,34 +652,6 @@ details[open]::details-content {
     padding: 16px;
 }
 
-.saves-title-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.saves-title-row input {
-    min-width: 240px;
-    font-size: 14px;
-    font-weight: 600;
-    text-transform: none;
-}
-
-.dirty-badge {
-    display: none;
-    font-size: 10px;
-    font-weight: 700;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: #d97706;
-    color: #00043c;
-}
-
-.dirty-badge.visible {
-    display: inline-block;
-}
-
 .saves-grid-section {
     display: flex;
     flex-direction: column;
@@ -660,6 +665,7 @@ details[open]::details-content {
 }
 
 .save-project-card {
+    position: relative;
     border: 2px solid rgba(255, 255, 255, 0.4);
     border-radius: 10px;
     padding: 14px;
@@ -668,6 +674,23 @@ details[open]::details-content {
     display: flex;
     flex-direction: column;
     gap: 6px;
+}
+
+.save-project-card[aria-current] {
+    border-color: var(--select);
+}
+
+/* On the border, so that the buttons stay where they are when another project is opened. */
+.open-mark {
+    position: absolute;
+    top: -11px;
+    right: 12px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--select);
+    color: light-dark(#fff, #00043c);
+    font-size: 11px;
+    font-weight: 700;
 }
 
 .save-project-card strong,

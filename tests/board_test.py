@@ -1132,9 +1132,16 @@ with sync_playwright() as playwright:
 
     def full_view():
         """The places in view run out, and each further node is scrolled into view."""
+        page.click("#zoomLabel")  # back to 100%
         for n in range(1, 26):
             add(f"S{n}")
             assert_placed(f"state {n}", 1)
+            if n == 8:  # more than one column
+                add("T1", "T2", "T3")
+                kinds = {item["id"]: item["kind"] for item in graph()["items"]}
+                states, triggers = ({n["position"][0] for n in graph()["nodes"] if kinds[n["itemId"]] == kind} for kind in ("state", "trigger"))
+                assert len(states) == 2 and min(states) < min(triggers) <= max(triggers) < max(states), \
+                    f"states are in the columns {states}, and triggers in {triggers}"
         assert page.locator("#viewport").evaluate("el => el.scrollLeft + el.scrollTop") > 0, "the view was never full"
 
     empty = json.dumps({**json.loads(project()), "items": [], "nodes": [], "arrows": [], "notBlocks": []})

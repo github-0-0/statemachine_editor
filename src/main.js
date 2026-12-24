@@ -7,7 +7,7 @@ import * as store from "./core/store.js";
 import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
 import { serializeGraph, restoreGraph } from "./core/project.js";
 import { copySelectedTriggers, selection } from "./graph/selection.js";
-import { setupSavesView, refreshDirty } from "./views/saves-view.js";
+import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
 import { clearError, hideBanner, showBanner } from "./ui/banner.js";
@@ -111,13 +111,19 @@ setupSavesView(history);
 setupRobotModel();
 
 document.addEventListener("keydown", (event) => {
-    if (isModalOpen()) return;
     const key = event.key.toLowerCase();
     const command = event.ctrlKey || event.metaKey;
+    if (command && key === "s" && !event.shiftKey && !event.altKey) {
+        event.preventDefault(); // always, or the browser offers to save the page
+        const isBusy = isModalOpen() || document.querySelector(".is-dragging"); // also while drawing a selection box
+        if (!event.repeat && !isBusy) saveProject(history);
+        return;
+    }
+    if (isModalOpen()) return;
     // Keys pressed in a field are for its text. Undo and redo are for the project once that text is saved.
     const isSaved = event.target.isTyping === false && !event.target.closest(".inline-rename-row");
     if (event.target.matches("input, select, textarea") && !(isSaved && command && ["z", "y"].includes(key))) return;
-    const isCopy = command && key === "d";
+    const isCopy = command && key === "d" && !event.shiftKey;
     // The board's own shortcuts must not change it while it is hidden.
     if ((isCopy || ["f2", "delete", "backspace"].includes(key)) && !document.getElementById("fsmView").classList.contains("active")) return;
     if (key === "f2" && selection.size === 1) {

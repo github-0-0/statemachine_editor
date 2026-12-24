@@ -40,7 +40,7 @@ Arrows into and out of one node combine freely: any way in can take any way out.
 
 ### Adding nodes
 
-`findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: columns for states and triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, or else the one that needs the least scrolling. The same board and view always give the same place.
+`findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: every other column for states, the ones between for triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, with the other kind's columns last, or else the one that needs the least scrolling. The same board and view always give the same place.
 A node or NOT block made without a position uses it, and is then scrolled into view. Loading, undo and redo always give a position.
 The guide on an empty board is shown by CSS alone (`.board-guide`).
 
@@ -119,6 +119,8 @@ One graph then serves both auto and teleop, because it says only which decision 
 
 `localStorage` holds one object under `monophonic_graph_projects`: project name to `{ json, savedAt }`. The oldest entries are only the text.
 
+- Every way of saving or exporting starts with `finishedProject()` in `saves-view.js`. It stores text still being typed (`storeTyping()`), and returns the name, the JSON, and why that text was refused, if it was. The field keeps the text as typed until it is left.
+- The open project is the one this tab last saved or loaded. The name field in the header can already hold another name for the next save.
 - Other tabs can change it, so read it again before each use. Saving asks if the open project's copy was changed elsewhere.
 - A damaged entry is shown as "Unreadable" and kept as it is.
 - If all of it is unreadable, it is copied to `monophonic_graph_projects_backup` (then `_backup_2`, and so on) before the first write.

@@ -1,6 +1,6 @@
 import { inRange } from "../core/registry.js";
-import { showBanner } from "./banner.js";
-import { keyed, on } from "./redraw.js";
+import { clearError, showRefusal } from "./banner.js";
+import { STORE_TYPING, keyed, on } from "./redraw.js";
 
 export function element(tag, text = "", className = "") {
     const el = document.createElement(tag);
@@ -15,27 +15,52 @@ export function field(labelText, control) {
     return label;
 }
 
-// If onChange returns false, the text is refused and the field shows the old value again.
+// If onChange returns a reason, the text is refused and the field shows the old value again.
 export function textInput(value, onChange, type = "text") {
     const input = element("input", "", "form-input-65");
     input.type = type;
     input.defaultValue = value ?? ""; // what the store has
     input.isTyping = false; // true while it has text that is not in the store yet
+    // `keptFor` is set by saving, see keepsText() in redraw.js.
+    const store = (field, keptFor) => {
+        const reason = onChange(field.value.trim(), field);
+        field.isTyping = false;
+        field.keptFor = reason ? undefined : keptFor;
+        if (!reason) return clearError();
+        field.value = field.defaultValue;
+        showRefusal(reason);
+    };
+    const showStored = (field) => {
+        field.value = field.defaultValue;
+        field.keptFor = undefined;
+    };
     on(input, "input", ({ currentTarget }) => { currentTarget.isTyping = true; });
-    on(input, "blur", ({ currentTarget }) => { currentTarget.isTyping = false; });
-    on(input, "change", ({ currentTarget }) => {
-        currentTarget.isTyping = false;
-        if (onChange(currentTarget.value.trim()) === false) currentTarget.value = currentTarget.defaultValue;
+    on(input, "change", ({ currentTarget: field }) => {
+        if (field.keptFor === undefined || field.isTyping) store(field);
+        else showStored(field);
     });
+    // There is no "change" if the text is again what it was at first, although another one was saved in between.
+    on(input, "blur", ({ currentTarget: field }) => {
+        if (document.activeElement === field) return; // only the window lost the focus
+        if (field.isTyping) store(field);
+        else if (field.keptFor !== undefined) showStored(field);
+    });
+    on(input, STORE_TYPING, ({ currentTarget: field }) => { if (field.isTyping) store(field, null); });
     return input;
+}
+
+const labelOf = (control) => control.getAttribute("aria-label") ?? control.closest("label").firstChild.data.trim();
+
+function describeLimits({ min, max, integer, notZero }) {
+    const range = max !== undefined ? ` from ${min} to ${max}` : min !== undefined ? `, ${min} or more` : "";
+    return `a ${integer ? "whole " : ""}number${range}${notZero ? ", but not 0" : ""}`;
 }
 
 // An empty or out of range value is refused.
 export function numberInput(value, limits = {}, onChange) {
-    const input = textInput(value, (text) => {
+    const input = textInput(value, (text, field) => {
         const next = Number(text);
-        if (limits.notZero && text !== "" && next === 0) showBanner("This setting cannot be 0.");
-        if (text === "" || !inRange(next, limits)) return false;
+        if (text === "" || !inRange(next, limits)) return `${labelOf(field)} must be ${describeLimits(limits)}.`;
         onChange(next);
     }, "number");
     // Otherwise Chromium changes the value of a focused field instead of scrolling.
@@ -84,6 +109,13 @@ export function addOnEnter(button, ...fields) {
 export function emptyField(input) {
     input.value = "";
     input.isTyping = false;
+}
+
+// Holding Enter or Space down on this button counts as one press.
+export function ignoreHeldKeys(el) {
+    el.addEventListener("keydown", (event) => {
+        if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+    });
 }
 
 // The name for screen readers, when what is on screen is a symbol or does not say which item it is about.

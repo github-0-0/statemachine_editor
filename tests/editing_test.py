@@ -854,7 +854,7 @@ def gain_limits():
     ratio = pane("label:has-text('SensorToMechanismRatio') input")
     type_unfinished(ratio, "0")
     page.keyboard.press("Enter")
-    banner("cannot be 0")
+    banner("SensorToMechanismRatio must be a number from -1000 to 1000, but not 0.")
     assert snapshot() == before and ratio.input_value() == "1", "a ratio of 0 was accepted"
     kp = pane("label:text-matches('^kP') input")
     type_unfinished(kp, "1e39")

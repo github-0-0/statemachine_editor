@@ -13,8 +13,11 @@ function position(el) {
     return [parseFloat(el.style.left) + dx, parseFloat(el.style.top) + dy];
 }
 
+const emptyGraph = () => ({ format: FORMAT, version: VERSION, items: [], nodes: [], arrows: [], notBlocks: [] });
+export const EMPTY_PROJECT = JSON.stringify(emptyGraph());
+
 export function serializeGraph() {
-    const graph = { format: FORMAT, version: VERSION, items: store.list(), nodes: [], arrows: [], notBlocks: [] };
+    const graph = { ...emptyGraph(), items: store.list() };
     for (const object of graphObjects.values()) {
         const { id } = object;
         if (object instanceof Node) {

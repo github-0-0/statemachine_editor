@@ -374,7 +374,7 @@ def names_of_controls():
     assert page.locator("#preview3dView").get_by_role("img", name="3D preview").count() == 1, "the 3D view has no role"
     save_as("robot")
     save_as("robot two")
-    check("Load robot", "Rename robot two", "Duplicate robot", "Delete robot two", "Active Project")
+    check("Load robot", "Rename robot two", "Duplicate robot", "Delete robot two", "Project name", "NEW PROJECT")
     rename_card("robot", "arm")
     check("Load arm", "Delete arm")
     tab("fsm")

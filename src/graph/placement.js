@@ -2,8 +2,8 @@
 import { board, scale, snap } from "./board.js";
 import { clientToBoard, getBoardBox, getOffsetFromView, getVisibleBoardBox, zoom } from "./viewport.js";
 
-// States start in the first column in view, and triggers in the second, a little lower. So the arrows of a loop
-// state, trigger, state, ... go down in a zigzag.
+// States use the first, third, ... column in view, and triggers the ones between, a little lower. So the arrows of a
+// loop state, trigger, state, ... go down in a zigzag, and parallel paths do not cross.
 const COLUMN = 260;
 const ROW = 160;
 const TRIGGER_DROP = 80;
@@ -40,10 +40,13 @@ function listPlaces(kind, [width, height]) {
             places.push({ left, top, width, height });
         }
     }
-    // NOT blocks go outward from the middle. Nodes go down each column: first those to the right, then to the left.
-    const rank = kind === "not"
-        ? ({ left, top }) => Math.hypot(left - firstLeft, top - firstTop)
-        : ({ left }) => (left >= firstLeft ? left - firstLeft : board.offsetWidth + firstLeft - left);
+    // NOT blocks go outward from the middle. Nodes go down each column: first those to the right, then to the left,
+    // and only then the columns of the other kind.
+    const rank = ({ left, top }) => {
+        if (kind === "not") return Math.hypot(left - firstLeft, top - firstTop);
+        const isOwnColumn = ((left - firstLeft) / COLUMN) % 2 === 0;
+        return (left >= firstLeft ? left - firstLeft : board.offsetWidth + firstLeft - left) + (isOwnColumn ? 0 : 2 * board.offsetWidth);
+    };
     return places.sort((a, b) => rank(a) - rank(b));
 }
 

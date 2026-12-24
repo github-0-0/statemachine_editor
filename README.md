@@ -16,10 +16,10 @@ Then open http://localhost:8000/idx.html.
 ## Use
 
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions and requests](#decisions-and-requests) here too.
-2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. A trigger without a name is called like its preset. Each lands in a free place, states in one column and triggers in the next.
+2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. A trigger without a name is called like its preset. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
 4. Select a state to assign substates, or a trigger to set its parameters.
-5. In **Saves & Export**, save in the browser or export a `.mono.json` file.
+5. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
 6. In **3D Preview**, choose a state to see how the robot stands in it.
 
 | Action | How |
@@ -36,6 +36,7 @@ Then open http://localhost:8000/idx.html.
 | Add a waypoint | Click an edge to select it, then click it again |
 | Remove from board | Delete or Backspace, or right-click a node, edge or waypoint |
 | Cancel a drag, box selection or waiting arrow | Escape |
+| Save | Ctrl/Cmd+S, or press **Save** at the top. Text you are still typing is saved too |
 | Undo / redo | Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z |
 | Zoom | Zoom buttons, or Ctrl/Cmd + mouse wheel |
 
@@ -84,6 +85,8 @@ To use your own robot:
 The model is kept in this browser, not in the project file.
 
 ## Saving
+
+The project's name is at the top of every tab, with an **Unsaved** mark when there are changes. Saving under the name of another saved project asks before replacing it. **Saves & Export** marks the project that is open.
 
 Browser saves live in this browser's `localStorage`, so export a file for backups or to move machines.
 

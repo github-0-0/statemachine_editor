@@ -2,6 +2,7 @@
 // The next click on a node then finishes the arrow, and another one waits there, so a path takes one click per node.
 import { changed } from "../core/changes.js";
 import { showBanner } from "../ui/banner.js";
+import { ignoreHeldKeys } from "../ui/controls.js";
 import { graphObjects } from "./board.js";
 import { viewport, clientToBoard } from "./viewport.js";
 import { isAdditiveEvent } from "./selection.js";
@@ -123,10 +124,7 @@ export function setupHandle(node) {
     node.handle.addEventListener("click", (e) => {
         if (!e.detail && !e.pointerType) startOrFinish(node);
     });
-    // Holding a key down would start and cancel the arrow in turn.
-    node.handle.addEventListener("keydown", (e) => {
-        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-    });
+    ignoreHeldKeys(node.handle); // they would start and cancel the arrow in turn
     node.handle.addEventListener("dblclick", (e) => e.stopPropagation());
 }
 

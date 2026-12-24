@@ -8,15 +8,15 @@ import { Node, nodesOf } from "../graph/node.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { afterPress } from "../ui/press.js";
 import { keyed, on, redraw } from "../ui/redraw.js";
-import { clearError, showBanner } from "../ui/banner.js";
-import { addOnEnter, emptyField, named } from "../ui/controls.js";
+import { clearError, showBanner, showRefusal } from "../ui/banner.js";
+import { addOnEnter, emptyField, ignoreHeldKeys, named } from "../ui/controls.js";
 
 const byId = (id) => document.getElementById(id);
 
 export function renameEntity(entity, value) {
     if (!store.get(entity?.id)) return;
     const name = value.toUpperCase();
-    if (store.isNameTaken(entity.kind, name, entity.id)) return showBanner(`"${name}" already exists.`);
+    if (store.isNameTaken(entity.kind, name, entity.id)) return showRefusal(`"${name}" already exists.`);
     store.update(entity.id, { name });
     clearError();
     // Measured when the rename field is gone.
@@ -95,6 +95,7 @@ function row(entity) {
         named(isOnBoard ? `Add another copy of ${fullName} to the board` : `Add ${fullName} to board`, add);
         if (isOnBoard) add.title = "Add another copy to the board"; // still keyed as the same button, so it keeps focus
         add.classList.add("add-to-board");
+        ignoreHeldKeys(add);
         el.append(add);
     }
     return keyed(entity.id, el);

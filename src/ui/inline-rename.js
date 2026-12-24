@@ -1,4 +1,6 @@
+import { showRefusal } from "./banner.js";
 import { afterPress } from "./press.js";
+import { STORE_TYPING } from "./redraw.js";
 
 let removeRow = () => {}; // of the last rename
 
@@ -28,7 +30,8 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
         removeRow = remove;
         afterPress(remove);
         if (!hasLeft) opener?.focus();
-        if (save && nextName && nextName !== currentName) onCommit(nextName);
+        if (save && !nextName) showRefusal("A name cannot be empty.");
+        else if (save && nextName !== currentName) onCommit(nextName);
         afterPress(onEnd);
     }
 
@@ -51,6 +54,8 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
     row.addEventListener("focusout", (event) => {
         if (!row.contains(event.relatedTarget)) finish(true, true);
     });
+
+    row.addEventListener(STORE_TYPING, () => { if (input.isTyping) finish(true); });
 
     input.isTyping = false; // a redraw saves the new name if there is one
     input.addEventListener("input", () => { input.isTyping = true; });

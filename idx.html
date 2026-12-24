@@ -23,7 +23,13 @@
     </head>
     <body>
         <header class="nav" id="nav">
-            <h1 class="nav-brand" aria-label="Monophonic">M O N O P H O N I C</h1>
+            <h1 class="nav-brand" aria-label="Monophonic">MONOPHONIC</h1>
+
+            <div class="nav-project">
+                <input id="projectName" type="text" autocomplete="off" value="Untitled Project" maxlength="80" placeholder="Project name" aria-label="Project name">
+                <span id="projectDirtyBadge" class="dirty-badge">Unsaved</span>
+                <button type="button" id="saveProjectBtn" title="Save in this browser (Ctrl/Cmd+S)">SAVE</button>
+            </div>
 
             <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
                 <button type="button" class="nav-tab active" data-view-tab="fsm" role="tab" aria-selected="true">FSM Editor</button>
@@ -204,13 +210,8 @@
         <section class="view-panel saves-view" data-view-panel="saves" id="savesView">
             <div class="saves-shell">
                 <div class="saves-toolbar save saves glass">
-                    <div class="saves-title-row">
-                        <label for="projectName">Active Project</label>
-                        <input id="projectName" type="text" autocomplete="off" value="Untitled Project" maxlength="80" placeholder="Project name">
-                        <span id="projectDirtyBadge" class="dirty-badge">Unsaved changes</span>
-                    </div>
                     <div class="project-actions">
-                        <button type="button" id="saveProjectBtn">SAVE PROJECT</button>
+                        <button type="button" id="newProjectBtn">NEW PROJECT</button>
                         <button type="button" id="exportFileBtn">EXPORT .MONO.JSON</button>
                         <button type="button" id="importFileBtn">IMPORT FILE</button>
                         <input id="projectImportFile" type="file" accept=".json,.mono.json,application/json" hidden>

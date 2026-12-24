@@ -5,7 +5,7 @@ import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.js"
 import { maxPort, nextPort } from "../core/devices.js";
 import { UNIT_BASES } from "../preview/pose.js";
 import { element, field, textInput, numberInput, select, checkbox, button, named } from "../ui/controls.js";
-import { clearError, showBanner } from "../ui/banner.js";
+import { clearError } from "../ui/banner.js";
 import { keyed, on } from "../ui/redraw.js";
 
 const openGroups = new Set(); // stays open across re-renders
@@ -27,13 +27,11 @@ export function selectHardware(id) {
 export function nameInput(entityId, list, { id, name: value }) {
     const input = textInput(value, (text) => {
         const name = text.toUpperCase();
-        if (!name) return false;
+        if (!name) return "A name cannot be empty.";
         if (store.get(entityId)?.[list]?.some((item) => item.id !== id && item.name === name)) {
-            showBanner(`"${name}" already exists.`);
-            return false;
+            return `"${name}" already exists.`;
         }
         store.editItem(entityId, list, id, (item) => ({ ...item, name }));
-        clearError();
     });
     input.classList.add("hw-name-input");
     return named(`Name of ${value}`, input);
