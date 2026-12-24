@@ -135,6 +135,30 @@ with sync_playwright() as playwright:
         items = json.loads(snapshot())["items"]
         return next(item for item in items if item["name"] == name).get("config", {})
 
+    substates = page.locator("#hwDetailPane .subsystem", has_text="substates").first
+
+    def param(label):
+        return substates.locator(f"label:has-text('{label}') input")
+
+    def set_param(label, value):
+        param(label).fill(value)
+        param(label).blur()
+
+    step("substate template", lambda: substates.locator("select").select_option("talonfx.velocity_voltage"))
+    step("substate setpoint", lambda: set_param("Setpoint (deg/s)", "90"))
+    step("substate slot", lambda: set_param("Gain slot", "2"))
+    step("substate FOC", lambda: param("Enable FOC").click())
+
+    def value_limits():
+        before = snapshot()
+        set_param("Gain slot", "3")
+        assert snapshot() == before and param("Gain slot").input_value() == "2", "slot 3 was accepted"
+        type_into("#hwDetailPane label:text-matches('^kV') input", "-1")
+        assert snapshot() == before, "a negative kV was accepted"
+        assert page.input_value("#hwDetailPane label:text-matches('^kV') input") == "0", "kV still shows -1"
+
+    check("value limits", value_limits)
+
     def port_limits():
         before = snapshot()
         for selector in ("#hwSubsystemsList input", "#hwSensorsList input", "#hwDetailPane label:has-text('CAN ID') input"):
@@ -172,6 +196,26 @@ with sync_playwright() as playwright:
     tab("fsm")
     node("READY").click()
     step("assign substate", lambda: page.locator("#inspectorContent select").first.select_option(label="SUBSTATE 1"))
+
+    def deleted_links():
+        warning = page.locator("#statesList .missing-link")
+        assert warning.count() == 0, "warning shown for a good link"
+        tab("hardware")
+        page.click("#hwDetailPane button[title='Delete substate']")
+        assert "READY uses a deleted substate" in page.inner_text("#hwConflictBar"), "not reported in the hardware view"
+        tab("fsm")
+        assert warning.count() == 1, "no warning in the sidebar"
+        assert "Deleted substate" in page.locator("#inspectorContent select").first.inner_text(), "not shown in the inspector"
+        tab("hardware")
+        page.locator("#hwSubsystemsList button[title=Delete]").first.click()
+        tab("fsm")
+        page.click("#inspectorContent >> text=Remove")
+        assert warning.count() == 0, "removing the link left the warning"
+        for _ in range(3):
+            page.click("#undoBtn")
+        assert warning.count() == 0, "undo did not repair the link"
+
+    check("deleted links", deleted_links)
 
     def delete_node():
         node("TIMER").click()

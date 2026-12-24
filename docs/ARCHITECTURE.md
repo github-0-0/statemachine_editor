@@ -6,7 +6,7 @@
 |---|---|
 | `src/main.js` | Startup and event wiring |
 | `src/core/store.js` | Entities by ID, the source of truth |
-| `src/core/validate.js`, `references.js` | Checking loaded projects, clearing links to deleted entities |
+| `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities |
 | `src/core/project.js` | Board to JSON and back |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
@@ -38,17 +38,18 @@ Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
 | Kind | Main fields besides `id`, `kind`, `name` |
 |---|---|
 | `state` | `assignments`: subsystem ID to substate ID |
-| `trigger` | `templateId` and `params`, or `symbol` and `description` |
+| `trigger` | `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config` |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 
 `config` stores only values that differ from the default, keyed like `Slot0.kP`.
 The format has no version number yet (see Phase 5 in the plan).
 
-A project is validated in full before the board is replaced. Links to missing entities are cleared on load.
+A project is validated in full before the board is replaced. Links to deleted entities are kept and shown as warnings.
+Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).
 
 ## Extending
 
 - **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it.
-- **Substate template:** add an entry to `SUBSTATE_TEMPLATES`. A `unit` gives it a setpoint field.
-- **TalonFX setting:** add `[name, default, options]` to `TALON_FX_CONFIG_SCHEMA`.
+- **Substate template:** add an entry to `SUBSTATE_TEMPLATES`. Its `params` become fields, with limits.
+- **TalonFX setting:** add `[name, default, options or limits]` to `TALON_FX_CONFIG_SCHEMA`.

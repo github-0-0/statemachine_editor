@@ -1,3 +1,4 @@
+import { missingReferences } from "../core/references.js";
 import { conflicts, isPort, maxPort, nextPort } from "../core/devices.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
@@ -47,6 +48,14 @@ function row(entity) {
     const name = document.createElement("span");
     name.textContent = entity.name;
     el.append(name);
+    const missing = missingReferences(entity, store.get);
+    if (missing.length) {
+        const warning = document.createElement("span");
+        warning.className = "missing-link";
+        warning.textContent = "⚠";
+        warning.title = `Uses ${missing.join(", ")}`;
+        el.append(warning);
+    }
     if (isHardware) {
         if (entity.deviceType !== "VISION") el.append(portField(entity));
     }
@@ -67,8 +76,11 @@ function row(entity) {
 export function renderLists() {
     const containers = { state: "statesList", trigger: "triggersList", subsystem: "hwSubsystemsList", sensor: "hwSensorsList" };
     for (const [kind, id] of Object.entries(containers)) byId(id).replaceChildren(...store.list(kind).map(row));
-    const problems = conflicts();
-    byId("hwConflictBar").textContent = problems.length ? `Duplicate ${problems.join(" · ")}` : "";
+    const problems = conflicts().map((conflict) => `Duplicate ${conflict}`);
+    for (const entity of store.list("state", "trigger")) {
+        for (const missing of missingReferences(entity, store.get)) problems.push(`${entity.name} uses ${missing}`);
+    }
+    byId("hwConflictBar").textContent = problems.join(" · ");
     byId("hwConflictBar").classList.toggle("visible", problems.length > 0);
 }
 

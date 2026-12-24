@@ -1,8 +1,7 @@
 // Parses a saved project, or throws. Pure: it never touches the store or board.
 import { KINDS } from "./store.js";
 import { isPort } from "./devices.js";
-import { pruneReferences } from "./references.js";
-import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "./registry.js";
+import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
 import { TALON_FX_CONFIG_SCHEMA } from "./talonfx-config.js";
 
 const isText = (value) => typeof value === "string" && value !== "";
@@ -16,7 +15,38 @@ function check(ok, problem) {
 }
 
 const fields = Object.fromEntries(Object.entries(TALON_FX_CONFIG_SCHEMA).flatMap(([group, list]) =>
-    list.map(([name, fallback, options]) => [`${group}.${name}`, { fallback, options }])));
+    list.map(([name, , allowed]) => [`${group}.${name}`, allowed])));
+
+// Early drafts had no `source`. They marked custom entries by a missing or "custom" templateId.
+function upgradeSubstate(substate) {
+    if (!substate || substate.source) return substate;
+    const { id, name, templateId, setpoint, symbol = "" } = substate;
+    if (templateId === "custom") return { id, name, source: "custom", symbol };
+    const params = defaultParams(SUBSTATE_TEMPLATES[templateId]);
+    if (setpoint !== undefined && "setpoint" in params) params.setpoint = setpoint;
+    return { id, name, source: "template", templateId, params };
+}
+
+function upgrade(entity) {
+    if (entity.kind === "trigger" && !entity.source) {
+        return { ...entity, source: entity.templateId === undefined ? "custom" : "template" };
+    }
+    if (Array.isArray(entity.substates)) return { ...entity, substates: entity.substates.map(upgradeSubstate) };
+    return entity;
+}
+
+// Checks a trigger or substate against its template.
+function checkSource({ name, source, templateId, params, symbol }, templates) {
+    check(["template", "custom"].includes(source), `source of ${name}`);
+    if (source === "custom") {
+        check(templateId === undefined && params === undefined, `${name} is custom but has a template`);
+        return check(symbol === undefined || typeof symbol === "string", `symbol of ${name}`);
+    }
+    check(Object.hasOwn(templates, templateId), `template of ${name}`);
+    const schema = templates[templateId].params;
+    for (const param of schema) check(isParamValue(param, params?.[param[0]]), `parameter ${param[0]} of ${name}`);
+    for (const key of Object.keys(params ?? {})) check(schema.some((p) => p[0] === key), `unknown parameter ${key} of ${name}`);
+}
 
 function checkHardware(entity) {
     check(isAddress(entity), `address of ${entity.name}`);
@@ -26,21 +56,17 @@ function checkHardware(entity) {
     check(followers.every((f) => isText(f?.id) && isText(f.name) &&
         ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
     for (const f of followers) check(isAddress(f), `address of ${f.name}`);
-    check(substates.every((s) => isText(s?.id) && isText(s.name) && Object.hasOwn(SUBSTATE_TEMPLATES, s.templateId) &&
-        (s.setpoint === undefined || Number.isFinite(s.setpoint))), "substate");
+    check(substates.every((s) => isText(s?.id) && isText(s.name)), "substate");
+    for (const substate of substates) checkSource(substate, SUBSTATE_TEMPLATES);
     for (const [key, value] of Object.entries(entity.config ?? {})) {
-        const field = fields[key];
-        check(field && (field.options ? field.options.includes(value) : Number.isFinite(value)), `config ${key}`);
+        const allowed = Object.hasOwn(fields, key) && fields[key];
+        check(allowed && (Array.isArray(allowed) ? allowed.includes(value) : inRange(value, allowed)),
+            `config ${key} of ${entity.name}`);
     }
 }
 
-function checkTrigger({ templateId, params }) {
-    if (templateId === undefined) return;
-    check(Object.hasOwn(TRIGGER_TEMPLATES, templateId), "trigger template");
-    const types = { number: "number", boolean: "boolean" };
-    for (const [key, , type] of TRIGGER_TEMPLATES[templateId].params) {
-        check(typeof params?.[key] === (types[type] ?? "string"), `parameter ${key}`);
-    }
+function checkState({ name, assignments = {} }) {
+    check(assignments && typeof assignments === "object" && Object.values(assignments).every(isText), `assignments of ${name}`);
 }
 
 export function parseProject(json) {
@@ -51,11 +77,12 @@ export function parseProject(json) {
     graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
         ({ id: itemId, kind: type, name, symbol, description }));
 
-    const { items } = graph;
-    check(Array.isArray(items) && items.every((e) => isText(e?.id) && isText(e.name) && KINDS.includes(e.kind)), "item");
+    check(Array.isArray(graph.items) && graph.items.every((e) => isText(e?.id) && isText(e.name) && KINDS.includes(e.kind)), "item");
+    const items = graph.items.map(upgrade);
     for (const e of items) {
         if (e.kind === "subsystem" || e.kind === "sensor") checkHardware(e);
-        if (e.kind === "trigger") checkTrigger(e);
+        if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
+        if (e.kind === "state") checkState(e);
     }
 
     const all = [...nodes, ...arrows, ...notBlocks];
@@ -82,5 +109,5 @@ export function parseProject(json) {
     }
     check(unique(arrows.map((a) => `${a.startNodeId}>${a.endNodeId}`)), "duplicate arrow");
 
-    return { ...graph, items: pruneReferences(items) };
+    return { ...graph, items };
 }

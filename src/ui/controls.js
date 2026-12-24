@@ -1,3 +1,5 @@
+import { inRange } from "../core/registry.js";
+
 export function element(tag, text = "", className = "") {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -16,6 +18,20 @@ export function textInput(value, onChange, type = "text") {
     input.type = type;
     input.value = value ?? "";
     input.addEventListener("change", () => onChange(input.value.trim()));
+    return input;
+}
+
+// Calls onChange with the old value if the new one is empty or out of range, so the view resets.
+export function numberInput(value, limits = {}, onChange) {
+    const input = textInput(value, (text) => {
+        const next = Number(text);
+        onChange(text !== "" && inRange(next, limits) ? next : value);
+    }, "number");
+    const { min, max, integer } = limits;
+    input.step = integer ? 1 : "any";
+    if (min !== undefined) input.min = min;
+    if (max !== undefined) input.max = max;
+    if (min !== undefined) input.title = max === undefined ? `${min} or more` : `${min} to ${max}`;
     return input;
 }
 

@@ -1,28 +1,60 @@
-// TalonFxSubsystem substate templates. "unit" describes the setpoint, if there is one.
+// Substate and trigger templates. Each param is [key, label, type, default, limits].
+// "sensor" and "subsystem" params hold an entity ID. Limits are { min, max, integer }.
+const NOT_NEGATIVE = { min: 0 };
+
+// Names, defaults and units follow the Phoenix 6 26.3.1 control requests.
+// "position" and "velocity" are shown in the subsystem's unit basis.
+const setpoint = (unit, limits) => ["setpoint", `Setpoint (${unit})`, "number", 0, limits];
+const FOC = ["enableFOC", "Enable FOC", "boolean", true];
+const closedLoop = (unit) => [
+    ["feedforward", `Feedforward (${unit})`, "number", 0],
+    ["slot", "Gain slot", "number", 0, { min: 0, max: 2, integer: true }],
+];
+
 export const SUBSTATE_TEMPLATES = {
-    "talonfx.neutral": { label: "Neutral" },
-    "talonfx.duty_cycle": { label: "Duty cycle", unit: "-1 to 1" },
-    "talonfx.voltage": { label: "Voltage", unit: "V" },
-    "talonfx.velocity_voltage": { label: "Velocity (voltage)", unit: "velocity" },
-    "talonfx.position_motion_magic": { label: "Position (Motion Magic)", unit: "position" },
-    custom: { label: "Custom code" },
+    "talonfx.neutral": { label: "Neutral", params: [] },
+    "talonfx.duty_cycle": { label: "Duty cycle", params: [setpoint("-1 to 1", { min: -1, max: 1 }), FOC] },
+    "talonfx.voltage": { label: "Voltage", params: [setpoint("V"), FOC] },
+    "talonfx.torque_current_foc": { label: "Torque current (FOC)", params: [setpoint("A")] },
+    "talonfx.velocity_voltage": { label: "Velocity (voltage)", params: [setpoint("velocity"), FOC, ...closedLoop("V")] },
+    "talonfx.velocity_motion_magic": { label: "Velocity (Motion Magic)", params: [setpoint("velocity"), FOC, ...closedLoop("V")] },
+    "talonfx.position_voltage": { label: "Position (voltage)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+    "talonfx.position_torque_current_foc": { label: "Position (torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
+    "talonfx.position_motion_magic": { label: "Position (Motion Magic)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+    "talonfx.position_motion_magic_expo": { label: "Position (Motion Magic Expo)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
 };
 
-// Each param is [key, label, type, default]. "sensor" and "subsystem" hold an entity ID.
 export const TRIGGER_TEMPLATES = {
     button: { label: "Controller button", params: [
-        ["controllerPort", "Controller port", "number", 0], ["buttonName", "Button", "text", "a"],
-        ["debounceSec", "Debounce (s)", "number", 0]] },
+        ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }], ["buttonName", "Button", "text", "a"],
+        ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     beam_break: { label: "Beam break", params: [
         ["sensorId", "Sensor", "sensor", ""], ["inverted", "Sensor inverted", "boolean", false]] },
     at_setpoint: { label: "At setpoint", params: [
-        ["subsystemId", "Subsystem", "subsystem", ""], ["tolerance", "Tolerance", "number", 0],
-        ["holdTimeSec", "Hold (s)", "number", 0]] },
+        ["subsystemId", "Subsystem", "subsystem", ""], ["tolerance", "Tolerance", "number", 0, NOT_NEGATIVE],
+        ["holdTimeSec", "Hold (s)", "number", 0, NOT_NEGATIVE]] },
     current_spike: { label: "Current spike", params: [
-        ["subsystemId", "Subsystem", "subsystem", ""], ["thresholdAmps", "Threshold (A)", "number", 40],
-        ["debounceSec", "Debounce (s)", "number", 0]] },
-    timer_elapsed: { label: "Timer elapsed", params: [["durationSec", "Duration (s)", "number", 1]] },
+        ["subsystemId", "Subsystem", "subsystem", ""], ["thresholdAmps", "Threshold (A)", "number", 40, NOT_NEGATIVE],
+        ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
+    timer_elapsed: { label: "Timer elapsed", params: [["durationSec", "Duration (s)", "number", 1, NOT_NEGATIVE]] },
     vision_aligned: { label: "Vision aligned", params: [
-        ["sensorId", "Camera", "sensor", ""], ["maxDistM", "Max distance (m)", "number", 3],
-        ["yawTolDeg", "Yaw tolerance (deg)", "number", 2]] },
+        ["sensorId", "Camera", "sensor", ""], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
+        ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
 };
+
+export const inRange = (value, { min = -Infinity, max = Infinity, integer = false } = {}) =>
+    Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value));
+
+export function isParamValue([, , type, , limits], value) {
+    if (type === "number") return inRange(value, limits);
+    return typeof value === (type === "boolean" ? "boolean" : "string");
+}
+
+// Default values for a template. Values from a previous template are kept where
+// the parameter means the same thing, including its unit.
+export function defaultParams(template, previous, values = {}) {
+    return Object.fromEntries((template?.params ?? []).map(([key, label, , fallback]) => {
+        const same = previous?.params?.some(([k, l]) => k === key && l === label);
+        return [key, same ? values[key] ?? fallback : fallback];
+    }));
+}

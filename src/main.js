@@ -1,4 +1,4 @@
-import { TRIGGER_TEMPLATES } from "./core/registry.js";
+import { TRIGGER_TEMPLATES, defaultParams } from "./core/registry.js";
 import { renderDetails } from "./views/inspector.js";
 import { onGraphChange } from "./core/changes.js";
 import { createHistory } from "./core/history.js";
@@ -25,12 +25,12 @@ setupSidebar({
 });
 document.getElementById("closeBannerBtn").addEventListener("click", hideBanner);
 
-function addNode(type, inputId, detailInputs = {}) {
+function addNode(type, inputId, detailInputs = {}, fields = {}) {
     const input = document.getElementById(inputId);
     const name = input.value.trim().toUpperCase();
     if (!name) return showBanner("Enter a name first.");
     if (store.isNameTaken(type, name)) return showBanner(`"${name}" already exists.`);
-    const details = {};
+    const details = { ...fields };
     for (const [key, id] of Object.entries(detailInputs)) {
         const field = document.getElementById(id);
         details[key] = field.value.trim();
@@ -40,7 +40,7 @@ function addNode(type, inputId, detailInputs = {}) {
     input.value = "";
 }
 document.getElementById("addStateBtn").addEventListener("click", () => addNode("state", "stateName"));
-document.getElementById("addCustomTriggerBtn").addEventListener("click", () => addNode("trigger", "customTriggerName", { symbol: "customTriggerSymbol", description: "customTriggerDesc" }));
+document.getElementById("addCustomTriggerBtn").addEventListener("click", () => addNode("trigger", "customTriggerName", { symbol: "customTriggerSymbol", description: "customTriggerDesc" }, { source: "custom" }));
 const templateSelect = document.getElementById("triggerTemplateSelect");
 templateSelect.append(...Object.entries(TRIGGER_TEMPLATES).map(([key, t]) => new Option(t.label, key)));
 document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () => {
@@ -48,8 +48,9 @@ document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () 
     const template = TRIGGER_TEMPLATES[templateSelect.value];
     const name = input.value.trim().toUpperCase() || template.label.toUpperCase();
     if (store.isNameTaken("trigger", name)) return showBanner(`"${name}" already exists.`);
-    const params = Object.fromEntries(template.params.map(([key, , , value]) => [key, value]));
-    new Node(store.add("trigger", { name, templateId: templateSelect.value, params }));
+    new Node(store.add("trigger", {
+        name, source: "template", templateId: templateSelect.value, params: defaultParams(template),
+    }));
     input.value = "";
 });
 document.getElementById("spawnNotBtn").addEventListener("click", () => NotBlock.spawn());

@@ -1,7 +1,6 @@
 // The source of truth for states, triggers, subsystems and sensors, keyed by ID.
 // Entities are frozen: change them through update().
 import { changed } from "./changes.js";
-import { pruneReferences } from "./references.js";
 
 export const KINDS = ["state", "trigger", "subsystem", "sensor"];
 const entities = new Map();
@@ -32,10 +31,6 @@ function put(entity) {
     return copy;
 }
 
-function prune() {
-    for (const entity of pruneReferences(list())) entities.set(entity.id, freeze(entity));
-}
-
 export function add(kind, fields) {
     const id = fields.id ?? crypto.randomUUID();
     if (entities.has(id)) throw new Error(`Duplicate ID: ${id}`);
@@ -46,13 +41,10 @@ export function update(id, fields) {
     const current = entities.get(id);
     if (!current) throw new Error(`No entity: ${id}`);
     put({ ...current, ...fields, id, kind: current.kind });
-    prune();
 }
 
 export function remove(id) {
-    if (!entities.delete(id)) return;
-    prune();
-    changed();
+    if (entities.delete(id)) changed();
 }
 
 export function replaceAll(items) {

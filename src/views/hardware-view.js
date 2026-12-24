@@ -1,15 +1,11 @@
 // Detail cards for motors, followers, TalonFX settings and sensors.
 import * as store from "../core/store.js";
 import { TALON_FX_CONFIG_SCHEMA } from "../core/talonfx-config.js";
-import { isPort, nextPort } from "../core/devices.js";
-import { element, field, textInput, select, checkbox, button } from "../ui/controls.js";
+import { maxPort, nextPort } from "../core/devices.js";
+import { element, field, textInput, numberInput, select, checkbox, button } from "../ui/controls.js";
 
 const openGroups = new Set(); // stays open across re-renders
 let copiedConfig = null;
-
-const number = (value, onChange) => textInput(value, (text) => {
-    if (text !== "" && Number.isFinite(Number(text))) onChange(Number(text));
-}, "number");
 
 function followerRows(subsystem) {
     const followers = subsystem.followers ?? [];
@@ -19,7 +15,7 @@ function followerRows(subsystem) {
         const row = element("div", "", "leftright form-row-mt");
         row.append(
             field("Name", textInput(follower.name, (name) => name && edit({ name: name.toUpperCase() }))),
-            field("CAN ID", number(follower.port, (port) => edit(isPort(port) ? { port } : {}))),
+            field("CAN ID", numberInput(follower.port, { min: 0, max: maxPort(), integer: true }, (port) => edit({ port }))),
             field("Bus", textInput(follower.canBus, (canBus) => edit({ canBus }))),
             select([["Aligned", "Aligned"], ["Opposed", "Opposed"]], follower.motorAlignment,
                 (motorAlignment) => edit({ motorAlignment })),
@@ -50,11 +46,13 @@ function configGroups(subsystem) {
         details.open = openGroups.has(groupId);
         details.addEventListener("toggle", () => openGroups[details.open ? "add" : "delete"](groupId));
         details.append(element("summary", group));
-        for (const [name, fallback, options] of fields) {
+        for (const [name, fallback, allowed] of fields) {
             const key = `${group}.${name}`;
             const value = config[key] ?? fallback;
             const set = (next) => save({ ...config, [key]: next });
-            const control = options ? select(options.map((o) => [o, o]), value, set) : number(value, set);
+            const control = Array.isArray(allowed)
+                ? select(allowed.map((o) => [o, o]), value, set)
+                : numberInput(value, allowed, (next) => (next === value ? store.update(subsystem.id, {}) : set(next)));
             const row = field(name, control);
             row.append(button("↺", `Reset ${name}`, () => save(without([key]))));
             details.append(row);

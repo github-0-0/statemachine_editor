@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import * as store from "../src/core/store.js";
 import { parseProject } from "../src/core/validate.js";
 import { createHistory } from "../src/core/history.js";
+import { missingReferences } from "../src/core/references.js";
+import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, isParamValue } from "../src/core/registry.js";
 import { conflicts, nextPort } from "../src/core/devices.js";
 
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -18,11 +20,25 @@ test("store rejects invalid mutations", () => {
     assert.throws(() => { store.get("a").name = "HACKED"; }, TypeError);
 });
 
-test("deleting a sensor clears trigger links to it", () => {
-    store.replaceAll([sensor]);
-    store.add("trigger", { id: "t", name: "SEEN", params: { sensorId: "s" } });
+test("links to deleted hardware are kept and reported", () => {
+    const missing = (id) => missingReferences(store.get(id), store.get);
+    store.replaceAll([
+        sensor,
+        { id: "sub", kind: "subsystem", name: "ARM", port: 0, substates: [{ id: "x", name: "UP" }] },
+        { id: "st", kind: "state", name: "IDLE", assignments: { sub: "x" } },
+        { id: "t", kind: "trigger", name: "SEEN", params: { sensorId: "s" } },
+        { id: "u", kind: "trigger", name: "THERE", params: { subsystemId: "" } },
+    ]);
+    for (const id of ["st", "t", "u"]) assert.deepEqual(missing(id), []);
+    store.update("sub", { name: "WRIST" });
+    assert.deepEqual(missing("st"), [], "renaming keeps links");
+    store.update("sub", { substates: [] });
+    assert.deepEqual(missing("st"), ["a deleted substate of WRIST"]);
+    store.remove("sub");
     store.remove("s");
-    assert.equal(store.get("t").params.sensorId, "");
+    assert.deepEqual(missing("st"), ["a deleted subsystem"]);
+    assert.deepEqual(missing("t"), ["a deleted sensor"]);
+    assert.equal(store.get("t").params.sensorId, "s");
 });
 
 test("validation accepts a good project and rejects bad ones", () => {
@@ -45,15 +61,6 @@ test("history undoes and redoes, ignoring unchanged commits", () => {
     assert.equal(value, "1");
     history.redo();
     assert.equal(value, "2");
-});
-
-test("deleting a substate clears state assignments to it", () => {
-    store.replaceAll([
-        { id: "sub", kind: "subsystem", name: "ARM", port: 0, substates: [{ id: "x", name: "UP" }] },
-        { id: "st", kind: "state", name: "IDLE", assignments: { sub: "x" } },
-    ]);
-    store.update("sub", { substates: [] });
-    assert.deepEqual(store.get("st").assignments, {});
 });
 
 test("validation checks nested IDs, config values and trigger parameters", () => {
@@ -112,4 +119,60 @@ test("validation rejects invalid and missing addresses", () => {
     }
     assert.throws(() => load(device("s", "DIO_DIGITAL_INPUT", 26)), /address of S/);
     assert.throws(() => load({ ...motor, canBus: 5 }), /address of ARM/);
+});
+
+const motorWith = (substate) => ({ id: "m", kind: "subsystem", name: "ARM", port: 0, substates: [{ id: "x", name: "UP", ...substate }] });
+
+test("every template's defaults pass its own schema and load", () => {
+    for (const [templates, wrap] of [[TRIGGER_TEMPLATES, (t) => ({ id: "t", kind: "trigger", name: "T", ...t })], [SUBSTATE_TEMPLATES, motorWith]]) {
+        for (const [templateId, template] of Object.entries(templates)) {
+            for (const param of template.params) assert.ok(isParamValue(param, param[3]), `${templateId}.${param[0]}`);
+            const item = wrap({ source: "template", templateId, params: defaultParams(template) });
+            assert.deepEqual(parseProject(project([item])).items, [item]);
+        }
+    }
+});
+
+test("validation checks parameters and settings against their limits", () => {
+    const load = (templateId, params) => parseProject(project([motorWith({ source: "template", templateId, params })]));
+    const velocity = { setpoint: 5, enableFOC: true, feedforward: 0, slot: 2 };
+    load("talonfx.velocity_voltage", velocity);
+    assert.throws(() => load("talonfx.velocity_voltage", { ...velocity, slot: 3 }), /parameter slot of UP/);
+    assert.throws(() => load("talonfx.velocity_voltage", { ...velocity, slot: 0.5 }), /parameter slot/);
+    assert.throws(() => load("talonfx.velocity_voltage", { ...velocity, enableFOC: 1 }), /parameter enableFOC/);
+    assert.throws(() => load("talonfx.velocity_voltage", { ...velocity, extra: 1 }), /unknown parameter extra/);
+    assert.throws(() => load("talonfx.duty_cycle", { setpoint: 2, enableFOC: true }), /parameter setpoint/);
+    assert.throws(() => load("constructor", {}), /template of UP/);
+    assert.throws(() => parseProject(project([motorWith({ source: "other" })])), /source of UP/);
+    const config = (values) => parseProject(project([{ id: "m", kind: "subsystem", name: "ARM", port: 0, config: values }]));
+    config({ "Slot0.kS": -128, "Slot0.kP": 1000 });
+    assert.throws(() => config({ "Slot0.kV": -1 }), /config Slot0.kV of ARM/);
+    assert.throws(() => config({ constructor: 1 }), /config/);
+});
+
+test("projects without a source field are upgraded once", () => {
+    const old = [
+        { ...motorWith({ templateId: "talonfx.voltage", setpoint: 6 }) },
+        { id: "a", kind: "trigger", name: "A", symbol: "isA" },
+        { id: "b", kind: "trigger", name: "B", templateId: "timer_elapsed", params: { durationSec: 2 } },
+    ];
+    old[0].substates.push({ id: "y", name: "CODE", templateId: "custom", symbol: "run" }, { id: "z", name: "OFF", templateId: "talonfx.neutral", setpoint: 4 });
+    const { items } = parseProject(project(old));
+    assert.deepEqual(items[0].substates, [
+        { id: "x", name: "UP", source: "template", templateId: "talonfx.voltage", params: { setpoint: 6, enableFOC: true } },
+        { id: "y", name: "CODE", source: "custom", symbol: "run" },
+        { id: "z", name: "OFF", source: "template", templateId: "talonfx.neutral", params: {} },
+    ]);
+    assert.deepEqual(items.slice(1).map((e) => e.source), ["custom", "template"]);
+    assert.equal(JSON.stringify(parseProject(project(items)).items), JSON.stringify(items));
+});
+
+test("switching templates keeps only parameters with the same meaning", () => {
+    const t = SUBSTATE_TEMPLATES;
+    const values = { setpoint: 5, enableFOC: false, feedforward: 1, slot: 2 };
+    assert.deepEqual(defaultParams(t["talonfx.position_motion_magic"], t["talonfx.position_voltage"], values), values);
+    assert.deepEqual(defaultParams(t["talonfx.position_torque_current_foc"], t["talonfx.position_voltage"], values),
+        { setpoint: 5, feedforward: 0, slot: 2 });
+    assert.deepEqual(defaultParams(t["talonfx.duty_cycle"], t["talonfx.voltage"], { setpoint: 12, enableFOC: false }),
+        { setpoint: 0, enableFOC: false });
 });

@@ -516,6 +516,12 @@ details[open]::details-content {
     text-transform: none;
 }
 
+.missing-link {
+    margin: 0 6px;
+    font-weight: 700;
+    cursor: help;
+}
+
 .hw-conflict-bar.visible {
     display: block;
 }
