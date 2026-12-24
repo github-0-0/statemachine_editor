@@ -4,7 +4,7 @@ import * as store from "../src/core/store.js";
 import { parseProject } from "../src/core/validate.js";
 import { createHistory } from "../src/core/history.js";
 import { changed, onGraphChange } from "../src/core/changes.js";
-import { missingReferences } from "../src/core/references.js";
+import { copiedAssignments, missingReferences } from "../src/core/references.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "../src/core/registry.js";
 import { MAX_SPIN, UNIT_BASES, jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.js";
 import { parseRobotModel } from "../src/preview/robot-model.js";
@@ -46,6 +46,20 @@ test("links to deleted hardware are kept and reported", () => {
     assert.deepEqual(missing("st"), ["a deleted subsystem"]);
     assert.deepEqual(missing("t"), ["a deleted sensor"]);
     assert.equal(store.get("t").params.sensorId, "s");
+});
+
+test("copying assignments leaves out broken links", () => {
+    store.replaceAll([
+        { id: "arm", kind: "subsystem", name: "ARM", port: 0, substates: [{ id: "up", name: "UP" }] },
+        { id: "lift", kind: "subsystem", name: "LIFT", port: 1, substates: [{ id: "high", name: "HIGH" }] },
+    ]);
+    const copy = (old, assignments) => copiedAssignments({ assignments: old }, { assignments }, store.get);
+    const both = { arm: "up", lift: "high" };
+    assert.deepEqual(copy({ arm: "gone", gone: "x" }, both), { assignments: both }, "all it had is replaced");
+    assert.deepEqual(copy(undefined, { arm: "gone", gone: "x", lift: "high" }), { assignments: { lift: "high" } });
+    assert.deepEqual(copy({ arm: "up" }, undefined), { assignments: {} });
+    assert.deepEqual(copy({ lift: "high", arm: "up" }, both), {}, "the order does not matter");
+    assert.deepEqual(copy(undefined, { gone: "x" }), {});
 });
 
 test("links to deleted decisions, options and requests are kept and reported", () => {

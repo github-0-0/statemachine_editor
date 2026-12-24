@@ -7,6 +7,7 @@ import { keyed, redraw } from "../ui/redraw.js";
 import {
     motorCard, configCard, sensorCard, decisionCard, requestCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
 } from "./hardware-view.js";
+import { assignmentFields } from "./assignments-view.js";
 import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
 import * as store from "../core/store.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
@@ -17,19 +18,7 @@ import { Node, nodesOf } from "../graph/node.js";
 const byId = (id) => document.getElementById(id);
 
 function stateFields(state) {
-    const assignments = state.assignments ?? {};
-    const assign = (subsystemId, substateId) => store.edit(state.id, ({ assignments: { [subsystemId]: old = "", ...others } = {} }) =>
-        (old === substateId ? {} : { assignments: substateId ? { ...others, [subsystemId]: substateId } : others }));
-    const subsystems = store.list("subsystem");
-    const rows = subsystems.map((subsystem) => {
-        const current = assignments[subsystem.id];
-        const options = [["", "Unchanged"], ...(subsystem.substates ?? []).map((s) => [s.id, s.name])];
-        return keyed(subsystem.id, field(subsystem.name, select(withLinked(options, current, "substate"), current,
-            (substateId) => assign(subsystem.id, substateId))));
-    });
-    for (const id of Object.keys(assignments).filter((key) => !subsystems.some((s) => s.id === key))) {
-        rows.push(keyed(id, field("⚠ Deleted subsystem", button("Remove", "Remove this assignment", () => assign(id, "")))));
-    }
+    const rows = assignmentFields(state);
     return rows.length ? rows : [element("p", "Add a subsystem in Hardware & Subsystems first.", "inspector-hint")];
 }
 

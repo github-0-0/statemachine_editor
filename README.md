@@ -18,9 +18,10 @@ Then open http://localhost:8000/idx.html.
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions and requests](#decisions-and-requests) here too.
 2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. A trigger without a name is called like its preset. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
-4. Select a state to assign substates, or a trigger to set its parameters.
-5. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
-6. In **3D Preview**, choose a state to see how the robot stands in it.
+4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
+5. In **FSM Editor**, select a trigger to set its parameters.
+6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
+7. In **3D Preview**, choose a state to see how the robot stands in it.
 
 | Action | How |
 |---|---|
@@ -43,6 +44,8 @@ Then open http://localhost:8000/idx.html.
 | Hide or show both side panels | H. For one of them, press « or » |
 
 When two nodes are connected both ways, one of the arrows is drawn around them, so both can be seen. If you give that arrow a waypoint, it keeps its route and gets the corners as waypoints too.
+
+A name that is too long for its row scrolls sideways. Rest the pointer on it to see all of it.
 
 Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it, with all its copies.
 A state and a trigger can have the same name. Two states cannot, and neither can two triggers.

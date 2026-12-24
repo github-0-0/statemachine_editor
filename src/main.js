@@ -1,4 +1,5 @@
 import { TRIGGER_TEMPLATES, defaultParams } from "./core/registry.js";
+import { renderAssignments } from "./views/assignments-view.js";
 import { renderDetails } from "./views/inspector.js";
 import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/preview-view.js";
 import { onGraphChange } from "./core/changes.js";
@@ -22,6 +23,7 @@ setupAppearanceToggles();
 // another tab are measured when it is shown.
 setupViewTabs((view) => {
     if (view === "fsm") Node.refreshLabels();
+    if (view === "assign") renderAssignments();
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
     refreshPreview();
 });
@@ -96,6 +98,7 @@ const history = createHistory({
 function redrawViews() {
     renderLists();
     renderDetails();
+    renderAssignments();
     Node.nameHandles();
 }
 onGraphChange((options) => {

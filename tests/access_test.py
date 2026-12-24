@@ -159,6 +159,14 @@ def readable():
     page.click("#toggleRightSide")
     measure("a collapsed side", "#leftSide")
     measure("a collapsed side", "#rightSide")
+    tab("assign")
+    page.get_by_label("ARM in SCORE").select_option(label="S1")
+    measure("the substates table", "#assignView")
+    page.hover("#assignArea button")
+    measure("the table's button under the pointer", "#assignArea button")
+    page.click("#assignArea td button")
+    measure("a choice", "#choiceDialogue")
+    page.keyboard.press("Escape")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     measure("hardware")
@@ -206,7 +214,7 @@ def readable():
 FOCUSED = """() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
-    const areas = '.nav, #leftSide, .workspace, #rightSide, .hw-sidebar, .hw-column, .saves-shell, .preview-main, .preview-side';
+    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .hw-sidebar, .hw-column, .saves-shell, .preview-main, .preview-side';
     const { left, top, right, bottom } = (el.nextElementSibling?.matches('.slider') ? el.nextElementSibling : el).getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
         area: [...document.querySelectorAll(areas)].indexOf(el.closest(areas)), box: [left, top, right, bottom] };
@@ -269,7 +277,7 @@ def keyboard():
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     assert "expandLeftTab" in walk("collapsed"), "Tab does not reach a collapsed side"
-    for view in ("hardware", "preview3d", "saves"):
+    for view in ("assign", "hardware", "preview3d", "saves"):
         if view == "saves":
             save_as("robot")
         tab(view)
@@ -360,6 +368,8 @@ def names_of_controls():
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
     check("Rename state READY", "Delete state READY", "Connect state READY")
+    tab("assign")
+    check("ARM in READY", "Copy to READY from another state", "Remove the deleted subsystem from SPARE")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     check("Rename subsystem ARM", "Delete sensor BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
@@ -385,7 +395,7 @@ def names_of_controls():
 def headings():
     """Every section has a heading, and the page title shows the project and unsaved changes."""
     start()
-    for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("saves", {"Saved in This Browser"}),
+    for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("assign", {"Substate of each subsystem in each state"}), ("saves", {"Saved in This Browser"}),
                            ("hardware", {"SUBSYSTEMS (TalonFxSubsystem)", "SENSORS (NON-SUBSYSTEM)", "Driver & Auto Inputs"}), ("preview3d", {"Robot model"})):
         tab(view)
         found = {text.strip().lower() for text in page.locator("h1:visible, h2:visible").all_text_contents()}

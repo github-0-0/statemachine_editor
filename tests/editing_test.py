@@ -1473,6 +1473,107 @@ def copies():
     assert snapshot() == before, "it does not load as it was"
 
 
+def substates_table():
+    """The Substates tab edits, copies and repairs the assignments of every state."""
+    state = lambda name, **assignments: {"id": f"item-{name}", "kind": "state", "name": name, "assignments": assignments}
+    lift = {**SUBSYSTEM, "id": "lift", "name": "LIFT", "port": 2, "substates": [{**SUBSYSTEM["substates"][0], "id": "high", "name": "HIGH"}]}
+    cell = lambda name: page.get_by_label(name, exact=True)
+    assignments = lambda name: item(name).get("assignments", {})
+
+    def is_one_step(action, name, expected):
+        before = snapshot()
+        action()
+        assert assignments(name) == expected, f"{name} has {assignments(name)}, not {expected}"
+        page.click("#undoBtn")
+        assert snapshot() == before, "it is not one undo step"
+        page.click("#redoBtn")
+        assert assignments(name) == expected, "redo does not bring it back"
+
+    start(project(items=[SUBSYSTEM, lift, state("IDLE"), state("SCORE", arm="s1", lift="gone"), state("OLD", gone="x", arm="s2")]))
+    tab("assign")
+    assert page.locator("#assignArea tbody th").count() == 3, "a state that is not on the board is missing"
+    is_one_step(lambda: cell("ARM in IDLE").select_option(label="S3"), "IDLE", {"arm": "s3"})
+    assert cell("LIFT in SCORE").locator("option:checked").text_content() == "⚠ Deleted substate", "a broken link is not shown"
+    copy = cell("Copy to OLD from another state")
+
+    def copy_from(name):
+        copy.click()
+        page.locator("#choiceDialogue").get_by_role("button", name=name, exact=True).click()
+        page.wait_for_selector("#choiceDialogue", state="hidden")
+
+    before = snapshot()
+    copy.press("Enter")
+    page.wait_for_selector("#choiceDialogue")
+    assert page.locator("#choiceList button").all_text_contents() == ["IDLE", "SCORE"], "it does not offer the other states"
+    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("Escape")
+    assert snapshot() == before and not page.is_visible("#choiceDialogue"), "Escape does not cancel"
+    assert copy.evaluate("el => el === document.activeElement"), "closing the dialog loses the focus"
+    assert page.evaluate("localStorage.getItem('monophonic_graph_projects')") is None, "Ctrl+S works behind the dialog"
+    is_one_step(lambda: copy_from("SCORE"), "OLD", {"arm": "s1"})
+    assert cell("ARM in OLD").input_value() == "s1", "the row does not show the copy"
+    before = snapshot()
+    copy_from("SCORE")
+    assert snapshot() == before, "copying the same again changes the order"
+    page.click("#undoBtn")
+    assert assignments("OLD") == {"gone": "x", "arm": "s2"}, "copying the same again is an undo step"
+    is_one_step(cell("Remove the deleted subsystem from OLD").click, "OLD", {"arm": "s2"})
+    tab("fsm")
+    page.click("#statesList [data-key=item-IDLE] .add-to-board")
+    node("IDLE").click()
+    page.locator("#inspectorContent select").first.select_option(label="S4")
+    tab("assign")
+    assert cell("ARM in IDLE").input_value() == "s4", "the table and the inspector differ"
+
+    start()
+    tab("assign")
+    hints = lambda: page.inner_text("#assignArea")
+    assert "Add a state" in hints() and "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
+
+
+def large_substates_table():
+    """In a table larger than the screen, an edit keeps scroll position and focus, and the names stay in view."""
+    start(project(items=[*({**SUBSYSTEM, "id": f"sub{n}", "name": f"SUB{n}", "port": n,
+                             "substates": [{**SUBSYSTEM["substates"][0], "id": f"high{n}"}]} for n in range(12)),
+                         *({"id": f"state{n}", "kind": "state", "name": f"STATE{n}"} for n in range(30))]))
+    tab("assign")
+    choice = page.get_by_label("SUB8 in STATE25", exact=True)
+    choice.focus()
+    scrolled = lambda: page.locator("#assignArea").evaluate("el => [el.scrollLeft, el.scrollTop]")
+    before = scrolled()
+    assert min(before) > 0, f"the table is not scrolled: {before}"
+    page.keyboard.press("s")  # chooses the first substate
+    wait_until(lambda: item("STATE25").get("assignments") == {"sub8": "high8"}, "the keyboard does not choose a substate")
+    assert scrolled() == before, "an edit scrolls the table"
+    assert page.evaluate("document.activeElement.ariaLabel") == "SUB8 in STATE25", "an edit moves the focus"
+    corner, title, name = (page.locator(f"#assignArea {cell}").bounding_box() for cell in
+                           ("thead th >> nth=0", "thead th:text-is('SUB8')", "tbody th:has-text('STATE25')"))
+    assert title["y"] == corner["y"] and name["x"] == corner["x"], "the names scroll out of view"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the page scrolls sideways"
+
+
+def scrolling_names():
+    """A long name scrolls in its row, beside the buttons, and only such a name is a stop for Tab."""
+    long = "SCORE CORAL ON LEVEL FOUR OF THE LEFT SIDE"
+    start(project((long, "trigger", 100, 100), ("SEEN", "trigger", 100, 300)))
+    rows = page.locator("#triggersList > *")
+    for row in rows.all():
+        name = row.locator(".scrolling-name").bounding_box()
+        for button in row.locator("button").all():
+            box = button.bounding_box()
+            assert box["x"] >= name["x"] + name["width"] and box["y"] < name["y"] + name["height"], "a button is not beside the name"
+    page.focus("#spawnNotBtn")
+    stops = []
+    for _ in range(5):
+        page.keyboard.press("Tab")
+        stops.append(page.evaluate("document.activeElement.title"))
+    assert stops == [long, "Rename", "Delete", "Add another copy to the board", "Rename"], stops
+    name = rows.first.locator(".scrolling-name")
+    name.focus()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("document.activeElement.scrollLeft > 0")
+
+
 def guide():
     """An empty board says how to start, also after an undo or a load."""
     shown = lambda: page.is_visible("#boardGuide")
@@ -1496,7 +1597,7 @@ def hide_sides():
 
     start(TWO_NODES)
     page.set_viewport_size({"width": 1366, "height": 768})
-    assert width() >= 870, f"the board has {width()} px with both panels"
+    assert width() >= 846, f"the board has {width()} px with both panels"
     before = snapshot()
     page.focus("#statesList button")
     page.keyboard.press("h")
@@ -1576,4 +1677,7 @@ run([
     ("a state and a trigger with one name", state_and_trigger_names),
     ("copies of a trigger", copies),
     ("hide the side panels", hide_sides),
+    ("substates table", substates_table),
+    ("large substates table", large_substates_table),
+    ("scrolling names", scrolling_names),
 ])

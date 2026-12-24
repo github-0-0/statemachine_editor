@@ -28,3 +28,12 @@ export function missingReferences({ assignments = {}, params = {}, templateId, o
     }
     return missing;
 }
+
+// The new fields of a state that gets the assignments of another one, without its broken links.
+// No fields if both already do the same, whatever the order.
+export function copiedAssignments({ assignments: old = {} }, { assignments = {} }, get) {
+    const copied = Object.entries(assignments).filter(([subsystemId, substateId]) =>
+        !missingReferences({ assignments: { [subsystemId]: substateId } }, get).length);
+    const isSame = copied.length === Object.keys(old).length && copied.every(([id, substateId]) => old[id] === substateId);
+    return isSame ? {} : { assignments: Object.fromEntries(copied) };
+}

@@ -33,6 +33,7 @@
 
             <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
                 <button type="button" class="nav-tab active" data-view-tab="fsm" role="tab" aria-selected="true">FSM Editor</button>
+                <button type="button" class="nav-tab" data-view-tab="assign" role="tab" aria-selected="false">Substates</button>
                 <button type="button" class="nav-tab" data-view-tab="hardware" role="tab" aria-selected="false">Hardware &amp; Subsystems</button>
                 <button type="button" class="nav-tab" data-view-tab="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
                 <button type="button" class="nav-tab" data-view-tab="preview3d" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
@@ -165,7 +166,13 @@
             </div>
         </main>
 
-        <!-- =================== VIEW 2: HARDWARE & SUBSYSTEMS =================== -->
+        <!-- ======================= VIEW 2: SUBSTATES ======================== -->
+        <section class="view-panel assign-view" data-view-panel="assign" id="assignView">
+            <h2 class="hw-section-title" id="assignTitle">Substate of each subsystem in each state</h2>
+            <div class="assign-area" id="assignArea"></div>
+        </section>
+
+        <!-- =================== VIEW 3: HARDWARE & SUBSYSTEMS =================== -->
         <section class="view-panel hw-view" data-view-panel="hardware" id="hardwareView">
             <div class="hw-conflict-bar" id="hwConflictBar" role="alert"></div>
             <div class="hw-layout">
@@ -207,7 +214,7 @@
             </div>
         </section>
 
-        <!-- ===================== VIEW 3: SAVES & EXPORT ====================== -->
+        <!-- ===================== VIEW 4: SAVES & EXPORT ====================== -->
         <section class="view-panel saves-view" data-view-panel="saves" id="savesView">
             <div class="saves-shell">
                 <div class="saves-toolbar save saves glass">
@@ -225,7 +232,7 @@
             </div>
         </section>
 
-        <!-- ======================== VIEW 4: 3D PREVIEW ======================= -->
+        <!-- ======================== VIEW 5: 3D PREVIEW ======================= -->
         <section class="view-panel preview3d-view" data-view-panel="preview3d" id="preview3dView">
             <div class="preview-layout">
                 <div class="preview-main" id="previewMain">
@@ -256,6 +263,15 @@
                 <div class="confirm-actions">
                     <button type="button" id="confirmCancelBtn">Cancel</button>
                     <button type="button" id="confirmOkBtn" class="btn-danger">Confirm</button>
+                </div>
+            </div>
+        </dialog>
+        <dialog class="dialogue" id="choiceDialogue" aria-labelledby="choiceTitle">
+            <div class="dialogue-panel confirm-panel choice-panel">
+                <div class="confirm-title" id="choiceTitle"></div>
+                <div class="choice-list" id="choiceList"></div>
+                <div class="confirm-actions">
+                    <button type="button" id="choiceCancelBtn">Cancel</button>
                 </div>
             </div>
         </dialog>

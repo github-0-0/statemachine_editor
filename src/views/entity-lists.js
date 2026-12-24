@@ -50,12 +50,32 @@ function makeSelectable(el, name, entity) {
     });
 }
 
+// One line that scrolls sideways when it is too long. Browsers let Tab reach it only then.
+export function scrollingName(name) {
+    const el = document.createElement("span");
+    el.className = "scrolling-name";
+    el.textContent = name;
+    el.title = name;
+    return el;
+}
+
+// A list with the ⚠ for an entity that uses something deleted, or an empty one.
+export function missingMark(entity) {
+    const missing = missingReferences(entity, store.get);
+    if (!missing.length) return [];
+    const warning = document.createElement("span");
+    warning.className = "missing-link";
+    warning.textContent = "⚠";
+    warning.title = `Uses ${missing.join(", ")}`;
+    return [warning];
+}
+
 function row(entity) {
     const el = document.createElement("div");
     const isForBoard = entity.kind === "state" || entity.kind === "trigger";
     const isInput = entity.kind === "decision" || entity.kind === "request";
     el.className = isForBoard ? `${entity.kind} ${entity.kind}s glass form-card-mb` : "hw-list-item";
-    const name = document.createElement("span");
+    const name = isForBoard ? scrollingName(entity.name) : document.createElement("span");
     name.textContent = entity.name;
     el.append(name);
     if (isInput) {
@@ -66,14 +86,7 @@ function row(entity) {
     }
     // Two of different kinds can have the same name.
     const fullName = `${entity.kind} ${entity.name}`;
-    const missing = missingReferences(entity, store.get);
-    if (missing.length) {
-        const warning = document.createElement("span");
-        warning.className = "missing-link";
-        warning.textContent = "⚠";
-        warning.title = `Uses ${missing.join(", ")}`;
-        el.append(warning);
-    }
+    el.append(...missingMark(entity));
     if (!isForBoard) makeSelectable(el, named(fullName, name), entity);
     el.append(
         named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,

@@ -18,7 +18,7 @@
 | `src/preview/model-loader.js` | Reads a `.glb` and moves its parts, works without WebGL |
 | `src/preview/model-storage.js` | Keeps the robot model in IndexedDB |
 | `src/preview/scene.js` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
-| `src/views/` | Sidebar lists, inspector, hardware editor, saves, preview placement |
+| `src/views/` | Sidebar lists, inspector, table of substates, hardware editor, saves, preview placement |
 | `src/ui/redraw.js` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.js` | Holds drawing back while the mouse button is down |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
@@ -56,6 +56,12 @@ Zoom, scroll position and hidden side panels are not part of the project, so cha
 - The first click of a double-click can finish an arrow. `takeBackClicks()` removes it and calls `changed({ replaces: arrow })`. The new snapshot then takes the place of the one from `changed({ edit: arrow })`, so the double-click is one undo step. After any other edit in between, it is a normal undo step.
 - Double-clicks on a node count only if both presses were plain clicks (`isDoubleClick()`). The browser also reports them after a drag.
 - When A→B and B→A both exist, each arrow knows the other as `reverse`, and one of them is drawn around both nodes (`getLane()`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
+
+### Assigning substates
+
+`assignments-view.js` draws the Substates tab, and also the assignments in the inspector, so both edit in the same way.
+The table can be large, so it is drawn only while its tab is open, and when the tab is opened.
+`copiedAssignments()` in `references.js` leaves out broken links, and gives no change if both states already do the same. Otherwise another order of the same assignments would be an undo step.
 
 ### Redrawing
 
