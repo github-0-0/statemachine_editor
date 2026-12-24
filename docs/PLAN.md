@@ -7,7 +7,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 ## Decisions
 
 - Zero build: native ES modules, no bundler and no TypeScript.
-- **Code export is planned as Phase 6.** It generates Java that builds the state machine with the robot library's `SmBuilder`. `.mono.json` project import/export stays.
+- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library's `SmBuilder`. `.mono.json` project import/export stays.
 - Trigger-to-trigger chaining stays. A chain means that all of its triggers must be true.
 - **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
 - The right sidebar is an inspector for the selected state, trigger or edge.
@@ -152,13 +152,20 @@ Asked for during this work:
 
 The editor was never released before this rewrite, so there are no old saves to convert.
 
-## Phase 6: code export
+## Phase 6: robot project and code export
 
 Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Written against commit `6147d55`; the library is still changing, so check it again before starting.
 
-- [ ] **Export Java** in Saves & Export: one generated class that builds a `StateMachine` with `SmBuilder`. It is generated again after each change and never edited by hand.
+The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
+
+- [ ] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
+- [ ] **Save writes both files**, with Ctrl+S or the save button:
+  - the project, as `monophonic/<name>.mono.json` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
+  - one generated Java class that builds a `StateMachine` with `SmBuilder`, in a `generated` package. It is never edited by hand, and says so at the top.
+- [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java file stays.
+- [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the two files instead.
 - [ ] **Starting state:** the editor has none yet, and `setDefault` needs one.
-- [ ] **Checks before exporting:** the export lists what is missing, with links to it, instead of writing code that fails on the robot.
+- [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
 - [ ] **Test:** the generated code of an example project compiles against the library.
 
 How the project maps to the builder:
@@ -213,5 +220,5 @@ To settle with the library:
 7. Phase 4
 8. Decisions and requests
 9. Quality of life
-10. Phase 6 (code export)
+10. Phase 6 (robot project and code export)
 11. Phase 7 (nested state machines)
