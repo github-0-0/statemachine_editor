@@ -1,0 +1,216 @@
+// Reads a robot model's .glb and moves its parts. Works without WebGL.
+import { Box3, LoadingManager, Matrix4, Vector3 } from "../../vendor/three/three.module.js";
+import { GLTFLoader } from "../../vendor/three/GLTFLoader.js";
+import { readJson } from "../core/validate.js";
+
+const GLB_MAGIC = 0x46546c67;
+const JSON_CHUNK = 0x4e4f534a;
+const HEADER_SIZE = 20; // the file header and the first chunk's
+const COMPRESSED = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression", "KHR_texture_basisu"];
+// There are no surroundings to reflect, so fully metal parts would look black.
+const MAX_METALNESS = 0.3;
+
+const asList = (value) => (Array.isArray(value) ? value : []);
+
+function check(ok, problem) {
+    if (!ok) throw new Error(problem);
+}
+
+function readContents(glb) {
+    const view = new DataView(glb);
+    const word = (index) => view.getUint32(index * 4, true);
+    check(glb.byteLength >= HEADER_SIZE && word(0) === GLB_MAGIC && word(4) === JSON_CHUNK, "It is not a .glb file.");
+    check(word(1) === 2, "It is not a glTF 2.0 file.");
+    check(word(2) <= glb.byteLength && HEADER_SIZE + word(3) <= glb.byteLength, "The file is incomplete.");
+    return readJson(new TextDecoder().decode(new Uint8Array(glb, HEADER_SIZE, word(3)))) ?? {};
+}
+
+// Loading must never fetch anything, so everything has to be inside the file.
+function checkSelfContained({ buffers, images, extensionsUsed, extensionsRequired }) {
+    for (const [index, buffer] of asList(buffers).entries()) {
+        check(isInside(buffer?.uri) || (index === 0 && buffer?.uri === undefined), "It needs other files. Export it as one .glb with everything inside.");
+    }
+    for (const image of asList(images)) {
+        check(image?.uri === undefined || isInside(image.uri), "It needs other files. Export it as one .glb with everything inside.");
+    }
+    const compressed = [...asList(extensionsUsed), ...asList(extensionsRequired)].find((name) => COMPRESSED.includes(name));
+    check(!compressed, `It is compressed (${compressed}). Export it without compression.`);
+}
+
+const isInside = (uri) => typeof uri === "string" && /^data:/i.test(uri);
+
+// Indexes of the nodes in the scene that is displayed.
+function displayedNodes({ nodes, scenes, scene = 0 }) {
+    check(asList(scenes)[scene], "It has no scene to show.");
+    const found = new Set();
+    const waiting = [...asList(scenes[scene].nodes)];
+    while (waiting.length) {
+        const index = waiting.pop();
+        if (found.has(index)) continue;
+        found.add(index);
+        waiting.push(...asList(asList(nodes)[index]?.children));
+    }
+    return [...found];
+}
+
+// The loader changes names, so parts are found by the names in the file.
+function findNode({ nodes }, displayed, { name, node }) {
+    const matches = displayed.filter((index) => asList(nodes)[index]?.name === node);
+    check(matches.length > 0, `Joint "${name}": it has no part named "${node}".`);
+    check(matches.length === 1, `Joint "${name}": it has ${matches.length} parts named "${node}".`);
+    return matches[0];
+}
+
+function parse(glb) {
+    const manager = new LoadingManager();
+    manager.setURLModifier((url) => {
+        check(/^(data|blob):/i.test(url), "It needs other files.");
+        return url;
+    });
+    const loader = new GLTFLoader(manager);
+    // Only the displayed scene is read. The loader would copy parts that several scenes share.
+    loader.register(({ json }) => {
+        json.scenes = [json.scenes[json.scene ?? 0]];
+        json.scene = 0;
+        json.animations = [];
+        // The editor has its own light. A part can hang on a light, so only the light is dropped, not its node.
+        for (const node of asList(json.nodes)) delete node?.extensions?.KHR_lights_punctual;
+        return { name: "displayed-scene-only" };
+    });
+    return loader.parseAsync(glb, "").catch((error) => {
+        throw new Error(`Its contents are damaged or not supported (${error.message}).`);
+    });
+}
+
+function collectResources(root) {
+    const resources = new Set();
+    root.traverse((object) => {
+        const { geometry, material, skeleton } = object;
+        for (const item of [geometry, material, skeleton, object.isInstancedMesh && object]) if (item) resources.add(item);
+        for (const value of Object.values(material ?? {})) if (value?.isTexture) resources.add(value);
+    });
+    return resources;
+}
+
+// Reads a .glb (an ArrayBuffer) for the joints from parseRobotModel, or throws.
+// `parts` maps joint names to what placePart needs, `meshes` keeps each mesh's own material,
+// `box` is the space the model needs, including its joints' travel, and `sections` is for posedCorners.
+export async function loadRobot(glb, joints) {
+    const contents = readContents(glb);
+    checkSelfContained(contents);
+    const displayed = displayedNodes(contents);
+    const indexes = joints.map((joint) => findNode(contents, displayed, joint));
+    const { scene: root, parser } = await parse(glb);
+    root.updateMatrixWorld(true);
+    const parts = new Map();
+    for (const [n, joint] of joints.entries()) {
+        const node = await parser.getDependency("node", indexes[n]);
+        parts.set(joint.name, {
+            node, joint,
+            fromParent: node.parent.matrixWorld.clone().invert(),
+            rest: node.matrixWorld.clone(),
+        });
+    }
+    const meshes = [];
+    root.traverse((object) => {
+        const { material } = object;
+        if (!material) return;
+        if (material.metalness > MAX_METALNESS) material.metalness = MAX_METALNESS;
+        meshes.push({ mesh: object, material });
+    });
+    const robot = { root, joints, parts, meshes, resources: collectResources(root) };
+    for (const { node } of parts.values()) node.matrixAutoUpdate = false;
+    robot.box = measure(robot);
+    robot.sections = findSections(robot);
+    return robot;
+}
+
+// The space the model takes up now. Box3 alone would miss that a joint attached to a moved part moved too.
+export function boxOf(root) {
+    root.updateMatrixWorld();
+    return new Box3().setFromObject(root);
+}
+
+// The space the model takes up at rest and at its joints' limits, so moving parts stay in view.
+function measure({ root, parts }) {
+    const rest = boxOf(root);
+    const farthest = rest.isEmpty() ? 0 : rest.getSize(new Vector3()).length();
+    const box = rest.clone();
+    for (const end of [0, 1]) {
+        for (const part of parts.values()) {
+            const { motion: kind, limits } = part.joint;
+            const value = limits?.[end] ?? 0;
+            // Some limits are only a very large number. Do not zoom out that far.
+            placePart(part, kind === "linear" ? Math.max(-farthest, Math.min(farthest, value)) : value);
+        }
+        box.union(boxOf(root));
+    }
+    for (const part of parts.values()) placePart(part, 0);
+    root.updateMatrixWorld();
+    return box;
+}
+
+// What each joint moves by itself, and what never moves: the corners of a box around it, with every joint
+// at rest. `outer` is the joint it is attached to.
+function findSections({ root, parts }) {
+    const byNode = new Map([...parts.values()].map((part) => [part.node, { part, outer: null, box: new Box3() }]));
+    const fixed = { part: null, outer: null, box: new Box3() };
+    const own = new Box3();
+    const visit = (object, outer) => {
+        const section = byNode.get(object) ?? outer;
+        if (section !== outer) section.outer = outer;
+        // measure() has already worked these boxes out, as Box3.setFromObject does.
+        const box = object.boundingBox ?? object.geometry?.boundingBox;
+        if (box) section.box.union(own.copy(box).applyMatrix4(object.matrixWorld));
+        for (const child of object.children) visit(child, section);
+    };
+    visit(root, fixed);
+    return [fixed, ...byNode.values()].map((section) => {
+        const { min, max } = section.box;
+        section.corners = section.box.isEmpty() ? []
+            : [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new Vector3(x, y, z))));
+        return section;
+    });
+}
+
+// Points around the model with its joints at `values` (joint name to value), without moving it. With
+// thousands of parts this is far faster than boxOf, which looks at each of them.
+export function posedCorners({ sections }, values) {
+    const moved = ({ part, outer }) => {
+        if (!part) return new Matrix4();
+        const own = moveJoint(new Matrix4(), part.joint, values.get(part.joint.name) ?? 0);
+        return own.premultiply(moved(outer));
+    };
+    return sections.flatMap((section) => {
+        const matrix = moved(section);
+        return section.corners.map((corner) => corner.clone().applyMatrix4(matrix));
+    });
+}
+
+const motion = new Matrix4();
+const vector = new Vector3();
+
+// Sets a matrix to what a joint does at a value, in the model's coordinates.
+function moveJoint(matrix, joint, value) {
+    vector.fromArray(joint.axis);
+    if (joint.motion === "linear") return matrix.makeTranslation(vector.multiplyScalar(value));
+    matrix.makeRotationAxis(vector, value);
+    const [x, y, z] = joint.pivot;
+    vector.set(x, y, z).applyMatrix4(matrix);
+    return matrix.setPosition(x - vector.x, y - vector.y, z - vector.z);
+}
+
+// Moves a part to a joint value in meters or radians. Zero is the part as exported.
+// The axis and pivot are in the model's coordinates with every joint at rest, so the motion goes
+// between the part's and its parent's rest positions. Attached parts then follow by themselves.
+export function placePart({ node, joint, fromParent, rest }, value) {
+    node.matrix.multiplyMatrices(fromParent, moveJoint(motion, joint, value)).multiply(rest);
+    node.matrixWorldNeedsUpdate = true;
+}
+
+export function disposeRobot({ resources }) {
+    for (const item of resources) {
+        item.dispose();
+        if (item.isTexture) item.source.data?.close?.(); // frees an ImageBitmap
+    }
+}

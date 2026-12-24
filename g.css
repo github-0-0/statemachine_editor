@@ -2,13 +2,14 @@
 
 :root {
     color-scheme: light dark;
+    --control-height: 28px; /* inputs, dropdowns and buttons */
     interpolate-size: allow-keywords;
 
     --bg: radial-gradient(farthest-corner at 40px 40px, #888 0%, #ededed 100%);
     --panel: radial-gradient(farthest-corner at 40px 40px, #888 0%, #ededed 100%);
     --grid: light-dark(#56555d, #555);
     --text: light-dark(#00043c, #e2e5f5);
-    --muted: light-dark(rgba(0, 4, 60, 0.7), rgba(226, 229, 245, 0.72));
+    --muted: light-dark(rgba(0, 4, 60, 0.85), rgba(226, 229, 245, 0.85));
     --states: light-dark(#537de8, #030d28);
     --triggers: light-dark(#eeb20e, #3f310e);
     --not-gate: light-dark(#b845e8, #2c0e3f);
@@ -17,8 +18,12 @@
     --saves: light-dark(#0bea2c, #0b3a1c);
     --arrow: light-dark(green, #22c55e);
     --select: light-dark(#0b3dff, #8fb4ff);
-    --danger: light-dark(#b91c1c, #ef4444);
+    --danger: light-dark(#b91c1c, #dc2626);
     --surface: light-dark(rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.35));
+    /* Tints fields, boxes and rows. It is the opposite of the text color, so the text stays readable. */
+    --shade: light-dark(#fff, #000);
+    --hover: light-dark(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.1));
+    --gloss: light-dark(rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.15));
 }
 
 :root[data-theme="light"] {
@@ -47,7 +52,7 @@ body {
 }
 
 body {
-    font: 14px/1.45 'Montserrat', sans-serif;
+    font: 14px/1.7 'Montserrat', sans-serif;
     text-transform: uppercase;
     display: flex;
     flex-direction: column;
@@ -55,9 +60,11 @@ body {
     background: var(--bg);
 }
 
-select,
-option {
-    font: 13px 'Montserrat', sans-serif;
+/* Section titles. Their own classes set the size. */
+h1,
+h2 {
+    margin: 0;
+    font: inherit;
 }
 
 /* ==========================================================================
@@ -92,16 +99,17 @@ option {
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 1px;
-    padding: 6px 12px;
+    padding: 0 12px;
     border-radius: 999px;
     border: 2px solid rgba(255, 255, 255, 0.35);
-    background: rgba(0, 0, 0, 0.14);
+    background: color-mix(in srgb, var(--shade) 14%, transparent);
 }
 
-.nav-tab.active {
+.nav-tab.active,
+.nav-tab.active:hover:not(:disabled) {
     background: var(--select);
     border-color: rgba(255, 255, 255, 0.8);
-    color: #fff;
+    color: light-dark(#fff, #00043c);
 }
 
 .nav-actions {
@@ -112,7 +120,6 @@ option {
 
 .nav-actions button {
     font-size: 11px;
-    padding: 6px 10px;
 }
 
 /* ==========================================================================
@@ -186,7 +193,6 @@ option {
 }
 
 .zoom-controls button {
-    height: 28px;
     min-width: 30px;
     padding: 0 8px;
     font-size: 13px;
@@ -229,7 +235,7 @@ option {
     box-sizing: border-box;
     min-height: 36px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.25);
-    background: rgba(0, 0, 0, 0.18);
+    background: color-mix(in srgb, var(--shade) 18%, transparent);
     padding: 6px 10px;
     justify-content: space-between;
     align-items: center;
@@ -250,8 +256,7 @@ option {
     align-items: center;
     display: inline-flex;
     padding: 0;
-    height: 26px;
-    width: 26px;
+    width: var(--control-height);
 }
 
 .side-content {
@@ -261,6 +266,7 @@ option {
 }
 
 .side-collapsed-tab {
+    height: auto;
     padding: 12px 0;
     opacity: 0.85;
     font-size: 11px;
@@ -333,20 +339,31 @@ details[open]::details-content {
 }
 
 .selection-summary:hover {
-    background: rgba(0, 0, 0, 0.2);
+    background: color-mix(in srgb, var(--shade) 20%, transparent);
 }
 
 .states { background: var(--states); }
 .triggers { background: var(--triggers); }
 .not-gate { background: var(--not-gate); }
-.subsystems { background: var(--subsystems); }
-.sensors { background: var(--sensors); }
 .saves { background: var(--saves); }
 
 .selection-body {
     background: rgba(0, 0, 0, 0.45);
-    padding: 8px 10px;
+    padding: 10px;
 }
+
+/* Even spacing between the cards in a section, including the state and trigger lists */
+.selection-body,
+#statesList,
+#triggersList {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.selection-body .form-card-mb { margin-bottom: 0; }
+#statesList:empty,
+#triggersList:empty { display: none; }
 
 .state,
 .trigger,
@@ -399,12 +416,9 @@ details[open]::details-content {
     cursor: default;
 }
 
-/* Fixed invalid comma before 50% in linear-gradient */
 .state:active:not(.no-active),
 .trigger:active:not(.no-active),
-.not-block:active:not(.no-active),
-.not-tile:active:not(.no-active),
-.subsystem:active:not(.no-active) {
+.not-tile:active:not(.no-active) {
     transform: translateY(-2px);
     background: linear-gradient(
         rgba(255, 255, 255, 0.1) 0%,
@@ -412,90 +426,21 @@ details[open]::details-content {
         rgba(255, 255, 255, 0.2) 50%,
         rgba(255, 255, 255, 0.1) 100%
     );
-    transition: 0.04s ease-in-out 0s;
+    /* Not left and top: a dragged item would lag behind, and be measured in the wrong place. */
+    transition: transform 0.04s ease-in-out, background 0.04s ease-in-out;
 }
 
 /* ==========================================================================
-   INSPECTOR (Repurposed Right Sidebar in FSM Editor)
+   INSPECTOR (right side of the FSM editor)
    ========================================================================== */
 .inspector-body {
     padding: 10px;
 }
 
-.inspector-card {
-    border: 2px solid rgba(255, 255, 255, 0.45);
-    border-radius: 12px;
-    padding: 12px;
-    background: var(--surface);
-    text-transform: none;
-}
-
-.inspector-card.state { background: var(--states); }
-.inspector-card.trigger { background: var(--triggers); }
-.inspector-card.not-gate { background: var(--not-gate); }
-
-.inspector-type {
-    font-size: 10px;
-    letter-spacing: 1.5px;
-    opacity: 0.85;
-    text-transform: uppercase;
-}
-
-.inspector-title {
-    font-size: 16px;
-    font-weight: 700;
-    margin: 4px 0 8px;
-    text-transform: uppercase;
-}
-
-.inspector-section {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.28);
-}
-
-.inspector-section-title {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    margin-bottom: 6px;
-}
-
 .inspector-hint {
     font-size: 11px;
-    opacity: 0.85;
-    line-height: 1.4;
+    line-height: 1.6;
     text-transform: none;
-}
-
-.inspector-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 12px;
-}
-
-.inspector-actions button {
-    padding: 6px 10px;
-    font-size: 11px;
-}
-
-.inspector-empty {
-    border: 2px dashed rgba(255, 255, 255, 0.35);
-    border-radius: 12px;
-    padding: 16px;
-    font-size: 12px;
-    text-transform: none;
-    line-height: 1.5;
-    background: var(--surface);
-}
-
-.inspector-empty-title {
-    font-weight: 700;
-    font-size: 13px;
-    text-transform: uppercase;
-    margin-bottom: 6px;
 }
 
 /* ==========================================================================
@@ -514,6 +459,12 @@ details[open]::details-content {
     font-size: 12px;
     font-weight: 600;
     text-transform: none;
+}
+
+.missing-link {
+    margin: 0 6px;
+    font-weight: 700;
+    cursor: help;
 }
 
 .hw-conflict-bar.visible {
@@ -559,9 +510,6 @@ details[open]::details-content {
 .hw-add-row input,
 .hw-add-row select,
 .hw-add-row button {
-    height: 28px;
-    font-size: 11px;
-    box-sizing: border-box;
     width: 100%;
 }
 
@@ -581,13 +529,13 @@ details[open]::details-content {
     border-radius: 8px;
     text-align: left;
     border: 2px solid rgba(255, 255, 255, 0.35);
-    background: rgba(0, 0, 0, 0.2);
+    background: color-mix(in srgb, var(--shade) 20%, transparent);
 }
 
 .hw-list-item.active {
     border-color: #fff;
     outline: 2px solid var(--select);
-    background: rgba(0, 0, 0, 0.38);
+    background: color-mix(in srgb, var(--shade) 38%, transparent);
 }
 
 .hw-item-name {
@@ -595,57 +543,10 @@ details[open]::details-content {
     font-size: 12px;
 }
 
-.hw-item-meta {
-    font-size: 10px;
-    opacity: 0.85;
-    text-transform: none;
-}
-
 .hw-detail-pane {
     flex: 1;
     min-width: 0;
     overflow-y: auto;
-}
-
-.hw-detail-card {
-    border: 2px solid rgba(255, 255, 255, 0.45);
-    border-radius: 12px;
-    padding: 16px;
-    background: var(--surface);
-    text-transform: none;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.hw-detail-header {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
-    padding-bottom: 10px;
-}
-
-.hw-detail-title {
-    font-size: 20px;
-    font-weight: 700;
-    text-transform: uppercase;
-}
-
-.hw-header-actions {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-
-.hw-header-actions button {
-    font-size: 11px;
-    padding: 6px 10px;
-}
-
-.hw-section {
-    border-top: 1px solid rgba(255, 255, 255, 0.25);
-    padding-top: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
 }
 
 .hw-section-title {
@@ -655,153 +556,14 @@ details[open]::details-content {
     text-transform: uppercase;
 }
 
-.hw-form-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 10px;
-}
-
-.hw-field {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-}
-
-.hw-field-label {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.4px;
-    opacity: 0.9;
-    text-transform: uppercase;
-}
-
-.hw-field input[type="text"],
-.hw-field input[type="number"],
-.hw-field select {
-    height: 28px;
-    font-size: 12px;
-    box-sizing: border-box;
-    width: 100%;
-    text-transform: none;
-}
-
-.hw-field.cfg-modified .hw-field-label {
-    color: var(--select);
-}
-
-.cfg-group {
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 8px;
-    padding: 8px 10px;
-    background: rgba(0, 0, 0, 0.12);
-}
-
-.cfg-group summary {
-    cursor: pointer;
-    font-weight: 700;
-    font-size: 12px;
-    text-transform: uppercase;
-}
-
-.cfg-group-sub {
-    opacity: 0.65;
-    font-weight: 400;
-    font-size: 10px;
-    text-transform: none;
-    margin-left: 4px;
-}
-
-.cfg-group-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.cfg-grid {
-    margin-top: 8px;
-}
-
-.follower-row {
-    display: grid;
-    grid-template-columns: 1.5fr 80px 100px 1.3fr auto;
-    gap: 6px;
-    align-items: center;
-}
-
-.follower-row input,
-.follower-row select {
-    height: 28px;
-    font-size: 11px;
-    min-width: 0;
-}
-
 .substate-editor-row {
     border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 8px;
     padding: 8px 10px;
-    background: rgba(0, 0, 0, 0.14);
+    background: color-mix(in srgb, var(--shade) 14%, transparent);
     display: flex;
     flex-direction: column;
     gap: 6px;
-}
-
-.substate-editor-row.is-custom {
-    border-left: 4px solid var(--not-gate);
-}
-
-.substate-editor-top,
-.substate-editor-params {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-
-.substate-editor-top .st-name-input {
-    width: 160px;
-    height: 26px;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.substate-editor-params select,
-.substate-editor-params input {
-    height: 26px;
-    font-size: 11px;
-    text-transform: none;
-}
-
-.st-param-input {
-    width: 90px;
-}
-
-.flex-1 {
-    flex: 1;
-    min-width: 160px;
-}
-
-.kind-badge {
-    display: inline-block;
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.8px;
-    padding: 2px 6px;
-    border-radius: 999px;
-    background: rgba(59, 130, 246, 0.85);
-    color: #fff;
-}
-
-.kind-badge.custom {
-    background: var(--not-gate);
-}
-
-.mini-kind-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 10px;
-    text-transform: none;
-    margin-top: 6px;
 }
 
 /* ==========================================================================
@@ -837,7 +599,6 @@ details[open]::details-content {
 }
 
 .saves-title-row input {
-    height: 32px;
     min-width: 240px;
     font-size: 14px;
     font-weight: 600;
@@ -851,7 +612,7 @@ details[open]::details-content {
     padding: 3px 8px;
     border-radius: 999px;
     background: #d97706;
-    color: #fff;
+    color: #00043c;
 }
 
 .dirty-badge.visible {
@@ -881,26 +642,9 @@ details[open]::details-content {
     gap: 6px;
 }
 
-.save-project-card.is-active {
-    border-color: var(--select);
-}
-
-.save-card-title {
-    font-weight: 700;
-    font-size: 14px;
-}
-
-.save-card-meta {
-    font-size: 11px;
-    opacity: 0.75;
-}
-
-.save-card-stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    font-size: 11px;
-    opacity: 0.9;
+.save-project-card strong,
+.confirm-message {
+    overflow-wrap: anywhere;
 }
 
 .project-actions {
@@ -911,29 +655,45 @@ details[open]::details-content {
 }
 
 .project-actions button {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 6px 10px;
 }
 
 /* ==========================================================================
-   3D PREVIEW STUB
+   3D PREVIEW
    ========================================================================== */
-.preview3d-view {
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-}
+.preview3d-view { padding: 14px; }
+.preview3d-view [hidden] { display: none; }
+.preview-layout { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 14px; }
+.preview-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.preview-main > .inspector-hint { margin: 0; }
+.preview-main .preview-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.preview-main .preview-host { flex: 1; height: auto; }
+.preview-side { width: 360px; flex: none; }
+.preview-side, .preview-joints { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.robot-model { display: flex; align-items: center; gap: 6px; }
+.robot-model-name { flex: 1; min-width: 0; font-size: 12px; text-transform: none; overflow-wrap: anywhere; }
+.preview-setup { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 0 4px 4px 0; }
+.preview-setup > * { flex-shrink: 0; }
+.preview-setup h3 { margin: 0 0 8px; }
+.preview-setup .leftright > .form-input-65 { flex: none; width: 170px; }
 
-.preview3d-stub {
-    max-width: 560px;
-    border: 2px dashed rgba(255, 255, 255, 0.45);
-    border-radius: 14px;
-    padding: 28px;
-    background: var(--surface);
-    text-transform: none;
-    text-align: center;
+/* The 3D view and its list of poses, used in all three places */
+.preview-panel {
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 8px;
+    background: var(--bg);
+    overflow: hidden;
 }
+.preview-host { position: relative; height: 230px; }
+.preview-host canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+.preview-host .inspector-hint { padding: 14px; }
+.preview-status { list-style: none; margin: 0; padding: 6px 12px; font-size: 12px; text-transform: none; border-top: 1px solid rgba(255, 255, 255, 0.35); }
+.preview-status .is-uncertain { opacity: 0.75; font-style: italic; }
+.inspector-body .preview-panel { margin-bottom: 12px; }
+.hw-column > .preview-panel { position: sticky; top: 0; z-index: 2; }
+.substate-editor-row.previewed { border-color: #fff; }
 
 /* ==========================================================================
    NOT BLOCKS, SVG EDGES, NODES, MARQUEE
@@ -961,6 +721,7 @@ details[open]::details-content {
 }
 
 .not-tile::after {
+    z-index: -1;
     background: linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 8%, transparent 35%);
     pointer-events: none;
     corner-shape: inherit;
@@ -1039,6 +800,7 @@ details[open]::details-content {
     fill: none;
     stroke: var(--arrow);
     pointer-events: all;
+    touch-action: none;
 }
 
 .waypoint:hover {
@@ -1056,6 +818,10 @@ details[open]::details-content {
 }
 
 .board-node-base.is-dragging { cursor: grabbing; }
+
+/* Gives each node its own layer, so moving arrows do not redraw the many nodes near them.
+   Only when zoomed out: Chromium draws labels in such layers a little less sharp. */
+.board.is-zoomed-out:has(.is-dragging) .node { will-change: transform; }
 
 .node.selected,
 .not-tile.selected {
@@ -1096,23 +862,42 @@ details[open]::details-content {
     50% { filter: brightness(1.3); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after { transition: none !important; animation: none !important; }
+    ::details-content { transition: none !important; }
+    .pulse { filter: brightness(1.3); }
+}
+
 /* ==========================================================================
    COMMON CONTROLS, BANNERS, MODALS, SWITCHES
    ========================================================================== */
-button {
-    border: 2px solid rgba(255, 255, 255, 0.45);
-    border-radius: 29px;
-    background-color: #0f02270f;
-    white-space: pre-wrap;
+/* One size for every control. Set width, not height or vertical padding, elsewhere. */
+button,
+select,
+input:not([type="checkbox"]) {
+    box-sizing: border-box;
+    height: var(--control-height);
+    margin: 0;
+    padding: 0 10px;
     font: inherit;
-    align-items: center;
+    font-size: 12px;
     line-height: 1;
-    cursor: pointer;
     color: inherit;
 }
 
+button {
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 29px;
+    background-color: color-mix(in srgb, var(--shade) 6%, transparent);
+    white-space: nowrap;
+    align-items: center;
+    cursor: pointer;
+}
+
 button:hover:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.18);
+    background-color: var(--hover);
 }
 
 button:disabled {
@@ -1134,18 +919,14 @@ input,
 select {
     border: 2px solid rgba(255, 255, 255, 0.45);
     border-radius: 29px;
-    background-color: rgba(0, 0, 0, 0.12);
-    padding-left: 8px;
-    font: inherit;
-    color: inherit;
+    background-color: color-mix(in srgb, var(--shade) 12%, transparent);
 }
-
-input::placeholder,
-textarea::placeholder {
+input::placeholder {
     color: var(--muted);
 }
 
 .leftright {
+    min-height: var(--control-height);
     max-width: 100%;
     gap: 6px;
     align-items: center;
@@ -1153,76 +934,30 @@ textarea::placeholder {
     display: flex;
 }
 
-.card-title-group {
-    overflow: hidden;
-    min-width: 0;
-    gap: 4px;
-    align-items: center;
-    display: flex;
-}
+/* A long name breaks, instead of pushing its control away. */
+.inspector-body,
+h3 { overflow-wrap: anywhere; }
 
-.card-name {
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    overflow: hidden;
-}
+.leftright + .leftright { margin-top: 8px; }
 
 .icon-btn {
     line-height: 1;
     font-size: 13px;
-    padding: 2px 6px;
+    padding: 0 8px;
     background: none;
     border-color: rgba(255, 255, 255, 0.3);
 }
-
-.unit-badge {
-    font-size: 10px;
-    opacity: 0.9;
-    padding: 1px 6px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    border-radius: 10px;
-    white-space: nowrap;
-}
-
-.prop-empty-hint {
-    opacity: 0.78;
-    font-size: 11px;
-    text-transform: none;
-}
-
-.attr-row {
-    font-size: 11px;
-}
-
-.attr-controls {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.attr-input {
-    min-width: 0;
-    height: 22px;
-    width: 75px;
-    font-size: 11px;
-}
-
-.wide-input { width: 120px; }
-.full-input { width: 100%; height: 24px; font-size: 11px; box-sizing: border-box; text-transform: none; }
-.subsystem-link-select { min-width: 0; height: 24px; width: 120px; font-size: 11px; }
-.substate-select { height: 24px; min-width: 0; width: 52%; font-size: 11px; }
-.form-btn { height: 24px; padding: 0 8px; }
-.form-input-65 { width: 65%; height: 24px; font-size: 11px; }
+.form-input-65 { width: 65%; }
+.inspector-body .form-input-65 { min-width: 40%; }
 .form-card-mb { margin-bottom: 8px; }
-.form-row-mt { margin-top: 5px; }
+.form-row-mt { margin-top: 8px; }
 .tpl-creator-summary { font-size: 12px; cursor: pointer; font-weight: 600; }
 .tpl-creator-body { font-size: 11px; margin-top: 6px; }
 .tpl-creator-footer { display: flex; justify-content: flex-end; margin-top: 6px; }
-.tpl-creator-save-btn { height: 24px; padding: 0 10px; font-size: 11px; }
 .theme-section { padding: 10px; }
 .is-renaming { display: none; }
 .inline-rename-row { display: inline-flex; align-items: center; gap: 3px; }
-.inline-rename-input { width: 105px; height: 20px; font-size: 11px; }
+.inline-rename-input { width: 105px; }
 
 hr {
     border: none;
@@ -1233,9 +968,11 @@ hr {
 .glass {
     box-shadow: 2px 2px 2px 2px #00000020;
     position: relative;
+    isolation: isolate;
 }
 
 .glass::after {
+    z-index: -1; /* behind the text, which it would make paler */
     transition: opacity 0.15s ease;
     border-width: inherit;
     corner-shape: inherit;
@@ -1248,8 +985,8 @@ hr {
         linear-gradient(
             120deg,
             transparent 30%,
-            rgba(255, 255, 255, calc(var(--glass-opacity, 1) * 0.25)) 45%,
-            rgba(255, 255, 255, calc(var(--glass-opacity, 1) * 0.02)) 55%,
+            var(--gloss) 45%,
+            rgba(255, 255, 255, 0.02) 55%,
             transparent 70%
         );
     content: "";
@@ -1264,9 +1001,11 @@ hr {
     padding: 5px 12px;
     color: #fff;
     background: rgba(180, 35, 24, 0.94);
-    top: 52px;
+    top: calc(100% + 6px); /* below the header, also when its buttons wrap */
     right: 14px;
-    position: fixed;
+    max-width: calc(100% - 28px);
+    box-sizing: border-box;
+    position: absolute;
     display: none;
     text-transform: none;
 }
@@ -1274,20 +1013,31 @@ hr {
 .inline-banner.success { background: rgba(15, 130, 50, 0.94); }
 .inline-banner.visible { display: flex; }
 .inline-banner-close { color: #fff; }
+.inline-banner-close:hover:not(:disabled) { background: rgba(0, 0, 0, 0.2); }
 
-/* Fixed z-index and position: fixed for modals */
 .dialogue {
     inset: 0;
     align-items: center;
     justify-content: center;
     display: flex;
     background: rgba(0, 0, 0, 0.52);
-    z-index: 30;
     position: fixed;
+    /* The browser's own dialog style is a small box in the middle. */
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: none;
 }
 
-.dialogue.hidden {
+.dialogue:not([open]) {
     display: none;
+}
+
+.dialogue::backdrop {
+    background: none;
 }
 
 .dialogue-panel {
@@ -1298,7 +1048,6 @@ hr {
     border: 2px solid rgba(255, 255, 255, 0.25);
     border-radius: 12px;
     font-size: 12px;
-    font-family: 'Courier Prime', monospace;
     color: #fff;
     overflow: auto;
     text-transform: none;
@@ -1307,7 +1056,6 @@ hr {
 
 .confirm-panel {
     width: min(420px, 90vw);
-    font-family: 'Montserrat', sans-serif;
     white-space: normal;
 }
 
@@ -1330,8 +1078,7 @@ hr {
 }
 
 .confirm-actions button {
-    padding: 7px 14px;
-    font-size: 12px;
+    padding: 0 14px;
 }
 
 
@@ -1342,10 +1089,18 @@ hr {
     display: flex;
 }
 
+/* Hidden, but Tab still reaches them. */
+.theme-switch,
+.style-switch { position: relative; }
 .theme-switch input,
 .style-switch input {
-    display: none;
+    position: absolute;
+    opacity: 0;
 }
+/* The side would cut off an outline around these. */
+.selection-summary:focus-visible,
+.side-collapsed-tab:focus-visible { outline-offset: -4px; }
+.switch-row input:focus-visible + .slider { outline: 3px solid var(--text); outline-offset: 2px; }
 
 .slider {
     user-select: none;
@@ -1405,18 +1160,139 @@ input:checked + .slider::before {
 :root[data-style="flat"] .not-tab-gloss {
     display: none;
 }
-
 :root[data-style="flat"] .state:active:not(.no-active),
 :root[data-style="flat"] .trigger:active:not(.no-active),
-:root[data-style="flat"] .not-block:active:not(.no-active),
-:root[data-style="flat"] .not-tile:active:not(.no-active),
-:root[data-style="flat"] .subsystem:active:not(.no-active) {
+:root[data-style="flat"] .not-tile:active:not(.no-active) {
     filter: brightness(1.12);
     background: inherit;
 }
 /* Hardware rows: controls side by side */
 .hw-list-item { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 
-/* Detail cards keep their full height; the pane scrolls */
-#hwDetailPane { overflow-y: auto; min-height: 0; }
-#hwDetailPane > * { flex-shrink: 0; height: auto; max-height: none; }
+/* Subsystem editor: motors and settings on the left, substates on the right */
+#hwDetailPane {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 520px));
+    gap: 14px;
+    overflow: hidden;
+    min-height: 0;
+}
+.hw-column { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; padding: 0 4px 4px 0; }
+.hw-column > * { flex-shrink: 0; }
+.hw-list-item { cursor: pointer; }
+.hw-list-item .hw-item-name { flex: 1; font-size: 13px; }
+@media (max-width: 1100px) {
+    #hwDetailPane { display: block; overflow-y: auto; }
+    .hw-column { overflow: visible; margin-bottom: 14px; }
+}
+#hwDetailPane h3 { margin: 0 0 8px; }
+#hwDetailPane .leftright > .form-input-65 { flex: none; width: 170px; }
+#hwDetailPane .leftright > .hw-name-input { flex: 1; min-width: 0; }
+#hwDetailPane .hw-name-input + select.form-input-65 { width: 210px; }
+#hwDetailPane summary { cursor: pointer; }
+#hwDetailPane details { margin-top: 8px; font-size: 12px; text-transform: none; }
+#hwDetailPane summary { font-size: 14px; }
+#hwDetailPane details .leftright > .form-input-65 { width: 160px; margin-left: auto; }
+#hwDetailPane .substate-editor-row { margin-top: 8px; gap: 8px; }
+#hwDetailPane .substate-editor-row .leftright { margin-top: 0; }
+.hw-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* State and trigger rows in the sidebar */
+#statesList > *,
+#triggersList > * { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+.edge-group.selected .edge { stroke-width: 4; stroke-dasharray: 8 4; }
+
+.add-to-board { margin-left: auto; }
+
+/* Bevelled corners for browsers without corner-shape (Firefox, Safari).
+   ::before is the filled shape with its gloss, ::after is the border ring. */
+@supports not (corner-shape: bevel) {
+    .trigger,
+    .not-block,
+    .not-tile {
+        --bevel: 15px;
+        --ring: 2px;
+        --ring-color: rgba(255, 255, 255, 0.45);
+        --fill: var(--not-gate);
+        isolation: isolate;
+        border-color: transparent;
+        border-radius: 0;
+        background: none !important;
+        box-shadow: none;
+        filter: drop-shadow(2px 2px 1px #0004);
+    }
+
+    .trigger { --fill: var(--triggers); }
+    .not-tile { --gloss: transparent; } /* the shine is too pale behind its white "!" */
+    .trigger.node { --bevel: 29px; } /* just under half the height, so the ends are points */
+
+    .trigger.selected,
+    .not-tile.selected {
+        --ring: 4px;
+        --ring-color: var(--select);
+        outline: none;
+    }
+
+    .trigger::before,
+    .not-block::before,
+    .not-tile::before,
+    .trigger::after,
+    .not-block::after,
+    .not-tile::after {
+        content: "";
+        position: absolute;
+        inset: -2px; /* covers the element's own border */
+        border-radius: 0;
+        pointer-events: none;
+    }
+
+    .trigger::before,
+    .not-block::before,
+    .not-tile::before {
+        z-index: -1;
+        background:
+            linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 8px, transparent 35px),
+            linear-gradient(120deg, transparent 30%, var(--gloss) 45%, rgba(255, 255, 255, 0.02) 55%, transparent 70%),
+            var(--fill);
+        clip-path: polygon(
+            var(--bevel) 0px,
+            calc(100% - var(--bevel)) 0px,
+            100% var(--bevel),
+            100% calc(100% - var(--bevel)),
+            calc(100% - var(--bevel)) 100%,
+            var(--bevel) 100%,
+            0px calc(100% - var(--bevel)),
+            0px var(--bevel),
+            var(--bevel) 0px
+        );
+    }
+
+    .trigger::after,
+    .not-block::after,
+    .not-tile::after {
+        background: var(--ring-color) !important;
+        clip-path: polygon(evenodd,
+            var(--bevel) 0px,
+            calc(100% - var(--bevel)) 0px,
+            100% var(--bevel),
+            100% calc(100% - var(--bevel)),
+            calc(100% - var(--bevel)) 100%,
+            var(--bevel) 100%,
+            0px calc(100% - var(--bevel)),
+            0px var(--bevel),
+            var(--bevel) 0px,
+            calc(var(--bevel) + var(--ring) * 0.414) var(--ring),
+            calc(100% - var(--bevel) - var(--ring) * 0.414) var(--ring),
+            calc(100% - var(--ring)) calc(var(--bevel) + var(--ring) * 0.414),
+            calc(100% - var(--ring)) calc(100% - var(--bevel) - var(--ring) * 0.414),
+            calc(100% - var(--bevel) - var(--ring) * 0.414) calc(100% - var(--ring)),
+            calc(var(--bevel) + var(--ring) * 0.414) calc(100% - var(--ring)),
+            var(--ring) calc(100% - var(--bevel) - var(--ring) * 0.414),
+            var(--ring) calc(var(--bevel) + var(--ring) * 0.414),
+            calc(var(--bevel) + var(--ring) * 0.414) var(--ring)
+        );
+    }
+
+    :root[data-style="flat"] :is(.trigger, .not-block, .not-tile)::before { background: var(--fill); }
+}

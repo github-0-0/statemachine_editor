@@ -27,7 +27,7 @@ export function setupSidebar({ sideId, toggleId, expandId, storageKey, openSymbo
         side.classList.toggle("collapsed", collapsed);
         toggle.textContent = collapsed ? closedSymbol : openSymbol;
         toggle.title = collapsed ? "Expand panel" : "Collapse panel";
-        toggle.setAttribute("aria-label", toggle.title);
+        toggle.setAttribute("aria-label", toggle.title.replace("panel", byId(expandId).textContent.toLowerCase()));
     }
     function set(collapsed) {
         apply(collapsed);
@@ -36,10 +36,13 @@ export function setupSidebar({ sideId, toggleId, expandId, storageKey, openSymbo
 
     apply(readSetting(storageKey) === "true");
     toggle.addEventListener("click", () => set(!side.classList.contains("collapsed")));
-    byId(expandId).addEventListener("click", () => set(false));
+    byId(expandId).addEventListener("click", () => {
+        set(false);
+        toggle.focus(); // the button that was used is hidden now
+    });
 }
 
-export function setupViewTabs() {
+export function setupViewTabs(onShow = () => {}) {
     const tabs = document.querySelectorAll("[data-view-tab]");
     const panels = document.querySelectorAll("[data-view-panel]");
 
@@ -52,6 +55,7 @@ export function setupViewTabs() {
             for (const panel of panels) {
                 panel.classList.toggle("active", panel.dataset.viewPanel === tab.dataset.viewTab);
             }
+            onShow(tab.dataset.viewTab);
         });
     }
 }

@@ -1,5 +1,5 @@
 // The source of truth for states, triggers, subsystems and sensors, keyed by ID.
-// Board nodes only point at these entities.
+// Entities are frozen: change them through update().
 import { changed } from "./changes.js";
 
 export const KINDS = ["state", "trigger", "subsystem", "sensor"];
@@ -11,29 +11,65 @@ const namespace = (kind) => (kind === "trigger" ? "state" : kind);
 export const get = (id) => entities.get(id);
 export const list = (...kinds) => [...entities.values()].filter((e) => !kinds.length || kinds.includes(e.kind));
 
-export function isNameTaken(kind, name) {
-    return list().some((e) => namespace(e.kind) === namespace(kind) && e.name === name);
+export function isNameTaken(kind, name, exceptId) {
+    return list().some((e) => e.id !== exceptId && namespace(e.kind) === namespace(kind) && e.name === name);
+}
+
+// A default name with the first free number, such as "SENSOR 2".
+export function freeName(prefix, names) {
+    let n = 1;
+    while (names.includes(`${prefix} ${n}`)) n++;
+    return `${prefix} ${n}`;
+}
+
+function freeze(value) {
+    if (value && typeof value === "object") Object.values(value).forEach(freeze);
+    return Object.freeze(value);
+}
+
+function put(entity) {
+    if (!KINDS.includes(entity.kind)) throw new Error(`Unknown kind: ${entity.kind}`);
+    if (!entity.id || !entity.name) throw new Error("An entity needs an ID and a name");
+    if (isNameTaken(entity.kind, entity.name, entity.id)) throw new Error(`Name taken: ${entity.name}`);
+    const copy = structuredClone(entity);
+    if (copy.kind === "state" || copy.kind === "trigger") copy.type = copy.kind;
+    entities.set(copy.id, freeze(copy));
+    changed();
+    return copy;
 }
 
 export function add(kind, fields) {
-    const entity = { ...fields, id: fields.id ?? crypto.randomUUID(), kind };
-    if (kind === "state" || kind === "trigger") entity.type = kind;
-    entities.set(entity.id, entity);
-    changed();
-    return entity;
+    const id = fields.id ?? crypto.randomUUID();
+    if (entities.has(id)) throw new Error(`Duplicate ID: ${id}`);
+    return put({ ...fields, id, kind });
 }
 
 export function update(id, fields) {
-    Object.assign(entities.get(id), fields);
-    changed();
+    const current = entities.get(id);
+    if (!current) throw new Error(`No entity: ${id}`);
+    put({ ...current, ...fields, id, kind: current.kind });
+}
+
+// For controls, which can outlive what they show. `change` gets the entity as it is now and returns
+// the new fields. Does nothing if the entity is gone.
+export function edit(id, change) {
+    const current = entities.get(id);
+    if (current) update(id, change(current));
+}
+
+// The same for one item of a list in an entity, such as a follower. `change` returns the new item, or null to delete it.
+export function editItem(id, field, itemId, change) {
+    edit(id, ({ [field]: items = [] }) => (items.some((item) => item.id === itemId)
+        ? { [field]: items.flatMap((item) => (item.id === itemId ? change(item) ?? [] : item)) }
+        : {}));
 }
 
 export function remove(id) {
-    entities.delete(id);
-    changed();
+    if (entities.delete(id)) changed();
 }
 
 export function replaceAll(items) {
     entities.clear();
+    changed(); // also when there is nothing to add
     for (const item of items) add(item.kind, item);
 }

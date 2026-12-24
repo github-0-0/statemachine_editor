@@ -7,11 +7,12 @@ export function readSetting(key) {
     }
 }
 
+// Returns null, or the error if the value was not written.
 export function writeSetting(key, value) {
     try {
         localStorage.setItem(key, value);
-        return true;
-    } catch {
-        return false;
+        return null;
+    } catch (error) {
+        return error;
     }
 }

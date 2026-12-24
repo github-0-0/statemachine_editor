@@ -1,0 +1,176 @@
+// Parses a saved project, or throws. Pure: it never touches the store or board.
+import { KINDS } from "./store.js";
+import { isPort } from "./devices.js";
+import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
+import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.js";
+import { UNIT_BASES } from "../preview/pose.js";
+
+// Raise VERSION when the format changes in a way that older files need converting for.
+export const FORMAT = "monophonic-project";
+export const VERSION = 2;
+const MAX_DEPTH = 100; // real projects have fewer than 10 levels; thousands overflow the stack later on
+
+const isText = (value) => typeof value === "string" && value !== "";
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+const isAddress = ({ port, canBus, deviceType }) =>
+    isPort(port, deviceType) && (canBus === undefined || typeof canBus === "string");
+const unique = (values) => new Set(values).size === values.length;
+
+function check(ok, problem) {
+    if (!ok) throw new Error(`Invalid project: ${problem}`);
+}
+
+const fields = Object.fromEntries(Object.entries(TALON_FX_CONFIG_SCHEMA).flatMap(([group, list]) =>
+    list.map(([name, , allowed]) => [`${group}.${name}`, allowed])));
+
+// Early drafts had no `source`. They marked custom entries by a missing or "custom" templateId.
+function upgradeSubstate(substate) {
+    if (substate?.params === null) {
+        const { params, ...others } = substate;
+        return upgradeSubstate(others);
+    }
+    if (!substate || substate.source) return substate;
+    const { id, name, templateId, setpoint, symbol = "" } = substate;
+    if (templateId === "custom") return { id, name, source: "custom", symbol };
+    if (typeof templateId !== "string") return { ...substate, source: "template" }; // refused by checkSource
+    const params = defaultParams(SUBSTATE_TEMPLATES[templateId]);
+    if (setpoint !== undefined && "setpoint" in params) params.setpoint = setpoint;
+    return { id, name, source: "template", templateId, params };
+}
+
+// The only kind that has each of these fields. The views do not expect null, or a field on another kind.
+const OWNERS = {
+    assignments: "state", params: "trigger", substates: "subsystem", followers: "subsystem", config: "subsystem",
+    unitBasis: "subsystem", visualization: "subsystem",
+};
+
+function upgrade(source) {
+    const entity = Object.fromEntries(Object.entries(source).filter(([key, value]) =>
+        !Object.hasOwn(OWNERS, key) || (OWNERS[key] === source.kind && (value !== null || key === "unitBasis"))));
+    if (entity.kind === "trigger" && !entity.source) entity.source = entity.templateId === undefined ? "custom" : "template";
+    if (Array.isArray(entity.substates)) entity.substates = entity.substates.map(upgradeSubstate);
+    if (isObject(entity.config)) entity.config = upgradeConfig(entity.config);
+    if (entity.unitBasis !== undefined && !UNIT_BASES.includes(entity.unitBasis)) entity.unitBasis = "rot";
+    // Text, lists and the like never had an effect. Empty values were always refused, and still are.
+    if (entity.visualization && !isObject(entity.visualization)) delete entity.visualization;
+    // The first draft stored "" for "Unchanged".
+    if (isObject(entity.assignments)) {
+        entity.assignments = Object.fromEntries(Object.entries(entity.assignments).filter(([, substateId]) => substateId !== ""));
+    }
+    return entity;
+}
+
+// Checks a trigger or substate against its template.
+function checkSource({ name, source, templateId, params, symbol, description }, templates) {
+    check(description === undefined || typeof description === "string", `notes of ${name}`);
+    check(["template", "custom"].includes(source), `source of ${name}`);
+    if (source === "custom") {
+        check(templateId === undefined && params === undefined, `${name} is custom but has a template`);
+        return check(symbol === undefined || typeof symbol === "string", `symbol of ${name}`);
+    }
+    check(typeof templateId === "string" && Object.hasOwn(templates, templateId), `template of ${name}`);
+    const schema = templates[templateId].params;
+    for (const param of schema) check(isParamValue(param, params?.[param[0]]), `parameter ${param[0]} of ${name}`);
+    for (const key of Object.keys(params ?? {})) check(schema.some((p) => p[0] === key), `unknown parameter ${key} of ${name}`);
+}
+
+function checkVisualization({ name, visualization }) {
+    if (visualization === undefined) return;
+    const { motion, axis, scale, offset, jointName } = visualization;
+    check(isObject(visualization) && [undefined, "linear", "rotational"].includes(motion) && [undefined, "x", "y", "z"].includes(axis) &&
+        (jointName === undefined || isText(jointName)) &&
+        [scale, offset].every((n) => n === undefined || Number.isFinite(n)), `3D setup of ${name}`);
+}
+
+function checkHardware(entity) {
+    checkVisualization(entity);
+    check(isAddress(entity), `address of ${entity.name}`);
+    const followers = entity.followers ?? [];
+    const substates = entity.substates ?? [];
+    check(Array.isArray(followers) && Array.isArray(substates), "lists");
+    check(followers.every((f) => isText(f?.id) && isText(f.name) &&
+        ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
+    for (const f of followers) check(isAddress(f), `address of ${f.name}`);
+    check(substates.every((s) => isText(s?.id) && isText(s.name)), "substate");
+    for (const substate of substates) checkSource(substate, SUBSTATE_TEMPLATES);
+    for (const [key, value] of Object.entries(entity.config ?? {})) {
+        const allowed = Object.hasOwn(fields, key) && fields[key];
+        check(allowed && (Array.isArray(allowed) ? allowed.includes(value) : inRange(value, allowed)),
+            `config ${key} of ${entity.name}`);
+    }
+}
+
+function checkState({ name, assignments = {} }) {
+    check(assignments && typeof assignments === "object" && Object.values(assignments).every(isText), `assignments of ${name}`);
+}
+
+export function readJson(json) {
+    try {
+        return JSON.parse(json);
+    } catch {
+        throw new Error("It is not valid JSON.");
+    }
+}
+
+// Goes level by level, because a recursive check would overflow the stack itself.
+function checkDepth(value) {
+    let level = [value];
+    for (let depth = 0; level.length; depth++) {
+        check(depth <= MAX_DEPTH, "it is nested too deeply");
+        level = level.flatMap((item) => (item && typeof item === "object" ? Object.values(item) : []));
+    }
+}
+
+// Early drafts have neither a format nor a version.
+function checkVersion({ format, version }) {
+    if (format === undefined && version === undefined) return;
+    if (format !== FORMAT) throw new Error("It is not a Monophonic project.");
+    if (Number.isFinite(version) && version > VERSION) throw new Error(`It was made by a newer version of this editor (format ${version}).`);
+    check(version === VERSION, `unknown format version ${JSON.stringify(version)}`);
+}
+
+export function parseProject(json) {
+    const graph = readJson(json);
+    checkDepth(graph);
+    checkVersion(graph ?? {});
+    const { nodes, arrows, notBlocks } = graph ?? {};
+    check([nodes, arrows, notBlocks].every(Array.isArray), "missing lists");
+    const all = [...nodes, ...arrows, ...notBlocks];
+    check(all.every((object) => isText(object?.id)), "object ID");
+    // Earlier drafts kept names on the nodes and had no item list.
+    graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
+        ({ id: itemId, kind: type, name, symbol, description }));
+
+    check(Array.isArray(graph.items) && graph.items.every((e) => isText(e?.id) && isText(e.name) && KINDS.includes(e.kind)), "item");
+    const items = graph.items.map(upgrade);
+    for (const e of items) {
+        if (e.kind === "subsystem" || e.kind === "sensor") checkHardware(e);
+        if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
+        if (e.kind === "state") checkState(e);
+    }
+
+    const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? [])]);
+    check(unique([...items, ...nested].map((e) => e.id)), "duplicate item ID");
+    check(unique(all.map((object) => object.id)), "duplicate object ID");
+    check(unique(items.map((e) => `${e.kind === "trigger" ? "state" : e.kind}:${e.name}`)), "duplicate name");
+
+    const byItemId = new Map(items.map((e) => [e.id, e]));
+    check(unique(nodes.map((n) => n.itemId)), "two nodes for one item");
+    for (const node of nodes) {
+        node.type = byItemId.get(node.itemId)?.kind;
+        check(["state", "trigger"].includes(node.type) && isPoint(node.position), "node");
+        check([null, "left", "right"].includes(node.notSide) && (node.type === "trigger" || node.notSide === null), "NOT");
+    }
+    check(notBlocks.every((block) => isPoint(block.position)), "NOT block");
+
+    const types = new Map(nodes.map((n) => [n.id, n.type]));
+    for (const { startNodeId: from, endNodeId: to, waypoints } of arrows) {
+        check(types.has(from) && types.has(to) && from !== to, "arrow end");
+        check(types.get(from) === "trigger" || types.get(to) === "trigger", "state to state");
+        check(Array.isArray(waypoints) && waypoints.every(isPoint), "waypoint");
+    }
+    check(unique(arrows.map((a) => `${a.startNodeId}>${a.endNodeId}`)), "duplicate arrow");
+
+    return { ...graph, items };
+}

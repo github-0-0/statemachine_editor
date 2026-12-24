@@ -1,5 +1,11 @@
-export function startInlineRename(labelEl, currentName, onCommit) {
+import { afterPress } from "./press.js";
+
+let removeRow = () => {}; // of the last rename
+
+export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => {}) {
     if (!labelEl || labelEl.dataset.renaming) return;
+    removeRow();
+    const opener = document.activeElement;
     labelEl.dataset.renaming = "true";
 
     const template = document.getElementById("tpl-inline-rename");
@@ -7,17 +13,26 @@ export function startInlineRename(labelEl, currentName, onCommit) {
     const input = row.querySelector(".inline-rename-input");
     let finished = false;
 
-    function finish(save) {
+    function finish(save, hasLeft = false) {
         if (finished) return; // removing the row fires focusout again
         finished = true;
         const nextName = input.value.trim();
         delete labelEl.dataset.renaming;
-        labelEl.classList.remove("is-renaming");
-        row.remove();
+        let isRemoved = false;
+        const remove = () => {
+            if (isRemoved) return;
+            isRemoved = true;
+            labelEl.classList.remove("is-renaming");
+            row.remove();
+        };
+        removeRow = remove;
+        afterPress(remove);
+        if (!hasLeft) opener?.focus();
         if (save && nextName && nextName !== currentName) onCommit(nextName);
+        afterPress(onEnd);
     }
 
-    for (const type of ["pointerdown", "pointerup", "dblclick"]) {
+    for (const type of ["pointerdown", "pointerup", "dblclick", "contextmenu"]) {
         row.addEventListener(type, (event) => event.stopPropagation());
     }
     row.addEventListener("click", (event) => {
@@ -34,10 +49,14 @@ export function startInlineRename(labelEl, currentName, onCommit) {
     });
     // Save on blur, unless focus moved to the row's own buttons.
     row.addEventListener("focusout", (event) => {
-        if (!row.contains(event.relatedTarget)) finish(true);
+        if (!row.contains(event.relatedTarget)) finish(true, true);
     });
 
+    input.isTyping = false; // a redraw saves the new name if there is one
+    input.addEventListener("input", () => { input.isTyping = true; });
+    input.setAttribute("aria-label", `New name for ${currentName}`);
     input.value = currentName;
+    labelEl.textContent = currentName; // the last rename may not be drawn yet, and redraws skip this label from now on
     labelEl.classList.add("is-renaming");
     labelEl.after(row);
     input.focus();
