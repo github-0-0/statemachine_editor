@@ -27,7 +27,6 @@ with sync_playwright() as playwright:
     page.set_default_timeout(3000)
     errors, failures = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.route("**/*", lambda route: route.continue_() if "//localhost" in route.request.url else route.abort())
     page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=20000)  # the first launch can be slow
 
     def snapshot():
@@ -151,6 +150,7 @@ with sync_playwright() as playwright:
     step("add subsystem", lambda: page.click("#hwAddSubsystemBtn"))
     step("add sensor", lambda: page.click("#hwAddSensorBtn"))
     step("add follower", lambda: page.click("text=+ Add follower"))
+    step("leader CAN ID", lambda: type_into("label:has-text('Leader CAN ID') input", "12"))
     step("unit basis", lambda: page.select_option("#hwDetailPane label:has-text('Unit basis') select", "deg"))
     page.click("summary:text-is('Slot0')")
     step("config value", lambda: type_into("#hwDetailPane label:text-matches('^kP') input", "3"))
@@ -186,7 +186,8 @@ with sync_playwright() as playwright:
 
     def port_limits():
         before = snapshot()
-        for selector in ("#hwSubsystemsList input", "#hwSensorsList input", "#hwDetailPane label:has-text('CAN ID') input"):
+        for selector in ("label:has-text('Leader CAN ID') input", "#hwSensorsList input",
+                         ".substate-editor-row label:has-text('CAN ID') input"):
             type_into(selector, "63")
             assert snapshot() == before, f"{selector} accepted 63"
             assert page.input_value(selector) != "63", f"{selector} still shows 63"
@@ -221,6 +222,30 @@ with sync_playwright() as playwright:
     tab("fsm")
     node("READY").click()
     step("assign substate", lambda: page.locator("#inspectorContent select").first.select_option(label="SUBSTATE 1"))
+
+    def layout():
+        for name in ("fsm", "hardware", "saves"):
+            tab(name)
+            page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+            page.wait_for_timeout(300)  # sections animate open
+            heights = page.evaluate("""() => [...document.querySelectorAll(
+                'button:not(.side-collapsed-tab), select, input:not([type=checkbox], [type=file])')]
+                .filter((el) => el.offsetParent).map((el) => [el.offsetHeight, el.id || el.title || el.textContent])""")
+            odd = [entry for entry in heights if entry[0] != 28]
+            assert heights and not odd, f"controls in {name} are not 28px high: {odd[:5]}"
+        tab("hardware")
+        page.evaluate("async () => { await document.fonts.ready; }")
+        cards = page.evaluate("""() => [...document.querySelectorAll('#hwDetailPane .glass')]
+            .map((card) => {
+                const right = card.getBoundingClientRect().right - 14;
+                const clipped = [...card.querySelectorAll('button, input, select')]
+                    .filter((el) => el.getBoundingClientRect().right > right).map((el) => el.title || el.value);
+                return [card.offsetWidth, clipped];
+            })""")
+        assert cards and all(width <= 440 and not clipped for width, clipped in cards), f"wide or clipped cards: {cards}"
+        tab("fsm")
+
+    check("layout", layout)
 
     def deleted_links():
         warning = page.locator("#statesList .missing-link")

@@ -2,6 +2,7 @@
 
 :root {
     color-scheme: light dark;
+    --control-height: 28px; /* inputs, dropdowns and buttons */
     interpolate-size: allow-keywords;
 
     --bg: radial-gradient(farthest-corner at 40px 40px, #888 0%, #ededed 100%);
@@ -47,17 +48,12 @@ body {
 }
 
 body {
-    font: 14px/1.45 'Montserrat', sans-serif;
+    font: 14px/1.7 'Montserrat', sans-serif;
     text-transform: uppercase;
     display: flex;
     flex-direction: column;
     color: var(--text);
     background: var(--bg);
-}
-
-select,
-option {
-    font: 13px 'Montserrat', sans-serif;
 }
 
 /* ==========================================================================
@@ -92,7 +88,7 @@ option {
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 1px;
-    padding: 6px 12px;
+    padding: 0 12px;
     border-radius: 999px;
     border: 2px solid rgba(255, 255, 255, 0.35);
     background: rgba(0, 0, 0, 0.14);
@@ -112,7 +108,6 @@ option {
 
 .nav-actions button {
     font-size: 11px;
-    padding: 6px 10px;
 }
 
 /* ==========================================================================
@@ -186,7 +181,6 @@ option {
 }
 
 .zoom-controls button {
-    height: 28px;
     min-width: 30px;
     padding: 0 8px;
     font-size: 13px;
@@ -250,8 +244,7 @@ option {
     align-items: center;
     display: inline-flex;
     padding: 0;
-    height: 26px;
-    width: 26px;
+    width: var(--control-height);
 }
 
 .side-content {
@@ -261,6 +254,7 @@ option {
 }
 
 .side-collapsed-tab {
+    height: auto;
     padding: 12px 0;
     opacity: 0.85;
     font-size: 11px;
@@ -465,7 +459,7 @@ details[open]::details-content {
 .inspector-hint {
     font-size: 11px;
     opacity: 0.85;
-    line-height: 1.4;
+    line-height: 1.6;
     text-transform: none;
 }
 
@@ -565,9 +559,6 @@ details[open]::details-content {
 .hw-add-row input,
 .hw-add-row select,
 .hw-add-row button {
-    height: 28px;
-    font-size: 11px;
-    box-sizing: border-box;
     width: 100%;
 }
 
@@ -843,7 +834,6 @@ details[open]::details-content {
 }
 
 .saves-title-row input {
-    height: 32px;
     min-width: 240px;
     font-size: 14px;
     font-weight: 600;
@@ -917,9 +907,8 @@ details[open]::details-content {
 }
 
 .project-actions button {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 6px 10px;
 }
 
 /* ==========================================================================
@@ -1105,16 +1094,27 @@ details[open]::details-content {
 /* ==========================================================================
    COMMON CONTROLS, BANNERS, MODALS, SWITCHES
    ========================================================================== */
+/* One size for every control. Set width, not height or vertical padding, elsewhere. */
+button,
+select,
+input:not([type="checkbox"]) {
+    box-sizing: border-box;
+    height: var(--control-height);
+    margin: 0;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1;
+    color: inherit;
+}
+
 button {
     border: 2px solid rgba(255, 255, 255, 0.45);
     border-radius: 29px;
     background-color: #0f02270f;
-    white-space: pre-wrap;
-    font: inherit;
+    white-space: nowrap;
     align-items: center;
-    line-height: 1;
     cursor: pointer;
-    color: inherit;
 }
 
 button:hover:not(:disabled) {
@@ -1141,9 +1141,6 @@ select {
     border: 2px solid rgba(255, 255, 255, 0.45);
     border-radius: 29px;
     background-color: rgba(0, 0, 0, 0.12);
-    padding-left: 8px;
-    font: inherit;
-    color: inherit;
 }
 
 input::placeholder,
@@ -1152,12 +1149,15 @@ textarea::placeholder {
 }
 
 .leftright {
+    min-height: var(--control-height);
     max-width: 100%;
     gap: 6px;
     align-items: center;
     justify-content: space-between;
     display: flex;
 }
+
+.leftright + .leftright { margin-top: 8px; }
 
 .card-title-group {
     overflow: hidden;
@@ -1176,7 +1176,7 @@ textarea::placeholder {
 .icon-btn {
     line-height: 1;
     font-size: 13px;
-    padding: 2px 6px;
+    padding: 0 8px;
     background: none;
     border-color: rgba(255, 255, 255, 0.3);
 }
@@ -1217,18 +1217,16 @@ textarea::placeholder {
 .full-input { width: 100%; height: 24px; font-size: 11px; box-sizing: border-box; text-transform: none; }
 .subsystem-link-select { min-width: 0; height: 24px; width: 120px; font-size: 11px; }
 .substate-select { height: 24px; min-width: 0; width: 52%; font-size: 11px; }
-.form-btn { height: 24px; padding: 0 8px; }
-.form-input-65 { width: 65%; height: 24px; font-size: 11px; }
+.form-input-65 { width: 65%; }
 .form-card-mb { margin-bottom: 8px; }
-.form-row-mt { margin-top: 5px; }
+.form-row-mt { margin-top: 8px; }
 .tpl-creator-summary { font-size: 12px; cursor: pointer; font-weight: 600; }
 .tpl-creator-body { font-size: 11px; margin-top: 6px; }
 .tpl-creator-footer { display: flex; justify-content: flex-end; margin-top: 6px; }
-.tpl-creator-save-btn { height: 24px; padding: 0 10px; font-size: 11px; }
 .theme-section { padding: 10px; }
 .is-renaming { display: none; }
 .inline-rename-row { display: inline-flex; align-items: center; gap: 3px; }
-.inline-rename-input { width: 105px; height: 20px; font-size: 11px; }
+.inline-rename-input { width: 105px; }
 
 hr {
     border: none;
@@ -1336,8 +1334,7 @@ hr {
 }
 
 .confirm-actions button {
-    padding: 7px 14px;
-    font-size: 12px;
+    padding: 0 14px;
 }
 
 
@@ -1423,8 +1420,23 @@ input:checked + .slider::before {
 /* Hardware rows: controls side by side */
 .hw-list-item { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 
-/* Detail cards keep their full height; the pane scrolls */
-#hwDetailPane { overflow-y: auto; min-height: 0; }
-#hwDetailPane > * { flex-shrink: 0; height: auto; max-height: none; }
+/* Subsystem editor: narrow cards, with a subsystem's motors and substates side by side */
+.hw-group { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.hw-group > * { box-sizing: border-box; width: 420px; max-width: 100%; }
+.hw-group h3 { margin: 0 0 8px; }
+.hw-group .leftright > .form-input-65 { flex: none; width: 170px; }
+.hw-group .leftright > .hw-name-input { flex: 1; min-width: 0; }
+.hw-group .hw-name-input + select.form-input-65 { width: 210px; }
+.hw-group summary { cursor: pointer; }
+.hw-group details { margin-top: 8px; font-size: 12px; text-transform: none; }
+.hw-group summary { font-size: 14px; }
+.hw-group details .leftright > .form-input-65 { width: 160px; margin-left: auto; }
+.hw-group .substate-editor-row { margin-top: 8px; gap: 8px; }
+.hw-group .substate-editor-row .leftright { margin-top: 0; }
+.hw-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* State and trigger rows in the sidebar */
+#statesList > *,
+#triggersList > * { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 .edge-group.selected .edge { stroke-width: 4; stroke-dasharray: 8 4; }

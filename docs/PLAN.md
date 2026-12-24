@@ -94,9 +94,9 @@ Done when every template has a parameter schema, invalid values cannot enter a p
 
 ## Interface polish
 
-- [ ] Subsystem editor: narrower layout, so controls do not stretch across the page
-- [ ] Everywhere else: larger line height
-- [ ] Same height for inputs, dropdowns and buttons (they differ slightly now)
+- [x] Subsystem editor: narrower layout, so controls do not stretch across the page
+- [x] Everywhere else: larger line height
+- [x] Same height for inputs, dropdowns and buttons (`--control-height` in `g.css`)
 
 ## Phase 4: 3D visualization (deferred)
 

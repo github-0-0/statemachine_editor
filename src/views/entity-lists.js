@@ -26,7 +26,7 @@ function button(label, title, onClick) {
     return el;
 }
 
-// CAN ID for motors and CAN devices, port number for DIO sensors.
+// CAN ID for CAN sensors, port number for DIO sensors. Motor IDs are in the motor card.
 function portField(entity) {
     const label = document.createElement("label");
     label.textContent = entity.deviceType === "DIO_DIGITAL_INPUT" ? "DIO port " : "CAN ID ";
@@ -57,7 +57,7 @@ function row(entity) {
         el.append(warning);
     }
     if (isHardware) {
-        if (entity.deviceType !== "VISION") el.append(portField(entity));
+        if (entity.kind === "sensor" && entity.deviceType !== "VISION") el.append(portField(entity));
     }
     else if (!nodesOf(entity.id).length) el.append(button("==>", "Add to board", () => {
         new Node(entity);

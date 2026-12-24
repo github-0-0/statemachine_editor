@@ -2,7 +2,7 @@ import { graphObjects } from "../graph/board.js";
 import { Arrow } from "../graph/arrow.js";
 // Right sidebar for the selected node, and the substate editor in the hardware view.
 import { element, field, textInput, numberInput, select, checkbox, button } from "../ui/controls.js";
-import { motorCard, sensorCard } from "./hardware-view.js";
+import { motorCard, sensorCard, nameInput, buttonRow, editorRow } from "./hardware-view.js";
 import * as store from "../core/store.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { selection } from "../graph/selection.js";
@@ -115,34 +115,38 @@ function substateCard(subsystem) {
     const save = (next) => store.update(subsystem.id, { substates: next });
     const templates = [...Object.entries(SUBSTATE_TEMPLATES).map(([key, t]) => [key, t.label]), ["custom", "Custom code"]];
 
-    const card = element("div", "", "subsystem glass form-card-mb");
+    const card = element("div", "", "subsystem glass no-active");
     card.append(element("h3", `${subsystem.name} substates`));
     for (const substate of substates) {
         const replace = (next) => save(substates.map((s) => (s.id === substate.id ? next : s)));
         const edit = (changes) => replace({ ...substate, ...changes });
         const isCustom = substate.source === "custom";
-        const row = element("div", "", "leftright form-row-mt");
-        row.append(
-            textInput(substate.name, (name) => name && edit({ name: name.toUpperCase() })),
+        card.append(editorRow([
+            nameInput(substate.name, (name) => edit({ name })),
             select(templates, isCustom ? "custom" : substate.templateId, (id) => replace(withTemplate(substate, id))),
             button("×", "Delete substate", () => save(substates.filter((s) => s.id !== substate.id))),
-        );
-        card.append(row, ...(isCustom
+        ], isCustom
             ? [field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol })))]
             : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
                 (params) => edit({ params }))));
     }
-    card.append(button("+ Add substate", "Add a substate", () => save([...substates, {
+    card.append(buttonRow(button("+ Add substate", "Add a substate", () => save([...substates, {
         id: crypto.randomUUID(), name: `SUBSTATE ${substates.length + 1}`,
         source: "template", templateId: "talonfx.neutral", params: {},
-    }])));
+    }]))));
     return card;
+}
+
+function cardGroup(...cards) {
+    const group = element("div", "", "hw-group");
+    group.append(...cards);
+    return group;
 }
 
 export function renderDetails() {
     renderInspector();
     byId("hwDetailPane").replaceChildren(
-        ...store.list("subsystem").flatMap((subsystem) => [motorCard(subsystem), substateCard(subsystem)]),
-        ...store.list("sensor").map(sensorCard),
+        ...store.list("subsystem").map((subsystem) => cardGroup(motorCard(subsystem), substateCard(subsystem))),
+        cardGroup(...store.list("sensor").map(sensorCard)),
     );
 }
