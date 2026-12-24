@@ -44,6 +44,7 @@ Browser saves live in this browser's `localStorage`, so export a file for backup
 npm test                        # store, validation, history (Node)
 python3 tests/browser_test.py   # undo and save behavior (needs Playwright and Chromium)
 python3 tests/browser_test.py firefox   # the same in Firefox
+python3 tests/model_test.py     # robot models in the 3D preview (needs the same)
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PLAN.md](docs/PLAN.md).

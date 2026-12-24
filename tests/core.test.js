@@ -7,7 +7,8 @@ import { missingReferences } from "../src/core/references.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, isParamValue } from "../src/core/registry.js";
 import { jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.js";
 import { parseRobotModel } from "../src/preview/robot-model.js";
-import { disposeRobot, loadRobot, placePart } from "../src/preview/model-loader.js";
+import { boxOf, disposeRobot, loadRobot, placePart } from "../src/preview/model-loader.js";
+import { BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { conflicts, nextPort } from "../src/core/devices.js";
 
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -243,7 +244,10 @@ test("validation checks the 3D setup", () => {
     load(undefined);
     load({ motion: "linear", axis: "x", scale: -2, offset: 0.5 });
     assert.equal(load({ jointName: "not in any model" }).items[0].visualization.jointName, "not in any model");
-    for (const bad of [null, { motion: "wobble" }, { axis: "w" }, { scale: "2" }, { offset: null }, { jointName: "" }, { jointName: 3 }, { jointName: null }]) {
+    // Old files can say null. It is read as absent, because the rest of the app expects that.
+    assert.equal(load(null).items[0].visualization, undefined);
+    assert.equal(jointOf(load(null).items[0]).motion, "rotational");
+    for (const bad of [false, 0, "", { motion: "wobble" }, { axis: "w" }, { scale: "2" }, { offset: null }, { jointName: "" }, { jointName: 3 }, { jointName: null }]) {
         assert.throws(() => load(bad), /3D setup of ARM/);
     }
 });
@@ -410,6 +414,18 @@ test("parts move in the .glb's own coordinates, whatever their parents do", asyn
     for (const part of loaded.parts.values()) placePart(part, 0);
     nearPoint(positionOf(loaded, "arm"), [2, 0.8, 0]);
     disposeRobot(loaded);
+});
+
+test("the space a model takes up includes joints attached to a moved part", () => {
+    const root = new Group();
+    const part = new Group();
+    const attached = new Mesh(new BoxGeometry(2, 2, 2));
+    attached.matrixAutoUpdate = false; // as loadRobot does for joints
+    root.add(part);
+    part.add(attached);
+    near(boxOf(root).max.y, 1);
+    part.position.y = 5;
+    near(boxOf(root).max.y, 6);
 });
 
 test("parts are found by their original names, in the displayed scene only", async () => {

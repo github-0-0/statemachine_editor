@@ -32,6 +32,10 @@ function upgradeSubstate(substate) {
 }
 
 function upgrade(entity) {
+    if (entity.visualization === null) { // in old files, the same as none
+        const { visualization, ...others } = entity;
+        return upgrade(others);
+    }
     if (entity.kind === "trigger" && !entity.source) {
         return { ...entity, source: entity.templateId === undefined ? "custom" : "template" };
     }

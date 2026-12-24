@@ -122,9 +122,15 @@ export async function loadRobot(glb, joints) {
     return robot;
 }
 
+// The space the model takes up now. Box3 alone would miss that a joint attached to a moved part moved too.
+export function boxOf(root) {
+    root.updateMatrixWorld();
+    return new Box3().setFromObject(root);
+}
+
 // The space the model takes up at rest and at its joints' limits, so moving parts stay in view.
 function measure({ root, parts }) {
-    const rest = new Box3().setFromObject(root);
+    const rest = boxOf(root);
     const farthest = rest.isEmpty() ? 0 : rest.getSize(new Vector3()).length();
     const box = rest.clone();
     for (const end of [0, 1]) {
@@ -134,7 +140,7 @@ function measure({ root, parts }) {
             // Some limits are only a very large number. Do not zoom out that far.
             placePart(part, kind === "linear" ? Math.max(-farthest, Math.min(farthest, value)) : value);
         }
-        box.union(new Box3().setFromObject(root));
+        box.union(boxOf(root));
     }
     for (const part of parts.values()) placePart(part, 0);
     root.updateMatrixWorld();

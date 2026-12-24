@@ -12,10 +12,11 @@ Do not edit project files, and do not change git state. Use Bash only to inspect
 
 1. Run `git diff <before> <after>`. This is exactly what the coder changed. Plain `git diff` also shows the user's own uncommitted work, which is not under review.
 2. Read the surrounding code and the callers, not only the diff.
-3. Run the tests yourself, as two parallel Bash calls. Do not rely on the coder's results.
+3. Run the tests yourself, as three parallel Bash calls. Do not rely on the coder's results.
 
        PATH="/c/Program Files/nodejs:$PATH" node --test
        py tests/browser_test.py
+       py tests/model_test.py
 
    On Mac or Linux, use `python3` instead of `py`.
 4. Check that:

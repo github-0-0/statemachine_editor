@@ -25,10 +25,11 @@ If the task is ambiguous, or contradicts the code, stop and report the question.
 
 ## Tests
 
-Run both before reporting, as two parallel Bash calls. They do not depend on each other.
+Run all three before reporting, as three parallel Bash calls. They do not depend on each other.
 
     PATH="/c/Program Files/nodejs:$PATH" node --test
     py tests/browser_test.py
+    py tests/model_test.py
 
 On Mac or Linux, use `python3` instead of `py`.
 Never weaken or delete a test to make it pass.

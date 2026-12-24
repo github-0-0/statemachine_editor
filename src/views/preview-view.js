@@ -32,6 +32,7 @@ export function previewPanel() {
 
 export const previewInfo = () => ({ joints: shown, values: scene?.values() ?? null, failure });
 export const loadedRobot = () => robot; // for tests
+export const previewCamera = () => scene?.camera ?? null; // for tests
 
 // The substate the subsystem editor is showing: the chosen one, or the first with a position.
 export function previewedSubstate({ substates = [] }) {
@@ -233,8 +234,10 @@ function setupCard(subsystem) {
     const joint = jointOf(subsystem, robot);
     const isLinked = robot?.parts.has(subsystem.visualization?.jointName);
     const set = (key, value, fallback) => {
-        const { [key]: old, ...others } = subsystem.visualization ?? {};
-        store.update(subsystem.id, { visualization: value === fallback ? others : { ...others, [key]: value } });
+        const { [key]: old = fallback, ...others } = subsystem.visualization ?? {};
+        if (value === old) return store.update(subsystem.id, {}); // resets the field without an undo step
+        const next = value === fallback ? others : { ...others, [key]: value };
+        store.update(subsystem.id, { visualization: Object.keys(next).length ? next : undefined });
     };
     const card = element("div", "", "subsystem glass no-active");
     card.append(element("h3", subsystem.name));

@@ -1,7 +1,7 @@
 // The 3D view. Loaded only when a preview is first shown, because Three.js is large.
 import * as THREE from "../../vendor/three/three.module.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
-import { placePart } from "./model-loader.js";
+import { boxOf, placePart } from "./model-loader.js";
 
 const SPACING = 1.5;       // meters between subsystems on the placeholder robot
 const BASE_HEIGHT = 0.3;
@@ -10,6 +10,8 @@ const MIN_LABEL_PIXELS = 15;
 const NEAR = 0.05;
 const FAR = 200;
 const MAX_SPIN = 9;        // radians per second; faster would look still or reversed
+const VIEW_DIRECTION = new THREE.Vector3(0.32, 0.2, 1); // from the model to the camera
+const REFIT_MARGIN = 1.1;
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const COLORS = { base: 0x4b5563, frame: 0x9ca3af, moving: 0xec320d, dim: 0x8b8f98 };
 
@@ -33,6 +35,7 @@ export function createScene(canvas) {
     let labels = [];
     let modelKey = "";
     let cameraKey = "";
+    let reachKey = "";
     let frame = null;
     let last = 0;
 
@@ -170,16 +173,50 @@ export function createScene(canvas) {
         }
     }
 
-    // Fits any model in view, from a few centimeters to many meters.
-    function aimAtRobot({ box }) {
+    // A linear joint without limits can carry parts out of the usual view, which shows a sphere around
+    // the model's box. Returns the box to show instead, or null while the usual view is enough.
+    // Refitting loses the user's zoom, so parts that are only just outside may stay there if they can be seen.
+    function reach({ root, box }, direction) {
+        const targets = [...joints.values()];
+        if (!targets.some(({ part, target }) => part.joint.motion === "linear" && !part.joint.limits && target)) return null;
+        for (const { part, target } of targets) placePart(part, target);
+        const reached = boxOf(root);
+        targets.forEach(place);
+        root.updateMatrixWorld();
+        const { center, size, distance } = framing(box);
+        const farthest = reached.max.clone().sub(center).max(center.clone().sub(reached.min)).length();
+        if (farthest <= size * 1.0001 || !(farthest < Infinity)) return null;
+        if (farthest <= size * REFIT_MARGIN && isVisible(reached, center, distance, direction)) return null;
+        return reached.union(box);
+    }
+
+    // Whether a box is in view for a camera at that distance and direction from `center`.
+    function isVisible({ min, max }, center, distance, direction) {
+        const viewer = new THREE.PerspectiveCamera(camera.fov, camera.aspect, distance / 100, distance * 100);
+        viewer.position.copy(direction).setLength(distance).add(center);
+        viewer.lookAt(center);
+        viewer.updateMatrixWorld();
+        return [min.x, max.x].every((x) => [min.y, max.y].every((y) => [min.z, max.z].every((z) => {
+            const point = new THREE.Vector3(x, y, z).project(viewer);
+            return Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1;
+        })));
+    }
+
+    // The sphere around a box, and how far away the camera has to be to show all of it.
+    function framing(box) {
         const { center, radius } = box.getBoundingSphere(new THREE.Sphere());
         const isEmpty = !(radius > 0 && radius < Infinity);
+        if (isEmpty) center.set(0, 0, 0);
         const size = isEmpty ? 1 : radius;
         const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(1, camera.aspect);
-        const distance = size / Math.sin(Math.atan(half));
+        return { center, size, distance: size / Math.sin(Math.atan(half)) };
+    }
+
+    // Fits any model in view, from a few centimeters to many meters.
+    function aimAtRobot(box, direction) {
+        const { center, size, distance } = framing(box);
         setDepth(size / 100, size * 1000, size / 10, size * 50);
-        if (isEmpty) center.set(0, 0, 0);
-        look(center, distance);
+        look(center, distance, direction);
     }
 
     function setDepth(near, far, minDistance, maxDistance) {
@@ -188,14 +225,14 @@ export function createScene(canvas) {
         Object.assign(controls, { minDistance, maxDistance });
     }
 
-    function look(target, distance) {
+    function look(target, distance, direction = VIEW_DIRECTION) {
         controls.target.copy(target);
-        camera.position.copy(target).add(new THREE.Vector3(0.32, 0.2, 1).normalize().multiplyScalar(distance));
+        camera.position.copy(target).add(direction.clone().setLength(distance));
         controls.update();
     }
 
-    function aim({ list, focusId, robot }) {
-        if (robot) return aimAtRobot(robot);
+    function aim({ list, focusId, robot }, far) {
+        if (robot) return aimAtRobot(far ?? robot.box);
         const focus = joints.get(focusId);
         const width = focus ? SPACING * 1.3 : Math.max(1, list.length) * SPACING + 0.4;
         const height = 3;
@@ -224,7 +261,7 @@ export function createScene(canvas) {
     function tick(now) {
         frame = null;
         if (!canvas.isConnected || !canvas.clientWidth) return;
-        const seconds = Math.min(0.05, (now - last) / 1000);
+        const seconds = Math.min(0.05, Math.max(0, (now - last) / 1000)); // a frame can be stamped before start()
         last = now;
         let busy = false;
         for (const joint of joints.values()) {
@@ -278,10 +315,6 @@ export function createScene(canvas) {
         modelKey = nextModel;
         if (robot !== oldRobot) cameraKey = "";
         const nextCamera = JSON.stringify([focusId, robot ? zoom : list.map((item) => item.id)]);
-        if (nextCamera !== cameraKey && canvas.clientWidth) {
-            aim(shown);
-            cameraKey = nextCamera;
-        }
         for (const { id, pose } of list) {
             const joint = joints.get(id);
             if (!joint) continue; // not linked to a part
@@ -291,8 +324,19 @@ export function createScene(canvas) {
             if (!pose.speed && pose.motion === "rotational" && Math.abs(joint.value) > 4 * Math.PI) joint.value %= 2 * Math.PI;
             joint.value ??= pose.value;
         }
+        if (canvas.clientWidth) {
+            const isNewView = nextCamera !== cameraKey;
+            const direction = isNewView ? VIEW_DIRECTION : camera.position.clone().sub(controls.target);
+            const far = robot ? reach(robot, direction) : null;
+            const nextReach = JSON.stringify(far);
+            if (isNewView) aim(shown, far);
+            // The pose alone changes how much is shown, not the direction the user turned to.
+            else if (nextReach !== reachKey) aimAtRobot(far ?? robot.box, direction);
+            cameraKey = nextCamera;
+            reachKey = nextReach;
+        }
         start();
     }
 
-    return { show, resize, values: () => Object.fromEntries([...joints].map(([id, joint]) => [id, joint.value])) };
+    return { show, resize, camera, values: () => Object.fromEntries([...joints].map(([id, joint]) => [id, joint.value])) };
 }

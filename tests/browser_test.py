@@ -15,11 +15,17 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # keeps connections open, instead of a new one for each of the app's many files
+
     def log_message(self, *args):
         pass
 
 
-server = http.server.ThreadingHTTPServer(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 128  # with the usual 5, the browser is refused when it asks for many files at once
+
+
+server = Server(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
 with sync_playwright() as playwright:

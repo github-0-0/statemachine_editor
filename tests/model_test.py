@@ -20,6 +20,8 @@ BROWSER = next((name for name in arguments if not name.startswith("--")), "chrom
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # keeps connections open, instead of a new one for each of the app's many files
+
     def log_message(self, *args):
         pass
 
@@ -103,7 +105,11 @@ HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
 };"""
 NO_STORAGE = "IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); };"
 
-server = http.server.ThreadingHTTPServer(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 128  # with the usual 5, the browser is refused when it asks for many files at once
+
+
+server = Server(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 errors, failures, requests = [], [], []
 
@@ -195,6 +201,22 @@ class Editor:
             }
             return [filled / 10000, edge];
         }""", place)
+
+    def in_view(self, joint):
+        """Whether all of a joint's part is inside the 3D view."""
+        return self.page.evaluate("""async (joint) => {
+            const { loadedRobot, previewCamera } = await import('./src/views/preview-view.js');
+            const { Box3, Vector3 } = await import('./vendor/three/three.module.js');
+            const { min, max } = new Box3().setFromObject(loadedRobot().parts.get(joint).node);
+            return [min.x, max.x].every((x) => [min.y, max.y].every((y) => [min.z, max.z].every((z) =>
+                new Vector3(x, y, z).project(previewCamera()).toArray().every((n) => Math.abs(n) <= 1))));
+        }""", joint)
+
+    def camera(self):
+        return self.page.evaluate("""async () => {
+            const camera = (await import('./src/views/preview-view.js')).previewCamera();
+            return [...camera.position.toArray(), ...camera.quaternion.toArray(), camera.near, camera.far].map((n) => Number(n.toFixed(6)));
+        }""")
 
     def colors(self):
         return {name: color for name, (_, color) in self.parts().items()}
@@ -441,6 +463,118 @@ with sync_playwright() as playwright:
         full.at(arm=(0, 1.05, 0))
 
     check("full storage", storage_full)
+
+    def unlimited_travel():
+        """The camera backs away for a part without limits, and only then."""
+        lift = {key: value for key, value in JOINTS[0].items() if key != "limits"}
+        free = Editor(browser)
+        free.tab("preview3d")
+        free.load(joints=[lift, *JOINTS[1:]])
+        free.link("LIFT", "elevator")
+        free.page.select_option("#previewStatePicker select", "")
+
+        def offset(value):
+            box = free.page.locator("#previewSetup .subsystem").first.locator("label:has-text('Offset') input")
+            box.fill(str(value))
+            box.blur()
+            free.at(elevator=(0, 0.4 + value, 0))
+
+        offset(0)
+        usual = free.camera()
+        for value in (20, -300, 5000):
+            offset(value)
+            assert free.in_view("elevator"), f"the part is out of view at {value} m"
+            assert free.in_view("roller"), f"the rest of the robot is out of view at {value} m"
+        offset(0)
+        assert free.camera() == usual, "the usual view did not come back"
+
+        view = free.page.locator("#preview3dView canvas").bounding_box()
+        x, y = view["x"] + view["width"] / 2, view["y"] + view["height"] / 2
+        free.page.mouse.move(x, y)
+        free.page.mouse.down()
+        free.page.mouse.move(x + 150, y + 40, steps=4)
+        free.page.mouse.up()
+        turned = free.camera()
+        assert turned != usual, "dragging did not turn the view"
+        offset(0.05)
+        assert free.camera() == turned, "a small change turned the view back"
+        offset(0)
+
+        # Where the parts leave the sphere that the usual view is made for.
+        border = free.page.evaluate("""async () => {
+            const { loadedRobot, previewCamera } = await import('./src/views/preview-view.js');
+            const { Box3, Sphere, Vector3 } = await import('./vendor/three/three.module.js');
+            const { root, box } = loadedRobot();
+            const { center, radius } = box.getBoundingSphere(new Sphere());
+            const { min, max } = new Box3().setFromObject(root);
+            const farthest = (up) => new Vector3(max.x, max.y + up, max.z).sub(center).max(center.clone().sub(min)).length();
+            let up = 0;
+            while (farthest(up) <= radius) up += 0.001;
+            return up;
+        }""")
+        offset(border - 0.025)
+        free.page.mouse.move(x, y)
+        free.page.mouse.wheel(0, 120)
+        until(lambda: free.camera() != turned, "the wheel did not zoom")
+        until(lambda: free.camera() == free.camera(), "zooming did not stop")
+        zoomed = free.camera()
+        offset(border + 0.025)
+        assert free.in_view("elevator") and free.in_view("arm"), "a small change moved a part out of view"
+        assert free.camera() == zoomed, "a change of 5 cm lost the zoom"
+        offset(0)
+        assert free.camera() == zoomed, "going back 5 cm lost the zoom"
+
+        free.tab("hardware")
+        free.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
+        free.at(elevator=(0, 0.9, 0))
+        setpoint = free.page.locator("#hwDetailPane .substate-editor-row").first.locator("[data-param=setpoint] input")
+        setpoint.fill("0")
+        free.at(elevator=(0, 0.4, 0))
+        usual = free.camera()
+        setpoint.fill("30")
+        free.at(elevator=(0, 30.4, 0))
+        assert free.in_view("elevator") and free.in_view("roller"), "the subsystem editor lost the part"
+        setpoint.fill("0")
+        free.at(elevator=(0, 0.4, 0))
+        assert free.camera() == usual, "the usual view did not come back in the subsystem editor"
+
+    check("unlimited travel", unlimited_travel)
+
+    def unchanged_fields():
+        """Leaving a 3D setup field empty or as it was is not an edit."""
+        plain = Editor(browser)
+        plain.tab("saves")
+        plain.page.click("#saveProjectBtn")
+        plain.tab("preview3d")
+
+        def box(label):
+            return plain.page.locator("#previewSetup .subsystem").nth(2).locator(f"label:has-text('{label}') input")
+
+        def enter(label, value):
+            box(label).fill(value)
+            box(label).blur()
+
+        saved = plain.snapshot()
+        enter("Offset", "5")
+        assert plain.snapshot() != saved, "the offset is not stored"
+        plain.page.click("#undoBtn")
+        before = plain.project_state()
+        assert before == [saved, False, True, False], f"undoing did not give a saved project: {before[1:]}"
+        for label, value in (("Scale", "1"), ("Offset", "0")):
+            enter(label, "")
+            assert plain.project_state() == before, f"emptying {label} changed the project or its history"
+            assert box(label).input_value() == value, f"{label} does not show its value again"
+            box(label).dispatch_event("change")
+            assert plain.project_state() == before, f"confirming {label} changed the project or its history"
+        plain.page.click("#redoBtn")
+        enter("Offset", "3")
+        kept = plain.project_state()
+        enter("Offset", "")
+        assert plain.project_state() == kept and box("Offset").input_value() == "3", "a stored value was not kept"
+        enter("Offset", "0")
+        assert plain.snapshot() == saved, "going back to the default left something behind"
+
+    check("unchanged fields", unchanged_fields)
 
     def clear_banner(target):
         """So that an earlier message cannot pass for a new one."""
