@@ -12,7 +12,7 @@
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/saved-projects.js` | Projects saved in this browser, and backups of unreadable ones |
-| `src/graph/` | Nodes, arrows, NOT blocks, dragging, selection, viewport |
+| `src/graph/` | Nodes, arrows, connecting, NOT blocks, dragging, selection, viewport |
 | `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
 | `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.js` | Reads a `.glb` and moves its parts, works without WebGL |
@@ -32,6 +32,14 @@
 
 Entities are frozen. Change them with `store.update(id, fields)`. A node keeps only an entity ID.
 Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
+
+### Connecting nodes
+
+`connect.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.
+
+- The first click of a double-click can finish an arrow. `takeBackClicks()` removes it and calls `changed({ replaces: arrow })`. The new snapshot then takes the place of the one from `changed({ edit: arrow })`, so the double-click is one undo step. After any other edit in between, it is a normal undo step.
+- Double-clicks on a node count only if both presses were plain clicks (`isDoubleClick()`). The browser also reports them after a drag.
+- When A→B and B→A both exist, each arrow knows the other as `reverse`, and one of them is drawn around both nodes (`getLane()`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
 
 ### Redrawing
 

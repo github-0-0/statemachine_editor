@@ -7,17 +7,11 @@ import { SPAWN_JITTER, clamp, getVisibleBoardBox } from "./viewport.js";
 import { selection, makeItemDraggable } from "./selection.js";
 import { Arrow, updateArrowsForNodes } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
+import { cancelConnecting, clickNode, isDoubleClick, setupHandle, takeBackClicks, waitingNode } from "./connect.js";
 
 const isRenaming = ({ el }) => Boolean(el.querySelector(".inline-rename-row"));
 
 export class Node {
-    static draftNodeId = null; // the pulsing node, waiting for the other end of an arrow
-
-    static cancelDraft() {
-        graphObjects.get(Node.draftNodeId)?.el.classList.remove("pulse");
-        Node.draftNodeId = null;
-    }
-
     // With a position, the caller must measure the node, together with any others it adds.
     constructor(data, position = null, id = null) {
         this.entityId = data.id;
@@ -53,11 +47,8 @@ export class Node {
         this.notSide = side || null;
         if (!this.notSide) return;
 
+        // The node handles a double-click on its tab, which toggles NOT like one on the node itself.
         const tab = NotBlock.createTab(this.notSide);
-        tab.addEventListener("dblclick", (e) => {
-            e.stopPropagation();
-            this.setNot(null);
-        });
         tab.addEventListener("contextmenu", (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -104,7 +95,8 @@ export class Node {
     // Writes everything, then reads everything, then writes again, so the browser lays the board out once.
     static refreshLabels(nodes = [...graphObjects.values()].filter((object) => object instanceof Node)) {
         nodes = nodes.filter((node) => !isRenaming(node)); // the rename field would be measured too
-        for (const { el, name } of nodes) {
+        for (const { el, name, handle } of nodes) {
+            handle.setAttribute("aria-label", `Connect ${name}`);
             el.querySelector(".node-label").textContent = name;
             el.style.width = "max-content";
         }
@@ -139,17 +131,6 @@ export class Node {
         this.el.style.top = `${y}px`;
     }
 
-    static canConnect(sourceNode, targetNode) {
-        if (sourceNode.id === targetNode.id) return false;
-        const srcType = sourceNode.data.type;
-        const dstType = targetNode.data.type;
-
-        if (srcType === "state" && dstType === "state") return false;
-        return ![...graphObjects.values()].some((object) =>
-            object instanceof Arrow &&
-            object.startNodeId === sourceNode.id && object.endNodeId === targetNode.id);
-    }
-
     createElement(className) {
         this.el = cloneTemplate("tpl-node").firstElementChild;
         this.el.classList.add(...className.split(/\s+/));
@@ -159,23 +140,15 @@ export class Node {
 
         board.appendChild(this.el);
 
-        // Without a modifier, a click starts or finishes an edge
-        makeItemDraggable(this, () => {
-            const source = graphObjects.get(Node.draftNodeId);
-            Node.cancelDraft();
-            if (!source) {
-                Node.draftNodeId = this.id;
-                this.el.classList.add("pulse");
-            } else if (Node.canConnect(source, this)) {
-                const arrow = new Arrow(source.id, [], this.id);
-                changed();
-                arrow.drawArrow();
-            }
-        });
+        this.handle = this.el.querySelector(".connect-handle");
+        setupHandle(this);
+        makeItemDraggable(this, (e) => clickNode(this, e));
 
         // Double-click a Trigger node on the board to toggle its NOT tab
         this.el.addEventListener("dblclick", (e) => {
             e.stopPropagation();
+            if (!isDoubleClick(this)) return;
+            takeBackClicks();
             if (this.data.type === "trigger") {
                 this.setNot(this.isInverted ? null : "left");
             } else {
@@ -191,7 +164,7 @@ export class Node {
 
     remove() {
         changed();
-        if (Node.draftNodeId === this.id) Node.cancelDraft();
+        if (waitingNode() === this) cancelConnecting();
         selection.delete(this);
 
         for (const object of [...graphObjects.values()]) {

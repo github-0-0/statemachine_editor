@@ -101,6 +101,7 @@ function edgeFields(arrow) {
         element("h3", "Edge"),
         element("p", `From ${nameOf(arrow.startNodeId)} to ${nameOf(arrow.endNodeId)}`),
         element("p", `Waypoints: ${arrow.waypoints.length}. Click the selected edge to add one.`, "inspector-hint"),
+        ...(arrow.getLane().length ? [element("p", "Drawn around both nodes, because another edge goes the other way.", "inspector-hint")] : []),
         button("Delete edge", "Delete this edge", () => graphObjects.get(arrow.id)?.remove()),
     ];
 }

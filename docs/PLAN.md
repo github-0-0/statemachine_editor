@@ -132,7 +132,7 @@ One graph for auto and teleop: the graph waits for a decision or a request, and 
 
 The aim is ergonomics: fewer clicks, less travel, and nothing changed by accident. The numbers were measured before the work.
 
-- [ ] **1. Connecting nodes:** a click only selects. Arrows start from a small handle and can be chained from node to node. Two-way arrows are drawn apart, which changes how existing drawings look. Double-clicking a trigger while an arrow waits must not create an arrow. Before: 4 clicks per transition, and clicking two nodes just to look at them connected them.
+- [x] **1. Connecting nodes:** a click only selects. Arrows start from a small handle and can be chained from node to node. Two-way arrows are drawn apart, which changes how existing drawings look. Double-clicking a trigger while an arrow waits must not create an arrow. Before: 4 clicks per transition, and clicking two nodes just to look at them connected them. After: 3 clicks, or 2 per transition in a longer path, or 2 drags.
 - [ ] **2. Adding nodes:** Enter adds, new nodes land in free space, and an empty board shows how to start. Before: 40 clicks and 10 drags for a five-state graph.
 - [ ] **3. Saving:** Ctrl+S anywhere, the project name and an unsaved mark in the header, "New project", and the open project marked in the list. Before: 3 clicks and 2 tab changes.
 - [ ] **4. Room to work:** narrower side panels, one key that hides both, and "fit to screen". Before: the board had 731 of 1366 px.

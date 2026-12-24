@@ -126,6 +126,7 @@
                                         <path d="M0 0L10 5L0 10z"/>
                                     </marker>
                                 </defs>
+                                <path id="waitingEdge"/>
                             </svg>
                         </div>
                     </div>
@@ -249,7 +250,7 @@
         </dialog>
 
         <template id="tpl-node">
-            <div class="node board-node-base"><span class="node-label"></span></div>
+            <div class="node board-node-base"><span class="node-label"></span><button type="button" class="connect-handle" title="Drag to another node to connect it. Or click, then click the next nodes one by one."></button></div>
         </template>
 
         <template id="tpl-inline-rename">

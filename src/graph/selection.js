@@ -2,6 +2,7 @@ import { changed } from "../core/changes.js";
 import { board, graphObjects, keepOnBoard, snap } from "./board.js";
 import { IS_MAC, clamp, clientToBoard, getBoardBox } from "./viewport.js";
 import { makeDraggable } from "./drag.js";
+import { cancelConnecting } from "./connect.js";
 import { Arrow } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
 import { Node } from "./node.js";
@@ -38,10 +39,10 @@ function restoreSelection(items) {
     for (const { id } of items) if (graphObjects.has(id)) setSelected(graphObjects.get(id), true);
 }
 
-// Also cancels an arrow waiting for its second node. Clicking another node must not
+// Also cancels an arrow waiting for its next node. Clicking another node must not
 // use this, because that click finishes the arrow.
 export function deselectAll() {
-    Node.cancelDraft();
+    cancelConnecting();
     clearSelection();
 }
 
@@ -163,7 +164,7 @@ export function makeItemDraggable(item, onClick = () => {}) {
             else if (deselectOnRelease) setSelected(item, false);
         },
         onClick(e) {
-            if (!isAdditiveEvent(e)) onClick();
+            if (!isAdditiveEvent(e)) onClick(e);
         },
         onCancel() {
             cancelGroupDrag(drag);

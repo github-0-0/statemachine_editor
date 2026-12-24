@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as store from "../src/core/store.js";
 import { parseProject } from "../src/core/validate.js";
 import { createHistory } from "../src/core/history.js";
+import { changed, onGraphChange } from "../src/core/changes.js";
 import { missingReferences } from "../src/core/references.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "../src/core/registry.js";
 import { MAX_SPIN, UNIT_BASES, jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.js";
@@ -174,6 +175,65 @@ test("history undoes and redoes, ignoring unchanged commits", () => {
     assert.equal(value, "1");
     history.redo();
     assert.equal(value, "2");
+});
+
+test("a commit can take the place of the one before it", () => {
+    let value = "1";
+    let state;
+    const history = createHistory({ serialize: () => value, restore: (next) => { value = next; }, onChange: (next) => { state = next; } });
+    const commit = (next, options) => { value = next; history.commit(options); };
+    const undo = () => { history.undo(); return value; };
+    const redo = () => { history.redo(); return value; };
+    const [edit, other] = [{}, {}];
+    commit("2");
+    commit("3", { edit });
+    history.commit(); // nothing changed, so "3" is still the newest
+    commit("4", { replaces: edit });
+    assert.equal(undo(), "2", "the replaced snapshot can be undone to");
+    assert.equal(redo(), "4");
+
+    // Back to what was there before: no step is left, and what could be redone still can.
+    undo();
+    commit("other", { edit });
+    commit("2", { replaces: edit });
+    assert.deepEqual(state, { canUndo: true, canRedo: true });
+    assert.equal(redo(), "4");
+    undo();
+    assert.equal(undo(), "1");
+    assert.equal(state.canUndo, false);
+
+    // The newest snapshot is of something else, so nothing is replaced.
+    commit("5", { replaces: edit });
+    assert.equal(undo(), "1", "there was nothing to replace");
+    commit("6", { edit });
+    commit("7");
+    commit("8", { replaces: edit });
+    assert.equal(undo(), "7", "another edit was replaced");
+    undo();
+    commit("9", { edit: other });
+    commit("10", { replaces: edit });
+    assert.equal(undo(), "9", "an edit with another name was replaced");
+    undo();
+    redo();
+    commit("11", { replaces: other });
+    assert.equal(undo(), "9", "an edit was replaced after undo and redo");
+});
+
+test("the names of edits survive merging", async () => {
+    const calls = [];
+    const arrow = {};
+    onGraphChange((options) => calls.push(options));
+    changed();
+    changed({ replaces: arrow });
+    changed();
+    await null;
+    changed({ edit: arrow });
+    changed();
+    await null;
+    changed();
+    await null;
+    onGraphChange(() => {});
+    assert.deepEqual(calls, [{ replaces: arrow }, { edit: arrow }, {}]);
 });
 
 test("validation checks nested IDs, config values and trigger parameters", () => {

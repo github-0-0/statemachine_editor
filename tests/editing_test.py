@@ -48,8 +48,13 @@ def missing_entity():
 
 def unfinished_text():
     """Text still being typed survives a redraw."""
-    # Clicking a second node also connects it, which is another undo step.
-    for name, click, steps in (("the board", click_empty_board, 1), ("another node", lambda: node("IDLE").click(), 2)):
+    def connect_and_finish():
+        """The press on the handle saves the text, and the next click connects."""
+        node("WAIT").locator(".connect-handle").click()
+        node("IDLE").click()
+
+    for name, click, steps in (("the board", click_empty_board, 1), ("another node", lambda: node("IDLE").click(), 1),
+                               ("a handle and another node", connect_and_finish, 2)):
         start(TWO_NODES)
         node("WAIT").click()
         before = snapshot()
@@ -345,7 +350,10 @@ def click_after_typing():
         "undo": (edited, leader, "12", lambda: True, lambda: page.locator("#undoBtn"),
                  lambda: arm()["port"] == 5 and leader().input_value() == "5" and page.is_enabled("#redoBtn"), 1),
         "a board node": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
-                         lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE"), lambda: selected() == ["IDLE"], 2),
+                         lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE"), lambda: selected() == ["IDLE"], 1),
+        "a connect handle": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
+                             lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE").locator(".connect-handle"),
+                             lambda: page.locator("#board .pulse").all_text_contents() == ["IDLE"], 1),
         "a list button on the board tab": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
                                            lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: list_button("BUSY", "Delete"),
                                            lambda: item("BUSY") is None and node("BUSY").count() == 0, 2),
@@ -1161,10 +1169,10 @@ def one_confirm_for_two_paths():
         assert offered(param("requestId")) == ["Choose…", "CONFIRM SCORE"], offered(param("requestId"))
         one_step(lambda: param("requestId").select_option(label="CONFIRM SCORE"))
         chain = ("READY", f"WANT {level}", f"CONFIRM {level}", f"SCORE {level}")
-        for first, second in zip(chain, chain[1:]):
-            page.keyboard.press("Escape")
-            node(first).click()
-            node(second).click()
+        node(chain[0]).locator(".connect-handle").click()
+        for name in chain[1:]:
+            one_step(lambda: node(name).click()) if name == chain[-1] else node(name).click()
+        page.keyboard.press("Escape")
 
     def check_all():
         stored = json.loads(snapshot())

@@ -78,6 +78,7 @@ function setZoom(next, anchorX = null, anchorY = null) {
     applyZoom();
     viewport.scrollLeft = boardX * zoom - offsetX;
     viewport.scrollTop = boardY * zoom - offsetY;
+    viewport.dispatchEvent(new Event("boardzoom"));
 }
 
 function stepZoom(direction) {

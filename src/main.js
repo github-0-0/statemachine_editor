@@ -83,8 +83,8 @@ function redrawViews() {
     renderLists();
     renderDetails();
 }
-onGraphChange(() => {
-    history.commit();
+onGraphChange((options) => {
+    history.commit(options);
     afterPress(redrawViews);
 });
 renderDetails();

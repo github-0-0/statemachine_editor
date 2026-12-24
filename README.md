@@ -17,22 +17,27 @@ Then open http://localhost:8000/idx.html.
 
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions and requests](#decisions-and-requests) here too.
 2. In **FSM Editor**, add states and triggers.
-3. Connect two nodes by clicking one, then the other. One of them must be a trigger.
+3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
 4. Select a state to assign substates, or a trigger to set its parameters.
 5. In **Saves & Export**, save in the browser or export a `.mono.json` file.
 6. In **3D Preview**, choose a state to see how the robot stands in it.
 
 | Action | How |
 |---|---|
+| Connect a path | Click the dot of the first node, then each next node. Press Escape or click the empty board to stop |
+| Connect two nodes | Drag from the dot of one to the other |
+| Connect with the keyboard | Tab to a dot and press Enter, then do the same on the next one |
 | Select several | Drag on empty board, or Shift-click or Ctrl-click (Cmd on Mac) |
 | Rename | Double-click a state, or select a state or trigger and press F2 |
 | Toggle NOT | Double-click a trigger, or drag a NOT block onto it |
 | Remove NOT | Double-click or right-click the NOT tab |
 | Add a waypoint | Click an edge to select it, then click it again |
 | Remove from board | Delete or Backspace, or right-click a node, edge or waypoint |
-| Cancel a drag or box selection | Escape |
+| Cancel a drag, box selection or waiting arrow | Escape |
 | Undo / redo | Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z |
 | Zoom | Zoom buttons, or Ctrl/Cmd + mouse wheel |
+
+When two nodes are connected both ways, one of the arrows is drawn around them, so both can be seen. If you give that arrow a waypoint, it keeps its route and gets the corners as waypoints too.
 
 Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it.
 

@@ -21,7 +21,8 @@ LINKED = json.loads(project(("IDLE", "state", 100, 100), ("AT L4", "trigger", 10
     {"id": "want", "kind": "trigger", "name": "WANT", "source": "template", "templateId": "decision_is",
      "params": {"decisionId": "level", "optionId": "l3"}},
     {"id": "spare", "kind": "state", "name": "SPARE", "assignments": {"gone": "gone"}}]))
-LINKED["nodes"].append({"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
+# Before the state below it, because Tab reaches the nodes in the order of the project.
+LINKED["nodes"].insert(2, {"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
 LINKED["nodes"][1]["notSide"] = "left"
 LINKED["notBlocks"] = [{"id": "not", "position": [400, 100]}]
 LINKED = json.dumps(LINKED)
@@ -262,6 +263,7 @@ def keyboard():
     node("IDLE").click()
     names = walk("fsm")
     assert "theme-toggle" in names and "style-toggle" in names, "Tab does not reach the switches"
+    assert {f"Connect {name}" for name in ("IDLE", "AT L4", "WANT", "SCORE")} <= {*names}, "Tab does not reach every handle"
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     assert "expandLeftTab" in walk("collapsed"), "Tab does not reach a collapsed side"
@@ -274,6 +276,41 @@ def keyboard():
             page.click(f"[data-key={key}] .hw-item-name")
             assert last in " ".join(walk(key)), f"Tab does not reach '{last}'"
     assert not problems, "; ".join(problems[:6])
+
+
+def connect_by_keyboard():
+    """Enter and Space start an arrow, finish it and go on, without a pointer."""
+    start(project(("IDLE", "state", 100, 100), ("SEEN", "trigger", 100, 300), ("DONE", "state", 100, 500)))
+    handle = lambda name: page.get_by_role("button", name=f"Connect {name}", exact=True)
+    waiting = lambda: page.locator("#board .pulse").all_text_contents()
+    ends = lambda: [(a["startNodeId"], a["endNodeId"]) for a in json.loads(snapshot())["arrows"]]
+    handle("IDLE").focus()
+    before = snapshot()
+    page.keyboard.press("Enter")
+    assert waiting() == ["IDLE"] and handle("IDLE").get_attribute("aria-pressed") == "true", "Enter does not start an arrow"
+    assert not page.locator("#waitingEdge").get_attribute("d"), "a line runs to a pointer that was not used"
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    assert ends() == [("node-1", "node-2")] and waiting() == ["SEEN"], f"Enter does not finish it: {ends()}, {waiting()}"
+    page.keyboard.press("Tab")
+    page.keyboard.press("Space")
+    assert ends() == [("node-1", "node-2"), ("node-2", "node-3")] and waiting() == ["DONE"], f"Space does not finish it: {ends()}, {waiting()}"
+    page.keyboard.press("Space")
+    assert not waiting() and handle("DONE").get_attribute("aria-pressed") is None, "the node it waits at does not end it"
+    page.keyboard.press("Enter")
+    page.keyboard.press("Escape")
+    assert not waiting() and len(ends()) == 2, "Escape does not end it"
+    for key in ("Enter", "Space"):
+        for expected in (["DONE"], []):
+            for _ in range(4):  # held down, so the key repeats
+                page.keyboard.down(key)
+            page.keyboard.up(key)
+            assert waiting() == expected, f"holding {key} gives {waiting()}, not {expected}"
+    for left in (1, 0):
+        page.keyboard.press("ControlOrMeta+z")
+        assert len(ends()) == left, "each arrow is not one undo step"
+        assert page.evaluate("document.activeElement.ariaLabel") == "Connect DONE", "undo moved the focus"
+    assert snapshot() == before, "something is left after undo"
 
 
 def switches():
@@ -312,13 +349,13 @@ def names_of_controls():
 
     start_tall()
     node("IDLE").click()
-    check("Rename IDLE", "Delete IDLE", "Rename AT L4", "Add SPARE to board", "Add state", "Add template trigger", "Add NOT block",
+    check("Connect IDLE", "Connect AT L4", "Rename IDLE", "Delete IDLE", "Rename AT L4", "Add SPARE to board", "Add state", "Add template trigger", "Add NOT block",
           "State name", "Trigger preset", "Trigger name", "Toggle dark mode")
     page.click("#statesList button[title=Rename]")
     check("New name for IDLE", "Save new name", "Cancel renaming")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
-    check("Rename READY", "Delete READY")
+    check("Rename READY", "Delete READY", "Connect READY")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     check("Rename ARM", "Delete BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
@@ -383,7 +420,7 @@ def reduced_motion():
     start(TWO_NODES)
     page.emulate_media(reduced_motion="reduce")
     before = node("IDLE").evaluate("el => getComputedStyle(el).filter")
-    node("IDLE").click()
+    node("IDLE").locator(".connect-handle").click()
     style = node("IDLE").evaluate("el => { const { animationName, filter } = getComputedStyle(el); return [animationName, filter]; }")
     assert style[0] == "none", "a waiting node still pulses"
     assert style[1] != before, "a waiting node does not look different"
@@ -443,6 +480,7 @@ def narrow_hardware():
 run([
     ("readable text", readable),
     ("keyboard", keyboard),
+    ("connecting by keyboard", connect_by_keyboard),
     ("switches", switches),
     ("names of controls", names_of_controls),
     ("headings and title", headings),
