@@ -1,6 +1,6 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
-// "sensor" and "subsystem" params hold an entity ID. Limits are { min, max, integer, notZero }, or for a
-// sensor the device types that fit.
+// "sensor", "subsystem", "decision" and "request" params hold an entity ID. An "option" param holds the ID of an
+// option of the decision in decisionId. Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
 const NOT_NEGATIVE = { min: 0 };
 
 // Names, defaults and units follow the Phoenix 6 26.3.1 control requests.
@@ -48,6 +48,9 @@ export const TRIGGER_TEMPLATES = {
     vision_aligned: { label: "Vision aligned", params: [
         ["sensorId", "Camera", "sensor", "", ["VISION"]], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
         ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
+    decision_is: { label: "Decision is", params: [
+        ["decisionId", "Decision", "decision", ""], ["optionId", "Option", "option", ""]] },
+    requested: { label: "Requested", params: [["requestId", "Request", "request", ""]] },
 };
 
 export const inRange = (value, { min = -Infinity, max = Infinity, integer = false, notZero = false } = {}) =>

@@ -16,7 +16,12 @@ LINKED = json.loads(project(("IDLE", "state", 100, 100), ("AT L4", "trigger", 10
      "followers": [{"id": "f", "name": "F1", "port": 1, "canBus": "rio", "motorAlignment": "Aligned"}]},  # a conflict
     {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 3, "deviceType": "DIO_DIGITAL_INPUT"},
     {"id": "camera", "kind": "sensor", "name": "CAMERA", "port": 0, "deviceType": "VISION"},
+    {"id": "level", "kind": "decision", "name": "LEVEL", "options": [{"id": "l3", "name": "L3"}], "defaultOptionId": "gone"},
+    {"id": "score", "kind": "request", "name": "SCORE", "remember": True},
+    {"id": "want", "kind": "trigger", "name": "WANT", "source": "template", "templateId": "decision_is",
+     "params": {"decisionId": "level", "optionId": "l3"}},
     {"id": "spare", "kind": "state", "name": "SPARE", "assignments": {"gone": "gone"}}]))
+LINKED["nodes"].append({"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
 LINKED["nodes"][1]["notSide"] = "left"
 LINKED["notBlocks"] = [{"id": "not", "position": [400, 100]}]
 LINKED = json.dumps(LINKED)
@@ -144,6 +149,9 @@ def readable():
     click_empty_board()
     node("AT L4").click()
     measure("a selected trigger", "#rightSide")
+    click_empty_board()
+    node("WANT").click()
+    measure("a trigger with a decision", "#rightSide")
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     measure("a collapsed side", "#leftSide")
@@ -152,11 +160,18 @@ def readable():
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     measure("hardware")
     for name, root in (("open item", ".hw-list-item.active"), ("item", ".hw-list-item:not(.active)"), ("item's button", ".hw-list-item.active button"),
-                       ("add button", "#hwAddSubsystemBtn"), ("sensor button", "#hwAddSensorBtn"), ("substate button", ".substate-editor-row button")):
+                       ("add button", "#hwAddSubsystemBtn"), ("sensor button", "#hwAddSensorBtn"), ("input button", "#hwAddInputBtn"), ("substate button", ".substate-editor-row button")):
         page.locator(root).first.hover()
         measure(f"{name} under the pointer", root)
     page.click(".hw-list-item:has-text('CAMERA') .hw-item-name")
     measure("a camera", "#hwDetailPane")
+    for name, controls in (("LEVEL", "button, input, select"), ("SCORE", "label")):
+        page.click(f".hw-list-item:has-text('{name}') .hw-item-name")
+        measure(f"{name} in the list", "#hwInputsList")
+        measure(f"the editor of {name}", "#hwDetailPane")
+        for control in page.locator("#hwDetailPane").locator(controls).all():
+            control.hover()
+            measure(f"the editor of {name} under the pointer", "#hwDetailPane")
     tab("preview3d")
     measure("the 3D tab", "#preview3dView")
     save_as("robot")
@@ -255,6 +270,9 @@ def keyboard():
             save_as("robot")
         tab(view)
         assert len(walk(view)) > 8, f"only a few stops in {view}"
+        for key, last in (("level", "⚠ Deleted option"), ("score", "Remember early press")) if view == "hardware" else ():
+            page.click(f"[data-key={key}] .hw-item-name")
+            assert last in " ".join(walk(key)), f"Tab does not reach '{last}'"
     assert not problems, "; ".join(problems[:6])
 
 
@@ -304,7 +322,12 @@ def names_of_controls():
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     check("Rename ARM", "Delete BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
-          "Name of S1", "Template of S1", "Delete S1", "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0")
+          "Name of S1", "Template of S1", "Delete S1", "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0",
+          "Decision or request", "New decision or request name", "Rename decision LEVEL", "Delete request SCORE")
+    page.click("[data-key=level] .hw-item-name")
+    check("Name of L3", "Delete L3", "+ Add option", "Starting option")
+    page.click("[data-key=score] .hw-item-name")
+    check("Remember early press")
     tab("preview3d")
     check()
     assert page.locator("#preview3dView").get_by_role("img", name="3D preview").count() == 1, "the 3D view has no role"
@@ -322,7 +345,7 @@ def headings():
     """Every section has a heading, and the page title shows the project and unsaved changes."""
     start()
     for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("saves", {"Saved in This Browser"}),
-                           ("hardware", {"SUBSYSTEMS (TalonFxSubsystem)", "SENSORS (NON-SUBSYSTEM)"}), ("preview3d", {"Robot model"})):
+                           ("hardware", {"SUBSYSTEMS (TalonFxSubsystem)", "SENSORS (NON-SUBSYSTEM)", "Driver & Auto Inputs"}), ("preview3d", {"Robot model"})):
         tab(view)
         found = {text.strip().lower() for text in page.locator("h1:visible, h2:visible").all_text_contents()}
         missing = {text for text in expected if text.lower() not in found}
@@ -372,14 +395,23 @@ def reduced_motion():
 
 def long_names():
     """A long name without spaces leaves the inspector's dropdowns usable."""
-    start(project(("IDLE", "state", 100, 100), items=[{**SUBSYSTEM, "name": LONG_NAME}]))
+    start(project(("IDLE", "state", 100, 100), items=[{**SUBSYSTEM, "name": LONG_NAME},
+        {"id": "level", "kind": "decision", "name": LONG_NAME * 2, "options": [{"id": "l3", "name": LONG_NAME * 2}]},
+        {"id": "score", "kind": "request", "name": LONG_NAME * 2},
+        *({"id": f"ask{i}", "kind": "trigger", "name": f"{i}{LONG_NAME * 3}", "source": "template", "templateId": "requested",
+           "params": {"requestId": "score"}} for i in range(3))]))
     node("IDLE").click()
     dropdown = page.locator("#inspectorContent select")
     side, box = page.locator("#inspectorContent").bounding_box(), dropdown.bounding_box()
     assert box["width"] >= 100 and box["x"] + box["width"] <= side["x"] + side["width"], f"the dropdown is at {box}"
+    fits = lambda area: page.locator(area).evaluate("el => el.scrollWidth <= el.clientWidth")
     for view, area in (("fsm", "#inspectorContent"), ("hardware", "#hwDetailPane .hw-column >> nth=0"), ("preview3d", "#previewSetup")):
         tab(view)
-        assert page.locator(area).evaluate("el => el.scrollWidth <= el.clientWidth"), f"{view} must be scrolled sideways"
+        assert fits(area), f"{view} must be scrolled sideways"
+    tab("hardware")
+    for key in ("level", "score"):
+        page.click(f"[data-key={key}] .hw-item-name")
+        assert fits("#hwDetailPane .hw-column") and fits(".hw-sidebar"), f"{key} must be scrolled sideways"
     tab("fsm")
     dropdown.select_option(label="S1")
     assert item("IDLE")["assignments"] == {"arm": "s1"}, "choosing a substate does not work"

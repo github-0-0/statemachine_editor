@@ -498,6 +498,19 @@ with sync_playwright() as playwright:
     check("rename and delete saves", rename_and_delete)
     check("layout after loading", loaded_layout)
 
+    def add_and_inspect(template, name, params):
+        page.select_option("#triggerTemplateSelect", template)
+        page.click("#spawnTriggerTemplateBtn")
+        page.keyboard.press("Escape")
+        node(name).click()
+        assert page.inner_text("#inspectorContent h3") == name, "the inspector does not show it"
+        shown = page.locator("#inspectorContent [data-param]").evaluate_all("rows => rows.map((row) => row.dataset.param)")
+        assert shown == params, shown
+
+    tab("fsm")
+    step("add decision trigger", lambda: add_and_inspect("decision_is", "DECISION IS", ["decisionId", "optionId"]))
+    step("add request trigger", lambda: add_and_inspect("requested", "REQUESTED", ["requestId"]))
+
     browser.close()
 server.shutdown()
 

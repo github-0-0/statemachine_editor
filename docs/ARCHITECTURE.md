@@ -61,6 +61,8 @@ Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
 | `trigger` | `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config`, `visualization` |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
+| `decision` | `options`: list of `{ id, name }`, and `defaultOptionId`, the starting option (absent or empty: none) |
+| `request` | `remember`: keep an early press. Missing in a file means `true`, which `store.js` fills in |
 
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`).
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
@@ -72,6 +74,24 @@ A project is validated in full before the board is replaced. Links to deleted en
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.
 Files with more than 100 nested levels are refused, because copying them would overflow the stack.
 Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).
+
+### Decisions and requests
+
+A decision is a choice between options, such as TARGET LEVEL with L3 and L4. A request is a one-time signal, such as CONFIRM SCORE.
+Neither has a board node, and each kind has its own set of names. Triggers use them through the templates `decision_is` (`decisionId`, `optionId`) and `requested` (`requestId`), so several triggers can share one.
+The editor only stores and documents them. The robot code follows these rules:
+
+- A decision keeps its value until it is set again. It starts at its starting option, or unset.
+- A request counts only if the current state has an arrow that uses it. Otherwise it is ignored.
+- With `remember` on, a request that arrives early stays pending until the rest of that transition is true. With it off, it counts only at the moment it arrives.
+- A pending request is cleared when it is used, when the robot leaves the state, when any decision changes, and on a mode change or disable.
+- When both arrive in the same cycle, decisions are applied before requests. Otherwise the decision would clear the new request.
+- Buttons and auto routines are bound in robot code, not in the project.
+
+They are listed together under "Driver & Auto Inputs" on the Hardware tab, and `hardware-view.js` draws their editors. An editor names the triggers that use it.
+In the trigger inspector, the options offered are those of the chosen decision. Choosing another decision clears the option in the same edit.
+
+One graph then serves both auto and teleop, because it says only which decision or request it waits for. For example, the L3 and L4 paths each check TARGET LEVEL, and both wait for CONFIRM SCORE. In teleop the driver's buttons set them, and in auto the routine does.
 
 ### Saves in this browser
 
@@ -129,6 +149,6 @@ Each frame computes parts from their rest positions, so errors do not add up. Th
 
 ## Extending
 
-- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. A `sensor` parameter lists the device types that fit.
+- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. A `sensor` parameter lists the device types that fit. A `decision`, `request` or `subsystem` parameter becomes a dropdown of those entities. An `option` parameter belongs to the decision in `decisionId`, so name them `optionId` and `decisionId`.
 - **Substate template:** add an entry to `SUBSTATE_TEMPLATES`. Its `params` become fields, with limits.
 - **TalonFX setting:** add `[name, default, options or limits]` to `TALON_FX_CONFIG_SCHEMA`.

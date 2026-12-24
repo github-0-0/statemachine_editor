@@ -1,4 +1,4 @@
-// Detail cards for motors, followers, TalonFX settings and sensors.
+// Detail cards for motors, followers, TalonFX settings, sensors, decisions and requests.
 import * as store from "../core/store.js";
 import { changed } from "../core/changes.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.js";
@@ -12,10 +12,10 @@ const openGroups = new Set(); // stays open across re-renders
 let copiedConfig = null;
 let selectedId = null;
 
-// The subsystem or sensor being edited. Falls back to the first one.
+// The subsystem, sensor, decision or request being edited. Falls back to the first one, hardware before the others.
 export function selectedHardware() {
-    const hardware = store.list("subsystem", "sensor");
-    return hardware.find((entity) => entity.id === selectedId) ?? hardware[0];
+    const entities = [...store.list("subsystem", "sensor"), ...store.list("decision", "request")];
+    return entities.find((entity) => entity.id === selectedId) ?? entities[0];
 }
 
 export function selectHardware(id) {
@@ -23,16 +23,16 @@ export function selectHardware(id) {
     changed(); // redraws; selecting is not an undo step
 }
 
-// The name of a follower or substate. `list` is the field of the subsystem that it is in.
-export function nameInput(subsystemId, list, { id, name: value }) {
+// The name of a follower, substate or option. `list` is the field of the subsystem or decision that it is in.
+export function nameInput(entityId, list, { id, name: value }) {
     const input = textInput(value, (text) => {
         const name = text.toUpperCase();
         if (!name) return false;
-        if (store.get(subsystemId)?.[list]?.some((item) => item.id !== id && item.name === name)) {
+        if (store.get(entityId)?.[list]?.some((item) => item.id !== id && item.name === name)) {
             showBanner(`"${name}" already exists.`);
             return false;
         }
-        store.editItem(subsystemId, list, id, (item) => ({ ...item, name }));
+        store.editItem(entityId, list, id, (item) => ({ ...item, name }));
         clearError();
     });
     input.classList.add("hw-name-input");
@@ -45,13 +45,20 @@ export function buttonRow(...buttons) {
     return row;
 }
 
-// A boxed follower or substate: a header line, then one line per field.
-export function editorRow(header, fields) {
+// A boxed follower, substate or option: a header line, then one line per field.
+export function editorRow(header, fields = []) {
     const box = element("div", "", "substate-editor-row");
     const top = element("div", "", "leftright");
     top.append(...header);
     box.append(top, ...fields);
     return box;
+}
+
+// Keeps a link to something deleted, or to a sensor that does not fit, visible in its dropdown.
+export function withLinked(options, value, kind) {
+    if (!value || options.some(([id]) => id === value)) return options;
+    const entity = store.get(value);
+    return [...options, [value, entity?.kind === kind ? `⚠ ${entity.name} does not fit` : `⚠ Deleted ${kind}`]];
 }
 
 function followerRows(subsystem) {
@@ -158,4 +165,42 @@ export function sensorCard(sensor) {
         card.append(field("CAN bus", textInput(sensor.canBus ?? "rio", (canBus) => set({ canBus }))));
     }
     return card;
+}
+
+// The editor of a decision or request, which robot code sets.
+function inputCard(entity, ...content) {
+    const card = element("div", "", "input-block glass no-active");
+    const users = store.list("trigger").filter(({ params }) => params?.[`${entity.kind}Id`] === entity.id).map(({ name }) => name);
+    card.append(
+        element("h3", entity.name),
+        element("p", "Robot code sets this, from a button or the auto routine.", "inspector-hint"),
+        ...content,
+        element("p", users.length ? `Used by: ${users.join(", ")}` : "No trigger uses this yet.", "inspector-hint"),
+    );
+    return card;
+}
+
+export function decisionCard(decision) {
+    const options = decision.options ?? [];
+    const rows = options.map((option) => keyed(option.id, editorRow([
+        nameInput(decision.id, "options", option),
+        named(`Delete ${option.name}`, button("×", "Delete option", () => store.editItem(decision.id, "options", option.id, () => null))),
+    ])));
+    const add = button("+ Add option", "Add an option", () => {
+        store.edit(decision.id, ({ options: current = [] }) => ({ options: [...current, {
+            id: crypto.randomUUID(), name: store.freeName("OPTION", current.map((o) => o.name)),
+        }] }));
+        clearError();
+    });
+    const starting = withLinked([["", "None"], ...options.map(({ id, name }) => [id, name])], decision.defaultOptionId, "option");
+    return inputCard(decision, ...rows, buttonRow(add), field("Starting option", select(starting, decision.defaultOptionId,
+        (id) => store.edit(decision.id, () => ({ defaultOptionId: id || undefined })))));
+}
+
+export function requestCard(request) {
+    return inputCard(request,
+        field("Remember early press", checkbox(request.remember, (remember) => store.edit(request.id, () => ({ remember })))),
+        element("p", "On: a press in a state that waits for it is kept until the other conditions are true. Changing a decision clears it. "
+            + "Off: a press counts only if they are true at that moment.", "inspector-hint"),
+    );
 }

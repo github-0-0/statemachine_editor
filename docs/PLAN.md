@@ -23,7 +23,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 | `src/preview/` | Joint poses, robot models, 3D scene |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems and sensors, and edits the selected one. The store holds states, triggers, subsystems and sensors by stable ID. Board nodes and references use IDs, never names.
+The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems, sensors, decisions and requests, and edits the selected one. The store holds states, triggers, subsystems, sensors, decisions and requests by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -120,6 +120,26 @@ Rules:
 
 Done when selecting any state shows its pose, editing a position setpoint moves the joint, and the editor still works without WebGL.
 
+## Decisions and requests
+
+One graph for auto and teleop: the graph waits for a decision or a request, and robot code sets them. The rules are in `ARCHITECTURE.md`.
+
+- [x] Data: `decision` and `request` entities, the trigger templates "Decision is" and "Requested", file checks and deleted-link warnings
+- [x] Interface: lists and editors for both, and dropdowns in the trigger inspector
+
+## Quality of life
+
+The aim is ergonomics: fewer clicks, less travel, and nothing changed by accident. The numbers were measured before the work.
+
+- [ ] **1. Connecting nodes:** a click only selects. Arrows start from a small handle and can be chained from node to node. Two-way arrows are drawn apart, which changes how existing drawings look. Double-clicking a trigger while an arrow waits must not create an arrow. Before: 4 clicks per transition, and clicking two nodes just to look at them connected them.
+- [ ] **2. Adding nodes:** Enter adds, new nodes land in free space, and an empty board shows how to start. Before: 40 clicks and 10 drags for a five-state graph.
+- [ ] **3. Saving:** Ctrl+S anywhere, the project name and an unsaved mark in the header, "New project", and the open project marked in the list. Before: 3 clicks and 2 tab changes.
+- [ ] **4. Room to work:** narrower side panels, one key that hides both, and "fit to screen". Before: the board had 731 of 1366 px.
+- [ ] **5. Assigning substates:** one table of states against subsystems, with copying from another state. Before: 55 clicks for 5 states and 5 subsystems.
+- [ ] **6. Finding problems:** warnings on the FSM tab, a click goes to the problem, and errors stay until closed.
+
+If time runs short, drop step 6 first, then step 5. Not included: Java export, simulation, automatic layout, touch support.
+
 ## Phase 5: versioning
 
 - [x] Every project has a format name and version (`monophonic-project`, version 2; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
@@ -136,3 +156,5 @@ The editor was never released before this rewrite, so there are no old saves to 
 5. Interface polish
 6. Phase 5
 7. Phase 4
+8. Decisions and requests
+9. Quality of life

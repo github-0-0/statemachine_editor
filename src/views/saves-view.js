@@ -1,6 +1,7 @@
 import { deselectAll } from "../graph/selection.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, readProjects, textOf, writeProjects } from "../core/saved-projects.js";
+import { KINDS } from "../core/store.js";
 import { serializeGraph, restoreGraph } from "../core/project.js";
 import { parseProject } from "../core/validate.js";
 import { element, named } from "../ui/controls.js";
@@ -64,8 +65,9 @@ function store(projects) {
 function describe(entry) {
     try {
         const { items } = parseProject(textOf(entry));
-        const counts = ["state", "trigger", "subsystem", "sensor"].map((kind) =>
-            `${items.filter((item) => item.kind === kind).length} ${kind}s`);
+        const counts = KINDS.map((kind) => [items.filter((item) => item.kind === kind).length, kind])
+            .filter(([count, kind]) => count || !["decision", "request"].includes(kind))
+            .map(([count, kind]) => `${count} ${kind}s`);
         return [entry.savedAt ? new Date(entry.savedAt).toLocaleString() : "Save date unknown", ...counts].join(" · ");
     } catch {
         return "Unreadable";

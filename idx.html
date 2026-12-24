@@ -172,6 +172,19 @@
                         </div>
                         <div id="hwSensorsList" class="hw-list"></div>
                     </div>
+
+                    <div class="hw-sidebar-block input-block glass no-active">
+                        <h2 class="hw-sidebar-title">DRIVER &amp; AUTO INPUTS</h2>
+                        <div class="hw-add-row">
+                            <select id="hwInputTypeSelect" aria-label="Decision or request">
+                                <option value="decision">Decision</option>
+                                <option value="request">Request</option>
+                            </select>
+                            <input id="hwNewInputName" type="text" aria-label="New decision or request name" placeholder="Optional name">
+                            <button type="button" id="hwAddInputBtn">+ Add Input</button>
+                        </div>
+                        <div id="hwInputsList" class="hw-list"></div>
+                    </div>
                 </aside>
                 <div class="hw-detail-pane" id="hwDetailPane"></div>
             </div>
