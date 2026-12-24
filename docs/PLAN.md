@@ -23,7 +23,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 | `src/preview/` | Joint poses, robot models, 3D scene |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems and sensors, and edits the selected one. The store holds states, triggers, subsystems and sensors by stable ID. Board nodes and references use IDs, never names.
+The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems, sensors, decisions and requests, and edits the selected one. The store holds states, triggers, subsystems, sensors, decisions and requests by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -119,6 +119,13 @@ Rules:
 - The preview never changes the project and adds no undo steps.
 
 Done when selecting any state shows its pose, editing a position setpoint moves the joint, and the editor still works without WebGL.
+
+## Decisions and requests
+
+One graph for auto and teleop: the graph waits for a decision or a request, and robot code sets them. The rules are in `ARCHITECTURE.md`.
+
+- [x] Data: `decision` and `request` entities, the trigger templates "Decision is" and "Requested", file checks and deleted-link warnings
+- [x] Interface: lists and editors for both, and dropdowns in the trigger inspector
 
 ## Phase 5: versioning
 

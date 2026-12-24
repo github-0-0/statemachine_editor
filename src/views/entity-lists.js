@@ -33,7 +33,7 @@ function button(label, title, onClick) {
     return keyed(title, el);
 }
 
-// Clicking a hardware row, or pressing Enter on its name, opens it in the editor.
+// Clicking a row on the Hardware tab, or pressing Enter on its name, opens it in the editor.
 function makeSelectable(el, name, entity) {
     const selected = selectedHardware()?.id === entity.id;
     el.classList.toggle("active", selected);
@@ -53,11 +53,20 @@ function makeSelectable(el, name, entity) {
 
 function row(entity) {
     const el = document.createElement("div");
-    const isHardware = entity.kind === "subsystem" || entity.kind === "sensor";
-    el.className = isHardware ? "hw-list-item" : `${entity.kind} ${entity.kind}s glass form-card-mb`;
+    const isForBoard = entity.kind === "state" || entity.kind === "trigger";
+    const isInput = entity.kind === "decision" || entity.kind === "request";
+    el.className = isForBoard ? `${entity.kind} ${entity.kind}s glass form-card-mb` : "hw-list-item";
     const name = document.createElement("span");
     name.textContent = entity.name;
     el.append(name);
+    if (isInput) {
+        const kind = document.createElement("span");
+        kind.className = "hw-item-kind";
+        kind.textContent = entity.kind;
+        el.append(kind);
+    }
+    // Decisions and requests share a list, and one of each can have the same name.
+    const fullName = isInput ? `${entity.kind} ${entity.name}` : entity.name;
     const missing = missingReferences(entity, store.get);
     if (missing.length) {
         const warning = document.createElement("span");
@@ -66,16 +75,16 @@ function row(entity) {
         warning.title = `Uses ${missing.join(", ")}`;
         el.append(warning);
     }
-    if (isHardware) makeSelectable(el, name, entity);
+    if (!isForBoard) makeSelectable(el, named(fullName, name), entity);
     el.append(
-        named(`Rename ${entity.name}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
+        named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
             store.get(entity.id)?.name, (value) => renameEntity(entity, value)))),
-        named(`Delete ${entity.name}`, button("×", "Delete", () => {
+        named(`Delete ${fullName}`, button("×", "Delete", () => {
             for (const node of nodesOf(entity.id)) node.remove();
             store.remove(entity.id);
         })),
     );
-    if (!isHardware && !nodesOf(entity.id).length) {
+    if (isForBoard && !nodesOf(entity.id).length) {
         const add = named(`Add ${entity.name} to board`, button("==>", "Add to board", () => {
             if (!store.get(entity.id) || nodesOf(entity.id).length) return;
             new Node(store.get(entity.id));
@@ -89,10 +98,13 @@ function row(entity) {
 }
 
 export function renderLists() {
-    const containers = { state: "statesList", trigger: "triggersList", subsystem: "hwSubsystemsList", sensor: "hwSensorsList" };
-    for (const [kind, id] of Object.entries(containers)) redraw(byId(id), "", () => store.list(kind).map(row));
+    const containers = {
+        statesList: ["state"], triggersList: ["trigger"], hwSubsystemsList: ["subsystem"], hwSensorsList: ["sensor"],
+        hwInputsList: ["decision", "request"],
+    };
+    for (const [id, kinds] of Object.entries(containers)) redraw(byId(id), "", () => store.list(...kinds).map(row));
     const problems = [...conflicts().map((conflict) => `Duplicate ${conflict}`), ...strayFollowers()];
-    for (const entity of store.list("state", "trigger")) {
+    for (const entity of store.list("state", "trigger", "decision")) {
         for (const missing of missingReferences(entity, store.get)) problems.push(`${entity.name} uses ${missing}`);
     }
     byId("hwConflictBar").textContent = problems.join(" · ");
@@ -104,18 +116,19 @@ export function setupHardwareAdders() {
     const types = ["DIO_DIGITAL_INPUT", "CANCODER", "PIGEON2", "VISION"];
     byId("hwSensorTypeSelect").replaceChildren(...types.map((type) => new Option(type)));
 
-    function addHardware(kind, inputId, fields) {
+    function addHardware(kind, inputId, fields = {}) {
         const input = byId(inputId);
         const name = input.value.trim().toUpperCase() || store.freeName(kind.toUpperCase(), store.list(kind).map((e) => e.name));
         if (store.isNameTaken(kind, name)) return showBanner(`"${name}" already exists.`);
-        const dio = fields.deviceType === "DIO_DIGITAL_INPUT";
-        const port = nextPort("rio", dio);
-        selectHardware(store.add(kind, { ...fields, name, port }).id);
+        selectHardware(store.add(kind, { ...fields, name }).id);
         input.value = "";
         clearError();
     }
     byId("hwAddSubsystemBtn").addEventListener("click", () =>
-        addHardware("subsystem", "hwNewSubsystemName", { classId: "TalonFxSubsystem" }));
-    byId("hwAddSensorBtn").addEventListener("click", () =>
-        addHardware("sensor", "hwNewSensorName", { deviceType: byId("hwSensorTypeSelect").value }));
+        addHardware("subsystem", "hwNewSubsystemName", { classId: "TalonFxSubsystem", port: nextPort("rio", false) }));
+    byId("hwAddSensorBtn").addEventListener("click", () => {
+        const deviceType = byId("hwSensorTypeSelect").value;
+        addHardware("sensor", "hwNewSensorName", { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT") });
+    });
+    byId("hwAddInputBtn").addEventListener("click", () => addHardware(byId("hwInputTypeSelect").value, "hwNewInputName"));
 }

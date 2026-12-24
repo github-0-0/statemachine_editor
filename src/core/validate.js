@@ -42,7 +42,7 @@ function upgradeSubstate(substate) {
 // The only kind that has each of these fields. The views do not expect null, or a field on another kind.
 const OWNERS = {
     assignments: "state", params: "trigger", substates: "subsystem", followers: "subsystem", config: "subsystem",
-    unitBasis: "subsystem", visualization: "subsystem",
+    unitBasis: "subsystem", visualization: "subsystem", options: "decision", defaultOptionId: "decision", remember: "request",
 };
 
 function upgrade(source) {
@@ -105,6 +105,17 @@ function checkState({ name, assignments = {} }) {
     check(assignments && typeof assignments === "object" && Object.values(assignments).every(isText), `assignments of ${name}`);
 }
 
+// An empty defaultOptionId is like an absent one.
+function checkDecision({ name, options = [], defaultOptionId }) {
+    check(Array.isArray(options), "lists");
+    check(options.every((option) => isText(option?.id) && isText(option.name)), "option");
+    check(defaultOptionId === undefined || typeof defaultOptionId === "string", `starting option of ${name}`);
+}
+
+function checkRequest({ name, remember }) {
+    check(remember === undefined || typeof remember === "boolean", `remember of ${name}`);
+}
+
 export function readJson(json) {
     try {
         return JSON.parse(json);
@@ -148,9 +159,11 @@ export function parseProject(json) {
         if (e.kind === "subsystem" || e.kind === "sensor") checkHardware(e);
         if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
         if (e.kind === "state") checkState(e);
+        if (e.kind === "decision") checkDecision(e);
+        if (e.kind === "request") checkRequest(e);
     }
 
-    const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? [])]);
+    const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? []), ...(e.options ?? [])]);
     check(unique([...items, ...nested].map((e) => e.id)), "duplicate item ID");
     check(unique(all.map((object) => object.id)), "duplicate object ID");
     check(unique(items.map((e) => `${e.kind === "trigger" ? "state" : e.kind}:${e.name}`)), "duplicate name");

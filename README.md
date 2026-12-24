@@ -1,6 +1,6 @@
 # Monophonic FSM editor
 
-A browser editor for robot finite state machines: states, triggers, subsystems and sensors.
+A browser editor for robot finite state machines: states, triggers, subsystems, sensors, and the decisions and requests that the driver or the auto routine makes.
 It uses native ES modules, with no build step or runtime dependencies. It does not generate robot code.
 
 ## Run
@@ -15,7 +15,7 @@ Then open http://localhost:8000/idx.html.
 
 ## Use
 
-1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates.
+1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions and requests](#decisions-and-requests) here too.
 2. In **FSM Editor**, add states and triggers.
 3. Connect two nodes by clicking one, then the other. One of them must be a trigger.
 4. Select a state to assign substates, or a trigger to set its parameters.
@@ -35,6 +35,24 @@ Then open http://localhost:8000/idx.html.
 | Zoom | Zoom buttons, or Ctrl/Cmd + mouse wheel |
 
 Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it.
+
+## Decisions and requests
+
+They let one graph work in both auto and teleop. The graph says what it waits for. Robot code sets it, from a button in teleop or from the routine in auto.
+
+- A **decision** is a choice that stays until it is changed, such as TARGET LEVEL with the options L3 and L4.
+- A **request** is a one-time "go", such as CONFIRM SCORE.
+
+For example, to score on L3 or L4 with one confirm button:
+
+1. In **Hardware & Subsystems**, under **Driver & Auto Inputs**, add a decision called TARGET LEVEL. Add the options L3 and L4. If the robot should start with one of them chosen, set it as **Starting option**.
+2. Add a request called CONFIRM SCORE. Keep **Remember early press** on if a press before the robot is ready should count as soon as it is ready.
+3. In **FSM Editor**, add the states READY, SCORE L3 and SCORE L4.
+4. Add two triggers with the preset **Decision is**, called WANT L3 and WANT L4. Select each one, and choose TARGET LEVEL and its option.
+5. Add two triggers with the preset **Requested**, called CONFIRM L3 and CONFIRM L4. Choose CONFIRM SCORE in both.
+6. Connect READY → WANT L3 → CONFIRM L3 → SCORE L3, and READY → WANT L4 → CONFIRM L4 → SCORE L4.
+
+The driver picks a level and presses confirm, and the robot scores there. In auto, the routine does the same two things. The editor does not store which button does what: that is set in robot code.
 
 ## 3D preview
 

@@ -4,7 +4,9 @@ import { Arrow } from "../graph/arrow.js";
 import { element, field, textInput, numberInput, select, checkbox, button, named } from "../ui/controls.js";
 import { clearError } from "../ui/banner.js";
 import { keyed, redraw } from "../ui/redraw.js";
-import { motorCard, configCard, sensorCard, selectedHardware, nameInput, buttonRow, editorRow } from "./hardware-view.js";
+import {
+    motorCard, configCard, sensorCard, decisionCard, requestCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
+} from "./hardware-view.js";
 import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
 import * as store from "../core/store.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
@@ -31,17 +33,19 @@ function stateFields(state) {
     return rows.length ? rows : [element("p", "Add a subsystem in Hardware & Subsystems first.", "inspector-hint")];
 }
 
-// Keeps a link to something deleted, or to a sensor that does not fit, visible in its dropdown.
-function withLinked(options, value, kind) {
-    if (!value || options.some(([id]) => id === value)) return options;
-    const entity = store.get(value);
-    return [...options, [value, entity?.kind === kind ? `⚠ ${entity.name} does not fit` : `⚠ Deleted ${kind}`]];
+// What a parameter that holds an ID can link to, or null for one that holds a value.
+function linkTargets([, , type, , limits], { decisionId }) {
+    if (type === "option") return store.list("decision").find(({ id }) => id === decisionId)?.options ?? [];
+    if (!store.KINDS.includes(type)) return null;
+    return store.list(type).filter((entity) => !limits || limits.includes(entity.deviceType));
 }
 
-function paramControl([, , type, , limits], value, save) {
-    if (type === "sensor" || type === "subsystem") {
-        const fitting = store.list(type).filter((entity) => !limits || limits.includes(entity.deviceType));
-        const options = [["", "Choose…"], ...fitting.map((entity) => [entity.id, entity.name])];
+function paramControl(param, params, save) {
+    const [key, , type, , limits] = param;
+    const value = params[key];
+    const targets = linkTargets(param, params);
+    if (targets) {
+        const options = [["", "Choose…"], ...targets.map(({ id, name }) => [id, name])];
         return select(withLinked(options, value, type), value, save);
     }
     if (type === "boolean") return checkbox(value, save);
@@ -52,9 +56,13 @@ function paramControl([, , type, , limits], value, save) {
 function paramFields({ params, templateId }, template, labelOf, change) {
     return template.params.map((param) => {
         const [key] = param;
-        const save = (value) => change((current) =>
-            (current.templateId === templateId ? { ...current, params: { ...current.params, [key]: value } } : current));
-        const row = field(labelOf(param), paramControl(param, params[key], save));
+        const save = (value) => change((current) => {
+            if (current.templateId !== templateId || current.params[key] === value) return current;
+            // An option belongs to its decision.
+            const cleared = key === "decisionId" ? { optionId: "" } : {};
+            return { ...current, params: { ...current.params, ...cleared, [key]: value } };
+        });
+        const row = field(labelOf(param), paramControl(param, params, save));
         row.dataset.param = key;
         return keyed(key, row);
     });
@@ -163,7 +171,8 @@ function column(...cards) {
 function hardwareColumns() {
     const entity = selectedHardware();
     if (!entity) return [column(element("p", "Add a subsystem or sensor to start.", "inspector-hint"))];
-    if (entity.kind === "sensor") return [column(sensorCard(entity))];
+    const card = { sensor: sensorCard, decision: decisionCard, request: requestCard }[entity.kind];
+    if (card) return [column(card(entity))];
     return [column(motorCard(entity), configCard(entity)), column(previewPanel(), substateCard(entity))];
 }
 

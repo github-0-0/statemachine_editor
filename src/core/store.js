@@ -1,8 +1,8 @@
-// The source of truth for states, triggers, subsystems and sensors, keyed by ID.
+// The source of truth for states, triggers, subsystems, sensors, decisions and requests, keyed by ID.
 // Entities are frozen: change them through update().
 import { changed } from "./changes.js";
 
-export const KINDS = ["state", "trigger", "subsystem", "sensor"];
+export const KINDS = ["state", "trigger", "subsystem", "sensor", "decision", "request"];
 const entities = new Map();
 
 // States and triggers share one set of names.
@@ -33,6 +33,8 @@ function put(entity) {
     if (isNameTaken(entity.kind, entity.name, entity.id)) throw new Error(`Name taken: ${entity.name}`);
     const copy = structuredClone(entity);
     if (copy.kind === "state" || copy.kind === "trigger") copy.type = copy.kind;
+    // The only place with this default, for new requests and for files without the field.
+    if (copy.kind === "request") copy.remember ??= true;
     entities.set(copy.id, freeze(copy));
     changed();
     return copy;
