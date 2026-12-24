@@ -85,6 +85,7 @@ The editor only stores and documents them. The robot code follows these rules:
 - A request counts only if the current state has an arrow that uses it. Otherwise it is ignored.
 - With `remember` on, a request that arrives early stays pending until the rest of that transition is true. With it off, it counts only at the moment it arrives.
 - A pending request is cleared when it is used, when the robot leaves the state, when any decision changes, and on a mode change or disable.
+- When both arrive in the same cycle, decisions are applied before requests. Otherwise the decision would clear the new request.
 - Buttons and auto routines are bound in robot code, not in the project.
 
 They are listed together under "Driver & Auto Inputs" on the Hardware tab, and `hardware-view.js` draws their editors. An editor names the triggers that use it.
