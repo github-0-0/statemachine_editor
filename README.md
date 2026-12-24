@@ -46,13 +46,13 @@ They let one graph work in both auto and teleop. The graph says what it waits fo
 For example, to score on L3 or L4 with one confirm button:
 
 1. In **Hardware & Subsystems**, under **Driver & Auto Inputs**, add a decision called TARGET LEVEL. Add the options L3 and L4. If the robot should start with one of them chosen, set it as **Starting option**.
-2. Add a request called CONFIRM SCORE. Keep **Remember early press** on if a press before the robot is ready should count as soon as it is ready.
+2. Add a request called CONFIRM SCORE. **Remember early press** matters only if a path also waits for something else, such as a sensor: the press is then kept until that is true.
 3. In **FSM Editor**, add the states READY, SCORE L3 and SCORE L4.
 4. Add two triggers with the preset **Decision is**, called WANT L3 and WANT L4. Select each one, and choose TARGET LEVEL and its option.
 5. Add two triggers with the preset **Requested**, called CONFIRM L3 and CONFIRM L4. Choose CONFIRM SCORE in both.
 6. Connect READY → WANT L3 → CONFIRM L3 → SCORE L3, and READY → WANT L4 → CONFIRM L4 → SCORE L4.
 
-The driver picks a level and presses confirm, and the robot scores there. In auto, the routine does the same two things. The editor does not store which button does what: that is set in robot code.
+In READY, the driver picks a level and then presses confirm, and the robot scores there. A press before READY is ignored, and changing the level clears an earlier press. In auto, the routine does the same two things. The editor does not store which button does what: that is set in robot code.
 
 ## 3D preview
 

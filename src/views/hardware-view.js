@@ -200,7 +200,7 @@ export function decisionCard(decision) {
 export function requestCard(request) {
     return inputCard(request,
         field("Remember early press", checkbox(request.remember, (remember) => store.edit(request.id, () => ({ remember })))),
-        element("p", "On: a press before the robot is ready counts as soon as it is ready. "
-            + "Off: a press counts only if the robot is ready at that moment.", "inspector-hint"),
+        element("p", "On: a press in a state that waits for it is kept until the other conditions are true. Changing a decision clears it. "
+            + "Off: a press counts only if they are true at that moment.", "inspector-hint"),
     );
 }
