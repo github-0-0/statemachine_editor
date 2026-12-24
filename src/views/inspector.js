@@ -12,7 +12,7 @@ import * as store from "../core/store.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { jointOf } from "../preview/pose.js";
 import { selection } from "../graph/selection.js";
-import { Node } from "../graph/node.js";
+import { Node, nodesOf } from "../graph/node.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -83,7 +83,10 @@ function substateLabel(subsystem, [, label]) {
 
 function triggerFields(trigger, node) {
     const invert = (inverted) => graphObjects.get(node.id)?.setNot(inverted ? "left" : null);
+    const { length: copies } = nodesOf(trigger.id);
     return [
+        ...(copies > 1 ? [keyed("copies", element("p", `On the board ${copies} times. Name and settings are shared. NOT and arrows belong to this copy.`,
+            "inspector-hint"))] : []),
         ...(trigger.source === "template"
             ? paramFields(trigger, TRIGGER_TEMPLATES[trigger.templateId], (param) => triggerLabel(trigger, param),
                 (change) => store.edit(trigger.id, change))
@@ -96,7 +99,10 @@ function triggerFields(trigger, node) {
 }
 
 function edgeFields(arrow) {
-    const nameOf = (nodeId) => graphObjects.get(nodeId)?.data.name ?? "?";
+    const nameOf = (nodeId) => {
+        const { kind, name } = graphObjects.get(nodeId)?.data ?? {};
+        return name ? `${kind} ${name}` : "?";
+    };
     return [
         element("h3", "Edge"),
         element("p", `From ${nameOf(arrow.startNodeId)} to ${nameOf(arrow.endNodeId)}`),

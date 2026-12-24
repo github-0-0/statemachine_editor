@@ -265,7 +265,7 @@ def keyboard():
     node("IDLE").click()
     names = walk("fsm")
     assert "theme-toggle" in names and "style-toggle" in names, "Tab does not reach the switches"
-    assert {f"Connect {name}" for name in ("IDLE", "AT L4", "WANT", "SCORE")} <= {*names}, "Tab does not reach every handle"
+    assert {f"Connect {name}" for name in ("state IDLE", "trigger AT L4", "trigger WANT", "state SCORE")} <= {*names}, "Tab does not reach every handle"
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     assert "expandLeftTab" in walk("collapsed"), "Tab does not reach a collapsed side"
@@ -283,7 +283,8 @@ def keyboard():
 def connect_by_keyboard():
     """Enter and Space start an arrow, finish it and go on, without a pointer."""
     start(project(("IDLE", "state", 100, 100), ("SEEN", "trigger", 100, 300), ("DONE", "state", 100, 500)))
-    handle = lambda name: page.get_by_role("button", name=f"Connect {name}", exact=True)
+    kinds = {"IDLE": "state", "SEEN": "trigger", "DONE": "state"}
+    handle = lambda name: page.get_by_role("button", name=f"Connect {kinds[name]} {name}", exact=True)
     waiting = lambda: page.locator("#board .pulse").all_text_contents()
     ends = lambda: [(a["startNodeId"], a["endNodeId"]) for a in json.loads(snapshot())["arrows"]]
     handle("IDLE").focus()
@@ -311,7 +312,7 @@ def connect_by_keyboard():
     for left in (1, 0):
         page.keyboard.press("ControlOrMeta+z")
         assert len(ends()) == left, "each arrow is not one undo step"
-        assert page.evaluate("document.activeElement.ariaLabel") == "Connect DONE", "undo moved the focus"
+        assert page.evaluate("document.activeElement.ariaLabel") == "Connect state DONE", "undo moved the focus"
     assert snapshot() == before, "something is left after undo"
 
 
@@ -351,16 +352,17 @@ def names_of_controls():
 
     start_tall()
     node("IDLE").click()
-    check("Connect IDLE", "Connect AT L4", "Rename IDLE", "Delete IDLE", "Rename AT L4", "Add SPARE to board", "Add state", "Add template trigger", "Add NOT block",
+    check("Connect state IDLE", "Connect trigger AT L4", "Rename state IDLE", "Delete state IDLE", "Rename trigger AT L4",
+          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "Add template trigger", "Add NOT block",
           "State name", "Trigger preset", "Trigger name", "Toggle dark mode")
     page.click("#statesList button[title=Rename]")
     check("New name for IDLE", "Save new name", "Cancel renaming")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
-    check("Rename READY", "Delete READY", "Connect READY")
+    check("Rename state READY", "Delete state READY", "Connect state READY")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
-    check("Rename ARM", "Delete BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
+    check("Rename subsystem ARM", "Delete sensor BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
           "Name of S1", "Template of S1", "Delete S1", "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0",
           "Decision or request", "New decision or request name", "Rename decision LEVEL", "Delete request SCORE")
     page.click("[data-key=level] .hw-item-name")

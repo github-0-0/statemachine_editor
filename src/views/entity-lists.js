@@ -3,16 +3,15 @@ import { conflicts, nextPort, strayFollowers } from "../core/devices.js";
 import { selectHardware, selectedHardware } from "./hardware-view.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
-import { graphObjects } from "../graph/board.js";
-import { Node } from "../graph/node.js";
+import { changed } from "../core/changes.js";
+import { Node, nodesOf } from "../graph/node.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { afterPress } from "../ui/press.js";
 import { keyed, on, redraw } from "../ui/redraw.js";
 import { clearError, showBanner } from "../ui/banner.js";
-import { addOnEnter, named } from "../ui/controls.js";
+import { addOnEnter, emptyField, named } from "../ui/controls.js";
 
 const byId = (id) => document.getElementById(id);
-const nodesOf = (id) => [...graphObjects.values()].filter((o) => o instanceof Node && o.data.id === id);
 
 export function renameEntity(entity, value) {
     if (!store.get(entity?.id)) return;
@@ -21,7 +20,7 @@ export function renameEntity(entity, value) {
     store.update(entity.id, { name });
     clearError();
     // Measured when the rename field is gone.
-    afterPress(() => { for (const node of nodesOf(entity.id)) node.refreshLabel(); });
+    afterPress(() => Node.refreshLabels(nodesOf(entity.id)));
 }
 
 function button(label, title, onClick) {
@@ -65,8 +64,8 @@ function row(entity) {
         kind.textContent = entity.kind;
         el.append(kind);
     }
-    // Decisions and requests share a list, and one of each can have the same name.
-    const fullName = isInput ? `${entity.kind} ${entity.name}` : entity.name;
+    // Two of different kinds can have the same name.
+    const fullName = `${entity.kind} ${entity.name}`;
     const missing = missingReferences(entity, store.get);
     if (missing.length) {
         const warning = document.createElement("span");
@@ -84,13 +83,17 @@ function row(entity) {
             store.remove(entity.id);
         })),
     );
-    if (isForBoard && !nodesOf(entity.id).length) {
-        const add = named(`Add ${entity.name} to board`, button("==>", "Add to board", () => {
-            if (!store.get(entity.id) || nodesOf(entity.id).length) return;
-            new Node(store.get(entity.id));
-            store.update(entity.id, {});
+    const isOnBoard = nodesOf(entity.id).length > 0;
+    if (entity.kind === "trigger" || (entity.kind === "state" && !isOnBoard)) {
+        const add = button("==>", "Add to board", () => {
+            const current = store.get(entity.id);
+            if (!current || (current.kind === "state" && nodesOf(current.id).length)) return;
+            new Node(current);
+            changed();
             clearError();
-        }));
+        });
+        named(isOnBoard ? `Add another copy of ${fullName} to the board` : `Add ${fullName} to board`, add);
+        if (isOnBoard) add.title = "Add another copy to the board"; // still keyed as the same button, so it keeps focus
         add.classList.add("add-to-board");
         el.append(add);
     }
@@ -105,7 +108,7 @@ export function renderLists() {
     for (const [id, kinds] of Object.entries(containers)) redraw(byId(id), "", () => store.list(...kinds).map(row));
     const problems = [...conflicts().map((conflict) => `Duplicate ${conflict}`), ...strayFollowers()];
     for (const entity of store.list("state", "trigger", "decision")) {
-        for (const missing of missingReferences(entity, store.get)) problems.push(`${entity.name} uses ${missing}`);
+        for (const missing of missingReferences(entity, store.get)) problems.push(`${entity.kind} ${entity.name} uses ${missing}`);
     }
     byId("hwConflictBar").textContent = problems.join(" · ");
     byId("hwConflictBar").classList.toggle("visible", problems.length > 0);
@@ -121,7 +124,7 @@ export function setupHardwareAdders() {
         const name = input.value.trim().toUpperCase() || store.freeName(kind.toUpperCase(), store.list(kind).map((e) => e.name));
         if (store.isNameTaken(kind, name)) return showBanner(`"${name}" already exists.`);
         selectHardware(store.add(kind, { ...fields, name }).id);
-        input.value = "";
+        emptyField(input);
         clearError();
     }
     byId("hwAddSubsystemBtn").addEventListener("click", () =>

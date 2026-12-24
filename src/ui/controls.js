@@ -69,6 +69,7 @@ export function checkbox(value, onChange) {
 // Enter in any of the fields does what the button does. Then the first field has focus, ready for the next name.
 export function addOnEnter(button, ...fields) {
     for (const input of fields) {
+        input.addEventListener("input", () => { input.isTyping = true; });
         input.addEventListener("keydown", (event) => {
             // While composing, Enter only accepts the suggested text.
             if (event.key !== "Enter" || event.repeat || event.isComposing) return;
@@ -77,6 +78,12 @@ export function addOnEnter(button, ...fields) {
             fields[0].focus();
         });
     }
+}
+
+// Call this when the text of a field was used to add something. Until something is typed again, undo and redo are for the project.
+export function emptyField(input) {
+    input.value = "";
+    input.isTyping = false;
 }
 
 // The name for screen readers, when what is on screen is a symbol or does not say which item it is about.

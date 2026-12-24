@@ -33,6 +33,11 @@
 Entities are frozen. Change them with `store.update(id, fields)`. A node keeps only an entity ID.
 Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
 
+### Copies of a trigger
+
+Arrows into and out of one node combine freely: any way in can take any way out. So parallel paths that wait for the same trigger each go through their own copy of it.
+`nodesOf(entityId)` lists the places of an entity on the board. Never assume that there is only one.
+
 ### Adding nodes
 
 `findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: columns for states and triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, or else the one that needs the least scrolling. The same board and view always give the same place.
@@ -87,12 +92,15 @@ Raise `VERSION` in `validate.js` when old files need converting.
 A project is validated in full before the board is replaced. Links to deleted entities, and to sensors that do not fit the trigger, are kept and shown as warnings.
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.
 Files with more than 100 nested levels are refused, because copying them would overflow the stack.
+Each kind has its own set of names, so a state and a trigger can both be SCORE. Anything that names an item outside its own list or node also says its kind.
+Several `nodes` can have the same `itemId` if it is a trigger. Each is a copy with its own position, arrows and `notSide`, and shares everything else. A state has at most one node.
+Older copies of the editor refuse files with such names or copies. `VERSION` is the same, because nothing needs converting.
 Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).
 
 ### Decisions and requests
 
 A decision is a choice between options, such as TARGET LEVEL with L3 and L4. A request is a one-time signal, such as CONFIRM SCORE.
-Neither has a board node, and each kind has its own set of names. Triggers use them through the templates `decision_is` (`decisionId`, `optionId`) and `requested` (`requestId`), so several triggers can share one.
+Neither has a board node. Triggers use them through the templates `decision_is` (`decisionId`, `optionId`) and `requested` (`requestId`), so several triggers can share one.
 The editor only stores and documents them. The robot code follows these rules:
 
 - A decision keeps its value until it is set again. It starts at its starting option, or unset.

@@ -16,7 +16,7 @@ Then open http://localhost:8000/idx.html.
 ## Use
 
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions and requests](#decisions-and-requests) here too.
-2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. Each lands in a free place, states in one column and triggers in the next.
+2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. A trigger without a name is called like its preset. Each lands in a free place, states in one column and triggers in the next.
 3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
 4. Select a state to assign substates, or a trigger to set its parameters.
 5. In **Saves & Export**, save in the browser or export a `.mono.json` file.
@@ -25,6 +25,7 @@ Then open http://localhost:8000/idx.html.
 | Action | How |
 |---|---|
 | Add | Type a name and press Enter, or press the button next to it |
+| Add a copy of a trigger | Press `==>` in its row, or select it on the board and press Ctrl/Cmd+D |
 | Connect a path | Click the dot of the first node, then each next node. Press Escape or click the empty board to stop |
 | Connect two nodes | Drag from the dot of one to the other |
 | Connect with the keyboard | Tab to a dot and press Enter, then do the same on the next one |
@@ -40,7 +41,17 @@ Then open http://localhost:8000/idx.html.
 
 When two nodes are connected both ways, one of the arrows is drawn around them, so both can be seen. If you give that arrow a waypoint, it keeps its route and gets the corners as waypoints too.
 
-Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it.
+Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it, with all its copies.
+A state and a trigger can have the same name. Two states cannot, and neither can two triggers.
+
+## One trigger in several paths
+
+Say the states L1, L2 and L3 all wait for the same SCORE trigger, and each goes on to its own state. With one SCORE node, any way in could take any way out. So give each path its own copy:
+
+1. Add the trigger SCORE, then press `==>` in its row twice. It is now on the board three times.
+2. Connect L1 → SCORE → SCORE L1, L2 → SCORE → SCORE L2 and L3 → SCORE → SCORE L3, each through its own copy.
+
+The copies are one trigger: a new name or setting applies to all of them. Arrows and NOT belong to each copy. A state is on the board only once.
 
 ## Decisions and requests
 
@@ -55,8 +66,8 @@ For example, to score on L3 or L4 with one confirm button:
 2. Add a request called CONFIRM SCORE. **Remember early press** matters only if a path also waits for something else, such as a sensor: the press is then kept until that is true.
 3. In **FSM Editor**, add the states READY, SCORE L3 and SCORE L4.
 4. Add two triggers with the preset **Decision is**, called WANT L3 and WANT L4. Select each one, and choose TARGET LEVEL and its option.
-5. Add two triggers with the preset **Requested**, called CONFIRM L3 and CONFIRM L4. Choose CONFIRM SCORE in both.
-6. Connect READY → WANT L3 → CONFIRM L3 → SCORE L3, and READY → WANT L4 → CONFIRM L4 → SCORE L4.
+5. Add a trigger with the preset **Requested**, called CONFIRM. Select it and choose CONFIRM SCORE. Press `==>` in its row, so that each path has [its own copy](#one-trigger-in-several-paths).
+6. Connect READY → WANT L3 → CONFIRM → SCORE L3, and READY → WANT L4 → the other CONFIRM → SCORE L4.
 
 In READY, the driver picks a level and then presses confirm, and the robot scores there. A press before READY is ignored, and changing the level clears an earlier press. In auto, the routine does the same two things. The editor does not store which button does what: that is set in robot code.
 

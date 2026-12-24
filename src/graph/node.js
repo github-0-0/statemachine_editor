@@ -12,6 +12,9 @@ import { cancelConnecting, clickNode, isDoubleClick, setupHandle, takeBackClicks
 
 const isRenaming = ({ el }) => Boolean(el.querySelector(".inline-rename-row"));
 
+// The places of an entity on the board: at most one for a state, any number for a trigger.
+export const nodesOf = (entityId) => [...graphObjects.values()].filter((o) => o instanceof Node && o.entityId === entityId);
+
 export class Node {
     // With a position, the caller must measure the node, together with any others it adds.
     constructor(data, position = null, id = null) {
@@ -96,8 +99,7 @@ export class Node {
     // Writes everything, then reads everything, then writes again, so the browser lays the board out once.
     static refreshLabels(nodes = [...graphObjects.values()].filter((object) => object instanceof Node)) {
         nodes = nodes.filter((node) => !isRenaming(node)); // the rename field would be measured too
-        for (const { el, name, handle } of nodes) {
-            handle.setAttribute("aria-label", `Connect ${name}`);
+        for (const { el, name } of nodes) {
             el.querySelector(".node-label").textContent = name;
             el.style.width = "max-content";
         }
@@ -111,6 +113,20 @@ export class Node {
             node.el.style.width = `${node.size[0]}px`;
         });
         updateArrowsForNodes(new Set(nodes.map(({ id }) => id)));
+    }
+
+    // Copies of a trigger get a number, which changes when one is added or removed.
+    static nameHandles() {
+        const copies = new Map();
+        for (const object of graphObjects.values()) {
+            if (object instanceof Node) copies.set(object.data, [...(copies.get(object.data) ?? []), object]);
+        }
+        for (const [{ kind, name }, nodes] of copies) {
+            nodes.forEach(({ handle }, index) => {
+                const number = nodes.length > 1 ? `, copy ${index + 1} of ${nodes.length}` : "";
+                handle.setAttribute("aria-label", `Connect ${kind} ${name}${number}`);
+            });
+        }
     }
 
     // The node's box on the board, from its remembered size, so arrows can be drawn without a layout.

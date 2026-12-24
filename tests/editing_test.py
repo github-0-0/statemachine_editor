@@ -762,9 +762,9 @@ def refused_values():
     banner('"IDLE" already exists')
     page.click("#closeBannerBtn")
     list_button("BUSY", "Rename").click()
-    page.keyboard.type("wait")
+    page.keyboard.type("idle")
     page.keyboard.press("Enter")
-    banner('"WAIT" already exists')
+    banner('"IDLE" already exists')
     assert snapshot() == before, "a taken name was accepted"
 
 
@@ -1066,7 +1066,7 @@ def old_errors():
     # One click refuses a name and adds a state: the refusal must be seen.
     page.fill("#stateName", "other")
     page.click("#statesList [data-key=item-IDLE] button[title=Rename]")
-    page.keyboard.type("wait")
+    page.keyboard.type("new")
     page.click("#addStateBtn")
     assert item("OTHER") and item("IDLE"), "the state was not added"
     banner("already exists")
@@ -1273,14 +1273,14 @@ def deleted_inputs():
         one_step(lambda: row(key, "button").click())
     assert shown(starting()) == "⚠ Deleted option" and item("LEVEL")["defaultOptionId"] == "l3", "the starting option was changed"
     assert warnings("#hwInputsList") == ["Uses a deleted starting option"], warnings("#hwInputsList")
-    assert problems() == "AT uses a deleted option of LEVEL · LEVEL uses a deleted starting option", problems()
+    assert problems() == "trigger AT uses a deleted option of LEVEL · decision LEVEL uses a deleted starting option", problems()
     tab("fsm")
     node("AT").click()
     assert (shown(param("decisionId")), shown(param("optionId"))) == ("LEVEL", "⚠ Deleted option"), "the deleted option is not shown"
     tab("hardware")
     for key in ("level", "score"):
         one_step(lambda: page.click(f"[data-key={key}] button[title=Delete]"))
-    assert problems() == "AT uses a deleted decision · ASK uses a deleted request", problems()
+    assert problems() == "trigger AT uses a deleted decision · trigger ASK uses a deleted request", problems()
     assert warnings("#triggersList") == ["Uses a deleted decision", "Uses a deleted request"], warnings("#triggersList")
     tab("fsm")
     assert (shown(param("decisionId")), shown(param("optionId"))) == ("⚠ Deleted decision", "⚠ Deleted option"), "the deleted decision is not shown"
@@ -1356,6 +1356,15 @@ def enter_adds():
     assert snapshot() == before, "adding is not one undo step"
     page.click("#redoBtn")
     assert snapshot() == after, "redo moved the node"
+    page.click("#stateName")
+    page.keyboard.press("ControlOrMeta+z")
+    assert snapshot() == before, "the shortcut does not undo what Enter added"
+    page.keyboard.press("ControlOrMeta+y")
+    assert snapshot() == after, "the shortcut does not redo it"
+    page.keyboard.type("x")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("ControlOrMeta+z")
+    assert snapshot() == after, "undo in a field with its own history changed the project"
     type_unfinished(page.locator("#stateName"), "idle")
     page.keyboard.press("Enter")
     banner("already exists")
@@ -1377,6 +1386,91 @@ def enter_adds():
         page.press(field, "Enter")
         assert item(name) and page.input_value(field) == "", f"Enter does not add {name}"
         assert page.evaluate("'#' + document.activeElement.id") == field, f"adding {name} moved the focus"
+
+
+def state_and_trigger_names():
+    """A state and a trigger can have the same name, however they get it."""
+    start()
+    page.click(".tpl-creator-summary")
+    for name, state_first, field in (("ONE", True, "#triggerTemplateName"), ("TWO", False, "#triggerTemplateName"), ("THREE", False, "#customTriggerName")):
+        for selector in ("#stateName", field) if state_first else (field, "#stateName"):
+            page.fill(selector, name)
+            page.press(selector, "Enter")
+    page.locator("#statesList [data-key] button[title=Rename]").first.click()
+    page.keyboard.type("four")
+    page.keyboard.press("Enter")
+    page.locator("#triggersList [data-key] button[title=Rename]").first.click()
+    page.keyboard.type("four")
+    page.keyboard.press("Enter")
+    kinds = lambda: sorted((entry["name"], entry["kind"]) for entry in json.loads(snapshot())["items"])
+    assert kinds() == [(name, kind) for name in ("FOUR", "THREE", "TWO") for kind in ("state", "trigger")], kinds()
+    page.locator("#board .state", has_text="FOUR").locator(".connect-handle").click()
+    page.locator("#board .trigger", has_text="FOUR").click()
+    page.keyboard.press("Escape")
+    page.evaluate("""async () => { const { graphObjects } = await import('./src/graph/board.js');
+        const { setSelected } = await import('./src/graph/selection.js');
+        setSelected([...graphObjects.values()].find((o) => o.points), true); }""")
+    assert "From state FOUR to trigger FOUR" in page.text_content("#inspectorContent"), page.text_content("#inspectorContent")
+    after = snapshot()
+    save_as("names")
+    page.click(".save-project-card >> text=Load")
+    assert snapshot() == after, "it does not load as it was"
+
+
+def copies():
+    """One trigger can be on the board several times, and the copies share its name and settings."""
+    start(project(*[(f"L{n}", "state", 40 + 240 * (n - 1), 20) for n in (1, 2, 3)],
+                  *[(f"TO L{n}", "state", 40 + 240 * (n - 1), 500) for n in (1, 2, 3)]))
+    for _ in range(3):
+        page.press("#triggerTemplateName", "Enter")
+    names = [entry["name"] for entry in json.loads(snapshot())["items"] if entry["kind"] == "trigger"]
+    assert names == ["CONTROLLER BUTTON", "CONTROLLER BUTTON 2", "CONTROLLER BUTTON 3"], names
+    for name in names[1:]:
+        page.get_by_role("button", name=f"Delete trigger {name}", exact=True).click()
+
+    nodes = lambda: [n for n in json.loads(snapshot())["nodes"] if n["itemId"] == item("CONTROLLER BUTTON")["id"]]
+    add = page.locator("#triggersList .add-to-board")
+    before = snapshot()
+    add.click()
+    assert len(nodes()) == 2, "the button does not add a copy"
+    after = snapshot()
+    page.click("#undoBtn")
+    assert snapshot() == before, "adding a copy is not one undo step"
+    page.click("#redoBtn")
+    assert snapshot() == after, "redo does not add it again"
+    node("CONTROLLER").last.click()
+    page.keyboard.press("ControlOrMeta+d")
+    assert len(nodes()) == 3 and page.locator("#board .node.selected").count() == 1, "the shortcut does not add and select a copy"
+    assert "On the board 3 times" in page.text_content("#inspectorContent"), "the inspector does not mention the copies"
+    page.get_by_role("button", name="Connect trigger CONTROLLER BUTTON, copy 3 of 3", exact=True).wait_for()
+
+    # Each path runs through its own copy.
+    for n in (1, 2, 3):
+        page.locator("#board .node", has=page.locator(f".node-label:text-is('L{n}')")).locator(".connect-handle").click()
+        node("CONTROLLER").nth(n - 1).click()
+        node(f"TO L{n}").click()
+        page.keyboard.press("Escape")
+    assert len(json.loads(snapshot())["arrows"]) == 6, "the paths are not connected"
+
+    before = snapshot()
+    node("CONTROLLER").first.dblclick()
+    assert [n["notSide"] for n in nodes()] == ["left", None, None], "NOT is shared"
+    page.click("#undoBtn")
+    page.locator("#triggersList button[title=Rename]").click()
+    page.keyboard.type("score")
+    page.keyboard.press("Enter")
+    assert page.locator("#board .trigger .node-label").all_text_contents() == ["SCORE"] * 3, "a copy shows another name"
+    page.click("#undoBtn")
+    node("CONTROLLER").first.click(button="right")
+    assert len(nodes()) == 2, "removing a copy removes others"
+    page.click("#undoBtn")
+    page.locator("#triggersList button[title=Delete]").click()
+    assert node("CONTROLLER").count() == 0, "deleting the trigger leaves copies"
+    page.click("#undoBtn")
+    assert snapshot() == before, "deleting the trigger is not one undo step"
+    save_as("copies")
+    page.click(".save-project-card >> text=Load")
+    assert snapshot() == before, "it does not load as it was"
 
 
 def guide():
@@ -1441,4 +1535,6 @@ run([
     ("focus while adding options", focus_while_adding_options),
     ("Enter adds", enter_adds),
     ("guide on an empty board", guide),
+    ("a state and a trigger with one name", state_and_trigger_names),
+    ("copies of a trigger", copies),
 ])

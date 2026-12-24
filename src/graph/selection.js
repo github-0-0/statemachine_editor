@@ -46,6 +46,15 @@ export function deselectAll() {
     clearSelection();
 }
 
+// Puts each selected trigger on the board once more, and selects these copies.
+export function copySelectedTriggers() {
+    const triggers = [...selection].filter((item) => item instanceof Node && item.data.kind === "trigger");
+    if (!triggers.length) return;
+    const copies = triggers.map(({ data }) => new Node(data));
+    deselectAll();
+    for (const copy of copies) setSelected(copy, true);
+}
+
 /* ---- Group drag ---- */
 function beginGroupDrag(selected) {
     const items = selected.filter((item) => !(item instanceof Arrow)); // edges follow their nodes

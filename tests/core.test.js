@@ -21,7 +21,7 @@ test("store rejects invalid mutations", () => {
     store.replaceAll([]);
     store.add("state", { id: "a", name: "IDLE" });
     assert.throws(() => store.add("state", { id: "a", name: "OTHER" }), /Duplicate ID/);
-    assert.throws(() => store.add("trigger", { name: "IDLE" }), /Name taken/);
+    assert.throws(() => store.add("state", { name: "IDLE" }), /Name taken/);
     assert.throws(() => store.add("robot", { name: "X" }), /Unknown kind/);
     assert.throws(() => store.update("missing", {}), /No entity/);
     assert.throws(() => { store.get("a").name = "HACKED"; }, TypeError);
@@ -83,15 +83,16 @@ test("links to deleted decisions, options and requests are kept and reported", (
     assert.deepEqual(store.get("good").params, { decisionId: "level", optionId: "l4" });
 });
 
-test("decisions and requests each have their own names", () => {
+test("each kind has its own names", () => {
     store.replaceAll([]);
-    for (const kind of ["state", "subsystem", "sensor", "decision", "request"]) store.add(kind, { id: kind, name: "SCORE" });
-    for (const kind of ["decision", "request"]) {
+    for (const kind of store.KINDS) store.add(kind, { id: kind, name: "SCORE" });
+    for (const kind of store.KINDS) {
         assert.ok(store.isNameTaken(kind, "SCORE"));
         assert.ok(!store.isNameTaken(kind, "SCORE", kind));
         assert.throws(() => store.add(kind, { name: "SCORE" }), /Name taken/);
     }
     parseProject(project([{ id: "d", kind: "decision", name: "SCORE" }, { id: "r", kind: "request", name: "SCORE" }]));
+    parseProject(project([{ id: "s", kind: "state", name: "SCORE" }, { id: "t", kind: "trigger", name: "SCORE" }]));
 });
 
 test("a request remembers early presses unless told otherwise", () => {
@@ -162,6 +163,8 @@ test("validation accepts a good project and rejects bad ones", () => {
     assert.throws(() => parseProject(project([sensor, sensor])), /duplicate item ID/);
     assert.throws(() => parseProject(project([{ ...sensor, port: -1 }])), /address/);
     assert.throws(() => parseProject(project([state], [node("1"), node("2")])), /two nodes/);
+    const trigger = { id: "a", kind: "trigger", name: "SCORE", source: "custom" };
+    assert.equal(parseProject(project([trigger], [node("1"), node("2")])).nodes.length, 2, "a trigger can have several nodes");
     assert.throws(() => parseProject("not json"));
 });
 
@@ -921,7 +924,7 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: duplicate item ID", substate({ id: "f" })],
         ["Invalid project: duplicate object ID", (p) => { p.notBlocks[0].id = "node-0"; }],
         ["Invalid project: duplicate name", item(GO, { name: "IDLE" })],
-        ["Invalid project: duplicate name", item(WAIT, { name: "IDLE" })],
+        ["Invalid project: duplicate name", item(WAIT, { name: "CODE" })],
         ["Invalid project: two nodes for one item", (p) => { p.nodes[1].itemId = "idle"; }],
         ["Invalid project: node", (p) => { p.nodes[1].itemId = "arm"; }],
         ["Invalid project: node", (p) => { p.nodes[1].itemId = "missing"; }],

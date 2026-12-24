@@ -5,19 +5,17 @@ import { changed } from "./changes.js";
 export const KINDS = ["state", "trigger", "subsystem", "sensor", "decision", "request"];
 const entities = new Map();
 
-// States and triggers share one set of names.
-const namespace = (kind) => (kind === "trigger" ? "state" : kind);
-
 export const get = (id) => entities.get(id);
 export const list = (...kinds) => [...entities.values()].filter((e) => !kinds.length || kinds.includes(e.kind));
 
+// Each kind has its own set of names.
 export function isNameTaken(kind, name, exceptId) {
-    return list().some((e) => e.id !== exceptId && namespace(e.kind) === namespace(kind) && e.name === name);
+    return list(kind).some((e) => e.id !== exceptId && e.name === name);
 }
 
 // A default name with the first free number, such as "SENSOR 2".
-export function freeName(prefix, names) {
-    let n = 1;
+export function freeName(prefix, names, first = 1) {
+    let n = first;
     while (names.includes(`${prefix} ${n}`)) n++;
     return `${prefix} ${n}`;
 }

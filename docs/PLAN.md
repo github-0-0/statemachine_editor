@@ -142,8 +142,8 @@ The aim is ergonomics: fewer clicks, less travel, and nothing changed by acciden
 If time runs short, drop step 6 first, then step 5. Not included: Java export (Phase 6), simulation, automatic layout, touch support.
 
 Asked for during this work:
-- [ ] **State and trigger names:** a state and a trigger can have the same name.
-- [ ] **Trigger copies:** presets number themselves, and one trigger can be on the board several times, so that parallel paths (L1, L2, L3, each through SCORE to its own state) share one trigger.
+- [x] **State and trigger names:** a state and a trigger can have the same name.
+- [x] **Trigger copies:** presets number themselves, and one trigger can be on the board several times, so that parallel paths (L1, L2, L3, each through SCORE to its own state) share one trigger.
 
 ## Phase 5: versioning
 
