@@ -26,20 +26,21 @@ export function setupSidebar({ sideId, toggleId, expandId, storageKey, openSymbo
     function apply(collapsed) {
         side.classList.toggle("collapsed", collapsed);
         toggle.textContent = collapsed ? closedSymbol : openSymbol;
-        toggle.title = collapsed ? "Expand panel" : "Collapse panel";
-        toggle.setAttribute("aria-label", toggle.title.replace("panel", byId(expandId).textContent.toLowerCase()));
+        const action = collapsed ? "Expand" : "Collapse";
+        toggle.title = `${action} panel (H for both)`;
+        toggle.setAttribute("aria-label", `${action} ${byId(expandId).textContent.toLowerCase()}`);
     }
+    const isCollapsed = () => side.classList.contains("collapsed");
     function set(collapsed) {
+        if (side.contains(document.activeElement)) toggle.focus(); // the control that has focus can be hidden next
         apply(collapsed);
         writeSetting(storageKey, String(collapsed));
     }
 
     apply(readSetting(storageKey) === "true");
-    toggle.addEventListener("click", () => set(!side.classList.contains("collapsed")));
-    byId(expandId).addEventListener("click", () => {
-        set(false);
-        toggle.focus(); // the button that was used is hidden now
-    });
+    toggle.addEventListener("click", () => set(!isCollapsed()));
+    byId(expandId).addEventListener("click", () => set(false));
+    return { isCollapsed, set };
 }
 
 export function setupViewTabs(onShow = () => {}) {

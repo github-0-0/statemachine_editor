@@ -353,7 +353,7 @@ def names_of_controls():
     start_tall()
     node("IDLE").click()
     check("Connect state IDLE", "Connect trigger AT L4", "Rename state IDLE", "Delete state IDLE", "Rename trigger AT L4",
-          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "Add template trigger", "Add NOT block",
+          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "Add preset trigger", "Add NOT block",
           "State name", "Trigger preset", "Trigger name", "Toggle dark mode")
     page.click("#statesList button[title=Rename]")
     check("New name for IDLE", "Save new name", "Cancel renaming")

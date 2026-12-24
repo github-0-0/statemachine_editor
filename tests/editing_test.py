@@ -1488,6 +1488,44 @@ def guide():
     assert not shown(), "the guide covers a loaded project"
 
 
+def hide_sides():
+    """H hides both side panels, or shows them again, unless it is typed."""
+    def width():
+        page.wait_for_function("() => [...document.querySelectorAll('.side')].every((side) => !side.getAnimations().length)")
+        return page.locator(".workspace").bounding_box()["width"]
+
+    start(TWO_NODES)
+    page.set_viewport_size({"width": 1366, "height": 768})
+    assert width() >= 870, f"the board has {width()} px with both panels"
+    before = snapshot()
+    page.focus("#statesList button")
+    page.keyboard.press("h")
+    assert width() >= 1290, f"the board has {width()} px without the panels"
+    assert page.evaluate("document.activeElement.id") == "toggleLeftSide", "hiding the panel lost focus"
+    page.reload()
+    page.wait_for_selector("#inspectorContent p", state="attached")
+    assert width() >= 1290, "the panels came back after a reload"
+    page.keyboard.press("h")
+    assert width() < 900, "H does not show the panels"
+    page.click("#toggleRightSide")
+    page.keyboard.press("h")
+    assert width() >= 1290, "H does not hide the other panel"
+
+    page.keyboard.press("h")
+    choose_file("start.mono.json", before)
+    page.wait_for_selector("#statusBanner.visible:has-text('Loaded')")
+    page.click("#stateName")
+    page.keyboard.type("hf")
+    assert page.input_value("#stateName") == "hf" and width() < 900, "H in a field is not only typed"
+    page.focus("#statesList button")
+    page.keyboard.press("Control+h")
+    tab("saves")
+    page.keyboard.press("h")
+    tab("fsm")
+    assert width() < 900, "H works with Ctrl or on another tab"
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "H changed the project"
+
+
 run([
     ("empty project", empty_project),
     ("missing entity", missing_entity),
@@ -1537,4 +1575,5 @@ run([
     ("guide on an empty board", guide),
     ("a state and a trigger with one name", state_and_trigger_names),
     ("copies of a trigger", copies),
+    ("hide the side panels", hide_sides),
 ])

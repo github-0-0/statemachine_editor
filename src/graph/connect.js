@@ -136,3 +136,4 @@ document.addEventListener("pointermove", (e) => {
 // These move the board under a pointer that stays where it is.
 viewport.addEventListener("scroll", drawLine);
 viewport.addEventListener("boardzoom", drawLine);
+new ResizeObserver(drawLine).observe(viewport); // hiding a side panel

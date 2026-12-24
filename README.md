@@ -39,6 +39,8 @@ Then open http://localhost:8000/idx.html.
 | Save | Ctrl/Cmd+S, or press **Save** at the top. Text you are still typing is saved too |
 | Undo / redo | Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z |
 | Zoom | Zoom buttons, or Ctrl/Cmd + mouse wheel |
+| See the whole graph | F, or press **Fit** next to the zoom buttons |
+| Hide or show both side panels | H. For one of them, press « or » |
 
 When two nodes are connected both ways, one of the arrows is drawn around them, so both can be seen. If you give that arrow a waypoint, it keeps its route and gets the corners as waypoints too.
 

@@ -7,11 +7,13 @@ const boardSizer = document.getElementById('boardSizer');
 const zoomLabel = document.getElementById('zoomLabel');
 const zoomInBtn = document.getElementById('zoomInBtn');
 const zoomOutBtn = document.getElementById('zoomOutBtn');
+const fitBtn = document.getElementById('fitBtn');
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3;
 const ZOOM_LEVELS = [0.25, 0.4, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const WHEEL_ZOOM_SPEED = 0.0015;
+const FIT_MARGIN = 40;                // screen px around the graph
 export const DRAG_THRESHOLD = 3;      // screen px a press must travel before it counts as a drag
 export const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
@@ -105,6 +107,27 @@ function stepZoom(direction) {
     if (next !== undefined) setZoom(next);
 }
 
+// Shows everything on the board, at 100% or smaller. If it does not fit at the smallest zoom, shows its top left part.
+export function fitToScreen() {
+    // A side can still be sliding. This jumps to its final width.
+    for (const side of document.querySelectorAll(".side")) {
+        for (const slide of side.getAnimations()) slide.finish();
+    }
+    const boxes = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge")].map((el) => el.getBoundingClientRect());
+    if (!boxes.length) return setZoom(1);
+    const [left, top] = clientToBoard(Math.min(...boxes.map((box) => box.left)), Math.min(...boxes.map((box) => box.top)));
+    const [right, bottom] = clientToBoard(Math.max(...boxes.map((box) => box.right)), Math.max(...boxes.map((box) => box.bottom)));
+
+    // Measured with the scrollbars, which can come and go with the zoom.
+    const fits = (viewSize, size) => (viewSize - 2 * FIT_MARGIN) / size;
+    setZoom(Math.min(1, fits(viewport.offsetWidth, right - left), fits(viewport.offsetHeight, bottom - top)));
+    const scrollTo = (viewSize, start, end) => {
+        const free = viewSize - (end - start) * zoom;
+        return start * zoom - (free > FIT_MARGIN ? free / 2 : FIT_MARGIN);
+    };
+    viewport.scrollTo(scrollTo(viewport.clientWidth, left, right), scrollTo(viewport.clientHeight, top, bottom));
+}
+
 viewport.addEventListener('wheel', (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();                       // also stops the browser's own page zoom
@@ -120,4 +143,5 @@ viewport.addEventListener('wheel', (e) => {
 zoomInBtn.addEventListener('click', () => stepZoom(1));
 zoomOutBtn.addEventListener('click', () => stepZoom(-1));
 zoomLabel.addEventListener('click', () => setZoom(1));
+fitBtn.addEventListener('click', fitToScreen);
 applyZoom();

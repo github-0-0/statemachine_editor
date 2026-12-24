@@ -10,6 +10,7 @@ import { copySelectedTriggers, selection } from "./graph/selection.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
+import { fitToScreen } from "./graph/viewport.js";
 import { clearError, hideBanner, showBanner } from "./ui/banner.js";
 import { addOnEnter, emptyField } from "./ui/controls.js";
 import { isModalOpen } from "./ui/modal.js";
@@ -24,14 +25,19 @@ setupViewTabs((view) => {
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
     refreshPreview();
 });
-setupSidebar({
+const leftSide = setupSidebar({
     sideId: "leftSide", toggleId: "toggleLeftSide", expandId: "expandLeftTab",
     storageKey: "monophonic_left_collapsed", openSymbol: "«", closedSymbol: "»",
 });
-setupSidebar({
+const rightSide = setupSidebar({
     sideId: "rightSide", toggleId: "toggleRightSide", expandId: "expandRightTab",
     storageKey: "monophonic_right_collapsed", openSymbol: "»", closedSymbol: "«",
 });
+function toggleSides() {
+    const isOneOpen = !leftSide.isCollapsed() || !rightSide.isCollapsed();
+    leftSide.set(isOneOpen);
+    rightSide.set(isOneOpen);
+}
 document.getElementById("closeBannerBtn").addEventListener("click", hideBanner);
 
 function addNode(type, inputId, detailInputs = {}, fields = {}) {
@@ -110,13 +116,15 @@ redoBtn.addEventListener("click", redo);
 setupSavesView(history);
 setupRobotModel();
 
+const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box
+const viewKeys = { h: toggleSides, f: fitToScreen };
+
 document.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
     const command = event.ctrlKey || event.metaKey;
     if (command && key === "s" && !event.shiftKey && !event.altKey) {
         event.preventDefault(); // always, or the browser offers to save the page
-        const isBusy = isModalOpen() || document.querySelector(".is-dragging"); // also while drawing a selection box
-        if (!event.repeat && !isBusy) saveProject(history);
+        if (!event.repeat && !isModalOpen() && !isDragging()) saveProject(history);
         return;
     }
     if (isModalOpen()) return;
@@ -124,14 +132,17 @@ document.addEventListener("keydown", (event) => {
     const isSaved = event.target.isTyping === false && !event.target.closest(".inline-rename-row");
     if (event.target.matches("input, select, textarea") && !(isSaved && command && ["z", "y"].includes(key))) return;
     const isCopy = command && key === "d" && !event.shiftKey;
+    const changeView = !command && !event.shiftKey && !event.altKey && viewKeys[key];
     // The board's own shortcuts must not change it while it is hidden.
-    if ((isCopy || ["f2", "delete", "backspace"].includes(key)) && !document.getElementById("fsmView").classList.contains("active")) return;
+    if ((isCopy || changeView || ["f2", "delete", "backspace"].includes(key)) && !document.getElementById("fsmView").classList.contains("active")) return;
     if (key === "f2" && selection.size === 1) {
         [...selection][0].rename?.();
     } else if (key === "delete" || key === "backspace") {
         for (const object of [...selection]) object.remove();
     } else if (isCopy) {
         if (!event.repeat) copyTriggers();
+    } else if (changeView) {
+        if (!event.repeat && !isDragging()) changeView();
     } else if (command && (key === "y" || (key === "z" && event.shiftKey))) {
         redo();
     } else if (command && key === "z") {

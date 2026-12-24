@@ -44,6 +44,11 @@ Arrows into and out of one node combine freely: any way in can take any way out.
 A node or NOT block made without a position uses it, and is then scrolled into view. Loading, undo and redo always give a position.
 The guide on an empty board is shown by CSS alone (`.board-guide`).
 
+### The view
+
+Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`.
+`fitToScreen()` in `viewport.js` measures what is drawn, so it includes NOT tabs, lanes and waypoints. It ends the slide of a side panel first, because it needs the final width.
+
 ### Connecting nodes
 
 `connect.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.

@@ -73,17 +73,17 @@
                         <summary class="selection-summary glass">triggers &amp; logic</summary>
                         <div class="selection-body">
                             <div id="triggerTemplateBlock" class="trigger triggers glass form-card-mb no-active">
-                                <div class="leftright">Template Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn" aria-label="Add template trigger">==&gt;</button></div>
-                                <label class="leftright">Preset: <select id="triggerTemplateSelect" class="form-input-65" aria-label="Trigger preset"></select></label>
+                                <div class="leftright">Preset Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn" aria-label="Add preset trigger">==&gt;</button></div>
+                                <div class="leftright form-row-mt"><select id="triggerTemplateSelect" class="form-input-65" aria-label="Trigger preset"></select></div>
                                 <label class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN" aria-label="Trigger name"></label>
                             </div>
 
                             <details class="trigger triggers glass form-card-mb no-active">
                                 <summary class="tpl-creator-summary">+ Custom Code Trigger</summary>
                                 <div class="tpl-creator-body">
-                                    <label class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT FULL SPEED" aria-label="Custom trigger name"></label>
-                                    <label class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atFullSpeed"></label>
-                                    <label class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="Java BooleanSupplier"></label>
+                                    <label class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT SPEED" aria-label="Custom trigger name"></label>
+                                    <label class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atSpeed"></label>
+                                    <label class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="optional"></label>
                                     <div class="tpl-creator-footer">
                                         <button type="button" id="addCustomTriggerBtn">Add Trigger</button>
                                     </div>
@@ -150,6 +150,7 @@
                     <button type="button" id="zoomOutBtn" title="Zoom out (Ctrl + Scroll)" aria-label="Zoom out">&minus;</button>
                     <button type="button" id="zoomLabel" title="Reset zoom to 100%">100%</button>
                     <button type="button" id="zoomInBtn" title="Zoom in (Ctrl + Scroll)" aria-label="Zoom in">+</button>
+                    <button type="button" id="fitBtn" title="Fit to screen (F)">Fit</button>
                 </div>
             </div>
 

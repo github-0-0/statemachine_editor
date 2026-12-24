@@ -135,7 +135,7 @@ The aim is ergonomics: fewer clicks, less travel, and nothing changed by acciden
 - [x] **1. Connecting nodes:** a click only selects. Arrows start from a small handle and can be chained from node to node. Two-way arrows are drawn apart, which changes how existing drawings look. Double-clicking a trigger while an arrow waits must not create an arrow. Before: 4 clicks per transition, and clicking two nodes just to look at them connected them. After: 3 clicks, or 2 per transition in a longer path, or 2 drags.
 - [x] **2. Adding nodes:** Enter adds, new nodes land in free space, and an empty board shows how to start. Before: 40 clicks and 10 drags for a five-state graph. After: 13 clicks and no drags.
 - [x] **3. Saving:** Ctrl+S anywhere, the project name and an unsaved mark in the header, "New project", and the open project marked in the list. Before: 3 clicks and 2 tab changes. After: no clicks with Ctrl+S, or 1 with the button.
-- [ ] **4. Room to work:** narrower side panels, one key that hides both, and "fit to screen". Before: the board had 731 of 1366 px.
+- [x] **4. Room to work:** narrower side panels, one key that hides both, and "fit to screen". Before: the board had 731 of 1366 px. After: 876 px, or 1290 px with both panels hidden.
 - [ ] **5. Assigning substates:** one table of states against subsystems, with copying from another state. Before: 55 clicks for 5 states and 5 subsystems.
 - [ ] **6. Finding problems:** warnings on the FSM tab, a click goes to the problem, and errors stay until closed.
 

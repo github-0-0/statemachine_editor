@@ -1148,6 +1148,58 @@ with sync_playwright() as playwright:
     check("adding in free places", adding, empty)
     check("adding when the view is full", full_view, empty)
 
+    # ---- Fit to screen ----
+    def drawn_in_view():
+        """How far the drawing is from each side of the view, and the zoom."""
+        return page.evaluate("""() => {
+            const boxes = [...document.querySelectorAll('#board :is(.node, .not-tab, .not-tile, .edge)')].map((el) => el.getBoundingClientRect());
+            const viewport = document.getElementById('viewport');
+            const { left, top } = viewport.getBoundingClientRect();
+            return [Math.min(...boxes.map((b) => b.left)) - left, Math.min(...boxes.map((b) => b.top)) - top,
+                left + viewport.clientWidth - Math.max(...boxes.map((b) => b.right)),
+                top + viewport.clientHeight - Math.max(...boxes.map((b) => b.bottom)),
+                parseInt(document.getElementById('zoomLabel').textContent)]; }""")
+
+    def fit():
+        far = json.loads(project())
+        far["nodes"][0]["position"] = [1500, 800]
+        far["arrows"][0]["waypoints"] = [[3000, 900]]
+        load(json.dumps(far))
+        before = graph()
+        page.focus("#fitBtn")
+        page.keyboard.press("h")
+        page.keyboard.press("f")  # the panels are still sliding
+        page.wait_for_timeout(400)
+        *gaps, zoom = drawn_in_view()
+        assert min(gaps) >= 20 and min(gaps[0] + gaps[2], gaps[1] + gaps[3]) <= 100, f"after F the graph is {gaps} px from the sides at {zoom}%"
+        assert zoom < 100, f"it fits at {zoom}%"
+        page.keyboard.press("h")
+        page.wait_for_timeout(400)
+        page.click("#fitBtn")
+        *gaps, narrower = drawn_in_view()
+        assert min(gaps) >= 20 and narrower < zoom, f"with the panels the graph is {gaps} px from the sides at {narrower}%"
+        assert graph() == before and no_undo_step(), "fitting changed the project"
+
+        drag("B", 60, 40)
+        dx, dy = (b - a for a, b in zip(START["B"], places()["B"]))
+        assert abs(dx - 6000 / narrower) <= 12 and abs(dy - 4000 / narrower) <= 12, f"a drag at {narrower}% moved the node by {(dx, dy)}"
+
+    def fit_small():
+        page.click("#zoomInBtn")
+        page.evaluate("document.getElementById('viewport').scrollTo(2000, 2000)")
+        page.keyboard.press("f")
+        *gaps, zoom = drawn_in_view()
+        assert zoom == 100 and min(gaps) >= 20, f"a small graph is {gaps} px from the sides at {zoom}%"
+
+    def fit_empty():
+        page.click("#zoomOutBtn")
+        page.keyboard.press("f")
+        assert page.inner_text("#zoomLabel") == "100%", f"an empty board fits at {page.inner_text('#zoomLabel')}"
+
+    check("fit a large graph", fit)
+    check("fit a small graph", fit_small)
+    check("fit an empty board", fit_empty, empty)
+
     # ---- Late fonts ----
     def late_font():
         save()
