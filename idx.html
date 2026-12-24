@@ -201,13 +201,26 @@
             </div>
         </section>
 
-        <!-- ===================== VIEW 4: 3D PREVIEW (STUB) =================== -->
+        <!-- ======================== VIEW 4: 3D PREVIEW ======================= -->
         <section class="view-panel preview3d-view" data-view-panel="preview3d" id="preview3dView">
-            <div class="preview3d-stub glass">
-                <div class="inspector-type">PLANNED FEATURE</div>
-                <h2>3D CAD Visualization</h2>
-                <p>Future view for previewing FSM states on an exported robot CAD model (<code>.glb</code> / glTF + joint config JSON, e.g. from <code>onshape-to-robot</code> or AdvantageScope assets).</p>
-                <p class="inspector-hint">Subsystems already reserve a <code>visualization</code> field so joint bindings plug in cleanly later with zero schema rewrite.</p>
+            <div class="preview-layout">
+                <div class="preview-main" id="previewMain">
+                    <p class="inspector-hint" id="previewEmpty">Add a subsystem in Hardware &amp; Subsystems to see it here.</p>
+                </div>
+                <aside class="preview-side">
+                    <div class="hw-section-title">Robot model</div>
+                    <div class="robot-model">
+                        <span id="robotModelName" class="robot-model-name"></span>
+                        <button type="button" id="loadRobotBtn" title="Choose the .glb and its robot-model.json together">Load .glb + .json</button>
+                        <button type="button" id="removeRobotBtn" title="Go back to the placeholder" hidden>Remove</button>
+                        <input id="robotModelFiles" type="file" accept=".glb,.json" multiple hidden>
+                    </div>
+                    <div id="previewJoints" class="preview-joints">
+                        <div id="previewStatePicker"></div>
+                        <div class="hw-section-title">How each joint moves</div>
+                        <div id="previewSetup" class="preview-setup"></div>
+                    </div>
+                </aside>
             </div>
         </section>
 

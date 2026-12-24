@@ -28,6 +28,8 @@ with sync_playwright() as playwright:
     page.set_default_timeout(3000)
     errors, failures = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
     page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=20000)  # the first launch can be slow
 
     def snapshot():
@@ -147,6 +149,8 @@ with sync_playwright() as playwright:
     step("trigger parameter", edit_parameter)
     step("add NOT block", lambda: page.click("#spawnNotBtn"))
 
+    if any("/vendor/three" in url for url in requests):
+        failures.append("Three.js was loaded before a preview was needed")
     tab("hardware")
     step("add subsystem", lambda: page.click("#hwAddSubsystemBtn"))
     step("add sensor", lambda: page.click("#hwAddSensorBtn"))
@@ -265,7 +269,7 @@ with sync_playwright() as playwright:
         assert not scales, "the arrowhead grows with the line, so it is huge when selected"
 
     def layout():
-        for name in ("fsm", "hardware", "saves"):
+        for name in ("fsm", "hardware", "saves", "preview3d"):
             tab(name)
             page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
             page.wait_for_timeout(300)  # sections animate open
@@ -289,6 +293,65 @@ with sync_playwright() as playwright:
     check("board shapes", board_shapes)
     check("arrow head", arrow_head)
     check("layout", layout)
+
+    def preview():
+        """The preview follows states and substates, and never changes the project."""
+        def info():
+            return page.evaluate("async () => (await import('./src/views/preview-view.js')).previewInfo()")
+
+        def settled(expected):
+            for _ in range(60):
+                values = info()["values"]
+                if values and any(abs(value - expected) < 0.001 for value in values.values()):
+                    return True
+                page.wait_for_timeout(50)
+            return False
+
+        tab("hardware")
+        open_hardware("SUBSYSTEM 1")
+        page.wait_for_selector("#hwDetailPane .preview-host canvas")
+        assert info()["failure"] == "", info()["failure"]
+        assert "90 deg/s" in page.inner_text("#hwDetailPane .preview-status"), "the substate is not shown"
+        substates.locator("select").select_option("talonfx.position_voltage")
+        page.wait_for_timeout(50)
+        before = snapshot()
+        param("Setpoint").fill("90")
+        assert snapshot() == before, "typing changed the project before it was finished"
+        assert "90 deg" in page.inner_text("#hwDetailPane .preview-status") and settled(1.5708), "typing did not move the joint"
+        param("Setpoint").blur()
+
+        tab("fsm")
+        page.keyboard.press("Escape")
+        node("READY").click()
+        assert page.locator("#inspectorContent .preview-host canvas").count() == 1, "no preview for a state"
+        assert "SUBSTATE 1, 90 deg" in page.inner_text("#inspectorContent .preview-status"), "wrong pose for the state"
+        assert "OTHER: Unchanged" in page.inner_text("#inspectorContent .preview-status"), "unassigned subsystem not shown"
+        page.keyboard.press("Escape")
+        assert page.locator("canvas").count() == 0, "the preview stayed after deselecting"
+
+        tab("preview3d")
+        assert page.locator("#preview3dView canvas").count() == 1 and settled(1.5708), "no preview in its tab"
+        picker = page.locator("#previewStatePicker select")
+        assert picker.evaluate("el => el.selectedOptions[0].text") == "READY", "the picker does not match the selected state"
+        page.evaluate("document.getElementById('previewSetup').style.height = '60px'")
+        page.evaluate("document.getElementById('previewSetup').scrollTop = 40")
+        offset = page.locator("#previewSetup input").nth(1)
+        offset.evaluate("el => { el.value = '5'; el.dispatchEvent(new Event('change', { bubbles: true })); }")
+        page.wait_for_timeout(50)
+        assert page.evaluate("document.getElementById('previewSetup').scrollTop") == 40, "an edit scrolled the setup list"
+        assert settled(1.6581), "the offset did not move the joint"
+        offset.evaluate("el => { el.value = '0'; el.dispatchEvent(new Event('change', { bubbles: true })); }")
+        page.evaluate("document.getElementById('previewSetup').style.height = ''")
+        before = snapshot()
+        page.select_option("#previewStatePicker select", "")
+        assert settled(0) and snapshot() == before, "choosing no state did not return to rest"
+        tab("fsm")
+        node("READY").click()
+
+    check("preview", preview)
+    tab("preview3d")
+    step("3D setup", lambda: page.locator("#previewSetup select").first.select_option("linear"))
+    tab("fsm")
 
     def deleted_links():
         warning = page.locator("#statesList .missing-link")

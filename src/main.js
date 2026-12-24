@@ -1,5 +1,6 @@
 import { TRIGGER_TEMPLATES, defaultParams } from "./core/registry.js";
 import { renderDetails } from "./views/inspector.js";
+import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/preview-view.js";
 import { onGraphChange } from "./core/changes.js";
 import { createHistory } from "./core/history.js";
 import * as store from "./core/store.js";
@@ -18,8 +19,11 @@ setupAppearanceToggles();
 // Nodes have no size while the board is hidden, so projects loaded or undone from
 // another tab are measured when it is shown.
 setupViewTabs((view) => {
-    if (view !== "fsm") return;
-    for (const object of graphObjects.values()) if (object instanceof Node) object.refreshLabel();
+    if (view === "fsm") {
+        for (const object of graphObjects.values()) if (object instanceof Node) object.refreshLabel();
+    }
+    if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
+    refreshPreview();
 });
 setupSidebar({
     sideId: "leftSide", toggleId: "toggleLeftSide", expandId: "expandLeftTab",
@@ -82,6 +86,7 @@ setupHardwareAdders();
 undoBtn.addEventListener("click", history.undo);
 redoBtn.addEventListener("click", history.redo);
 setupSavesView(history);
+setupRobotModel();
 
 document.addEventListener("keydown", (event) => {
     if (event.target.matches("input, select, textarea")) return;

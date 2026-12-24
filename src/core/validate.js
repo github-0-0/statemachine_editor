@@ -53,7 +53,16 @@ function checkSource({ name, source, templateId, params, symbol, description }, 
     for (const key of Object.keys(params ?? {})) check(schema.some((p) => p[0] === key), `unknown parameter ${key} of ${name}`);
 }
 
+function checkVisualization({ name, visualization }) {
+    if (visualization === undefined) return;
+    const { motion, axis, scale, offset, jointName } = visualization ?? {};
+    check(visualization && [undefined, "linear", "rotational"].includes(motion) && [undefined, "x", "y", "z"].includes(axis) &&
+        (jointName === undefined || isText(jointName)) &&
+        [scale, offset].every((n) => n === undefined || Number.isFinite(n)), `3D setup of ${name}`);
+}
+
 function checkHardware(entity) {
+    checkVisualization(entity);
     check(isAddress(entity), `address of ${entity.name}`);
     const followers = entity.followers ?? [];
     const substates = entity.substates ?? [];

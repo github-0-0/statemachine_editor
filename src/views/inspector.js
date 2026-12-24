@@ -3,6 +3,7 @@ import { Arrow } from "../graph/arrow.js";
 // Right sidebar for the selected node, and the substate editor in the hardware view.
 import { element, field, textInput, numberInput, select, checkbox, button } from "../ui/controls.js";
 import { motorCard, configCard, sensorCard, selectedHardware, nameInput, buttonRow, editorRow } from "./hardware-view.js";
+import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
 import * as store from "../core/store.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { selection } from "../graph/selection.js";
@@ -45,8 +46,11 @@ function paramControl([, , type, , limits], value, save) {
 
 // One labelled control per template parameter.
 function paramFields({ params }, template, labelOf, save) {
-    return template.params.map((param) => field(labelOf(param),
-        paramControl(param, params[param[0]], (next) => save({ ...params, [param[0]]: next }))));
+    return template.params.map((param) => {
+        const row = field(labelOf(param), paramControl(param, params[param[0]], (next) => save({ ...params, [param[0]]: next })));
+        row.dataset.param = param[0];
+        return row;
+    });
 }
 
 // The tolerance is measured in the chosen subsystem's unit basis.
@@ -98,7 +102,8 @@ function renderInspector() {
     }
     const entity = node.data;
     const fields = entity.kind === "state" ? stateFields(entity) : triggerFields(entity, node);
-    byId("inspectorContent").replaceChildren(element("h3", entity.name), ...fields);
+    const preview = entity.kind === "state" && store.list("subsystem").length ? [previewPanel()] : [];
+    byId("inspectorContent").replaceChildren(element("h3", entity.name), ...preview, ...fields);
 }
 
 // Switching keeps the ID and name, plus any parameter both templates share.
@@ -121,14 +126,17 @@ function substateCard(subsystem) {
         const replace = (next) => save(substates.map((s) => (s.id === substate.id ? next : s)));
         const edit = (changes) => replace({ ...substate, ...changes });
         const isCustom = substate.source === "custom";
-        card.append(editorRow([
+        const box = editorRow([
             nameInput(substate.name, (name) => edit({ name })),
             select(templates, isCustom ? "custom" : substate.templateId, (id) => replace(withTemplate(substate, id))),
             button("×", "Delete substate", () => save(substates.filter((s) => s.id !== substate.id))),
         ], isCustom
             ? [field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol })))]
             : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
-                (params) => edit({ params }))));
+                (params) => edit({ params })));
+        box.classList.toggle("previewed", previewedSubstate(subsystem) === substate);
+        followSubstate(box, substate);
+        card.append(box);
     }
     card.append(buttonRow(button("+ Add substate", "Add a substate", () => save([...substates, {
         id: crypto.randomUUID(), name: `SUBSTATE ${substates.length + 1}`,
@@ -147,7 +155,7 @@ function hardwareColumns() {
     const entity = selectedHardware();
     if (!entity) return [column(element("p", "Add a subsystem or sensor to start.", "inspector-hint"))];
     if (entity.kind === "sensor") return [column(sensorCard(entity))];
-    return [column(motorCard(entity), configCard(entity)), column(substateCard(entity))];
+    return [column(motorCard(entity), configCard(entity)), column(previewPanel(), substateCard(entity))];
 }
 
 export function renderDetails() {
@@ -159,4 +167,6 @@ export function renderDetails() {
     pane.replaceChildren(...hardwareColumns());
     pane.dataset.entity = id;
     [...pane.children].forEach((el, index) => { el.scrollTop = scrolled[index] ?? 0; });
+    renderPreviewTab();
+    refreshPreview();
 }

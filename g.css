@@ -925,23 +925,40 @@ details[open]::details-content {
 }
 
 /* ==========================================================================
-   3D PREVIEW STUB
+   3D PREVIEW
    ========================================================================== */
-.preview3d-view {
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-}
+.preview3d-view { padding: 14px; }
+.preview3d-view [hidden] { display: none; }
+.preview-layout { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 14px; }
+.preview-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.preview-main > .inspector-hint { margin: 0; }
+.preview-main .preview-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.preview-main .preview-host { flex: 1; height: auto; }
+.preview-side { width: 360px; flex: none; }
+.preview-side, .preview-joints { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.robot-model { display: flex; align-items: center; gap: 6px; }
+.robot-model-name { flex: 1; min-width: 0; font-size: 12px; text-transform: none; overflow-wrap: anywhere; }
+.preview-setup { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 0 4px 4px 0; }
+.preview-setup > * { flex-shrink: 0; }
+.preview-setup h3 { margin: 0 0 8px; }
+.preview-setup .leftright > .form-input-65 { flex: none; width: 170px; }
 
-.preview3d-stub {
-    max-width: 560px;
-    border: 2px dashed rgba(255, 255, 255, 0.45);
-    border-radius: 14px;
-    padding: 28px;
-    background: var(--surface);
-    text-transform: none;
-    text-align: center;
+/* The 3D view and its list of poses, used in all three places */
+.preview-panel {
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 8px;
+    background: var(--bg);
+    overflow: hidden;
 }
+.preview-host { position: relative; height: 230px; }
+.preview-host canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+.preview-host .inspector-hint { padding: 14px; }
+.preview-status { list-style: none; margin: 0; padding: 6px 12px; font-size: 12px; text-transform: none; border-top: 1px solid rgba(255, 255, 255, 0.35); }
+.preview-status .is-uncertain { opacity: 0.75; font-style: italic; }
+.inspector-body .preview-panel { margin-bottom: 12px; }
+.hw-column > .preview-panel { position: sticky; top: 0; z-index: 2; }
+.substate-editor-row.previewed { border-color: #fff; }
 
 /* ==========================================================================
    NOT BLOCKS, SVG EDGES, NODES, MARQUEE

@@ -2,7 +2,7 @@
 
 Merged from the original refactor plan, its amendments and the implementation review.
 
-`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/browser_test.py` for undo and save behavior.
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/browser_test.py` for undo and save behavior, `python3 tests/model_test.py` for robot models.
 
 ## Decisions
 
@@ -101,15 +101,15 @@ Done when every template has a parameter schema, invalid values cannot enter a p
 
 The preview appears where you work, using one shared Three.js view that moves between places:
 
-- [ ] **States:** selecting a state shows a preview in the inspector, with every subsystem posed at its assigned substate. Unassigned subsystems stay at rest and are marked "Unchanged".
-- [ ] **Subsystems:** the subsystem editor shows a preview above the substates, with that subsystem highlighted. Clicking a substate moves it to that setpoint, and editing the setpoint updates it live.
-- [ ] The 3D Preview tab becomes the full-size view and the place to set up the model.
+- [x] **States:** selecting a state shows a preview in the inspector, with every subsystem posed at its assigned substate. Unassigned subsystems stay at rest and are marked "Unchanged".
+- [x] **Subsystems:** the subsystem editor shows a preview above the substates, with that subsystem highlighted. Clicking a substate moves it to that setpoint, and editing the setpoint updates it live.
+- [x] The 3D Preview tab becomes the full-size view and the place to set up the model.
 
 Model and data:
 
-- [ ] Placeholder model from basic shapes, so the preview works without CAD
-- [ ] Optional `visualization` on each subsystem: `jointName`, `motion` (`linear` or `rotational`), `axis`, `scale`, `offset`
-- [ ] Load a binary glTF (`.glb`) plus `robot-model.json` for joint pivot, axis, motion type and limits
+- [x] Placeholder model from basic shapes, so the preview works without CAD
+- [x] Optional `visualization` on each subsystem: `motion` (`linear` or `rotational`), `axis`, `scale`, `offset`
+- [x] Load a binary glTF (`.glb`) plus `robot-model.json` for joint pivot, axis, motion type and limits. Adds `jointName` to `visualization`. Tested with a generated model only, not yet with a real CAD export.
 
 Rules:
 
