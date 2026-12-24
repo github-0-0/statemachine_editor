@@ -1,4 +1,4 @@
-import { selection, setSelected, clearSelection } from "./selection.js";
+import { selection, setSelected, deselectAll } from "./selection.js";
 import { changed } from "../core/changes.js";
 import { scale, svg, SVG_NS, graphObjects, registerGraphObject, snap } from "./board.js";
 import { clientToBoard, getBoardBox } from "./viewport.js";
@@ -159,7 +159,7 @@ export class Arrow {
             for (const handle of this.dragElements) svg.appendChild(handle);
             this.hitPath.addEventListener("click", (e) => {
                 if (!selection.has(this)) {
-                    clearSelection();
+                    deselectAll();
                     setSelected(this, true);
                     return;
                 }

@@ -9,12 +9,16 @@ import { Arrow, updateArrowsForNode } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
 
 export class Node {
-    static draftNodeId = null;
+    static draftNodeId = null; // the pulsing node, waiting for the other end of an arrow
+
+    static cancelDraft() {
+        graphObjects.get(Node.draftNodeId)?.el.classList.remove("pulse");
+        Node.draftNodeId = null;
+    }
 
     constructor(data, position = null, id = null) {
         this.id = registerGraphObject(this, "node", id);
         this.entityId = data.id;
-        this.draft = false;
         this.notSide = null;        // "left" | "right" | null - side the NOT tab is docked on
         this.notTabEl = null;
         this.notPreviewEl = null;
@@ -145,28 +149,15 @@ export class Node {
             if (e.button !== 0 || isAdditiveEvent(e)) return;
 
             if (this.el.dataset.hasMoved === "false") {
-                if (Node.draftNodeId !== null) {
-                    const otherNode = graphObjects.get(Node.draftNodeId);
-
-                    if (!otherNode) {
-                        Node.draftNodeId = null;
-                        return;
-                    }
-
-                    this.draft = false;
-                    otherNode.draft = false;
-                    otherNode.el.classList.remove("pulse");
-                    Node.draftNodeId = null;
-
-                    if (Node.canConnect(otherNode, this)) {
-                        const arrow = new Arrow(otherNode.id, [], this.id);
-        changed();
-                        arrow.drawArrow();
-                    }
-                } else {
-                    this.el.classList.toggle("pulse");
-                    this.draft = !this.draft;
+                const source = graphObjects.get(Node.draftNodeId);
+                Node.cancelDraft();
+                if (!source) {
                     Node.draftNodeId = this.id;
+                    this.el.classList.add("pulse");
+                } else if (Node.canConnect(source, this)) {
+                    const arrow = new Arrow(source.id, [], this.id);
+                    changed();
+                    arrow.drawArrow();
                 }
             }
         });
@@ -179,11 +170,7 @@ export class Node {
 
     remove() {
         changed();
-        if (Node.draftNodeId === this.id) {
-            Node.draftNodeId = null;
-        }
-
-        this.el.classList.remove("pulse");
+        if (Node.draftNodeId === this.id) Node.cancelDraft();
         selection.delete(this);
 
         for (const object of [...graphObjects.values()]) {

@@ -91,6 +91,29 @@ with sync_playwright() as playwright:
 
     step("connect nodes", connect)
 
+    def pulses(name):
+        return node(name).evaluate("el => getComputedStyle(el).animationName === 'color-pulse'")
+
+    def pulse():
+        """A selected node pulses while it waits for the other end of an arrow."""
+        def click_board():
+            page.mouse.click(400, 850)
+
+        def select_edge():
+            click_edge()
+
+        for style in ("flat", "original"):
+            page.evaluate("style => { document.documentElement.dataset.style = style; }", style)
+            for deselect in (click_board, lambda: page.keyboard.press("Escape"), select_edge):
+                for name in ("IDLE", "TIMER"):
+                    click_board()
+                    for _ in range(2):  # the second round starts from a deselected node
+                        node(name).click()
+                        assert pulses(name), f"{name} does not pulse when clicked ({style})"
+                        deselect()
+                        assert not pulses(name), f"{name} still pulses after it was deselected"
+        click_board()
+
     def click_edge():
         x, y = page.evaluate("""() => {
             const path = document.querySelector('.edge-hit');
@@ -98,6 +121,8 @@ with sync_playwright() as playwright:
             return [point.x, point.y];
         }""")
         page.mouse.click(x, y)
+
+    check("pulse", pulse)
 
     def add_waypoint():
         click_edge()  # selects the edge

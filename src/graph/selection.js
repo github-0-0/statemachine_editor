@@ -31,6 +31,13 @@ export function clearSelection() {
     }
 }
 
+// Also cancels an arrow waiting for its second node. Clicking another node must not
+// use this, because that click finishes the arrow.
+export function deselectAll() {
+    Node.cancelDraft();
+    clearSelection();
+}
+
 /* ---- Group drag ---- */
 export function beginGroupDrag(selected) {
     const items = selected.filter((item) => !(item instanceof Arrow)); // edges follow their nodes
@@ -145,7 +152,7 @@ export function initializeMarqueeSelection() {
         // Touch keeps scrolling the board instead
         if (e.button !== 0 || e.target !== board || e.pointerType === 'touch') return;
 
-        if (!isAdditiveEvent(e)) clearSelection();
+        if (!isAdditiveEvent(e)) deselectAll();
 
         const box = document.createElement('div');
         box.className = 'marquee';
@@ -197,9 +204,9 @@ export function initializeMarqueeSelection() {
     board.addEventListener('pointercancel', endMarquee);
 
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || selection.size === 0) return;
+        if (e.key !== 'Escape') return;
         if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
-        clearSelection();
+        deselectAll();
     });
 }
 
