@@ -1,7 +1,7 @@
-import { selection, setSelected, deselectAll } from "./selection.js";
+import { selection, setSelected, deselectAll, isAdditiveEvent } from "./selection.js";
 import { changed } from "../core/changes.js";
-import { scale, svg, SVG_NS, graphObjects, registerGraphObject, snap } from "./board.js";
-import { clientToBoard, getBoardBox } from "./viewport.js";
+import { scale, svg, SVG_NS, graphObjects, keepOnBoard, registerGraphObject, snap } from "./board.js";
+import { clientToBoard } from "./viewport.js";
 import { makeDraggable } from "./drag.js";
 
 export class Arrow {
@@ -21,20 +21,14 @@ export class Arrow {
         this.drawArrow();
     }
 
-    static getAnchorEl(node) {
-        return node.el;
-    }
-
-    static getElementTop(el) {
-        const box = getBoardBox(el);
+    static getTop({ box }) {
         return [
             Math.round(box.left + box.width / 2),
             Math.round(box.top)
         ];
     }
 
-    static getElementBottom(el) {
-        const box = getBoardBox(el);
+    static getBottom({ box }) {
         return [
             Math.round(box.left + box.width / 2),
             Math.round(box.top + box.height)
@@ -91,11 +85,9 @@ export class Arrow {
         const startNode = graphObjects.get(this.startNodeId);
         const endNode = graphObjects.get(this.endNodeId);
         if (!startNode || !endNode) return [];
-        const startAnchor = Arrow.getAnchorEl(startNode);
-        const endAnchor = Arrow.getAnchorEl(endNode);
-        const initial = snap(Arrow.getElementBottom(startAnchor));
+        const initial = snap(Arrow.getBottom(startNode));
         const afterInitial = [initial[0], initial[1] + scale];
-        const final = snap(Arrow.getElementTop(endAnchor));
+        const final = snap(Arrow.getTop(endNode));
         const beforeFinal = [final[0], final[1] - scale];
         return [initial, afterInitial, ...this.waypoints, beforeFinal, final];
     }
@@ -158,6 +150,7 @@ export class Arrow {
             // Keep waypoint handles above the line, so they can be grabbed.
             for (const handle of this.dragElements) svg.appendChild(handle);
             this.hitPath.addEventListener("click", (e) => {
+                if (isAdditiveEvent(e)) return setSelected(this, !selection.has(this));
                 if (!selection.has(this)) {
                     deselectAll();
                     setSelected(this, true);
@@ -262,9 +255,10 @@ export class Arrow {
             onMove: (dx, dy) => {
                 const index = this.dragElements.indexOf(circle);
                 if (startPoint && index !== -1) {
-                    this.editWaypoint(index, [startPoint[0] + dx, startPoint[1] + dy]);
+                    this.editWaypoint(index, keepOnBoard([startPoint[0] + dx, startPoint[1] + dy]));
                 }
-            }
+            },
+            onCancel: () => this.editWaypoint(this.dragElements.indexOf(circle), startPoint)
         });
         circle.addEventListener("contextmenu", (e) => {
             e.preventDefault();
@@ -275,22 +269,14 @@ export class Arrow {
     }
 }
 
-export function updateArrowsForNode(nodeId) {
+export function updateArrowsForNodes(nodeIds) {
     for (const object of graphObjects.values()) {
         if (
             object instanceof Arrow &&
-            (object.startNodeId === nodeId || object.endNodeId === nodeId)
+            (nodeIds.has(object.startNodeId) || nodeIds.has(object.endNodeId))
         ) {
             object.compilePoints();
             object.drawArrow();
         }
     }
 }
-
-/* ============================================================================
-   NOT BLOCK
-   A purple "!" tile. Drop it next to a Trigger node and it docks onto that
-   trigger's left or right side as a tab (the trigger is then inverted).
-   The tab is a child element of the trigger node, so it follows the trigger
-   automatically when the node is dragged or relabeled.
-   ============================================================================ */

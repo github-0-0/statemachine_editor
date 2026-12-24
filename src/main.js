@@ -6,22 +6,20 @@ import { createHistory } from "./core/history.js";
 import * as store from "./core/store.js";
 import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
 import { serializeGraph, restoreGraph } from "./core/project.js";
-import { graphObjects } from "./graph/board.js";
 import { selection } from "./graph/selection.js";
 import { setupSavesView, refreshDirty } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
-import { showBanner } from "./ui/banner.js";
-import { hideBanner } from "./ui/banner.js";
+import { clearError, hideBanner, showBanner } from "./ui/banner.js";
+import { isModalOpen } from "./ui/modal.js";
+import { afterPress } from "./ui/press.js";
 import { setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
 
 setupAppearanceToggles();
 // Nodes have no size while the board is hidden, so projects loaded or undone from
 // another tab are measured when it is shown.
 setupViewTabs((view) => {
-    if (view === "fsm") {
-        for (const object of graphObjects.values()) if (object instanceof Node) object.refreshLabel();
-    }
+    if (view === "fsm") Node.refreshLabels();
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
     refreshPreview();
 });
@@ -48,6 +46,7 @@ function addNode(type, inputId, detailInputs = {}, fields = {}) {
     }
     new Node(store.add(type, { ...details, name }));
     input.value = "";
+    clearError();
 }
 document.getElementById("addStateBtn").addEventListener("click", () => addNode("state", "stateName"));
 document.getElementById("addCustomTriggerBtn").addEventListener("click", () => addNode("trigger", "customTriggerName", { symbol: "customTriggerSymbol", description: "customTriggerDesc" }, { source: "custom" }));
@@ -62,44 +61,62 @@ document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () 
         name, source: "template", templateId: templateSelect.value, params: defaultParams(template),
     }));
     input.value = "";
+    clearError();
 });
-document.getElementById("spawnNotBtn").addEventListener("click", () => NotBlock.spawn());
+document.getElementById("spawnNotBtn").addEventListener("click", () => {
+    NotBlock.spawn();
+    clearError();
+});
 
 const undoBtn = document.getElementById("undoBtn");
 const redoBtn = document.getElementById("redoBtn");
 const history = createHistory({
     serialize: serializeGraph,
-    restore: restoreGraph,
+    restore: (json) => restoreGraph(json, { exact: true }),
     onChange({ canUndo, canRedo }) {
         undoBtn.disabled = !canUndo;
         redoBtn.disabled = !canRedo;
         refreshDirty();
     },
 });
-onGraphChange(() => {
-    history.commit();
+function redrawViews() {
     renderLists();
     renderDetails();
+}
+onGraphChange(() => {
+    history.commit();
+    afterPress(redrawViews);
 });
 renderDetails();
 setupHardwareAdders();
-undoBtn.addEventListener("click", history.undo);
-redoBtn.addEventListener("click", history.redo);
+// During a drag, undo would drop the drag and also revert the edit before it.
+const unlessDragging = (step) => () => {
+    if (!document.querySelector("#board .is-dragging")) step();
+};
+const undo = unlessDragging(history.undo);
+const redo = unlessDragging(history.redo);
+undoBtn.addEventListener("click", undo);
+redoBtn.addEventListener("click", redo);
 setupSavesView(history);
 setupRobotModel();
 
 document.addEventListener("keydown", (event) => {
-    if (event.target.matches("input, select, textarea")) return;
+    if (isModalOpen()) return;
     const key = event.key.toLowerCase();
     const command = event.ctrlKey || event.metaKey;
+    // Keys pressed in a field are for its text. Undo and redo are for the project once that text is saved.
+    const isSaved = event.target.isTyping === false && !event.target.closest(".inline-rename-row");
+    if (event.target.matches("input, select, textarea") && !(isSaved && command && ["z", "y"].includes(key))) return;
+    // The board's own shortcuts must not change it while it is hidden.
+    if (["f2", "delete", "backspace"].includes(key) && !document.getElementById("fsmView").classList.contains("active")) return;
     if (key === "f2" && selection.size === 1) {
         [...selection][0].rename?.();
     } else if (key === "delete" || key === "backspace") {
         for (const object of [...selection]) object.remove();
     } else if (command && (key === "y" || (key === "z" && event.shiftKey))) {
-        history.redo();
+        redo();
     } else if (command && key === "z") {
-        history.undo();
+        undo();
     } else {
         return;
     }

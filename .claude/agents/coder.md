@@ -20,16 +20,27 @@ If the task is ambiguous, or contradicts the code, stop and report the question.
 - Entities are frozen. Change them with `store.update(id, fields)`.
 - A new kind of edit must call `changed()`, or it cannot be undone.
 - Match the style of the surrounding code.
-- For behavior changes, write a failing test first. Core logic goes in `tests/core.test.js`, UI behavior in `tests/browser_test.py`.
+- For behavior changes, write a failing test first. Core logic goes in `tests/core.test.js`, UI behavior in the browser suite that fits: `editing_test.py` (fields, clicks, shortcuts), `saves_test.py` (saves, other tabs), `board_test.py` (gestures on the board), `files_test.py` (odd project files), `access_test.py` (contrast, keyboard use, names), `model_test.py` (3D preview) or `browser_test.py` (main features, undo).
 - Update `docs/ARCHITECTURE.md` when the layout, data flow or project format changes.
 
 ## Tests
 
-Run all three before reporting, as three parallel Bash calls. They do not depend on each other.
+Run all of these before reporting, as parallel Bash calls with at most three browser suites at once. They do not depend on each other.
 
     PATH="/c/Program Files/nodejs:$PATH" node --test
     py tests/browser_test.py
+    py tests/browser_test.py firefox
+    py tests/editing_test.py
+    py tests/editing_test.py firefox
+    py tests/saves_test.py
+    py tests/saves_test.py firefox
+    py tests/board_test.py
+    py tests/board_test.py firefox
+    py tests/files_test.py
+    py tests/access_test.py
+    py tests/access_test.py firefox
     py tests/model_test.py
+    py tests/model_test.py firefox
 
 On Mac or Linux, use `python3` instead of `py`.
 Never weaken or delete a test to make it pass.

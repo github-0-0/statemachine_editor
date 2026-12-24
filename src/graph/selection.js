@@ -1,10 +1,11 @@
 import { changed } from "../core/changes.js";
-import { board, graphObjects, snap } from "./board.js";
+import { board, graphObjects, keepOnBoard, snap } from "./board.js";
 import { IS_MAC, clamp, clientToBoard, getBoardBox } from "./viewport.js";
 import { makeDraggable } from "./drag.js";
 import { Arrow } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
 import { Node } from "./node.js";
+import { isModalOpen } from "../ui/modal.js";
 
 export const selection = new Set();
 
@@ -24,11 +25,17 @@ export function setSelected(item, selected) {
     item.el.classList.toggle('selected', selected);
 }
 
-export function clearSelection() {
+function clearSelection() {
     changed();
     for (const item of [...selection]) {
         setSelected(item, false);
     }
+}
+
+// Selects exactly these again, except for any that were deleted.
+function restoreSelection(items) {
+    clearSelection();
+    for (const { id } of items) if (graphObjects.has(id)) setSelected(graphObjects.get(id), true);
 }
 
 // Also cancels an arrow waiting for its second node. Clicking another node must not
@@ -39,7 +46,7 @@ export function deselectAll() {
 }
 
 /* ---- Group drag ---- */
-export function beginGroupDrag(selected) {
+function beginGroupDrag(selected) {
     const items = selected.filter((item) => !(item instanceof Arrow)); // edges follow their nodes
     const members = items.map(item => ({ item, ...getBoardBox(item.el) }));
     const movingNodeIds = new Set(items.filter(item => item instanceof Node).map(item => item.id));
@@ -61,14 +68,18 @@ export function beginGroupDrag(selected) {
         }
     }
 
+    // Waypoints between two moving nodes keep their place in the group, so they limit it too.
+    const inside = [...members, ...arrows.filter((a) => a.startMoves && a.endMoves)
+        .flatMap((a) => a.base.map(([left, top]) => ({ left, top, width: 0, height: 0 })))];
+
     // How far the group can travel before something would leave the board
     const boardWidth = board.offsetWidth;
     const boardHeight = board.offsetHeight;
     const bounds = {
-        minDx: Math.min(0, Math.max(...members.map(m => -m.left))),
-        maxDx: Math.max(0, Math.min(...members.map(m => boardWidth - m.width - m.left))),
-        minDy: Math.min(0, Math.max(...members.map(m => -m.top))),
-        maxDy: Math.max(0, Math.min(...members.map(m => boardHeight - m.height - m.top)))
+        minDx: Math.min(0, Math.max(...inside.map(m => -m.left))),
+        maxDx: Math.max(0, Math.min(...inside.map(m => boardWidth - m.width - m.left))),
+        minDy: Math.min(0, Math.max(...inside.map(m => -m.top))),
+        maxDy: Math.max(0, Math.min(...inside.map(m => boardHeight - m.height - m.top)))
     };
 
     return { members, arrows, bounds, delta: [0, 0] };
@@ -79,16 +90,17 @@ export function beginGroupDrag(selected) {
 //  - one end moves   -> waypoints move by a share that fades from 100% at the
 //                       moving node to 0% at the fixed one, so the route
 //                       stretches smoothly instead of tangling around old points
-export function dragArrowAlong({ arrow, startMoves, endMoves, base }, delta) {
+function dragArrowAlong({ arrow, startMoves, endMoves, base }, delta) {
     const count = base.length;
     arrow.setWaypoints(base.map(([x, y], index) => {
         const t = (index + 1) / (count + 1);   // 0 at the start node, 1 at the end node
         const follow = (startMoves ? 1 - t : 0) + (endMoves ? t : 0);
-        return [x + delta[0] * follow, y + delta[1] * follow];
+        const point = [x + delta[0] * follow, y + delta[1] * follow];
+        return startMoves && endMoves ? point : keepOnBoard(point);
     }));
 }
 
-export function moveGroup(drag, dx, dy) {
+function moveGroup(drag, dx, dy) {
     const [snappedX, snappedY] = snap([dx, dy]);
     const delta = [
         clamp(snappedX, drag.bounds.minDx, drag.bounds.maxDx),
@@ -109,20 +121,30 @@ export function moveGroup(drag, dx, dy) {
     }
 }
 
-export function endGroupDrag(drag) {
+function endGroupDrag(drag) {
     // Dropping a NOT tile onto a trigger docks (and removes) it
     for (const member of [...drag.members]) {
         if (member.item instanceof NotBlock) member.item.dropOnTrigger();
     }
 }
 
-export function makeItemDraggable(item) {
+// Puts everything back where the drag started.
+function cancelGroupDrag(drag) {
+    moveGroup(drag, 0, 0);
+    for (const { arrow, base } of drag.arrows) arrow.setWaypoints(base);
+    for (const { item } of drag.members) if (item instanceof NotBlock) item.clearPreview();
+}
+
+// onClick runs for a click without a modifier. A modifier-click only edits the selection.
+export function makeItemDraggable(item, onClick = () => {}) {
     let drag = null;
     let deselectOnRelease = false;
+    let selectedBefore = [];
 
     makeDraggable(item.el, {
         onStart(e) {
             deselectOnRelease = false;
+            selectedBefore = [...selection];
             if (isAdditiveEvent(e)) {
                 // Already selected: wait for release, so dragging still moves the group
                 if (selection.has(item)) deselectOnRelease = true;
@@ -134,41 +156,42 @@ export function makeItemDraggable(item) {
             drag = beginGroupDrag(selection.has(item) ? [...selection] : [item]);
         },
         onMove(dx, dy) {
-            if (drag) moveGroup(drag, dx, dy);
+            moveGroup(drag, dx, dy);
         },
         onEnd(wasMoved) {
-            if (wasMoved && drag) endGroupDrag(drag);
+            if (wasMoved) endGroupDrag(drag);
             else if (deselectOnRelease) setSelected(item, false);
-            drag = null;
+        },
+        onClick(e) {
+            if (!isAdditiveEvent(e)) onClick();
+        },
+        onCancel() {
+            cancelGroupDrag(drag);
+            restoreSelection(selectedBefore);
         }
     });
 }
 
 /* ---- Marquee: drag on empty board to select everything it touches ---- */
-export function initializeMarqueeSelection() {
+function initializeMarqueeSelection() {
     let marquee = null;
 
-    board.addEventListener('pointerdown', (e) => {
-        // Touch keeps scrolling the board instead
-        if (e.button !== 0 || e.target !== board || e.pointerType === 'touch') return;
-
+    const onStart = (e) => {
+        const before = [...selection];
         if (!isAdditiveEvent(e)) deselectAll();
 
         const box = document.createElement('div');
         box.className = 'marquee';
         board.append(box);
-        board.setPointerCapture(e.pointerId);
         marquee = {
             box,
-            pointerId: e.pointerId,
+            before,
             origin: clientToBoard(e.clientX, e.clientY),
             kept: new Set(selection)
         };
-    });
+    };
 
-    board.addEventListener('pointermove', (e) => {
-        if (!marquee || e.pointerId !== marquee.pointerId) return;
-
+    const onMove = (dx, dy, e) => {
         const [x, y] = clientToBoard(e.clientX, e.clientY);
         const [originX, originY] = marquee.origin;
         const rect = {
@@ -192,19 +215,22 @@ export function initializeMarqueeSelection() {
                 itemBox.top < rect.top + rect.height && itemBox.top + itemBox.height > rect.top;
             setSelected(object, touching || marquee.kept.has(object));
         }
+    };
+
+    makeDraggable(board, {
+        // Touch keeps scrolling the board instead
+        accepts: (e) => e.target === board && e.pointerType !== 'touch',
+        onStart,
+        onMove,
+        onEnd: () => marquee.box.remove(),
+        onCancel() {
+            marquee.box.remove();
+            restoreSelection(marquee.before);
+        }
     });
 
-    const endMarquee = (e) => {
-        if (!marquee || e.pointerId !== marquee.pointerId) return;
-        marquee.box.remove();
-        if (board.hasPointerCapture(e.pointerId)) board.releasePointerCapture(e.pointerId);
-        marquee = null;
-    };
-    board.addEventListener('pointerup', endMarquee);
-    board.addEventListener('pointercancel', endMarquee);
-
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || isModalOpen()) return;
         if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
         deselectAll();
     });

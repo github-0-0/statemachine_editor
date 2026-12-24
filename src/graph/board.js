@@ -3,15 +3,15 @@ export const board = document.getElementById('board');
 export const svg = document.getElementById('edges');
 export const SVG_NS = "http://www.w3.org/2000/svg";
 export const graphObjects = new Map();
-export let nextGraphObjectId = 0;
+let lastGraphObjectId = 0;
+let boardSize = null;
 
 export function registerGraphObject(object, prefix, requestedId = null) {
-    const id = requestedId || `${prefix}-${++nextGraphObjectId}`;
+    let id = requestedId;
+    while (!id || (!requestedId && graphObjects.has(id))) id = `${prefix}-${++lastGraphObjectId}`;
     if (graphObjects.has(id)) {
         throw new Error(`Duplicate graph object ID: ${id}`);
     }
-    const suffix = Number(String(id).match(/-(\d+)$/)?.[1] || 0);
-    nextGraphObjectId = Math.max(nextGraphObjectId, suffix);
     object.id = id;
     graphObjects.set(id, object);
     return id;
@@ -31,10 +31,9 @@ export function snap(point) {
     ];
 }
 
-/* ============================================================================
-   VIEWPORT: zoom, scrolling and coordinate helpers
-   The board is scaled with a CSS transform. #boardSizer takes the scaled size
-   so the scroll container's scrollbars match what is on screen. Everything
-   below works in "board space" (unzoomed px), so zoom never leaks into the
-   rest of the editor.
-   ============================================================================ */
+// Moves a point that is off the board to its nearest edge, leaving room for something of this size.
+export function keepOnBoard(point, size = [0, 0]) {
+    // Read once, because it never changes. From the style, because offsetWidth is 0 while the board is hidden.
+    boardSize ??= ["width", "height"].map((side) => parseFloat(getComputedStyle(board)[side]));
+    return point.map((value, i) => Math.min(boardSize[i] - size[i], Math.max(0, value)));
+}

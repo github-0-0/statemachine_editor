@@ -1,3 +1,5 @@
+// A purple "!" tile. Dropped next to a trigger, it docks on that side as a tab, and the trigger is inverted.
+// The tab is a child of the trigger's element, so it moves along with it.
 import { changed } from "../core/changes.js";
 import { scale, board, svg, graphObjects, registerGraphObject, snap } from "./board.js";
 import { zoom } from "./viewport.js";

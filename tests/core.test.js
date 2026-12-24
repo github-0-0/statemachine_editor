@@ -4,12 +4,14 @@ import * as store from "../src/core/store.js";
 import { parseProject } from "../src/core/validate.js";
 import { createHistory } from "../src/core/history.js";
 import { missingReferences } from "../src/core/references.js";
-import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, isParamValue } from "../src/core/registry.js";
-import { jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.js";
+import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "../src/core/registry.js";
+import { MAX_SPIN, UNIT_BASES, jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.js";
 import { parseRobotModel } from "../src/preview/robot-model.js";
-import { boxOf, disposeRobot, loadRobot, placePart } from "../src/preview/model-loader.js";
-import { BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
-import { conflicts, nextPort } from "../src/core/devices.js";
+import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/preview/model-loader.js";
+import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
+import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.js";
+import { conflicts, nextPort, strayFollowers } from "../src/core/devices.js";
+import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.js";
 
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
 const sensor = { id: "s", kind: "sensor", name: "BEAM", port: 0, deviceType: "DIO_DIGITAL_INPUT" };
@@ -43,6 +45,18 @@ test("links to deleted hardware are kept and reported", () => {
     assert.deepEqual(missing("st"), ["a deleted subsystem"]);
     assert.deepEqual(missing("t"), ["a deleted sensor"]);
     assert.equal(store.get("t").params.sensorId, "s");
+});
+
+test("a sensor that does not fit its trigger is reported", () => {
+    const types = ["DIO_DIGITAL_INPUT", "CANCODER", "PIGEON2", "VISION"];
+    const problems = (templateId, deviceType) => missingReferences({ templateId, params: { sensorId: "s" } },
+        () => ({ ...sensor, deviceType }));
+    assert.deepEqual(types.map((type) => problems("beam_break", type).length), [0, 1, 1, 1]);
+    assert.deepEqual(types.map((type) => problems("vision_aligned", type).length), [1, 1, 1, 0]);
+    assert.deepEqual(problems("vision_aligned", "PIGEON2"), ["BEAM, which is not a VISION sensor"]);
+    assert.deepEqual(problems("constructor", "PIGEON2"), []);
+    const link = { id: "t", kind: "trigger", name: "SEEN", source: "template", templateId: "beam_break", params: { sensorId: "s", inverted: false } };
+    assert.equal(parseProject(project([{ ...sensor, deviceType: "VISION" }, link])).items[1].params.sensorId, "s", "the link is kept");
 });
 
 test("validation accepts a good project and rejects bad ones", () => {
@@ -84,18 +98,64 @@ test("conflicts cover leaders, followers, CAN sensors and DIO ports", () => {
         { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "rio"), follower("g", 1, "canivore")] },
         { id: "lift", kind: "subsystem", name: "LIFT", port: 1, canBus: "" },
         device("coder", "CANCODER", 2),
+        device("coder2", "CANCODER", 2, "rio"),
         device("gyro", "PIGEON2", 1, "canivore"),
+        device("gyro2", "PIGEON2", 2),
         device("beam", "DIO_DIGITAL_INPUT", 2),
         device("limit", "DIO_DIGITAL_INPUT", 2),
         device("free", "DIO_DIGITAL_INPUT", 1),
         device("camera", "VISION", 1),
     ]);
     assert.deepEqual(conflicts().sort(), [
-        "CAN ID 1 on canivore: G, GYRO",
         "CAN ID 1 on rio: ARM, LIFT",
-        "CAN ID 2 on rio: F, CODER",
+        "CAN ID 2 on rio: CODER, CODER2",
         "DIO port 2: BEAM, LIMIT",
     ]);
+    store.update("lift", { port: 2 });
+    assert.deepEqual(conflicts().sort(), [
+        "CAN ID 2 on rio: CODER, CODER2",
+        "CAN ID 2 on rio: F, LIFT",
+        "DIO port 2: BEAM, LIMIT",
+    ]);
+});
+
+test("bus names are compared without spaces, and rio without case", () => {
+    const motor = (id, canBus) => ({ id, kind: "subsystem", name: id.toUpperCase(), port: 0, canBus });
+    store.replaceAll([motor("a", " RIO "), motor("b", "rio"), motor("c"), motor("d", " "),
+        motor("e", "canivore"), motor("f", "canivore "), motor("g", "Canivore"), motor("h", "*")]);
+    assert.deepEqual(conflicts(), ["CAN ID 0 on rio: A, B, C, D", "CAN ID 0 on canivore: E, F"]);
+    assert.equal(nextPort("Rio", false), 1);
+    assert.equal(nextPort(" canivore", false), 1);
+    assert.equal(store.get("a").canBus, " RIO ", "the stored name is kept");
+});
+
+test("followers on another bus than their leader are reported", () => {
+    store.replaceAll([
+        { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "RIO "), follower("g", 3, "canivore"), follower("h", 4)] },
+        { id: "lift", kind: "subsystem", name: "LIFT", port: 1, canBus: "canivore", followers: [follower("i", 2, "canivore"), follower("j", 3)] },
+        { id: "bare", kind: "subsystem", name: "BARE", port: 5 },
+        { id: "empty", kind: "subsystem", name: "EMPTY", port: 6, followers: null },
+    ]);
+    assert.deepEqual(strayFollowers(), [
+        "G is on canivore, but its leader ARM is on rio",
+        "J is on rio, but its leader LIFT is on canivore",
+    ]);
+    // "*" means any CANivore, so it can be the same bus as another name, but not rio.
+    const motor = (id, canBus, ...others) => ({ id, kind: "subsystem", name: id.toUpperCase(), port: 1, canBus, followers: others });
+    store.replaceAll([
+        motor("any", " * ", follower("f", 2, "canivore"), follower("g", 3, "*"), follower("h", 4, "Rio")),
+        motor("one", "canivore", follower("i", 2, "*")),
+        motor("home", undefined, follower("j", 2, "*")),
+    ]);
+    assert.deepEqual(strayFollowers(), [
+        "H is on rio, but its leader ANY is on *",
+        "J is on *, but its leader HOME is on rio",
+    ]);
+});
+
+test("default names use the first free number", () => {
+    assert.equal(store.freeName("SENSOR", []), "SENSOR 1");
+    assert.equal(store.freeName("SENSOR", ["SENSOR 1", "SENSOR 3", "SENSOR 3"]), "SENSOR 2");
 });
 
 test("the next free port stays in range when every port is used", () => {
@@ -152,6 +212,36 @@ test("validation checks parameters and settings against their limits", () => {
     config({ "Slot0.kS": -128, "Slot0.kP": 1000 });
     assert.throws(() => config({ "Slot0.kV": -1 }), /config Slot0.kV of ARM/);
     assert.throws(() => config({ constructor: 1 }), /config/);
+});
+
+test("config values that the editor accepted before still load", () => {
+    const RATIO = "Feedback.SensorToMechanismRatio";
+    const load = (config, kind = "subsystem") => parseProject(project([{ id: "m", kind, name: "ARM", port: 0, config }])).items[0].config;
+    for (const zero of [0, -0]) assert.deepEqual(load({ [RATIO]: zero, "Slot0.kS": 0 }), { "Slot0.kS": 0 });
+    assert.deepEqual(load({ [RATIO]: -0.5 }), { [RATIO]: -0.5 });
+    for (const gain of ["kP", "kI", "kD", "kV", "kA"]) {
+        const key = `Slot0.${gain}`;
+        for (const value of [3.5e38, 1e300]) assert.deepEqual(load({ [key]: value }), { [key]: 3.4e38 });
+        assert.deepEqual(load({ [key]: 2 }), { [key]: 2 });
+        for (const value of [-1, "1e39", null]) assert.throws(() => load({ [key]: value }), /config Slot0/);
+    }
+    const tooLarge = project([{ id: "m", kind: "subsystem", name: "ARM", port: 0, config: { "Slot0.kP": 7 } }]).replace(":7}", ":1e999}");
+    assert.throws(() => parseProject(tooLarge), /config Slot0.kP/, "infinity was never accepted");
+    for (const [key, value] of [[RATIO, 1001], [RATIO, "0"], [RATIO, null], ["Slot0.kS", 3.5e38], ["MotionMagic.MotionMagicExpo_kV", 0], ["__proto__", 0]]) {
+        assert.throws(() => load(Object.fromEntries([[key, value]])), /config/, `${key} ${value}`);
+    }
+    // The fields refuse what loading corrects.
+    const limits = (group, name) => TALON_FX_CONFIG_SCHEMA[group].find(([key]) => key === name)[2];
+    assert.equal(inRange(0, limits("Feedback", "SensorToMechanismRatio")), false);
+    assert.equal(inRange(3.5e38, limits("Slot0", "kP")), false);
+    assert.equal(inRange(3.4e38, limits("Slot0", "kP")), true);
+});
+
+test("items of one subsystem with the same name still load", () => {
+    const motor = motorWith({ source: "custom", symbol: "" });
+    motor.substates.push({ ...motor.substates[0], id: "y" });
+    motor.followers = [follower("f", 1, "rio"), { ...follower("g", 2, "rio"), name: "F" }];
+    assert.deepEqual(parseProject(project([motor])).items, [motor]);
 });
 
 test("projects without a source field are upgraded once", () => {
@@ -229,6 +319,49 @@ test("substates without a position say so instead of guessing", () => {
     assert.equal(poseOf(flywheel, undefined).text, "Unchanged");
 });
 
+test("a rest position past the end of the travel says so", () => {
+    const rest = (offset, unitBasis = "m") => poseOf({ unitBasis, visualization: { offset } });
+    assert.deepEqual([rest(2).text, rest(2).limited], ["Unchanged", false]);
+    assert.deepEqual([rest(5).value, rest(5).limited], [2, true]);
+    assert.equal(rest(5).text, "Unchanged, past the end of the placeholder's travel");
+    assert.equal(rest(5000, "deg").limited, false, "a turning joint has no end");
+
+    const lift = { id: "l", name: "LIFT", unitBasis: "m", visualization: { offset: 5, jointName: "elevator" } };
+    const deleted = (model) => statePoses([lift], { l: "gone" }, model)[0].pose.text;
+    assert.equal(deleted(), "Deleted substate, past the end of the placeholder's travel");
+    assert.equal(deleted(robot(elevator)), "Deleted substate, past the joint's limit");
+    assert.equal(deleted(robot(armJoint)), 'Joint "elevator" is not in the robot model');
+    const empty = (model) => poseOf(lift, undefined, undefined, model, "No substates yet").text;
+    assert.equal(empty(), "No substates yet, past the end of the placeholder's travel");
+    assert.equal(empty(robot(elevator)), "No substates yet, past the joint's limit");
+    assert.equal(empty(robot(armJoint)), 'Joint "elevator" is not in the robot model');
+});
+
+test("a target that is not finite is an unknown position", () => {
+    const pose = (id, setpoint, visualization, unitBasis = "deg") => poseOf({ unitBasis, visualization }, id && using(`talonfx.${id}_voltage`, setpoint));
+    for (const [id, setpoint, setup, unit] of [
+        ["position", 1e200, { scale: 1e200 }], ["position", -1e200, { scale: 1e200 }, "m"], ["position", NaN],
+        ["velocity", 1e200, { scale: 1e200 }], ["position", 1, { offset: 1e308 }, "rot"], [null, 0, { offset: 1e308 }, "rot"],
+    ]) {
+        const { type, value, speed, text } = pose(id, setpoint, setup, unit);
+        assert.deepEqual([type, value, speed], ["unknown", 0, 0], text);
+        assert.match(text, /, position unknown$/);
+    }
+});
+
+test("a wheel drawn slower than its real speed says so", () => {
+    const spin = (rpm, scale = 1) => poseOf({ unitBasis: "rot_rpm", visualization: { scale } }, using("talonfx.velocity_voltage", rpm));
+    const most = MAX_SPIN * 60 / (2 * Math.PI);
+    assert.equal(spin(60).text, "60 rpm");
+    for (const rpm of [5000, -5000]) {
+        assert.equal(spin(rpm).text, `${rpm} rpm, shown slower`);
+        near(spin(rpm).speed, rpm * 2 * Math.PI / 60);
+    }
+    assert.doesNotMatch(spin(most - 1).text, /slower/);
+    assert.match(spin(most + 1).text, /slower/);
+    assert.doesNotMatch(spin(5000, 0.01).text, /slower/);
+});
+
 test("a state poses every subsystem", () => {
     const arm = { id: "a", name: "ARM", unitBasis: "deg", substates: [using("talonfx.position_voltage", 45, "up")] };
     const wheel = { id: "w", name: "WHEEL", unitBasis: "rot_rpm", substates: [using("talonfx.velocity_voltage", 100, "go")] };
@@ -270,6 +403,14 @@ test("robot models are read into meters, radians and unit axes", () => {
         for (const n of robot({ ...armJoint, axis: [size, -size, size] }).joints[0].axis) near(Math.abs(n), Math.sqrt(1 / 3));
     }
     assert.deepEqual(robot({ ...elevator, pivot: [1, 2, 3], limits: [1, 1] }).joints[0].pivot, [1, 2, 3]);
+});
+
+test("unknown keys in a robot model are named, but do not refuse it", () => {
+    assert.deepEqual(robot(elevator, armJoint, roller).unknownKeys, []);
+    const { limits, ...arm } = armJoint;
+    const model = parseRobotModel(modelFile([{ ...arm, limit: limits }, { ...elevator, Limits: [0, 1] }], { units: "mm" }));
+    assert.deepEqual(model.unknownKeys, ['"units"', '"limit" in joint "arm"', '"Limits" in joint "elevator"']);
+    assert.equal(model.joints[0].limits, null);
 });
 
 test("malformed robot models are refused with a clear message", () => {
@@ -336,7 +477,7 @@ test("a linked joint takes its motion, axis and limits from the robot model", ()
     assert.deepEqual([free.value, free.limited], [9, false], "the placeholder's travel does not apply");
 
     const rest = poseOf({ unitBasis: "m", visualization: { ...lift, offset: 5 } }, undefined, undefined, model);
-    assert.deepEqual([rest.type, rest.text, rest.value, rest.limited], ["rest", "Unchanged", 1.2, undefined]);
+    assert.deepEqual([rest.type, rest.text, rest.value, rest.limited], ["rest", "Unchanged, past the joint's limit", 1.2, true]);
 
     const spin = pose("rot_rpm", 60, { jointName: "roller" }, "velocity");
     assert.equal(spin.type, "spin");
@@ -368,7 +509,7 @@ test("subsystems without a joint of their own are unlinked", () => {
     const poses = statePoses(list, { a: "go", b: "go", c: "gone", d: "go", f: "gone" }, model);
     assert.deepEqual(poses.map((p) => p.joint), ["arm", null, null, null, null, "elevator"]);
     assert.deepEqual(poses.map((p) => p.pose.text), ["45 deg/s, position unknown", 'Joint "arm" is already used by A',
-        'Joint "claw" is not in the robot model', "Not linked to a joint", "Not linked to a joint", "Deleted substate"]);
+        'Joint "claw" is not in the robot model', "Not linked to a joint", "Not linked to a joint", "Deleted substate, past the joint's limit"]);
     for (const { pose } of poses.slice(1, 5)) {
         assert.equal(pose.type, "unlinked");
         assert.ok(Number.isFinite(pose.value));
@@ -428,6 +569,41 @@ test("the space a model takes up includes joints attached to a moved part", () =
     near(boxOf(root).max.y, 6);
 });
 
+test("the stored boxes follow chained joints, wherever the parts are", async () => {
+    const shape = { meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [{ componentType: 5126, count: 2, type: "VEC3", min: [0, 0, 0], max: [1, 0, 0] }] };
+    const nodes = [
+        { name: "Robot", mesh: 0, children: [1], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2] },
+        { name: "Bracket", children: [2], translation: [0, 1, 0] }, { name: "Shoulder", mesh: 0, children: [3] },
+        { name: "Hand", children: [4], translation: [1, 0, 0] }, { name: "Elbow", mesh: 0 },
+    ];
+    // In the file's coordinates the arm lies along -Z, from (0, 2, 0).
+    const joint = (name, z) => ({ name, node: name, motion: "rotational", axis: [1, 0, 0], pivot: [0, 2, z] });
+    const loaded = await loadRobot(glbFile({ nodes, ...shape }), robot(joint("Elbow", -2), joint("Shoulder", 0)).joints);
+    for (const [shoulder, elbow] of [[0, 0], [1, 0], [0.5, -2], [3, 3]]) {
+        const values = new Map([["Shoulder", shoulder], ["Elbow", elbow]]);
+        for (const [name, value] of values) placePart(loaded.parts.get(name), value);
+        const { min, max } = boxOf(loaded.root);
+        const stored = new Box3().setFromPoints(posedCorners(loaded, values));
+        nearPoint([...stored.min.toArray(), ...stored.max.toArray()], [...min.toArray(), ...max.toArray()]);
+    }
+    disposeRobot(loaded);
+});
+
+test("lights in the .glb are left out, but not what is attached to them", async () => {
+    const lit = { extensions: { KHR_lights_punctual: { light: 0 } } };
+    const loaded = await loadRobot(glbFile({
+        nodes: [{ name: "Lamp", children: [1, 2], ...lit }, { name: "Arm", translation: [1, 0, 0], ...lit }, { name: "Post" }],
+        extensionsUsed: ["KHR_lights_punctual"], extensions: { KHR_lights_punctual: { lights: [{ type: "point", intensity: 54351 }] } },
+    }), robot(armJoint).joints);
+    const names = [];
+    loaded.root.traverse((object) => {
+        assert.ok(!object.isLight, `${object.name} is a light`);
+        names.push(object.name);
+    });
+    assert.deepEqual(names.slice(1), ["Lamp", "Arm", "Post"]);
+    nearPoint(positionOf(loaded, "arm"), [1, 0, 0]);
+});
+
 test("parts are found by their original names, in the displayed scene only", async () => {
     const nodes = [
         { name: "Robot", children: [1, 2] }, { name: "Arm [left].1", translation: [1, 0, 0] }, { name: "Arm_left1", translation: [2, 0, 0] },
@@ -468,4 +644,212 @@ test("unusable .glb files are refused with a clear message", async () => {
         await refuse(glbFile({ nodes, extensionsUsed: [name] }), /compress/);
     }
     await loadRobot(glbFile({ nodes, buffers: [{ byteLength: 1, uri: "data:application/octet-stream;base64,AA==" }] }), robot(armJoint).joints);
+});
+
+test("unreadable saves are backed up before they are replaced", (t) => {
+    const stored = new Map();
+    let isFull = false;
+    let refusal = "";
+    globalThis.localStorage = {
+        getItem: (key) => stored.get(key) ?? null,
+        setItem(key, value) {
+            if (refusal) throw new DOMException("", refusal);
+            if (isFull && !stored.has(key)) throw new Error("full");
+            stored.set(key, value);
+        },
+    };
+    t.after(() => { delete globalThis.localStorage; });
+    const damage = (text) => stored.set(STORAGE_KEY, text);
+    const save = (...names) => writeProjects(new Map(names.map((name) => [name, { json: "{}" }])));
+
+    for (const text of ["{cut", "[1]", "{cut", "null"]) {
+        damage(text);
+        assert.equal(readProjects().size, 0);
+        assert.equal(save("a"), "");
+    }
+    assert.deepEqual([...stored.values()].slice(1), ["{cut", "[1]", "null"], "each text is kept once");
+
+    damage("5");
+    isFull = true;
+    assert.match(save("a"), /^Not saved/);
+    assert.equal(stored.get(STORAGE_KEY), "5", "nothing was replaced");
+
+    damage("{}");
+    assert.equal(save("__proto__", "constructor"), "");
+    assert.deepEqual([...readProjects().keys()], ["__proto__", "constructor"]);
+
+    refusal = "SecurityError";
+    assert.equal(save("a"), "The browser refused to save.");
+    for (refusal of ["QuotaExceededError", "NS_ERROR_DOM_QUOTA_REACHED"]) assert.equal(save("a"), STORAGE_FULL);
+});
+
+test("edits build on the entity as it is now, and skip what is gone", () => {
+    store.replaceAll([{ id: "sub", kind: "subsystem", name: "ARM", port: 0, followers: [{ id: "f", port: 1 }, { id: "g", port: 2 }] }]);
+    store.edit("sub", ({ port }) => ({ port: port + 1 }));
+    store.edit("sub", ({ port }) => ({ port: port + 1 }));
+    assert.equal(store.get("sub").port, 2);
+    store.editItem("sub", "followers", "f", (follower) => ({ ...follower, port: 9 }));
+    store.editItem("sub", "followers", "g", () => null);
+    assert.deepEqual(store.get("sub").followers, [{ id: "f", port: 9 }]);
+
+    const before = JSON.stringify(store.list());
+    store.editItem("sub", "followers", "g", (follower) => ({ ...follower, port: 5 }));
+    store.editItem("sub", "substates", "x", () => null);
+    store.edit("missing", () => assert.fail("called for a missing entity"));
+    store.editItem("missing", "followers", "f", () => assert.fail("called for a missing entity"));
+    assert.equal(JSON.stringify(store.list()), before);
+});
+
+test("the TalonFX config stores only what differs from the default", () => {
+    const set = (config, values) => changeConfig(config, { ...config, ...values });
+    assert.deepEqual(set(undefined, { "Slot0.kP": 3 }), { config: { "Slot0.kP": 3 } });
+    assert.deepEqual(set({ "Slot0.kP": 3, "Slot0.kI": 1 }, { "Slot0.kP": 0 }), { config: { "Slot0.kI": 1 } });
+    assert.deepEqual(set({ "Slot0.kP": 3 }, { "Slot0.kP": undefined }), { config: undefined });
+    assert.deepEqual(changeConfig({ "Slot0.kP": 3 }, { "Slot0.kP": 3, "Slot0.GravityType": "Elevator_Static" }), {}, "a change without an effect");
+    assert.deepEqual(changeConfig({ "Slot0.kP": 3, "Slot0.kI": 1 }, { "Slot0.kI": 1, "Slot0.kP": 3 }), {}, "another order");
+    assert.deepEqual(changeConfig(undefined, {}), {});
+    assert.deepEqual(changeConfig({}, {}), {});
+});
+
+// One project with every kind of entry, for the tables below. Each row changes a fresh copy.
+const goodProject = () => ({
+    format: "monophonic-project", version: 2,
+    items: [
+        { id: "idle", kind: "state", name: "IDLE", assignments: { arm: "up" } },
+        { id: "go", kind: "state", name: "GO" },
+        { id: "wait", kind: "trigger", name: "WAIT", source: "template", templateId: "timer_elapsed", params: { durationSec: 1 } },
+        { id: "code", kind: "trigger", name: "CODE", source: "custom", symbol: "isReady", description: "notes" },
+        {
+            id: "arm", kind: "subsystem", name: "ARM", port: 1, canBus: "rio", unitBasis: "deg", config: { "MotorOutput.NeutralMode": "Brake" },
+            visualization: { scale: 2 }, followers: [follower("f", 2, "rio")],
+            substates: [{ id: "up", name: "UP", source: "template", templateId: "talonfx.voltage", params: { setpoint: 6, enableFOC: true } }],
+        },
+        { ...sensor },
+    ],
+    nodes: ["idle", "go", "wait", "code"].map((itemId, i) => ({ id: `node-${i}`, itemId, position: [100 * i, 100], notSide: null })),
+    arrows: [{ id: "arrow-1", startNodeId: "node-0", endNodeId: "node-2", waypoints: [[40, 60]] }],
+    notBlocks: [{ id: "not-1", position: [20, 20] }],
+});
+const [IDLE, GO, WAIT, CODE, ARM, BEAM] = [0, 1, 2, 3, 4, 5];
+const parseChanged = (change) => {
+    const graph = goodProject();
+    return parseProject(JSON.stringify(change(graph) ?? graph));
+};
+// Fails with an engine error when it is turned into text.
+const trap = { toString: 1, valueOf: 1 };
+
+test("each small breakage of a good project is refused with its own message", () => {
+    assert.deepEqual(parseProject(JSON.stringify(goodProject())).items, goodProject().items);
+    const arrow = (fields) => (p) => { Object.assign(p.arrows[0], fields); };
+    const item = (index, fields) => (p) => { Object.assign(p.items[index], fields); };
+    const substate = (fields) => (p) => { Object.assign(p.items[ARM].substates[0], fields); };
+    const rows = [
+        ["Invalid project: missing lists", () => 5],
+        ["Invalid project: missing lists", (p) => { delete p.arrows; }],
+        ["It is not a Monophonic project.", (p) => { p.format = trap; }],
+        ["It was made by a newer version of this editor (format 3).", (p) => { p.version = 3; }],
+        ['Invalid project: unknown format version "2"', (p) => { p.version = "2"; }],
+        ["Invalid project: unknown format version [2]", (p) => { p.version = [2]; }],
+        ['Invalid project: unknown format version {"toString":1,"valueOf":1}', (p) => { p.version = trap; }],
+        ["Invalid project: item", (p) => { p.items[IDLE] = null; }],
+        ["Invalid project: item", item(IDLE, { name: "" })],
+        ["Invalid project: item", item(IDLE, { kind: "robot" })],
+        ["Invalid project: item", (p) => { delete p.items; }], // these nodes have no names
+        ["Invalid project: object ID", (p) => { delete p.items; p.nodes = [null]; }],
+        ["Invalid project: object ID", (p) => { p.nodes[0] = null; }],
+        ["Invalid project: object ID", (p) => { p.arrows[0].id = 5; }],
+        ["Invalid project: duplicate item ID", item(GO, { id: "idle" })],
+        ["Invalid project: duplicate item ID", substate({ id: "f" })],
+        ["Invalid project: duplicate object ID", (p) => { p.notBlocks[0].id = "node-0"; }],
+        ["Invalid project: duplicate name", item(GO, { name: "IDLE" })],
+        ["Invalid project: duplicate name", item(WAIT, { name: "IDLE" })],
+        ["Invalid project: two nodes for one item", (p) => { p.nodes[1].itemId = "idle"; }],
+        ["Invalid project: node", (p) => { p.nodes[1].itemId = "arm"; }],
+        ["Invalid project: node", (p) => { p.nodes[1].itemId = "missing"; }],
+        ...[undefined, [0], [0, 0, 0], ["0", "0"], [null, 0]].map((position) =>
+            ["Invalid project: node", (p) => { p.nodes[0].position = position; }]),
+        ["Invalid project: NOT", (p) => { p.nodes[0].notSide = "left"; }],
+        ["Invalid project: NOT", (p) => { p.nodes[2].notSide = "top"; }],
+        ["Invalid project: NOT block", (p) => { p.notBlocks[0].position = [0]; }],
+        ["Invalid project: arrow end", arrow({ endNodeId: "node-0" })],
+        ["Invalid project: arrow end", arrow({ endNodeId: "node-9" })],
+        ["Invalid project: arrow end", arrow({ startNodeId: undefined })],
+        ["Invalid project: state to state", arrow({ endNodeId: "node-1" })],
+        ["Invalid project: waypoint", arrow({ waypoints: null })],
+        ["Invalid project: waypoint", arrow({ waypoints: [[0, "0"]] })],
+        ["Invalid project: duplicate arrow", (p) => { p.arrows.push({ ...p.arrows[0], id: "arrow-2" }); }],
+        ["Invalid project: assignments of IDLE", item(IDLE, { assignments: "arm" })],
+        ["Invalid project: assignments of IDLE", item(IDLE, { assignments: { arm: 5 } })],
+        ["Invalid project: assignments of IDLE", item(IDLE, { assignments: { arm: null } })],
+        ["Invalid project: source of WAIT", item(WAIT, { source: "other" })],
+        ["Invalid project: template of WAIT", item(WAIT, { templateId: ["timer_elapsed"] })],
+        ["Invalid project: template of WAIT", item(WAIT, { templateId: trap })],
+        ["Invalid project: parameter durationSec of WAIT", item(WAIT, { params: null })],
+        ["Invalid project: CODE is custom but has a template", item(CODE, { templateId: "button" })],
+        ["Invalid project: symbol of CODE", item(CODE, { symbol: 5 })],
+        ["Invalid project: notes of CODE", item(CODE, { description: 5 })],
+        ["Invalid project: lists", item(ARM, { substates: 5 })],
+        ["Invalid project: lists", item(ARM, { followers: {} })],
+        ["Invalid project: substate", item(ARM, { substates: [null] })],
+        ["Invalid project: template of UP", substate({ templateId: ["talonfx.voltage"] })],
+        ["Invalid project: template of UP", substate({ source: undefined, templateId: trap })],
+        ["Invalid project: follower", item(ARM, { followers: [null] })],
+        ["Invalid project: follower", item(ARM, { followers: [{ ...follower("f", 2), motorAlignment: "Sideways" }] })],
+        ["Invalid project: follower", item(ARM, { followers: [{ ...follower("f", 2), motorAlignment: undefined }] })],
+        ["Invalid project: config MotorOutput.NeutralMode of ARM", item(ARM, { config: { "MotorOutput.NeutralMode": "Float" } })],
+        ["Invalid project: config MotorOutput.NeutralMode of ARM", item(ARM, { config: { "MotorOutput.NeutralMode": ["Brake"] } })],
+        ["Invalid project: 3D setup of ARM", item(ARM, { visualization: { axis: "w" } })],
+        ["Invalid project: 3D setup of ARM", item(ARM, { visualization: "" })],
+        ["Invalid project: address of BEAM", item(BEAM, { canBus: null })],
+    ];
+    for (const [message, change] of rows) assert.throws(() => parseChanged(change), { message }, `${message}: ${change}`);
+});
+
+test("oddities that do no harm load, and become something the editor can show", () => {
+    const rows = [ // [item, field, value in the file, value after loading]
+        ...["assignments", "params", "substates", "followers", "config", "visualization"].flatMap((field) => [
+            [GO, field, null, undefined], [CODE, field, null, undefined], [BEAM, field, null, undefined], [ARM, field, null, undefined]]),
+        // Fields of another kind.
+        [GO, "params", { sensorId: "gone" }, undefined], [GO, "substates", 5, undefined], [CODE, "substates", [null], undefined],
+        [CODE, "assignments", { arm: 5 }, undefined], [BEAM, "config", { x: 1 }, undefined], [ARM, "params", 5, undefined],
+        [GO, "templateId", trap, trap], // read by the check for unfit sensors
+        // The first draft stored "" for "Unchanged".
+        [IDLE, "assignments", { arm: "" }, {}], [IDLE, "assignments", { arm: "up", gone: "" }, { arm: "up" }],
+        ...["furlong", "constructor", "__proto__", "", null, 5, ["deg"], trap].map((unit) => [ARM, "unitBasis", unit, "rot"]),
+        ...UNIT_BASES.map((unit) => [ARM, "unitBasis", unit, unit]), [ARM, "unitBasis", undefined, undefined],
+        ...["text", true, 7, [], [1]].map((value) => [ARM, "visualization", value, undefined]),
+        [ARM, "visualization", {}, {}],
+    ];
+    for (const [index, field, value, expected] of rows) {
+        const { items } = parseChanged((p) => { p.items[index][field] = value; });
+        assert.deepEqual(items[index][field], expected, `${field} of ${items[index].name}: ${JSON.stringify(value)}`);
+        assert.deepEqual(parseProject(JSON.stringify({ ...goodProject(), items })).items, items, "loading it again changes nothing");
+        store.replaceAll(items);
+        for (const item of items) missingReferences(store.get(item.id), store.get);
+        statePoses(store.list("subsystem"), store.get("idle").assignments);
+    }
+    assert.deepEqual(UNIT_BASES, ["m", "cm", "in", "rot", "rot_rpm", "deg"]);
+    const neutral = { id: "up", name: "UP", source: "template", templateId: "talonfx.neutral" };
+    const { items } = parseChanged((p) => { p.items[ARM].substates = [{ ...neutral, params: null }]; });
+    assert.deepEqual(items[ARM].substates, [neutral]);
+});
+
+test("absurdly deep nesting is refused with a clear message", () => {
+    const nested = (depth) => {
+        const json = JSON.stringify(parseChanged((p) => { p.items[GO].extra = "HERE"; }));
+        return json.replace('"HERE"', "[".repeat(depth) + "]".repeat(depth));
+    };
+    parseProject(nested(50));
+    for (const depth of [200, 5000, 200000]) {
+        assert.throws(() => parseProject(nested(depth)), { message: "Invalid project: it is nested too deeply" });
+    }
+});
+
+test("the oldest drafts keep the names, symbols and notes stored on their nodes", () => {
+    const node = (id, type, fields) => ({ id: `node-${id}`, itemId: id, type, position: [0, 0], notSide: null, ...fields });
+    const { items } = parseProject(JSON.stringify({ arrows: [], notBlocks: [], nodes: [
+        node("a", "state", { name: "IDLE" }), node("b", "trigger", { name: "SEEN", symbol: "isSeen", description: "By the camera" })] }));
+    const [state, trigger] = JSON.parse(JSON.stringify(items));
+    assert.deepEqual(state, { id: "a", kind: "state", name: "IDLE" });
+    assert.deepEqual(trigger, { id: "b", kind: "trigger", name: "SEEN", source: "custom", symbol: "isSeen", description: "By the camera" });
 });

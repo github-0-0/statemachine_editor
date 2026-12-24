@@ -1,13 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" class="adaptive">
+<html lang="en">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Monophonic FSM editor</title>
-        <!-- Fixed Google Fonts URLs (added fonts. subdomain) -->
+        <!-- For the font that g.css loads -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
         <!-- Apply saved theme & style immediately in <head> to avoid flash of wrong style -->
         <script>
             (function () {
@@ -24,7 +23,7 @@
     </head>
     <body>
         <header class="nav" id="nav">
-            <span class="nav-brand">M O N O P H O N I C</span>
+            <h1 class="nav-brand" aria-label="Monophonic">M O N O P H O N I C</h1>
 
             <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
                 <button type="button" class="nav-tab active" data-view-tab="fsm" role="tab" aria-selected="true">FSM Editor</button>
@@ -33,7 +32,7 @@
                 <button type="button" class="nav-tab" data-view-tab="preview3d" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
             </nav>
 
-            <div class="nav-actions history-controls">
+            <div class="nav-actions">
                 <button type="button" id="undoBtn" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
                 <button type="button" id="redoBtn" title="Redo (Ctrl/Cmd+Y or Cmd+Shift+Z)" disabled>&#8631; REDO</button>
             </div>
@@ -48,7 +47,7 @@
         <main class="main view-panel active" data-view-panel="fsm" id="fsmView">
             <div class="side left-side" id="leftSide">
                 <div class="side-header">
-                    <span class="side-header-title">STATES &amp; TRIGGERS</span>
+                    <h2 class="side-header-title">STATES &amp; TRIGGERS</h2>
                     <button type="button" class="side-collapse-btn" id="toggleLeftSide" title="Collapse left panel" aria-label="Collapse left panel">&laquo;</button>
                 </div>
                 <button type="button" class="side-collapsed-tab" id="expandLeftTab" title="Expand States &amp; Triggers panel">STATES &amp; TRIGGERS</button>
@@ -57,8 +56,8 @@
                         <summary class="selection-summary glass">states</summary>
                         <div class="selection-body">
                             <div id="addState" class="state states glass no-active">
-                                <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn">==&gt;</button></div>
-                                <div class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name"></div>
+                                <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn" aria-label="Add state">==&gt;</button></div>
+                                <label class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name" aria-label="State name"></label>
                             </div>
                             <div id="statesList"></div>
                         </div>
@@ -68,19 +67,19 @@
                         <summary class="selection-summary glass">triggers &amp; logic</summary>
                         <div class="selection-body">
                             <div id="triggerTemplateBlock" class="trigger triggers glass form-card-mb no-active">
-                                <div class="leftright">Template Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn">==&gt;</button></div>
-                                <div class="leftright">Preset: <select id="triggerTemplateSelect" class="form-input-65"></select></div>
-                                <div class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN"></div>
+                                <div class="leftright">Template Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn" aria-label="Add template trigger">==&gt;</button></div>
+                                <label class="leftright">Preset: <select id="triggerTemplateSelect" class="form-input-65" aria-label="Trigger preset"></select></label>
+                                <label class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN" aria-label="Trigger name"></label>
                             </div>
 
-                            <details class="trigger triggers glass form-card-mb no-active custom-trigger-adder">
+                            <details class="trigger triggers glass form-card-mb no-active">
                                 <summary class="tpl-creator-summary">+ Custom Code Trigger</summary>
                                 <div class="tpl-creator-body">
-                                    <div class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT FULL SPEED"></div>
-                                    <div class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atFullSpeed"></div>
-                                    <div class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="Java BooleanSupplier"></div>
+                                    <label class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT FULL SPEED" aria-label="Custom trigger name"></label>
+                                    <label class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atFullSpeed"></label>
+                                    <label class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="Java BooleanSupplier"></label>
                                     <div class="tpl-creator-footer">
-                                        <button type="button" class="tpl-creator-save-btn" id="addCustomTriggerBtn">Add Trigger</button>
+                                        <button type="button" id="addCustomTriggerBtn">Add Trigger</button>
                                     </div>
                                 </div>
                             </details>
@@ -88,7 +87,7 @@
                             <div class="not-block not-gate glass no-active">
                                 <div class="leftright">
                                     <span>NOT (!)</span>
-                                    <button type="button" class="form-btn" id="spawnNotBtn">==&gt;</button>
+                                    <button type="button" class="form-btn" id="spawnNotBtn" aria-label="Add NOT block">==&gt;</button>
                                 </div>
                             </div>
                             <div id="triggersList"></div>
@@ -138,11 +137,11 @@
                 </div>
             </div>
 
-            <!-- Repurposed Right Sidebar: Selected Node / Edge Inspector -->
+            <!-- Right side: the selected state, trigger or edge -->
             <div class="side right-side inspector-side" id="rightSide">
                 <div class="side-header">
                     <button type="button" class="side-collapse-btn" id="toggleRightSide" title="Collapse inspector" aria-label="Collapse inspector">&raquo;</button>
-                    <span class="side-header-title">INSPECTOR</span>
+                    <h2 class="side-header-title">INSPECTOR</h2>
                 </div>
                 <button type="button" class="side-collapsed-tab" id="expandRightTab" title="Expand Inspector panel">INSPECTOR</button>
                 <div class="side-content inspector-body" id="inspectorContent"></div>
@@ -155,20 +154,20 @@
             <div class="hw-layout">
                 <aside class="hw-sidebar">
                     <div class="hw-sidebar-block subsystem glass no-active">
-                        <div class="hw-sidebar-title">SUBSYSTEMS (TalonFxSubsystem)</div>
+                        <h2 class="hw-sidebar-title">SUBSYSTEMS (TalonFxSubsystem)</h2>
                         <div class="hw-add-row">
-                            <select id="hwPresetSelect"></select>
-                            <input id="hwNewSubsystemName" type="text" placeholder="Optional name">
+                            <select id="hwPresetSelect" aria-label="Subsystem type"></select>
+                            <input id="hwNewSubsystemName" type="text" aria-label="New subsystem name" placeholder="Optional name">
                             <button type="button" id="hwAddSubsystemBtn">+ Add Subsystem</button>
                         </div>
                         <div id="hwSubsystemsList" class="hw-list"></div>
                     </div>
 
                     <div class="hw-sidebar-block sensor-block glass no-active">
-                        <div class="hw-sidebar-title">SENSORS (NON-SUBSYSTEM)</div>
+                        <h2 class="hw-sidebar-title">SENSORS (NON-SUBSYSTEM)</h2>
                         <div class="hw-add-row">
-                            <select id="hwSensorTypeSelect"></select>
-                            <input id="hwNewSensorName" type="text" placeholder="Optional name">
+                            <select id="hwSensorTypeSelect" aria-label="Sensor type"></select>
+                            <input id="hwNewSensorName" type="text" aria-label="New sensor name" placeholder="Optional name">
                             <button type="button" id="hwAddSensorBtn">+ Add Sensor</button>
                         </div>
                         <div id="hwSensorsList" class="hw-list"></div>
@@ -184,7 +183,7 @@
                 <div class="saves-toolbar save saves glass">
                     <div class="saves-title-row">
                         <label for="projectName">Active Project</label>
-                        <input id="projectName" type="text" value="Untitled Project" maxlength="80" placeholder="Project name">
+                        <input id="projectName" type="text" autocomplete="off" value="Untitled Project" maxlength="80" placeholder="Project name">
                         <span id="projectDirtyBadge" class="dirty-badge">Unsaved changes</span>
                     </div>
                     <div class="project-actions">
@@ -195,7 +194,7 @@
                     </div>
                 </div>
                 <div class="saves-grid-section">
-                    <div class="hw-section-title">Saved in This Browser</div>
+                    <h2 class="hw-section-title">Saved in This Browser</h2>
                     <div id="savedProjectsGrid" class="saved-projects-grid"></div>
                 </div>
             </div>
@@ -208,7 +207,7 @@
                     <p class="inspector-hint" id="previewEmpty">Add a subsystem in Hardware &amp; Subsystems to see it here.</p>
                 </div>
                 <aside class="preview-side">
-                    <div class="hw-section-title">Robot model</div>
+                    <h2 class="hw-section-title">Robot model</h2>
                     <div class="robot-model">
                         <span id="robotModelName" class="robot-model-name"></span>
                         <button type="button" id="loadRobotBtn" title="Choose the .glb and its robot-model.json together">Load .glb + .json</button>
@@ -217,7 +216,7 @@
                     </div>
                     <div id="previewJoints" class="preview-joints">
                         <div id="previewStatePicker"></div>
-                        <div class="hw-section-title">How each joint moves</div>
+                        <h2 class="hw-section-title">How each joint moves</h2>
                         <div id="previewSetup" class="preview-setup"></div>
                     </div>
                 </aside>
@@ -225,7 +224,7 @@
         </section>
 
         <!-- ========================= MODALS ========================= -->
-        <div class="dialogue hidden" id="confirmDialogue" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-hidden="true">
+        <dialog class="dialogue" id="confirmDialogue" aria-labelledby="confirmTitle">
             <div class="dialogue-panel confirm-panel">
                 <div class="confirm-title" id="confirmTitle">Confirm</div>
                 <p class="confirm-message" id="confirmMessage"></p>
@@ -234,7 +233,7 @@
                     <button type="button" id="confirmOkBtn" class="btn-danger">Confirm</button>
                 </div>
             </div>
-        </div>
+        </dialog>
 
         <template id="tpl-node">
             <div class="node board-node-base"><span class="node-label"></span></div>
@@ -243,8 +242,8 @@
         <template id="tpl-inline-rename">
             <span class="inline-rename-row">
                 <input type="text" class="inline-rename-input">
-                <button type="button" class="icon-btn inline-rename-ok" title="Save">&#10003;</button>
-                <button type="button" class="icon-btn inline-rename-cancel" title="Cancel">&times;</button>
+                <button type="button" class="icon-btn inline-rename-ok" title="Save" aria-label="Save new name">&#10003;</button>
+                <button type="button" class="icon-btn inline-rename-cancel" title="Cancel" aria-label="Cancel renaming">&times;</button>
             </span>
         </template>
 

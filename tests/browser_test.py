@@ -31,7 +31,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 with sync_playwright() as playwright:
     browser = getattr(playwright, sys.argv[1] if len(sys.argv) > 1 else "chromium").launch()
     page = browser.new_page(viewport={"width": 1400, "height": 900})
-    page.set_default_timeout(3000)
+    page.set_default_timeout(10000)  # Firefox can be slow when the computer is busy
     errors, failures = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     requests = []

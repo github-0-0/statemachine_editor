@@ -4,6 +4,8 @@ import { readJson } from "../core/validate.js";
 const FORMAT = "monophonic-robot-model";
 const VERSION = 1;
 const DEGREE = Math.PI / 180;
+const KEYS = ["format", "version", "joints"];
+const JOINT_KEYS = ["name", "node", "motion", "axis", "pivot", "limits"];
 
 const isText = (value) => typeof value === "string" && value !== "";
 const isNumbers = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
@@ -35,9 +37,16 @@ function parseJoint(joint, index) {
     return { name, node, motion, axis: normalize(axis), pivot, limits: limits?.map((n) => n * size) ?? null };
 }
 
-// Returns { joints }. Axes have length 1. Limits are in meters or radians, or null when there are none.
+// Keys that are not part of the format, such as a misspelled one, with the joint they are in.
+function unknownKeys(model) {
+    const unknown = (object, known, place = "") => Object.keys(object).filter((key) => !known.includes(key)).map((key) => `"${key}"${place}`);
+    return [...unknown(model, KEYS), ...model.joints.flatMap((joint) => unknown(joint, JOINT_KEYS, ` in joint "${joint.name}"`))];
+}
+
+// Returns { joints, unknownKeys }. Axes have length 1. Limits are in meters or radians, or null when there are none.
 export function parseRobotModel(json) {
-    const { format, version, joints } = readJson(json) ?? {};
+    const model = readJson(json) ?? {};
+    const { format, version, joints } = model;
     if (format !== FORMAT) throw new Error("It is not a Monophonic robot model.");
     if (Number.isFinite(version) && version > VERSION) {
         throw new Error(`It was made for a newer version of this editor (robot model format ${version}).`);
@@ -52,5 +61,5 @@ export function parseRobotModel(json) {
             used.add(joint[key]);
         }
     }
-    return { joints: parsed };
+    return { joints: parsed, unknownKeys: unknownKeys(model) };
 }

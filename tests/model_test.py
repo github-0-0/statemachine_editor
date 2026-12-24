@@ -5,6 +5,7 @@ Run from the project root: python3 tests/model_test.py [firefox] [--shots FOLDER
 import functools
 import http.server
 import json
+import math
 import pathlib
 import struct
 import sys
@@ -105,6 +106,22 @@ HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
 };"""
 NO_STORAGE = "IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); };"
 
+
+def velocity(name, setpoint):
+    return {**substate(name, setpoint), "templateId": "talonfx.velocity_voltage"}
+
+
+def project(states, *subsystems):
+    return json.dumps({"format": "monophonic-project", "version": 2, "arrows": [], "notBlocks": [], "nodes": [], "items": [
+        *subsystems, *({"id": name, "kind": "state", "name": name, "assignments": assignments} for name, assignments in states.items())]})
+
+
+TURNING = project({"ON": {"TURRET": "TEN", "WHEEL": "FAST"}, "SLOW": {"WHEEL": "CALM"}},
+                  subsystem("TURRET", 1, "rot", substate("TEN", 10)),
+                  subsystem("WHEEL", 2, "rot_rpm", velocity("FAST", 5000), velocity("CALM", 30)), subsystem("OTHER", 3, "deg"))
+STATE = "#previewStatePicker select"
+
+
 class Server(http.server.ThreadingHTTPServer):
     request_queue_size = 128  # with the usual 5, the browser is refused when it asks for many files at once
 
@@ -117,14 +134,14 @@ errors, failures, requests = [], [], []
 class Editor:
     """One page with the test project open."""
 
-    def __init__(self, browser, script=None):
-        self.page = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
-        self.page.set_default_timeout(3000)
+    def __init__(self, browser, script=None, project=None, **options):
+        self.page = browser.new_context(viewport={"width": 1400, "height": 900}, **options).new_page()
+        self.page.set_default_timeout(10000)  # Firefox can be slow when the computer is busy
         self.page.on("pageerror", lambda error: errors.append(str(error)))
         self.page.on("request", lambda request: requests.append(request.url))
         if script:
             self.page.add_init_script(script)
-        self.open()
+        self.open(project or PROJECT)
 
     def open(self, project=PROJECT):
         self.page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=20000)
@@ -218,6 +235,40 @@ class Editor:
             return [...camera.position.toArray(), ...camera.quaternion.toArray(), camera.near, camera.far].map((n) => Number(n.toFixed(6)));
         }""")
 
+    def values(self):
+        """Where each subsystem's joint is drawn now, once the 3D view has started."""
+        def read():
+            return self.page.evaluate("async () => (await import('./src/views/preview-view.js')).previewInfo().values")
+        until(read, "the 3D view did not start")
+        return read()
+
+    def update(self, id, fields):
+        self.page.evaluate("async ([id, fields]) => (await import('./src/core/store.js')).update(id, fields)", [id, fields])
+
+    def turn(self, **degrees):
+        """Moves joints by their offsets and waits until they stand still."""
+        for id, offset in degrees.items():
+            self.update(id, {"visualization": {"jointName": id, "offset": offset}})
+        until(lambda: all(abs(self.values()[id] - math.radians(offset)) < 0.001 for id, offset in degrees.items()),
+              lambda: f"the joints are not at {degrees}: {self.values()}")
+
+    def frames(self, action="", count=30):
+        """Runs an action, and returns the joints and the camera in the frames after it, with the time drawn so far."""
+        return self.page.evaluate("""async ([action, count]) => {
+            const { previewInfo, previewCamera } = await import('./src/views/preview-view.js');
+            const store = await import('./src/core/store.js');
+            await new Function('store', action)(store);
+            const seen = [];
+            let time = 0, last = null;
+            while (seen.length < count) {
+                const now = await new Promise(requestAnimationFrame);
+                if (last !== null) time += Math.min(0.05, (now - last) / 1000); // a slow frame counts as 50 ms in the 3D view
+                last = now;
+                seen.push({ time, camera: previewCamera().position.toArray().join(), ...previewInfo().values });
+            }
+            return seen;
+        }""", [action, count])
+
     def colors(self):
         return {name: color for name, (_, color) in self.parts().items()}
 
@@ -294,7 +345,7 @@ with sync_playwright() as playwright:
         assert json.loads(editor.snapshot())["items"][1]["visualization"] == {"jointName": "arm", "scale": 0.5}, "an edit lost the joint"
         editor.at(arm=(0.25 * 0.5 ** 0.5, 1.3 + 0.25 * 0.5 ** 0.5, 0))
         page.click("#undoBtn")
-        assert "arm (used by ARM)" in editor.joint("SPARE").inner_text(), "a used joint is not marked"
+        assert "arm (used by ARM)" in editor.joint("SPARE").text_content(), "a used joint is not marked"
         editor.link("SPARE", "arm")
         assert 'SPARE: Joint "arm" is already used by ARM' in editor.status(), editor.status()
         editor.link("SPARE", "")
@@ -376,7 +427,7 @@ with sync_playwright() as playwright:
         editor.banner('Loaded "small.glb"')
         assert 'ARM: OUT, Joint "arm" is not in the robot model' in editor.status(), editor.status()
         assert editor.joint("ARM").input_value() == "arm", "the missing joint was dropped"
-        assert "Missing: arm" in editor.joint("ARM").inner_text(), "the missing joint is not marked"
+        assert "Missing: arm" in editor.joint("ARM").text_content(), "the missing joint is not marked"
 
     check("missing joint", missing_joint)
 
@@ -503,11 +554,10 @@ with sync_playwright() as playwright:
         # Where the parts leave the sphere that the usual view is made for.
         border = free.page.evaluate("""async () => {
             const { loadedRobot, previewCamera } = await import('./src/views/preview-view.js');
-            const { Box3, Sphere, Vector3 } = await import('./vendor/three/three.module.js');
-            const { root, box } = loadedRobot();
-            const { center, radius } = box.getBoundingSphere(new Sphere());
-            const { min, max } = new Box3().setFromObject(root);
-            const farthest = (up) => new Vector3(max.x, max.y + up, max.z).sub(center).max(center.clone().sub(min)).length();
+            const { Sphere } = await import('./vendor/three/three.module.js');
+            const { posedCorners } = await import('./src/preview/model-loader.js');
+            const { center, radius } = loadedRobot().box.getBoundingSphere(new Sphere());
+            const farthest = (up) => Math.max(...posedCorners(loadedRobot(), new Map([['elevator', up]])).map((corner) => corner.distanceTo(center)));
             let up = 0;
             while (farthest(up) <= radius) up += 0.001;
             return up;
@@ -537,6 +587,334 @@ with sync_playwright() as playwright:
         setpoint.fill("0")
         free.at(elevator=(0, 0.4, 0))
         assert free.camera() == usual, "the usual view did not come back in the subsystem editor"
+
+    def turning_joints():
+        """Turned parts stay in view, and the camera moves only when it has to."""
+        def link(name, x, limits):
+            joint = {"name": name, "node": name, "motion": "rotational", "axis": [0, 0, 1], "pivot": [x, 0, 0]}
+            return {**joint, "limits": limits} if limits else joint
+
+        glb = make_glb([{"name": "Robot", "children": [1]}, {"name": "SHOULDER", "mesh": 0, "children": [2]}, {"name": "ELBOW", "mesh": 1}],
+                       [((1, 0.1, 0.1), (0.5, 0, 0)), ((1, 0.1, 0.1), (1.5, 0, 0))])
+        for limits, poses in ((None, [(90, 0), (180, 0), (0, 180), (45, 45), (-120, 0), (1000, 0)]), ([0, 180], [(90, 0), (180, 0), (90, 90), (60, 0)])):
+            arm = Editor(browser, project=project({}, subsystem("SHOULDER", 1, "deg"), subsystem("ELBOW", 2, "deg"), subsystem("OTHER", 3, "deg")))
+            arm.tab("preview3d")
+            arm.load(glb=glb, joints=[link("SHOULDER", 0, limits), link("ELBOW", 1, limits)])
+            arm.turn(SHOULDER=0, ELBOW=0)
+            usual = arm.camera()
+            for shoulder, elbow in poses:
+                arm.turn(SHOULDER=shoulder, ELBOW=elbow)
+                assert arm.in_view("SHOULDER") and arm.in_view("ELBOW"), f"out of view at {shoulder} and {elbow}, limits {limits}"
+                if SHOTS:
+                    arm.page.locator("#preview3dView").screenshot(path=SHOTS / f"turned_{'free' if not limits else 'limits'}_{shoulder}_{elbow}.png")
+            arm.turn(SHOULDER=0, ELBOW=0)
+            assert arm.camera() == usual, "the usual view did not come back"
+
+        cameras = {seen["camera"] for seen in arm.frames(
+            "store.update('SHOULDER', { visualization: { jointName: 'SHOULDER', offset: 90 } })")[1:]}
+        assert len(cameras) == 1, f"the camera moved {len(cameras)} times while the joint turned"
+        arm.turn(SHOULDER=90)
+        arm.page.locator("#preview3dView canvas").hover()
+        before = arm.camera()
+        arm.page.mouse.wheel(0, -120)
+        until(lambda: arm.camera() != before, "the wheel did not zoom")
+        zoomed = arm.camera()
+        for degrees in (91, 89, 92):
+            arm.turn(SHOULDER=degrees)
+            assert arm.camera() == zoomed, f"turning to {degrees} degrees lost the zoom"
+        arm.update("OTHER", {"name": "RENAMED"})
+        until(lambda: "RENAMED" in arm.status(), "the other subsystem was not renamed")
+        assert arm.camera() == zoomed, "renaming another subsystem lost the zoom"
+
+    check("turning joints", turning_joints)
+
+    def many_turns():
+        """Only a wheel that stops is brought back to a small angle."""
+        full = 20 * math.pi
+        turret = Editor(browser, project=TURNING)
+        turret.tab("preview3d")
+        turret.page.select_option(STATE, "ON")
+        until(lambda: abs(turret.values()["TURRET"] - full) < 0.001, "the turret did not arrive")
+
+        def stays(label, seen):
+            lowest = min(values["TURRET"] for values in seen)
+            assert lowest > full - 0.01, f"the turret went back to {lowest} after {label}"
+
+        stays("renaming another subsystem", turret.frames("store.update('OTHER', { name: 'RENAMED' })"))
+        turret.page.set_viewport_size({"width": 1100, "height": 700})
+        stays("resizing the window", turret.frames())
+        stays("a slightly different setpoint", turret.frames("""const [ten] = store.get('TURRET').substates;
+            store.update('TURRET', { substates: [{ ...ten, params: { ...ten.params, setpoint: 10.5 } }] });"""))
+        until(lambda: abs(turret.values()["TURRET"] - 21 * math.pi) < 0.001, "the turret did not turn on")
+
+        # Stopping and renaming at once, so the model is rebuilt while the wheel stops.
+        for name, action in (("stopped", ""), ("rebuilt", "name: 'STOPPED', ")):
+            until(lambda: turret.values()["WHEEL"] > 5 * math.pi, "the wheel does not turn", 20)
+            seen = turret.frames("const old = store.get('WHEEL').substates; window.oldSubstates = old;"
+                                 f"store.update('WHEEL', {{ {action}substates: old.map((s) => ({{ ...s, params: {{ ...s.params, setpoint: 0 }} }})) }});")
+            highest = max(values["WHEEL"] for values in seen[2:])
+            assert highest < 2 * math.pi, f"the {name} wheel unwinds from {highest}"
+            turret.frames("store.update('WHEEL', { substates: window.oldSubstates })", 2)
+        turret.page.close()  # a turning wheel would slow down the other checks
+
+    check("many turns", many_turns)
+
+    def spinning():
+        """A wheel turns at its own speed, but never faster than can be seen."""
+        wheel = Editor(browser, project=TURNING)
+        wheel.tab("preview3d")
+
+        def speed():
+            seen = wheel.frames(count=45)[2:]
+            return (seen[-1]["WHEEL"] - seen[0]["WHEEL"]) / (seen[-1]["time"] - seen[0]["time"])
+
+        def turns_at(expected):
+            wheel.values()
+            actual = speed()
+            assert abs(actual - expected) < 0.12 * expected, f"the wheel turns at {actual} instead of {expected} rad/s"
+
+        wheel.page.select_option(STATE, "ON")
+        assert "WHEEL: FAST, 5000 rpm, shown slower" in wheel.status(), wheel.status()
+        turns_at(9)
+        wheel.page.select_option(STATE, "SLOW")
+        assert "WHEEL: CALM, 30 rpm" in wheel.status() and "slower" not in wheel.status(), wheel.status()
+        turns_at(math.pi)
+        scale = wheel.page.locator("#previewSetup .subsystem", has_text="WHEEL").locator("label:has-text('Scale') input")
+        scale.fill("0.5")
+        scale.blur()
+        turns_at(math.pi / 2)
+        wheel.page.close()
+
+    check("spinning", spinning)
+
+    def reduced_motion():
+        still = Editor(browser, project=TURNING, reduced_motion="reduce")
+        still.tab("preview3d")
+        still.page.select_option(STATE, "")
+        assert still.values()["TURRET"] == 0, "the turret is not at rest"
+        seen = still.frames(f"const list = document.querySelector('{STATE}'); list.value = 'ON'; list.dispatchEvent(new Event('change'));", 10)
+        assert {values["WHEEL"] for values in seen} == {0}, "the wheel turns"
+        angles = {round(values["TURRET"], 6) for values in seen}
+        assert angles <= {0, round(20 * math.pi, 6)} and seen[-1]["TURRET"] > 62, f"the turret does not jump: {angles}"
+
+    check("reduced motion", reduced_motion)
+
+    def stops_drawing():
+        """Nothing is drawn while nothing moves, also far away, and broken numbers do not stay."""
+        calm = Editor(browser, "const next = requestAnimationFrame; window.asked = 0;"
+                      "window.requestAnimationFrame = (action) => { window.asked++; return next(action); };")
+        calm.tab("preview3d")
+        calm.values()
+
+        def settles(label):
+            def quiet():
+                before = calm.page.evaluate("window.asked")
+                calm.page.wait_for_timeout(250)
+                return calm.page.evaluate("window.asked") == before
+            until(quiet, f"drawing does not stop {label}", 8)
+
+        settles("at first")
+        for scale, setpoint in ((1e20, 1), (-1e300, 1e7), (1e300, 1e7), (1e200, 1e200), (1, 1e16), (1, 1e16 + 1e4), (1, 10)):
+            calm.update("SPARE", {"visualization": {"scale": scale}, "substates": [substate("ON", setpoint)]})
+            calm.update("s", {"assignments": {"SPARE": "ON"}})
+            settles(f"at {setpoint} times {scale}")
+            assert calm.values()["SPARE"] is not None, f"the joint has no position at {setpoint} times {scale}"  # NaN arrives as None or nan
+        assert abs(calm.values()["SPARE"] - math.radians(10)) < 0.001, f"the joint is at {calm.values()['SPARE']}"
+
+    check("stops drawing", stops_drawing)
+
+    def slow_resize():
+        """Many small steps move the camera like one large step, and only if the view would cut something off."""
+        slow = Editor(browser)
+        slow.tab("preview3d")
+        slow.values()
+
+        def resize(start, end):
+            slow.page.evaluate("""async ([start, end]) => {
+                const { style } = document.querySelector('#preview3dView .preview-host');
+                Object.assign(style, { flex: 'none', height: '600px' });
+                for (let width = start; width !== end; width += Math.sign(end - start) * 4) {
+                    style.width = `${width}px`;
+                    await new Promise(requestAnimationFrame);
+                }
+                style.width = `${end}px`;
+                for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame);
+            }""", [start, end])
+
+        resize(904, 900)
+        assert slow.drawn()[1] == 0, "the placeholder is out of view before resizing"
+        resize(900, 300)
+        assert slow.drawn()[1] == 0, "the placeholder is cut off after a slow resize"
+        slow.load()
+        resize(304, 900)
+        usual = slow.camera()
+        resize(900, 300)
+        assert all(slow.in_view(joint) for joint in REST) and slow.drawn()[1] == 0, "the robot is cut off after a slow resize"
+        if SHOTS:
+            slow.page.locator("#preview3dView").screenshot(path=SHOTS / "narrow.png")
+        resize(300, 900)
+        assert slow.camera() == usual, "the usual view did not come back"
+
+        slow.page.locator("#preview3dView canvas").hover()
+        slow.page.mouse.wheel(0, -120)
+        until(lambda: slow.camera() != usual, "the wheel did not zoom")
+        zoomed = slow.camera()
+        resize(900, 640)
+        assert slow.camera() == zoomed, "a resize that cuts nothing off lost the zoom"
+
+        # A bar as wide as the view leaves no room for error.
+        slow.load("bar.glb", make_glb([{"name": "Robot", "children": [1]}, {"name": "Bar", "mesh": 0}], [((2, 0.2, 0.2), (0, 0, 0))]),
+                  [{"name": "bar", "node": "Bar", "motion": "rotational", "axis": [0, 0, 1], "pivot": [0, 0, 0]}])
+        for width in range(400, 340, -4):
+            resize(width + 4, width)
+            assert slow.in_view("bar"), f"a wide robot is cut off at {width} px"
+
+    check("slow resize", slow_resize)
+
+    def zoom_stays_in_its_tab():
+        """The inspector cannot be zoomed, so it must not show the 3D tab's zoom."""
+        problems = []
+        for count, with_robot in ((1, False), (2, False), (3, False), (2, True)):
+            names = ["LIFT", "ARM", "SPARE"][:count]
+            board = json.loads(project({"SCORE": {"LIFT": "LIFT UP"}}, *(subsystem(name, n, "m", substate(f"{name} UP", 0.5)) for n, name in enumerate(names))))
+            board["nodes"] = [{"id": "n", "itemId": "SCORE", "position": [200, 200], "notSide": None}]
+            for direction in (-1, 1):
+                label = f"{count} subsystems, {'a robot' if with_robot else 'placeholder'}, zoomed {'in' if direction < 0 else 'out'}"
+                tabs = Editor(browser, project=json.dumps(board), reduced_motion="reduce")
+                if with_robot:
+                    tabs.tab("preview3d")
+                    tabs.load()
+                    tabs.link("LIFT", "elevator")
+                    tabs.tab("fsm")
+                tabs.page.locator("#board .node", has_text="SCORE").click()
+                tabs.page.wait_for_selector("#inspectorContent canvas")
+                tabs.values()
+                tabs.frames(count=3)
+                usual = tabs.camera()
+
+                tabs.tab("preview3d")
+                tabs.frames(count=3)
+                before = tabs.camera()
+                tabs.page.locator("#preview3dView canvas").hover()
+                for _ in range(3):
+                    tabs.page.mouse.wheel(0, 240 * direction)
+                until(lambda: tabs.camera() != before, f"the wheel did not zoom: {label}")
+                tabs.page.wait_for_timeout(200)
+                zoomed = tabs.camera()
+                tabs.frames("store.update('LIFT', { name: 'RENAMED' })", 3)
+                scale = tabs.page.locator("#previewSetup .subsystem").first.locator("label:has-text('Scale') input")
+                scale.fill("1.1")
+                scale.blur()
+                tabs.frames(count=3)
+                assert tabs.camera() == zoomed, f"an edit lost the zoom: {label}"
+
+                tabs.tab("fsm")
+                tabs.page.wait_for_selector("#inspectorContent canvas")
+                tabs.frames(count=3)
+                if tabs.camera() != usual:
+                    problems.append(label)
+                tabs.page.close()
+        assert not problems, f"the inspector shows the 3D tab's zoom with {'; '.join(problems)}"
+
+    check("zoom stays in its tab", zoom_stays_in_its_tab)
+
+    def rest_warnings():
+        """A joint drawn at the end of its travel says so, also without a substate."""
+        lift = {**subsystem("LIFT", 1, "m"), "visualization": {"offset": 5}}
+        rest = Editor(browser, project=project({"S": {"LIFT": "gone"}}, lift))
+        rest.tab("preview3d")
+        assert "LIFT: Deleted substate, past the end" in rest.status(), rest.status()
+        rest.tab("hardware")
+        rest.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
+        assert "LIFT: No substates yet, past the end" in rest.status("#hwDetailPane"), rest.status("#hwDetailPane")
+
+    check("rest warnings", rest_warnings)
+
+    def restored_context():
+        lost = Editor(browser)
+        lost.tab("preview3d")
+        lost.values()
+        lost.page.wait_for_timeout(1200)
+        view = lost.page.locator("#preview3dView canvas")
+        before = view.screenshot()
+        lost.page.evaluate("""() => new Promise((done) => {
+            const canvas = document.querySelector('#preview3dView canvas');
+            const context = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+            canvas.addEventListener('webglcontextlost', () => setTimeout(() => context.restoreContext(), 100), { once: true });
+            canvas.addEventListener('webglcontextrestored', () => done(), { once: true });
+            context.loseContext();
+        })""")
+        until(lambda: view.screenshot() == before, "the picture did not come back")
+
+    check("restored context", restored_context)
+
+    def wheel_scrolls():
+        """The wheel zooms in the 3D tab only. Elsewhere it scrolls."""
+        small = Editor(browser)
+        small.page.set_viewport_size({"width": 1400, "height": 500})
+        small.tab("hardware")
+        small.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
+        small.values()
+        small.page.locator("#hwDetailPane canvas").scroll_into_view_if_needed()
+        small.page.locator("#hwDetailPane canvas").hover()
+        before = small.camera()
+        scrolled = "[...document.querySelectorAll('*')].reduce((sum, item) => sum + item.scrollTop, 0)"
+        top = small.page.evaluate(scrolled)
+        small.page.mouse.wheel(0, 120)
+        until(lambda: small.page.evaluate(scrolled) != top, "the wheel did not scroll the page")
+        assert small.camera() == before, "the wheel zoomed in the subsystem editor"
+
+    check("wheel scrolls", wheel_scrolls)
+
+    def unknown_keys():
+        typo = Editor(browser)
+        typo.tab("preview3d")
+        arm = {("limit" if key == "limits" else key): value for key, value in JOINTS[1].items()}
+        typo.choose(("robot.glb", GLB), ("robot-model.json", model_json([arm])))
+        typo.banner('Loaded "robot.glb"')
+        typo.banner('robot-model.json has unknown keys, which were ignored: "limit" in joint "arm"')
+        assert typo.model_name() == "robot.glb", "the model was refused"
+
+    check("unknown keys", unknown_keys)
+
+    def storage_without_answer():
+        """A write that is undone late, and a database that never answers, do not hold up the editor."""
+        late = Editor(browser, """const put = IDBObjectStore.prototype.put;
+            IDBObjectStore.prototype.put = function (...values) {
+                const request = put.apply(this, values);
+                request.addEventListener('success', () => this.transaction.abort());
+                return request;
+            };""")
+        late.tab("preview3d")
+        late.choose(("robot.glb", GLB), ("robot-model.json", model_json()))
+        late.banner("will not be remembered")
+
+        # The editor's own 5 seconds are shortened, so the test does not have to wait.
+        silent = Editor(browser, """IDBFactory.prototype.open = () => ({});
+            const wait = window.setTimeout;
+            window.setTimeout = (action, time, ...values) => wait(action, time === 5000 ? 50 : time, ...values);""")
+        silent.tab("preview3d")
+        silent.banner("storage could not be read")
+        silent.values()
+        silent.choose(("robot.glb", GLB), ("robot-model.json", model_json()))
+        silent.banner("will not be remembered")
+        silent.link("ARM", "arm")
+        silent.at(arm=(0, 1.05, 0))
+
+    check("storage without an answer", storage_without_answer)
+
+    def load_while_typing():
+        """A model that finishes loading does not drop text still being typed."""
+        slow = Editor(browser)
+        slow.tab("preview3d")
+        slow.page.wait_for_selector("#preview3dView canvas")
+        slow.page.locator("#previewSetup label:has-text('Offset') input").first.click()
+        slow.page.keyboard.press("ControlOrMeta+a")
+        slow.page.keyboard.type("0.25")
+        slow.load()
+        assert json.loads(slow.snapshot())["items"][0].get("visualization") == {"offset": 0.25}, "the typed offset was dropped"
+
+    check("load while typing", load_while_typing)
 
     check("unlimited travel", unlimited_travel)
 

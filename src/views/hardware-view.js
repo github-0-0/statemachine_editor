@@ -1,9 +1,12 @@
 // Detail cards for motors, followers, TalonFX settings and sensors.
 import * as store from "../core/store.js";
 import { changed } from "../core/changes.js";
-import { TALON_FX_CONFIG_SCHEMA } from "../core/talonfx-config.js";
+import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.js";
 import { maxPort, nextPort } from "../core/devices.js";
-import { element, field, textInput, numberInput, select, checkbox, button } from "../ui/controls.js";
+import { UNIT_BASES } from "../preview/pose.js";
+import { element, field, textInput, numberInput, select, checkbox, button, named } from "../ui/controls.js";
+import { clearError, showBanner } from "../ui/banner.js";
+import { keyed, on } from "../ui/redraw.js";
 
 const openGroups = new Set(); // stays open across re-renders
 let copiedConfig = null;
@@ -20,10 +23,20 @@ export function selectHardware(id) {
     changed(); // redraws; selecting is not an undo step
 }
 
-export function nameInput(value, onChange) {
-    const input = textInput(value, (name) => onChange(name.toUpperCase() || value));
+// The name of a follower or substate. `list` is the field of the subsystem that it is in.
+export function nameInput(subsystemId, list, { id, name: value }) {
+    const input = textInput(value, (text) => {
+        const name = text.toUpperCase();
+        if (!name) return false;
+        if (store.get(subsystemId)?.[list]?.some((item) => item.id !== id && item.name === name)) {
+            showBanner(`"${name}" already exists.`);
+            return false;
+        }
+        store.editItem(subsystemId, list, id, (item) => ({ ...item, name }));
+        clearError();
+    });
     input.classList.add("hw-name-input");
-    return input;
+    return named(`Name of ${value}`, input);
 }
 
 export function buttonRow(...buttons) {
@@ -42,67 +55,70 @@ export function editorRow(header, fields) {
 }
 
 function followerRows(subsystem) {
-    const followers = subsystem.followers ?? [];
-    const save = (next) => store.update(subsystem.id, { followers: next });
-    const rows = followers.map((follower) => {
-        const edit = (changes) => save(followers.map((f) => (f.id === follower.id ? { ...f, ...changes } : f)));
-        return editorRow([
-            nameInput(follower.name, (name) => edit({ name })),
-            button("×", "Delete follower", () => save(followers.filter((f) => f.id !== follower.id))),
+    const rows = (subsystem.followers ?? []).map((follower) => {
+        const edit = (changes) => store.editItem(subsystem.id, "followers", follower.id, (f) => ({ ...f, ...changes }));
+        return keyed(follower.id, editorRow([
+            nameInput(subsystem.id, "followers", follower),
+            named(`Delete ${follower.name}`, button("×", "Delete follower",
+                () => store.editItem(subsystem.id, "followers", follower.id, () => null))),
         ], [
             field("CAN ID", numberInput(follower.port, { min: 0, max: maxPort(), integer: true }, (port) => edit({ port }))),
             field("Bus", textInput(follower.canBus, (canBus) => edit({ canBus }))),
             field("Direction", select([["Aligned", "Aligned"], ["Opposed", "Opposed"]], follower.motorAlignment,
                 (motorAlignment) => edit({ motorAlignment }))),
-        ]);
+        ]));
     });
     const add = button("+ Add follower", "Add a follower TalonFX", () => {
-        const canBus = subsystem.canBus || "rio";
-        save([...followers, {
-            id: crypto.randomUUID(), name: `${subsystem.name} FOLLOWER ${followers.length + 1}`,
-            port: nextPort(canBus, false), canBus, motorAlignment: "Aligned",
-            inheritLeaderConfig: true, configOverrides: {},
-        }]);
+        store.edit(subsystem.id, ({ name, canBus, followers: current }) => {
+            const followers = current ?? [];
+            const bus = canBus || "rio";
+            return { followers: [...followers, {
+                id: crypto.randomUUID(), name: store.freeName(`${name} FOLLOWER`, followers.map((f) => f.name)),
+                port: nextPort(bus, false), canBus: bus, motorAlignment: "Aligned",
+                inheritLeaderConfig: true, configOverrides: {},
+            }] };
+        });
+        clearError();
     });
     return [...rows, buttonRow(add)];
 }
 
-// Only values that differ from the default are stored, keyed like "Slot0.kP".
 function configGroups(subsystem) {
     const config = subsystem.config ?? {};
-    const save = (next) => store.update(subsystem.id, { config: next });
-    const without = (keys) => Object.fromEntries(Object.entries(config).filter(([key]) => !keys.includes(key)));
+    const set = (changes) => store.edit(subsystem.id, (current) => changeConfig(current.config, { ...current.config, ...changes }));
+    const reset = (keys) => set(Object.fromEntries(keys.map((key) => [key, undefined])));
 
     return Object.entries(TALON_FX_CONFIG_SCHEMA).map(([group, fields]) => {
         const groupId = `${subsystem.id}.${group}`;
         const details = element("details");
         details.open = openGroups.has(groupId);
-        details.addEventListener("toggle", () => openGroups[details.open ? "add" : "delete"](groupId));
+        on(details, "toggle", ({ currentTarget }) => openGroups[currentTarget.open ? "add" : "delete"](groupId));
         details.append(element("summary", group));
         for (const [name, fallback, allowed] of fields) {
             const key = `${group}.${name}`;
             const value = config[key] ?? fallback;
-            const set = (next) => save({ ...config, [key]: next });
+            const save = (next) => set({ [key]: next });
             const control = Array.isArray(allowed)
-                ? select(allowed.map((o) => [o, o]), value, set)
-                : numberInput(value, allowed, (next) => (next === value ? store.update(subsystem.id, {}) : set(next)));
-            const row = field(name, control);
-            row.append(button("↺", `Reset ${name}`, () => save(without([key]))));
+                ? select(allowed.map((o) => [o, o]), value, save)
+                : numberInput(value, allowed, save);
+            const row = field(name, named(`${group} ${name}`, control));
+            row.append(named(`Reset ${group} ${name}`, button("↺", `Reset ${name}`, () => reset([key]))));
             details.append(row);
         }
-        details.append(buttonRow(button("Reset group", `Reset ${group}`, () => save(without(fields.map(([n]) => `${group}.${n}`))))));
+        details.append(buttonRow(named(`Reset group ${group}`,
+            button("Reset group", `Reset ${group}`, () => reset(fields.map(([n]) => `${group}.${n}`))))));
         return details;
     });
 }
 
 export function motorCard(subsystem) {
     const card = element("div", "", "subsystem glass no-active");
-    const set = (changes) => store.update(subsystem.id, changes);
+    const set = (changes) => store.edit(subsystem.id, () => changes);
     card.append(
         element("h3", `${subsystem.name} motors`),
         field("Leader CAN ID", numberInput(subsystem.port, { min: 0, max: maxPort(), integer: true }, (port) => set({ port }))),
         field("Leader CAN bus", textInput(subsystem.canBus ?? "rio", (canBus) => set({ canBus }))),
-        field("Unit basis", select(["m", "cm", "in", "rot", "rot_rpm", "deg"].map((u) => [u, u]), subsystem.unitBasis ?? "rot",
+        field("Unit basis", select(UNIT_BASES.map((u) => [u, u]), subsystem.unitBasis ?? "rot",
             (unitBasis) => set({ unitBasis }))),
         ...followerRows(subsystem),
     );
@@ -111,23 +127,23 @@ export function motorCard(subsystem) {
 
 export function configCard(subsystem) {
     const card = element("div", "", "subsystem glass no-active");
-    const set = (changes) => store.update(subsystem.id, changes);
-    const paste = button("Paste config", "Replace this config with the copied one", () => set({ config: { ...copiedConfig } }));
+    const paste = button("Paste config", "Replace this config with the copied one",
+        () => store.edit(subsystem.id, ({ config }) => changeConfig(config, copiedConfig)));
     paste.disabled = !copiedConfig;
     card.append(
         element("h3", "TalonFX settings"),
         ...configGroups(subsystem),
-        buttonRow(button("Copy config", "Copy these TalonFX settings", () => {
-            copiedConfig = { ...subsystem.config };
-            set({});
-        }), paste),
+        buttonRow(button("Copy config", "Copy these TalonFX settings", () => store.edit(subsystem.id, ({ config }) => {
+            copiedConfig = { ...config };
+            return {}; // redraws, which turns on "Paste config"
+        })), paste),
     );
     return card;
 }
 
 export function sensorCard(sensor) {
     const card = element("div", "", "sensor-block glass no-active");
-    const set = (changes) => store.update(sensor.id, changes);
+    const set = (changes) => store.edit(sensor.id, () => changes);
     card.append(element("h3", sensor.name));
     const isDio = sensor.deviceType === "DIO_DIGITAL_INPUT";
     if (sensor.deviceType === "VISION") {

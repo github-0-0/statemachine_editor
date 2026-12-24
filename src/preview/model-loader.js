@@ -73,6 +73,8 @@ function parse(glb) {
         json.scenes = [json.scenes[json.scene ?? 0]];
         json.scene = 0;
         json.animations = [];
+        // The editor has its own light. A part can hang on a light, so only the light is dropped, not its node.
+        for (const node of asList(json.nodes)) delete node?.extensions?.KHR_lights_punctual;
         return { name: "displayed-scene-only" };
     });
     return loader.parseAsync(glb, "").catch((error) => {
@@ -92,7 +94,7 @@ function collectResources(root) {
 
 // Reads a .glb (an ArrayBuffer) for the joints from parseRobotModel, or throws.
 // `parts` maps joint names to what placePart needs, `meshes` keeps each mesh's own material,
-// and `box` is the space the model needs, including its joints' travel.
+// `box` is the space the model needs, including its joints' travel, and `sections` is for posedCorners.
 export async function loadRobot(glb, joints) {
     const contents = readContents(glb);
     checkSelfContained(contents);
@@ -119,6 +121,7 @@ export async function loadRobot(glb, joints) {
     const robot = { root, joints, parts, meshes, resources: collectResources(root) };
     for (const { node } of parts.values()) node.matrixAutoUpdate = false;
     robot.box = measure(robot);
+    robot.sections = findSections(robot);
     return robot;
 }
 
@@ -147,23 +150,61 @@ function measure({ root, parts }) {
     return box;
 }
 
+// What each joint moves by itself, and what never moves: the corners of a box around it, with every joint
+// at rest. `outer` is the joint it is attached to.
+function findSections({ root, parts }) {
+    const byNode = new Map([...parts.values()].map((part) => [part.node, { part, outer: null, box: new Box3() }]));
+    const fixed = { part: null, outer: null, box: new Box3() };
+    const own = new Box3();
+    const visit = (object, outer) => {
+        const section = byNode.get(object) ?? outer;
+        if (section !== outer) section.outer = outer;
+        // measure() has already worked these boxes out, as Box3.setFromObject does.
+        const box = object.boundingBox ?? object.geometry?.boundingBox;
+        if (box) section.box.union(own.copy(box).applyMatrix4(object.matrixWorld));
+        for (const child of object.children) visit(child, section);
+    };
+    visit(root, fixed);
+    return [fixed, ...byNode.values()].map((section) => {
+        const { min, max } = section.box;
+        section.corners = section.box.isEmpty() ? []
+            : [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new Vector3(x, y, z))));
+        return section;
+    });
+}
+
+// Points around the model with its joints at `values` (joint name to value), without moving it. With
+// thousands of parts this is far faster than boxOf, which looks at each of them.
+export function posedCorners({ sections }, values) {
+    const moved = ({ part, outer }) => {
+        if (!part) return new Matrix4();
+        const own = moveJoint(new Matrix4(), part.joint, values.get(part.joint.name) ?? 0);
+        return own.premultiply(moved(outer));
+    };
+    return sections.flatMap((section) => {
+        const matrix = moved(section);
+        return section.corners.map((corner) => corner.clone().applyMatrix4(matrix));
+    });
+}
+
 const motion = new Matrix4();
 const vector = new Vector3();
+
+// Sets a matrix to what a joint does at a value, in the model's coordinates.
+function moveJoint(matrix, joint, value) {
+    vector.fromArray(joint.axis);
+    if (joint.motion === "linear") return matrix.makeTranslation(vector.multiplyScalar(value));
+    matrix.makeRotationAxis(vector, value);
+    const [x, y, z] = joint.pivot;
+    vector.set(x, y, z).applyMatrix4(matrix);
+    return matrix.setPosition(x - vector.x, y - vector.y, z - vector.z);
+}
 
 // Moves a part to a joint value in meters or radians. Zero is the part as exported.
 // The axis and pivot are in the model's coordinates with every joint at rest, so the motion goes
 // between the part's and its parent's rest positions. Attached parts then follow by themselves.
 export function placePart({ node, joint, fromParent, rest }, value) {
-    vector.fromArray(joint.axis);
-    if (joint.motion === "linear") {
-        vector.multiplyScalar(value);
-        motion.makeTranslation(vector);
-    } else {
-        motion.makeRotationAxis(vector, value);
-        vector.fromArray(joint.pivot).applyMatrix4(motion).negate();
-        motion.setPosition(vector.x + joint.pivot[0], vector.y + joint.pivot[1], vector.z + joint.pivot[2]);
-    }
-    node.matrix.multiplyMatrices(fromParent, motion).multiply(rest);
+    node.matrix.multiplyMatrices(fromParent, moveJoint(motion, joint, value)).multiply(rest);
     node.matrixWorldNeedsUpdate = true;
 }
 

@@ -1,37 +1,30 @@
+import { showBanner } from "./banner.js";
+
 const byId = (id) => document.getElementById(id);
 
-// Opens a dialog and returns a function that closes it. Escape also closes it.
-export function openModal(dialog, onClose = () => {}) {
-    const previousFocus = document.activeElement;
-    const onKeyDown = (event) => {
-        if (event.key === "Escape") close();
-    };
-
-    function close() {
-        dialog.classList.add("hidden");
-        dialog.setAttribute("aria-hidden", "true");
-        document.removeEventListener("keydown", onKeyDown);
-        previousFocus?.focus();
-        onClose();
-    }
-
-    dialog.classList.remove("hidden");
-    dialog.setAttribute("aria-hidden", "false");
-    document.addEventListener("keydown", onKeyDown);
-    dialog.querySelector("button")?.focus();
-    return close;
-}
+export const isModalOpen = () => document.querySelector("dialog[open]") !== null;
 
 // In-app replacement for window.confirm(). Resolves to true or false.
-export function confirmAction(message) {
+// The browser keeps the focus inside the dialog, and gives it back afterwards.
+export async function confirmAction(message) {
+    if (isModalOpen()) { // must not take over the answer to the first question
+        showBanner("Answer the open question first, then try again.");
+        return false;
+    }
+    const dialog = byId("confirmDialogue");
+    byId("confirmMessage").textContent = message;
+    dialog.showModal();
+    byId("confirmCancelBtn").focus();
     return new Promise((resolve) => {
-        let accepted = false;
-        byId("confirmMessage").textContent = message;
-        const close = openModal(byId("confirmDialogue"), () => resolve(accepted));
-        byId("confirmCancelBtn").onclick = close;
-        byId("confirmOkBtn").onclick = () => {
-            accepted = true;
-            close();
+        const answer = (accepted) => {
+            dialog.close();
+            resolve(accepted);
+        };
+        byId("confirmCancelBtn").onclick = () => answer(false);
+        byId("confirmOkBtn").onclick = () => answer(true);
+        dialog.oncancel = (event) => { // Escape
+            event.preventDefault();
+            answer(false);
         };
     });
 }

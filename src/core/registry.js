@@ -1,5 +1,6 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
-// "sensor" and "subsystem" params hold an entity ID. Limits are { min, max, integer }.
+// "sensor" and "subsystem" params hold an entity ID. Limits are { min, max, integer, notZero }, or for a
+// sensor the device types that fit.
 const NOT_NEGATIVE = { min: 0 };
 
 // Names, defaults and units follow the Phoenix 6 26.3.1 control requests.
@@ -36,7 +37,7 @@ export const TRIGGER_TEMPLATES = {
         ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }], ["buttonName", "Button", "text", "a"],
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     beam_break: { label: "Beam break", params: [
-        ["sensorId", "Sensor", "sensor", ""], ["inverted", "Sensor inverted", "boolean", false]] },
+        ["sensorId", "Sensor", "sensor", "", ["DIO_DIGITAL_INPUT"]], ["inverted", "Sensor inverted", "boolean", false]] },
     at_setpoint: { label: "At setpoint", params: [
         ["subsystemId", "Subsystem", "subsystem", ""], ["tolerance", "Tolerance", "number", 0, NOT_NEGATIVE],
         ["holdTimeSec", "Hold (s)", "number", 0, NOT_NEGATIVE]] },
@@ -45,12 +46,12 @@ export const TRIGGER_TEMPLATES = {
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     timer_elapsed: { label: "Timer elapsed", params: [["durationSec", "Duration (s)", "number", 1, NOT_NEGATIVE]] },
     vision_aligned: { label: "Vision aligned", params: [
-        ["sensorId", "Camera", "sensor", ""], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
+        ["sensorId", "Camera", "sensor", "", ["VISION"]], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
         ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
 };
 
-export const inRange = (value, { min = -Infinity, max = Infinity, integer = false } = {}) =>
-    Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value));
+export const inRange = (value, { min = -Infinity, max = Infinity, integer = false, notZero = false } = {}) =>
+    Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value)) && !(notZero && value === 0);
 
 export function isParamValue([, , type, , limits], value) {
     if (type === "number") return inRange(value, limits);

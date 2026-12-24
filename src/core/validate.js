@@ -2,13 +2,16 @@
 import { KINDS } from "./store.js";
 import { isPort } from "./devices.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
-import { TALON_FX_CONFIG_SCHEMA } from "./talonfx-config.js";
+import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.js";
+import { UNIT_BASES } from "../preview/pose.js";
 
 // Raise VERSION when the format changes in a way that older files need converting for.
 export const FORMAT = "monophonic-project";
 export const VERSION = 2;
+const MAX_DEPTH = 100; // real projects have fewer than 10 levels; thousands overflow the stack later on
 
 const isText = (value) => typeof value === "string" && value !== "";
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const isAddress = ({ port, canBus, deviceType }) =>
     isPort(port, deviceType) && (canBus === undefined || typeof canBus === "string");
@@ -23,23 +26,38 @@ const fields = Object.fromEntries(Object.entries(TALON_FX_CONFIG_SCHEMA).flatMap
 
 // Early drafts had no `source`. They marked custom entries by a missing or "custom" templateId.
 function upgradeSubstate(substate) {
+    if (substate?.params === null) {
+        const { params, ...others } = substate;
+        return upgradeSubstate(others);
+    }
     if (!substate || substate.source) return substate;
     const { id, name, templateId, setpoint, symbol = "" } = substate;
     if (templateId === "custom") return { id, name, source: "custom", symbol };
+    if (typeof templateId !== "string") return { ...substate, source: "template" }; // refused by checkSource
     const params = defaultParams(SUBSTATE_TEMPLATES[templateId]);
     if (setpoint !== undefined && "setpoint" in params) params.setpoint = setpoint;
     return { id, name, source: "template", templateId, params };
 }
 
-function upgrade(entity) {
-    if (entity.visualization === null) { // in old files, the same as none
-        const { visualization, ...others } = entity;
-        return upgrade(others);
+// The only kind that has each of these fields. The views do not expect null, or a field on another kind.
+const OWNERS = {
+    assignments: "state", params: "trigger", substates: "subsystem", followers: "subsystem", config: "subsystem",
+    unitBasis: "subsystem", visualization: "subsystem",
+};
+
+function upgrade(source) {
+    const entity = Object.fromEntries(Object.entries(source).filter(([key, value]) =>
+        !Object.hasOwn(OWNERS, key) || (OWNERS[key] === source.kind && (value !== null || key === "unitBasis"))));
+    if (entity.kind === "trigger" && !entity.source) entity.source = entity.templateId === undefined ? "custom" : "template";
+    if (Array.isArray(entity.substates)) entity.substates = entity.substates.map(upgradeSubstate);
+    if (isObject(entity.config)) entity.config = upgradeConfig(entity.config);
+    if (entity.unitBasis !== undefined && !UNIT_BASES.includes(entity.unitBasis)) entity.unitBasis = "rot";
+    // Text, lists and the like never had an effect. Empty values were always refused, and still are.
+    if (entity.visualization && !isObject(entity.visualization)) delete entity.visualization;
+    // The first draft stored "" for "Unchanged".
+    if (isObject(entity.assignments)) {
+        entity.assignments = Object.fromEntries(Object.entries(entity.assignments).filter(([, substateId]) => substateId !== ""));
     }
-    if (entity.kind === "trigger" && !entity.source) {
-        return { ...entity, source: entity.templateId === undefined ? "custom" : "template" };
-    }
-    if (Array.isArray(entity.substates)) return { ...entity, substates: entity.substates.map(upgradeSubstate) };
     return entity;
 }
 
@@ -51,7 +69,7 @@ function checkSource({ name, source, templateId, params, symbol, description }, 
         check(templateId === undefined && params === undefined, `${name} is custom but has a template`);
         return check(symbol === undefined || typeof symbol === "string", `symbol of ${name}`);
     }
-    check(Object.hasOwn(templates, templateId), `template of ${name}`);
+    check(typeof templateId === "string" && Object.hasOwn(templates, templateId), `template of ${name}`);
     const schema = templates[templateId].params;
     for (const param of schema) check(isParamValue(param, params?.[param[0]]), `parameter ${param[0]} of ${name}`);
     for (const key of Object.keys(params ?? {})) check(schema.some((p) => p[0] === key), `unknown parameter ${key} of ${name}`);
@@ -59,8 +77,8 @@ function checkSource({ name, source, templateId, params, symbol, description }, 
 
 function checkVisualization({ name, visualization }) {
     if (visualization === undefined) return;
-    const { motion, axis, scale, offset, jointName } = visualization ?? {};
-    check(visualization && [undefined, "linear", "rotational"].includes(motion) && [undefined, "x", "y", "z"].includes(axis) &&
+    const { motion, axis, scale, offset, jointName } = visualization;
+    check(isObject(visualization) && [undefined, "linear", "rotational"].includes(motion) && [undefined, "x", "y", "z"].includes(axis) &&
         (jointName === undefined || isText(jointName)) &&
         [scale, offset].every((n) => n === undefined || Number.isFinite(n)), `3D setup of ${name}`);
 }
@@ -95,19 +113,31 @@ export function readJson(json) {
     }
 }
 
+// Goes level by level, because a recursive check would overflow the stack itself.
+function checkDepth(value) {
+    let level = [value];
+    for (let depth = 0; level.length; depth++) {
+        check(depth <= MAX_DEPTH, "it is nested too deeply");
+        level = level.flatMap((item) => (item && typeof item === "object" ? Object.values(item) : []));
+    }
+}
+
 // Early drafts have neither a format nor a version.
 function checkVersion({ format, version }) {
     if (format === undefined && version === undefined) return;
     if (format !== FORMAT) throw new Error("It is not a Monophonic project.");
-    if (version > VERSION) throw new Error(`It was made by a newer version of this editor (format ${version}).`);
-    check(version === VERSION, `unknown format version ${version}`);
+    if (Number.isFinite(version) && version > VERSION) throw new Error(`It was made by a newer version of this editor (format ${version}).`);
+    check(version === VERSION, `unknown format version ${JSON.stringify(version)}`);
 }
 
 export function parseProject(json) {
     const graph = readJson(json);
+    checkDepth(graph);
     checkVersion(graph ?? {});
     const { nodes, arrows, notBlocks } = graph ?? {};
     check([nodes, arrows, notBlocks].every(Array.isArray), "missing lists");
+    const all = [...nodes, ...arrows, ...notBlocks];
+    check(all.every((object) => isText(object?.id)), "object ID");
     // Earlier drafts kept names on the nodes and had no item list.
     graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
         ({ id: itemId, kind: type, name, symbol, description }));
@@ -120,8 +150,6 @@ export function parseProject(json) {
         if (e.kind === "state") checkState(e);
     }
 
-    const all = [...nodes, ...arrows, ...notBlocks];
-    check(all.every((object) => isText(object?.id)), "object ID");
     const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? [])]);
     check(unique([...items, ...nested].map((e) => e.id)), "duplicate item ID");
     check(unique(all.map((object) => object.id)), "duplicate object ID");

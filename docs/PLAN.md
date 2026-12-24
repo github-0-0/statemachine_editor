@@ -2,7 +2,7 @@
 
 Merged from the original refactor plan, its amendments and the implementation review.
 
-`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/browser_test.py` for undo and save behavior, `python3 tests/model_test.py` for robot models.
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
 
 ## Decisions
 
@@ -12,7 +12,6 @@ Merged from the original refactor plan, its amendments and the implementation re
 - The right sidebar is an inspector for the selected state, trigger or edge.
 - TalonFX configuration covers only the subset listed under Phase 2.
 - Per-follower overrides are deferred. Remote sensor selection is out of scope unless the schema grows.
-- No new features or 3D work until the Phase 0 hardening is done.
 
 ## Architecture
 
@@ -20,10 +19,11 @@ Merged from the original refactor plan, its amendments and the implementation re
 |---|---|
 | `src/core/` | Store, history, project persistence, registry, hardware schema, device addresses |
 | `src/graph/` | Viewport, dragging, selection, arrows, nodes, NOT blocks |
-| `src/views/` | Sidebar lists, inspector, hardware, saves |
+| `src/views/` | Sidebar lists, inspector, hardware, saves, preview placement |
+| `src/preview/` | Joint poses, robot models, 3D scene |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview (placeholder). The hardware tab lists subsystems and sensors, and edits the selected one. The store holds states, triggers, subsystems and sensors by stable ID. Board nodes and references use IDs, never names.
+The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems and sensors, and edits the selected one. The store holds states, triggers, subsystems and sensors by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -56,7 +56,7 @@ Done when invalid projects cannot partly replace the workspace, invalid edits fa
 Implemented:
 - [x] Subsystems with unit basis, leader CAN ID and bus, followers (aligned or opposed)
 - [x] Sensors: DIO, CANcoder, Pigeon 2, vision camera
-- [x] Duplicate CAN ID (per bus) and DIO port warnings
+- [x] Duplicate CAN ID (per bus and device type) and DIO port warnings
 - [x] TalonFX editor with per-field and per-group reset, copy and paste
 
 Supported Phoenix 6 subset (target Java 26.3.1):
@@ -122,7 +122,7 @@ Done when selecting any state shows its pose, editing a position setpoint moves 
 
 ## Phase 5: versioning
 
-- [x] Every project has a format name and version (`monophonic-project`, version 2; earlier drafts without one still load)
+- [x] Every project has a format name and version (`monophonic-project`, version 2; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
 - [x] Files from a newer version are refused with a clear message
 
 The editor was never released before this rewrite, so there are no old saves to convert.
