@@ -150,6 +150,20 @@ with sync_playwright() as playwright:
     tab("hardware")
     step("add subsystem", lambda: page.click("#hwAddSubsystemBtn"))
     step("add sensor", lambda: page.click("#hwAddSensorBtn"))
+
+    def open_hardware(name):
+        page.locator(".hw-list-item .hw-item-name", has_text=name).click()
+
+    def select_hardware():
+        before = snapshot()
+        assert page.locator("#hwDetailPane h3").all_inner_texts() == ["SENSOR 1"], "a new sensor is not opened"
+        open_hardware("SUBSYSTEM 1")
+        assert page.locator("#hwDetailPane .hw-column").count() == 2, "the editor is not split"
+        assert page.locator(".hw-list-item.active").inner_text().startswith("SUBSYSTEM 1"), "the open item is not marked"
+        page.wait_for_timeout(50)
+        assert snapshot() == before and page.is_disabled("#redoBtn"), "selecting changed the project"
+
+    check("select hardware", select_hardware)
     step("add follower", lambda: page.click("text=+ Add follower"))
     step("leader CAN ID", lambda: type_into("label:has-text('Leader CAN ID') input", "12"))
     step("unit basis", lambda: page.select_option("#hwDetailPane label:has-text('Unit basis') select", "deg"))
@@ -187,11 +201,14 @@ with sync_playwright() as playwright:
 
     def port_limits():
         before = snapshot()
-        for selector in ("label:has-text('Leader CAN ID') input", "#hwSensorsList input",
-                         ".substate-editor-row label:has-text('CAN ID') input"):
+        for item, selector in (("SUBSYSTEM 1", "label:has-text('Leader CAN ID') input"),
+                               ("SUBSYSTEM 1", ".substate-editor-row label:has-text('CAN ID') input"),
+                               ("SENSOR 1", "label:has-text('DIO port') input")):
+            open_hardware(item)
             type_into(selector, "63")
             assert snapshot() == before, f"{selector} accepted 63"
             assert page.input_value(selector) != "63", f"{selector} still shows 63"
+        open_hardware("SUBSYSTEM 1")
 
     check("port limits", port_limits)
 
@@ -199,26 +216,30 @@ with sync_playwright() as playwright:
         kp = "label:text-matches('^kP') input"
         page.fill("#hwNewSubsystemName", "other")
         page.click("#hwAddSubsystemBtn")
-        first, other = (page.locator("#hwDetailPane .subsystem", has_text=f"{name} motors")
-                        for name in ("SUBSYSTEM 1", "OTHER"))
 
-        def set_kp(card, value):
-            if not card.locator(kp).is_visible():
-                card.locator("summary:text-is('Slot0')").click()
-            card.locator(kp).fill(value)
-            card.locator(kp).blur()
+        def set_kp(name, value):
+            open_hardware(name)
+            if not page.locator(kp).is_visible():
+                page.click("summary:text-is('Slot0')")
+            type_into(kp, value)
 
-        first.locator("text=Copy config").click()
-        other.locator("text=Paste config").click()
+        def paste():
+            open_hardware("OTHER")
+            page.click("text=Paste config")
+
+        open_hardware("SUBSYSTEM 1")
+        page.click("text=Copy config")
+        paste()
         assert config_of("OTHER") == {"Slot0.kP": 3}, "paste did not copy the config"
-        set_kp(other, "5")
+        set_kp("OTHER", "5")
         assert config_of("SUBSYSTEM 1") == {"Slot0.kP": 3}, "editing the paste changed the source"
-        set_kp(first, "7")
+        set_kp("SUBSYSTEM 1", "7")
         assert config_of("OTHER") == {"Slot0.kP": 5}, "editing the source changed the paste"
-        other.locator("text=Paste config").click()
+        paste()
         assert config_of("OTHER") == {"Slot0.kP": 3}, "editing the source changed the copied config"
 
     check("paste config", paste_config)
+    open_hardware("SUBSYSTEM 1")
 
     tab("fsm")
     node("READY").click()
@@ -258,7 +279,7 @@ with sync_playwright() as playwright:
                     .filter((el) => el.getBoundingClientRect().right > right).map((el) => el.title || el.value);
                 return [card.offsetWidth, clipped];
             })""")
-        assert cards and all(width <= 440 and not clipped for width, clipped in cards), f"wide or clipped cards: {cards}"
+        assert cards and all(width <= 520 and not clipped for width, clipped in cards), f"wide or clipped cards: {cards}"
         tab("fsm")
 
     check("board shapes", board_shapes)
@@ -366,7 +387,11 @@ with sync_playwright() as playwright:
         drawn = """() => [...document.querySelectorAll('#board .node, #board .edge')]
             .map((el) => el.getAttribute('d') ?? [el.textContent, el.offsetWidth])"""
         tab("fsm")
+        # Start empty: new nodes appear at a random spot, where something could cover them.
+        page.evaluate("async () => { const { graphObjects } = await import('./src/graph/board.js');"
+                      " for (const o of [...graphObjects.values()]) if (graphObjects.has(o.id)) o.remove(); }")
         add_state("a much longer name")
+        drag(node("MUCH LONGER"), -200, -150)
         page.fill("#triggerTemplateName", "long trigger name")
         page.click("#spawnTriggerTemplateBtn")
         drag(node("LONG TRIGGER"), 250, 200)
@@ -388,13 +413,6 @@ with sync_playwright() as playwright:
         page.evaluate("async () => { const { Node } = await import('./src/graph/node.js'); const { graphObjects } = "
                       "await import('./src/graph/board.js'); for (const o of graphObjects.values()) if (o instanceof Node) o.refreshLabel(); }")
         assert page.evaluate(drawn) == loaded, "nodes or arrows were drawn with the wrong size"
-
-    def saved_template():
-        tab("hardware")
-        page.select_option("#hwPresetSelect", label="ARM (deg)")
-        page.click("#hwAddSubsystemBtn")
-        added = json.loads(snapshot())["items"][-1]
-        assert added["unitBasis"] == "deg" and len(added["substates"]) == 19, "the template was not used"
 
     tab("saves")
     check("save and load", save_and_load)

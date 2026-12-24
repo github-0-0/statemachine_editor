@@ -1,11 +1,24 @@
 // Detail cards for motors, followers, TalonFX settings and sensors.
 import * as store from "../core/store.js";
+import { changed } from "../core/changes.js";
 import { TALON_FX_CONFIG_SCHEMA } from "../core/talonfx-config.js";
 import { maxPort, nextPort } from "../core/devices.js";
 import { element, field, textInput, numberInput, select, checkbox, button } from "../ui/controls.js";
 
 const openGroups = new Set(); // stays open across re-renders
 let copiedConfig = null;
+let selectedId = null;
+
+// The subsystem or sensor being edited. Falls back to the first one.
+export function selectedHardware() {
+    const hardware = store.list("subsystem", "sensor");
+    return hardware.find((entity) => entity.id === selectedId) ?? hardware[0];
+}
+
+export function selectHardware(id) {
+    selectedId = id;
+    changed(); // redraws; selecting is not an undo step
+}
 
 export function nameInput(value, onChange) {
     const input = textInput(value, (name) => onChange(name.toUpperCase() || value));
@@ -85,8 +98,6 @@ function configGroups(subsystem) {
 export function motorCard(subsystem) {
     const card = element("div", "", "subsystem glass no-active");
     const set = (changes) => store.update(subsystem.id, changes);
-    const paste = button("Paste config", "Replace this config with the copied one", () => set({ config: { ...copiedConfig } }));
-    paste.disabled = !copiedConfig;
     card.append(
         element("h3", `${subsystem.name} motors`),
         field("Leader CAN ID", numberInput(subsystem.port, { min: 0, max: maxPort(), integer: true }, (port) => set({ port }))),
@@ -94,6 +105,17 @@ export function motorCard(subsystem) {
         field("Unit basis", select(["m", "cm", "in", "rot", "rot_rpm", "deg"].map((u) => [u, u]), subsystem.unitBasis ?? "rot",
             (unitBasis) => set({ unitBasis }))),
         ...followerRows(subsystem),
+    );
+    return card;
+}
+
+export function configCard(subsystem) {
+    const card = element("div", "", "subsystem glass no-active");
+    const set = (changes) => store.update(subsystem.id, changes);
+    const paste = button("Paste config", "Replace this config with the copied one", () => set({ config: { ...copiedConfig } }));
+    paste.disabled = !copiedConfig;
+    card.append(
+        element("h3", "TalonFX settings"),
         ...configGroups(subsystem),
         buttonRow(button("Copy config", "Copy these TalonFX settings", () => {
             copiedConfig = { ...subsystem.config };
@@ -107,9 +129,16 @@ export function sensorCard(sensor) {
     const card = element("div", "", "sensor-block glass no-active");
     const set = (changes) => store.update(sensor.id, changes);
     card.append(element("h3", sensor.name));
-    if (sensor.deviceType === "DIO_DIGITAL_INPUT") {
+    const isDio = sensor.deviceType === "DIO_DIGITAL_INPUT";
+    if (sensor.deviceType === "VISION") {
+        card.append(element("p", "Cameras have no settings yet.", "inspector-hint"));
+        return card;
+    }
+    card.append(field(isDio ? "DIO port" : "CAN ID", numberInput(sensor.port,
+        { min: 0, max: maxPort(sensor.deviceType), integer: true }, (port) => set({ port }))));
+    if (isDio) {
         card.append(field("Inverted", checkbox(sensor.inverted, (inverted) => set({ inverted }))));
-    } else if (sensor.deviceType !== "VISION") {
+    } else {
         card.append(field("CAN bus", textInput(sensor.canBus ?? "rio", (canBus) => set({ canBus }))));
     }
     return card;

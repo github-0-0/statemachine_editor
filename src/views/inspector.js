@@ -2,7 +2,7 @@ import { graphObjects } from "../graph/board.js";
 import { Arrow } from "../graph/arrow.js";
 // Right sidebar for the selected node, and the substate editor in the hardware view.
 import { element, field, textInput, numberInput, select, checkbox, button } from "../ui/controls.js";
-import { motorCard, sensorCard, nameInput, buttonRow, editorRow } from "./hardware-view.js";
+import { motorCard, configCard, sensorCard, selectedHardware, nameInput, buttonRow, editorRow } from "./hardware-view.js";
 import * as store from "../core/store.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { selection } from "../graph/selection.js";
@@ -137,16 +137,26 @@ function substateCard(subsystem) {
     return card;
 }
 
-function cardGroup(...cards) {
-    const group = element("div", "", "hw-group");
-    group.append(...cards);
-    return group;
+function column(...cards) {
+    const el = element("div", "", "hw-column");
+    el.append(...cards);
+    return el;
+}
+
+function hardwareColumns() {
+    const entity = selectedHardware();
+    if (!entity) return [column(element("p", "Add a subsystem or sensor to start.", "inspector-hint"))];
+    if (entity.kind === "sensor") return [column(sensorCard(entity))];
+    return [column(motorCard(entity), configCard(entity)), column(substateCard(entity))];
 }
 
 export function renderDetails() {
     renderInspector();
-    byId("hwDetailPane").replaceChildren(
-        ...store.list("subsystem").map((subsystem) => cardGroup(motorCard(subsystem), substateCard(subsystem))),
-        cardGroup(...store.list("sensor").map(sensorCard)),
-    );
+    // Keep each column where it was scrolled to while its fields are edited.
+    const pane = byId("hwDetailPane");
+    const id = selectedHardware()?.id ?? "";
+    const scrolled = pane.dataset.entity === id ? [...pane.children].map((el) => el.scrollTop) : [];
+    pane.replaceChildren(...hardwareColumns());
+    pane.dataset.entity = id;
+    [...pane.children].forEach((el, index) => { el.scrollTop = scrolled[index] ?? 0; });
 }

@@ -23,7 +23,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 | `src/views/` | Sidebar lists, inspector, hardware, saves |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview (placeholder). The store holds states, triggers, subsystems and sensors by stable ID. Board nodes and references use IDs, never names.
+The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview (placeholder). The hardware tab lists subsystems and sensors, and edits the selected one. The store holds states, triggers, subsystems and sensors by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -94,13 +94,31 @@ Done when every template has a parameter schema, invalid values cannot enter a p
 
 - [x] Subsystem editor: narrower layout, so controls do not stretch across the page
 - [x] Everywhere else: larger line height
+- [x] Subsystem editor split: a list, then motors and TalonFX settings beside substates
 - [x] Same height for inputs, dropdowns and buttons (`--control-height` in `g.css`)
 
-## Phase 4: 3D visualization (deferred)
+## Phase 4: 3D preview
 
-- Binary glTF (`.glb`) meshes plus `robot-model.json` for joint pivot, axis, motion type and limits.
-- Optional `visualization` on each subsystem: `jointName`, `motion` (`linear` or `rotational`), `axis`, `scale`, `offset`. Not yet added to the data.
-- Load Three.js only when the tab opens. Selecting a state moves joints to its substate setpoints.
+The preview appears where you work, using one shared Three.js view that moves between places:
+
+- [ ] **States:** selecting a state shows a preview in the inspector, with every subsystem posed at its assigned substate. Unassigned subsystems stay at rest and are marked "Unchanged".
+- [ ] **Subsystems:** the subsystem editor shows a preview above the substates, with that subsystem highlighted. Clicking a substate moves it to that setpoint, and editing the setpoint updates it live.
+- [ ] The 3D Preview tab becomes the full-size view and the place to set up the model.
+
+Model and data:
+
+- [ ] Placeholder model from basic shapes, so the preview works without CAD
+- [ ] Optional `visualization` on each subsystem: `jointName`, `motion` (`linear` or `rotational`), `axis`, `scale`, `offset`
+- [ ] Load a binary glTF (`.glb`) plus `robot-model.json` for joint pivot, axis, motion type and limits
+
+Rules:
+
+- Only position setpoints give a pose. Velocity setpoints spin the joint. Voltage, current, duty cycle, neutral and custom substates have no known position, so the preview says so instead of guessing.
+- Setpoints use the subsystem's unit basis. Joint limits clamp the preview and show a warning.
+- Three.js is copied into the project (no internet needed) and loaded only when a preview is first shown.
+- The preview never changes the project and adds no undo steps.
+
+Done when selecting any state shows its pose, editing a position setpoint moves the joint, and the editor still works without WebGL.
 
 ## Phase 5: versioning
 

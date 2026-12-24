@@ -1,5 +1,6 @@
 import { missingReferences } from "../core/references.js";
-import { conflicts, isPort, maxPort, nextPort } from "../core/devices.js";
+import { conflicts, nextPort } from "../core/devices.js";
+import { selectHardware, selectedHardware } from "./hardware-view.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
 import { graphObjects } from "../graph/board.js";
@@ -26,19 +27,22 @@ function button(label, title, onClick) {
     return el;
 }
 
-// CAN ID for CAN sensors, port number for DIO sensors. Motor IDs are in the motor card.
-function portField(entity) {
-    const label = document.createElement("label");
-    label.textContent = entity.deviceType === "DIO_DIGITAL_INPUT" ? "DIO port " : "CAN ID ";
-    const input = document.createElement("input");
-    Object.assign(input, { type: "number", min: 0, max: maxPort(entity.deviceType), step: 1, value: entity.port });
-    input.addEventListener("change", () => {
-        const port = Number(input.value);
-        if (input.value === "" || !isPort(port, entity.deviceType)) input.value = entity.port;
-        else store.update(entity.id, { port });
+// Clicking a hardware row, or pressing Enter on its name, opens it in the editor.
+function makeSelectable(el, name, entity) {
+    const selected = selectedHardware()?.id === entity.id;
+    el.classList.toggle("active", selected);
+    name.className = "hw-item-name";
+    name.tabIndex = 0;
+    name.setAttribute("role", "button");
+    name.setAttribute("aria-pressed", String(selected));
+    el.addEventListener("click", (event) => {
+        if (!event.target.closest("button, .inline-rename-row")) selectHardware(entity.id);
     });
-    label.append(input);
-    return label;
+    name.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        selectHardware(entity.id);
+    });
 }
 
 function row(entity) {
@@ -56,7 +60,7 @@ function row(entity) {
         warning.title = `Uses ${missing.join(", ")}`;
         el.append(warning);
     }
-    if (entity.kind === "sensor" && entity.deviceType !== "VISION") el.append(portField(entity));
+    if (isHardware) makeSelectable(el, name, entity);
     el.append(
         button("✎", "Rename", () => startInlineRename(name, entity.name, (value) => renameEntity(entity, value))),
         button("×", "Delete", () => {
@@ -97,7 +101,7 @@ export function setupHardwareAdders() {
         if (store.isNameTaken(kind, name)) return showBanner(`"${name}" already exists.`);
         const dio = fields.deviceType === "DIO_DIGITAL_INPUT";
         const port = nextPort("rio", dio);
-        store.add(kind, { ...fields, name, port });
+        selectHardware(store.add(kind, { ...fields, name, port }).id);
         input.value = "";
     }
     byId("hwAddSubsystemBtn").addEventListener("click", () =>
