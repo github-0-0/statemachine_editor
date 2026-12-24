@@ -1,3 +1,4 @@
+import * as store from "../core/store.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { renameEntity } from "../views/entity-lists.js";
 import { changed } from "../core/changes.js";
@@ -12,7 +13,7 @@ export class Node {
 
     constructor(data, position = null, id = null) {
         this.id = registerGraphObject(this, "node", id);
-        this.data = data;
+        this.entityId = data.id;
         this.draft = false;
         this.notSide = null;        // "left" | "right" | null - side the NOT tab is docked on
         this.notTabEl = null;
@@ -66,6 +67,10 @@ export class Node {
             this.notPreviewEl.remove();
             this.notPreviewEl = null;
         }
+    }
+
+    get data() {
+        return store.get(this.entityId);
     }
 
     rename() {

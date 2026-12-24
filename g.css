@@ -1420,3 +1420,5 @@ input:checked + .slider::before {
 /* Detail cards keep their full height; the pane scrolls */
 #hwDetailPane { overflow-y: auto; min-height: 0; }
 #hwDetailPane > * { flex-shrink: 0; height: auto; max-height: none; }
+
+.edge-group.selected .edge { stroke-width: 4; stroke-dasharray: 8 4; }

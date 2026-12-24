@@ -1,0 +1,54 @@
+# Architecture
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/main.js` | Startup and event wiring |
+| `src/core/store.js` | Entities by ID, the source of truth |
+| `src/core/validate.js`, `references.js` | Checking loaded projects, clearing links to deleted entities |
+| `src/core/project.js` | Board to JSON and back |
+| `src/core/history.js`, `changes.js` | Undo/redo and change notification |
+| `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
+| `src/core/devices.js`, `storage.js` | CAN/DIO addresses, safe `localStorage` |
+| `src/graph/` | Nodes, arrows, NOT blocks, dragging, selection, viewport |
+| `src/views/` | Sidebar lists, inspector, hardware editor, saves |
+| `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
+
+## Data flow
+
+1. An edit goes through the store or a graph object.
+2. It calls `changed()`. Calls made in the same task are merged.
+3. `main.js` commits a history snapshot and redraws the lists and inspector.
+
+Entities are frozen. Change them with `store.update(id, fields)`. A node keeps only an entity ID.
+Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
+
+## Project format
+
+```json
+{
+  "items": [{ "id": "…", "kind": "state", "name": "IDLE", "assignments": {} }],
+  "nodes": [{ "id": "…", "itemId": "…", "position": [0, 0], "notSide": null }],
+  "arrows": [{ "id": "…", "startNodeId": "…", "endNodeId": "…", "waypoints": [] }],
+  "notBlocks": [{ "id": "…", "position": [0, 0] }]
+}
+```
+
+| Kind | Main fields besides `id`, `kind`, `name` |
+|---|---|
+| `state` | `assignments`: subsystem ID to substate ID |
+| `trigger` | `templateId` and `params`, or `symbol` and `description` |
+| `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config` |
+| `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
+
+`config` stores only values that differ from the default, keyed like `Slot0.kP`.
+The format has no version number yet (see Phase 5 in the plan).
+
+A project is validated in full before the board is replaced. Links to missing entities are cleared on load.
+
+## Extending
+
+- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it.
+- **Substate template:** add an entry to `SUBSTATE_TEMPLATES`. A `unit` gives it a setpoint field.
+- **TalonFX setting:** add `[name, default, options]` to `TALON_FX_CONFIG_SCHEMA`.

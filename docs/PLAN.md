@@ -1,0 +1,119 @@
+# Monophonic FSM editor: refactor and architecture plan
+
+Merged from the original refactor plan, its amendments and the implementation review.
+
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/browser_test.py` for undo and save behavior.
+
+## Decisions
+
+- Zero build: native ES modules, no bundler and no TypeScript.
+- **Code generation is out of scope.** No `exportJava()`, Code JSON preview or `export.js`. `.mono.json` project import/export stays.
+- Trigger-to-trigger chaining stays. How chains compile to code is decided when export is designed again.
+- The right sidebar is an inspector for the selected state, trigger or edge.
+- TalonFX configuration covers only the subset listed under Phase 2.
+- Saves made by the old `t.js` are left untouched until Phase 5. New saves use a separate storage key.
+- Per-follower overrides are deferred. Remote sensor selection is out of scope unless the schema grows.
+- No new features or 3D work until the Phase 0 hardening is done.
+
+## Architecture
+
+| Folder | Responsibility |
+|---|---|
+| `src/core/` | Store, history, project persistence, registry, hardware schema, device addresses |
+| `src/graph/` | Viewport, dragging, selection, arrows, nodes, NOT blocks |
+| `src/views/` | Sidebar lists, inspector, hardware, saves |
+| `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
+
+The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview (placeholder). The store holds states, triggers, subsystems and sensors by stable ID. Board nodes and references use IDs, never names.
+
+## Phase 0: core reliability
+
+Done:
+- [x] Module split and the original HTML, CSS and graph fixes
+- [x] ID-keyed store, snapshot undo/redo
+- [x] Board is validated before it is replaced on load
+
+Hardening:
+- [x] Store rejects duplicate IDs, unknown kinds, missing fields and updates to missing entities
+- [x] Callers cannot change entities except through the store
+- [x] Validate nested IDs (substates, followers), entity fields, and references (trigger parameters, state assignments)
+- [x] Reject two nodes pointing at one entity
+- [x] Check that every mutation is one undo step (20 edit types checked in the browser test)
+- [x] Automated tests: Node's test runner for store, serialization and history; browser tests for the graph
+
+Done when invalid projects cannot partly replace the workspace, invalid edits fail predictably and every edit can be undone and redone.
+
+## Phase 1: application views
+
+- [x] Tabs, state and custom-trigger inspector, NOT toggle
+- [x] Save, load, delete, import, export, unsaved badge
+- [x] Edge selection and inspector (endpoints, delete)
+- [x] Project rename and duplicate, with a rule for duplicate names
+- [x] Last-saved time and state, trigger, subsystem and sensor counts
+- [x] Check the unsaved badge and undo history across save, load and import
+
+## Phase 2: hardware and TalonFX
+
+Implemented:
+- [x] Subsystems with unit basis, leader CAN ID and bus, followers (aligned or opposed)
+- [x] Sensors: DIO, CANcoder, Pigeon 2, vision camera
+- [x] Duplicate CAN ID (per bus) and DIO port warnings
+- [x] TalonFX editor with per-field and per-group reset, copy and paste
+
+Supported Phoenix 6 subset (target Java 26.3.1):
+
+| Group | Fields |
+|---|---|
+| MotorOutput | `Inverted`, `NeutralMode` |
+| Feedback | `SensorToMechanismRatio` |
+| MotionMagic | `MotionMagicCruiseVelocity`, `MotionMagicAcceleration`, `MotionMagicJerk`, `MotionMagicExpo_kV`, `MotionMagicExpo_kA` |
+| Slot0 | `kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG`, `GravityType`, `StaticFeedforwardSign`, `GravityArmPositionOffset`, `GainSchedBehavior` |
+
+Followers inherit the leader's configuration. `configOverrides` is stored but has no editor.
+
+To verify:
+- [ ] Test conflicts across leaders, followers and CAN sensors, and DIO ports
+- [ ] Reject invalid or missing addresses, including in imported files
+- [ ] Test that pasted configurations are independent copies
+- [ ] Check setting names and defaults against 26.3.1 (only the gain scheduler options were checked, against CTRE's stable docs)
+
+## Phase 3: templates and custom entries
+
+- [x] Trigger templates: button, beam break, at setpoint, current spike, timer, vision aligned
+- [x] Substate templates: neutral, duty cycle, voltage, velocity voltage, Motion Magic position, custom
+- [ ] Explicit `kind: "template" | "custom"` on triggers and substates (the store already uses `kind` for the entity type, so pick the field layout first)
+- [ ] Validate parameters against the registry
+- [ ] Detect and show references to deleted sensors, subsystems and substates
+- [ ] More substate templates: torque-current FOC, velocity Motion Magic, position voltage, position torque-current FOC, Motion Magic Expo
+- [ ] Template parameters `slot`, `enableFOC` and `feedforward`
+- [ ] Typed arguments for custom substates and triggers, if still wanted
+
+The registry keeps the shape of a future `manifest.json`, generated by the robot library, so it can be swapped in later.
+
+Done when every template has a parameter schema, invalid values cannot enter a project, renames keep references and missing references are reported.
+
+## Phase 4: 3D visualization (deferred)
+
+- Binary glTF (`.glb`) meshes plus `robot-model.json` for joint pivot, axis, motion type and limits.
+- Optional `visualization` on each subsystem: `jointName`, `motion` (`linear` or `rotational`), `axis`, `scale`, `offset`. Not yet added to the data.
+- Load Three.js only when the tab opens. Selecting a state moves joints to its substate setpoints.
+
+## Phase 5: versioning and migration
+
+- [ ] Add a format name and version to every project (current drafts have neither)
+- [ ] Pure converter for old `t.js` saves and version 1 files, kept apart from normal loading
+- [ ] Give states, triggers, subsystems and substates stable IDs
+- [ ] Convert `Control Mode` and `mode_value` to template substates, and old triggers to template or custom
+- [ ] Keep node positions, NOT inversion, floating NOT blocks, arrows, waypoints and custom templates
+- [ ] Test with real old saves
+
+Done when old saves can be recovered, conversion gives the same result each time, the original data is never changed and bad files produce a clear error.
+
+## Work order
+
+1. Phase 0 hardening and tests
+2. Phase 1 gaps
+3. Phase 2 verification
+4. Phase 3
+5. Phase 5 (move earlier if you need your old projects soon)
+6. Phase 4

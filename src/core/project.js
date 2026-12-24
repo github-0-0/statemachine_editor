@@ -1,3 +1,4 @@
+import { parseProject } from "./validate.js";
 import { selection, setSelected } from "../graph/selection.js";
 // Converts the board to plain JSON and back.
 import { graphObjects } from "../graph/board.js";
@@ -28,53 +29,8 @@ export function serializeGraph() {
     return JSON.stringify(graph);
 }
 
-const isText = (value) => typeof value === "string" && value !== "";
-const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
-
-// Returns the parsed graph, or throws. It never touches the board.
-function parseGraph(json) {
-    const graph = JSON.parse(json);
-    const { nodes, arrows, notBlocks } = graph ?? {};
-    const check = (ok) => {
-        if (!ok) throw new Error("Invalid graph data");
-    };
-    check([nodes, arrows, notBlocks].every(Array.isArray));
-    // Earlier drafts kept names on the nodes and had no item list.
-    graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
-        ({ id: itemId, kind: type, type, name, symbol, description }));
-    const { items } = graph;
-    check(Array.isArray(items) && items.every((e) =>
-        isText(e?.id) && isText(e.name) && store.KINDS.includes(e.kind) &&
-        (e.substates === undefined || (Array.isArray(e.substates) && e.substates.every((s) => isText(s?.id)))) &&
-        (e.followers === undefined || (Array.isArray(e.followers) && e.followers.every((f) => isText(f?.id))))));
-    const byItemId = new Map(items.map((e) => [e.id, e]));
-    check(byItemId.size === items.length);
-    check(nodes.every((node) => ["state", "trigger"].includes(byItemId.get(node?.itemId)?.kind)));
-    for (const node of nodes) node.type = byItemId.get(node.itemId).kind;
-
-    const all = [...nodes, ...arrows, ...notBlocks];
-    check(all.every((object) => isText(object?.id)));
-    check(new Set(all.map((object) => object.id)).size === all.length);
-
-    check(nodes.every((n) =>
-        isPoint(n.position) && [null, "left", "right"].includes(n.notSide) &&
-        (n.type === "trigger" || n.notSide === null)));
-    check(notBlocks.every((block) => isPoint(block.position)));
-
-    const types = new Map(nodes.map((n) => [n.id, n.type]));
-    const edges = new Set();
-    for (const { startNodeId: from, endNodeId: to, waypoints } of arrows) {
-        check(types.has(from) && types.has(to) && from !== to);
-        check(types.get(from) === "trigger" || types.get(to) === "trigger");
-        check(Array.isArray(waypoints) && waypoints.every(isPoint));
-        edges.add(JSON.stringify([from, to]));
-    }
-    check(edges.size === arrows.length);
-    return graph;
-}
-
 export function restoreGraph(json) {
-    const { items, nodes, arrows, notBlocks } = parseGraph(json);
+    const { items, nodes, arrows, notBlocks } = parseProject(json);
 
     const selected = [...selection].map((object) => object.id);
     for (const object of [...graphObjects.values()]) {

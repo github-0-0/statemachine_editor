@@ -1,3 +1,4 @@
+import { selection, setSelected, clearSelection } from "./selection.js";
 import { changed } from "../core/changes.js";
 import { scale, svg, SVG_NS, graphObjects, registerGraphObject, snap } from "./board.js";
 import { clientToBoard, getBoardBox } from "./viewport.js";
@@ -82,6 +83,10 @@ export class Arrow {
         }
     }
 
+    get el() {
+        return this.group;
+    }
+
     getCompiledWaypoints() {
         const startNode = graphObjects.get(this.startNodeId);
         const endNode = graphObjects.get(this.endNodeId);
@@ -150,7 +155,14 @@ export class Arrow {
             this.group.appendChild(this.hitPath);
             this.group.appendChild(this.visiblePath);
             svg.appendChild(this.group);
+            // Keep waypoint handles above the line, so they can be grabbed.
+            for (const handle of this.dragElements) svg.appendChild(handle);
             this.hitPath.addEventListener("click", (e) => {
+                if (!selection.has(this)) {
+                    clearSelection();
+                    setSelected(this, true);
+                    return;
+                }
                 const rawPoint = clientToBoard(e.clientX, e.clientY);
                 const snapped = snap(rawPoint);
                 const insertIndex = this.findInsertIndex(rawPoint);
@@ -219,6 +231,7 @@ export class Arrow {
 
     remove() {
         changed();
+        selection.delete(this);
         if (this.group) {
             this.group.remove();
             this.group = null;

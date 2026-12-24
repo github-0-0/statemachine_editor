@@ -32,7 +32,8 @@ export function clearSelection() {
 }
 
 /* ---- Group drag ---- */
-export function beginGroupDrag(items) {
+export function beginGroupDrag(selected) {
+    const items = selected.filter((item) => !(item instanceof Arrow)); // edges follow their nodes
     const members = items.map(item => ({ item, ...getBoardBox(item.el) }));
     const movingNodeIds = new Set(items.filter(item => item instanceof Node).map(item => item.id));
 

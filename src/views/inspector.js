@@ -1,5 +1,7 @@
+import { graphObjects } from "../graph/board.js";
+import { Arrow } from "../graph/arrow.js";
 // Right sidebar for the selected node, and the substate editor in the hardware view.
-import { element, field, textInput, select, checkbox } from "../ui/controls.js";
+import { element, field, textInput, select, checkbox, button } from "../ui/controls.js";
 import { motorCard, sensorCard } from "./hardware-view.js";
 import * as store from "../core/store.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "../core/registry.js";
@@ -52,7 +54,21 @@ function triggerFields(trigger, node) {
     ];
 }
 
+function edgeFields(arrow) {
+    const nameOf = (nodeId) => graphObjects.get(nodeId)?.data.name ?? "?";
+    return [
+        element("h3", "Edge"),
+        element("p", `From ${nameOf(arrow.startNodeId)} to ${nameOf(arrow.endNodeId)}`),
+        element("p", `Waypoints: ${arrow.waypoints.length}. Click the selected edge to add one.`, "inspector-hint"),
+        button("Delete edge", "Delete this edge", () => arrow.remove()),
+    ];
+}
+
 function renderInspector() {
+    const [only] = selection;
+    if (selection.size === 1 && only instanceof Arrow) {
+        return byId("inspectorContent").replaceChildren(...edgeFields(only));
+    }
     const [node, ...others] = [...selection].filter((object) => object instanceof Node);
     if (!node || others.length) {
         return byId("inspectorContent").replaceChildren(element("p", "Select one state or trigger.", "inspector-hint"));
