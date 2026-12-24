@@ -155,6 +155,9 @@ def readable():
     click_empty_board()
     node("WANT").click()
     measure("a trigger with a decision", "#rightSide")
+    page.click("#problemsBtn")
+    page.hover("#problemsList button")
+    measure("the problems", "#problems")
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     measure("a collapsed side", "#leftSide")
@@ -214,7 +217,8 @@ def readable():
 FOCUSED = """() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
-    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .hw-sidebar, .hw-column, .saves-shell, .preview-main, .preview-side';
+    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .hw-conflict-bar, .hw-sidebar, .hw-column, .saves-shell, .preview-main, '
+        + '.preview-side, .inline-banner';
     const { left, top, right, bottom } = (el.nextElementSibling?.matches('.slider') ? el.nextElementSibling : el).getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
         area: [...document.querySelectorAll(areas)].indexOf(el.closest(areas)), box: [left, top, right, bottom] };

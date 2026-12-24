@@ -158,6 +158,7 @@ async function deleteProject(name, history) {
     if (!store(projects)) return;
     if (isActive(name)) saved = null;
     renderProjects(history);
+    clearError();
 }
 
 export async function saveProject(history) {

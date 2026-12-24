@@ -70,12 +70,13 @@ function substateLabel(subsystem, [, label]) {
     return label.replace("(position)", `(${unit})`).replace("(velocity)", `(${velocityUnit})`);
 }
 
+// Without a node, when several copies are selected: only what they share.
 function triggerFields(trigger, node) {
     const invert = (inverted) => graphObjects.get(node.id)?.setNot(inverted ? "left" : null);
     const { length: copies } = nodesOf(trigger.id);
     return [
-        ...(copies > 1 ? [keyed("copies", element("p", `On the board ${copies} times. Name and settings are shared. NOT and arrows belong to this copy.`,
-            "inspector-hint"))] : []),
+        ...(copies > 1 ? [keyed("copies", element("p", `On the board ${copies} times. Name and settings are shared. NOT and arrows belong to ${
+            node ? "this copy" : "each copy"}.`, "inspector-hint"))] : []),
         ...(trigger.source === "template"
             ? paramFields(trigger, TRIGGER_TEMPLATES[trigger.templateId], (param) => triggerLabel(trigger, param),
                 (change) => store.edit(trigger.id, change))
@@ -83,7 +84,7 @@ function triggerFields(trigger, node) {
                 field("Symbol", textInput(trigger.symbol, (symbol) => store.edit(trigger.id, () => ({ symbol })))),
                 field("Notes", textInput(trigger.description, (description) => store.edit(trigger.id, () => ({ description })))),
             ]),
-        field("Inverted (NOT)", checkbox(node.isInverted, invert)),
+        ...(node ? [field("Inverted (NOT)", checkbox(node.isInverted, invert))] : []),
     ];
 }
 
@@ -105,12 +106,14 @@ function renderInspector() {
     const area = byId("inspectorContent");
     const [only] = selection;
     if (selection.size === 1 && only instanceof Arrow) return redraw(area, only.id, () => edgeFields(only));
-    if (selection.size !== 1 || !(only instanceof Node)) {
+    // One node, or copies of one trigger.
+    if (!(only instanceof Node) || [...selection].some(({ entityId }) => entityId !== only.entityId)) {
         return redraw(area, "", () => [element("p", "Select one state or trigger.", "inspector-hint")]);
     }
-    redraw(area, `${only.id} ${only.entityId}`, () => {
+    const node = selection.size === 1 ? only : null;
+    redraw(area, `${node?.id} ${only.entityId}`, () => {
         const entity = only.data;
-        const fields = entity.kind === "state" ? stateFields(entity) : triggerFields(entity, only);
+        const fields = entity.kind === "state" ? stateFields(entity) : triggerFields(entity, node);
         const preview = entity.kind === "state" && store.list("subsystem").length ? [previewPanel()] : [];
         return [element("h3", entity.name), ...preview, ...fields];
     });

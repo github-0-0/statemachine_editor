@@ -41,6 +41,7 @@ Then open http://localhost:8000/idx.html.
 | Undo / redo | Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z |
 | Zoom | Zoom buttons, or Ctrl/Cmd + mouse wheel |
 | See the whole graph | F, or press **Fit** next to the zoom buttons |
+| Close an error | Escape, or press × in it |
 | Hide or show both side panels | H. For one of them, press « or » |
 
 When two nodes are connected both ways, one of the arrows is drawn around them, so both can be seen. If you give that arrow a waypoint, it keeps its route and gets the corners as waypoints too.
@@ -49,6 +50,12 @@ A name that is too long for its row scrolls sideways. Rest the pointer on it to 
 
 Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it, with all its copies.
 A state and a trigger can have the same name. Two states cannot, and neither can two triggers.
+
+## Problems
+
+When something does not fit, such as two devices with the same CAN ID or a state that uses a deleted substate, a red **⚠ problems** button appears at the top of the board. Press it to see the list, and press a problem to go to the field where you can fix it. If a trigger has copies on the board, all of them are selected. The **Hardware & Subsystems** tab shows the same list in a red bar.
+
+An error message, such as for a name that is already taken, stays at the bottom until you close it or the next try works.
 
 ## One trigger in several paths
 

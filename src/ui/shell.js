@@ -43,6 +43,10 @@ export function setupSidebar({ sideId, toggleId, expandId, storageKey, openSymbo
     return { isCollapsed, set };
 }
 
+export function showView(name) {
+    document.querySelector(`[data-view-tab="${name}"]:not(.active)`)?.click();
+}
+
 export function setupViewTabs(onShow = () => {}) {
     const tabs = document.querySelectorAll("[data-view-tab]");
     const panels = document.querySelectorAll("[data-view-panel]");

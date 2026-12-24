@@ -7,6 +7,7 @@
 | `src/main.js` | Startup and event wiring |
 | `src/core/store.js` | Entities by ID, the source of truth |
 | `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities or unfit sensors |
+| `src/core/problems.js` | The one list of problems, and where to fix each |
 | `src/core/project.js` | Board to JSON and back |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
@@ -18,7 +19,7 @@
 | `src/preview/model-loader.js` | Reads a `.glb` and moves its parts, works without WebGL |
 | `src/preview/model-storage.js` | Keeps the robot model in IndexedDB |
 | `src/preview/scene.js` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
-| `src/views/` | Sidebar lists, inspector, table of substates, hardware editor, saves, preview placement |
+| `src/views/` | Sidebar lists, inspector, table of substates, hardware editor, problems, saves, preview placement |
 | `src/ui/redraw.js` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.js` | Holds drawing back while the mouse button is down |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
@@ -48,6 +49,15 @@ The guide on an empty board is shown by CSS alone (`.board-guide`).
 
 Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`.
 `fitToScreen()` in `viewport.js` measures what is drawn, so it includes NOT tabs, lanes and waypoints. It ends the slide of a side panel first, because it needs the final width.
+
+### Problems and messages
+
+`findProblems()` in `problems.js` is the only list of problems. Each one names the entity to open and the `path` to its field: the `data-key` of the field in the inspector or hardware editor. So a field that can have a problem needs a key.
+`problems-view.js` draws the list over the board and on the Hardware tab, and goes to a problem. This selects and scrolls, but changes no project data.
+When copies of one trigger are selected together, the inspector shows the settings they share.
+
+An error stays until it is closed, replaced, or `clearError()` is called because the next try worked. So call that when something succeeds without a message of its own. An error takes room below the view and covers nothing. A success lies over the view for 3.5 seconds.
+An Escape that does something else calls `preventDefault()` or stops there, so that it does not also close an error.
 
 ### Connecting nodes
 

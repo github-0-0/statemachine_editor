@@ -137,7 +137,7 @@ The aim is ergonomics: fewer clicks, less travel, and nothing changed by acciden
 - [x] **3. Saving:** Ctrl+S anywhere, the project name and an unsaved mark in the header, "New project", and the open project marked in the list. Before: 3 clicks and 2 tab changes. After: no clicks with Ctrl+S, or 1 with the button.
 - [x] **4. Room to work:** narrower side panels, one key that hides both, and "fit to screen". Before: the board had 731 of 1366 px. After: 846 px, or 1290 px with both panels hidden.
 - [x] **5. Assigning substates:** one table of states against subsystems, with copying from another state. Before: 55 clicks for 5 states and 5 subsystems. After: 51 clicks, or 25 if the states are similar.
-- [ ] **6. Finding problems:** warnings on the FSM tab, a click goes to the problem, and errors stay until closed.
+- [x] **6. Finding problems:** warnings on the FSM tab, a click goes to the problem, and errors stay until closed.
 
 If time runs short, drop step 6 first, then step 5. Not included: Java export (Phase 6), simulation, automatic layout, touch support.
 

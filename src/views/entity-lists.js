@@ -1,5 +1,5 @@
 import { missingReferences } from "../core/references.js";
-import { conflicts, nextPort, strayFollowers } from "../core/devices.js";
+import { nextPort } from "../core/devices.js";
 import { selectHardware, selectedHardware } from "./hardware-view.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
@@ -120,12 +120,6 @@ export function renderLists() {
         hwInputsList: ["decision", "request"],
     };
     for (const [id, kinds] of Object.entries(containers)) redraw(byId(id), "", () => store.list(...kinds).map(row));
-    const problems = [...conflicts().map((conflict) => `Duplicate ${conflict}`), ...strayFollowers()];
-    for (const entity of store.list("state", "trigger", "decision")) {
-        for (const missing of missingReferences(entity, store.get)) problems.push(`${entity.kind} ${entity.name} uses ${missing}`);
-    }
-    byId("hwConflictBar").textContent = problems.join(" · ");
-    byId("hwConflictBar").classList.toggle("visible", problems.length > 0);
 }
 
 export function setupHardwareAdders() {

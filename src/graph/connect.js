@@ -1,7 +1,7 @@
 // Connecting nodes. An arrow follows a drag from a node's handle, or waits at the node after a click on it.
 // The next click on a node then finishes the arrow, and another one waits there, so a path takes one click per node.
 import { changed } from "../core/changes.js";
-import { showBanner } from "../ui/banner.js";
+import { clearError, showBanner } from "../ui/banner.js";
 import { ignoreHeldKeys } from "../ui/controls.js";
 import { graphObjects } from "./board.js";
 import { viewport, clientToBoard } from "./viewport.js";
@@ -71,6 +71,7 @@ function connect(from, to) {
     if (!canConnect(from, to)) return null;
     const arrow = new Arrow(from.id, [], to.id);
     changed({ edit: arrow });
+    clearError();
     return arrow;
 }
 

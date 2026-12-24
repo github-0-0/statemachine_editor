@@ -4,17 +4,20 @@ let timer = null;
 let isOldError = false; // an error that can go before it is closed
 let refusal = ""; // why typed text was refused, while that is the message on screen
 const banner = () => document.getElementById("statusBanner");
+const text = () => document.getElementById("statusBannerText");
 
-// With `stays`, the message is shown until it is closed or another one replaces it.
+// A success goes away by itself. An error is shown until it is closed, another message replaces it, or clearError()
+// is called. With `stays`, clearError() does not close it.
 export function showBanner(message, isSuccess = false, stays = false) {
     refusal = "";
     afterPress(() => { // it can cover what is being clicked
-        document.getElementById("statusBannerText").textContent = message;
+        banner().setAttribute("role", isSuccess ? "status" : "alert"); // before the text, so that screen readers announce it that way
+        text().textContent = message;
         banner().classList.toggle("success", isSuccess);
         banner().classList.add("visible");
         isOldError = !isSuccess && !stays;
         clearTimeout(timer);
-        if (!stays) timer = setTimeout(hideBanner, 3500);
+        if (isSuccess && !stays) timer = setTimeout(hideBanner, 3500);
     });
 }
 
@@ -32,6 +35,11 @@ export function hideBanner() {
 }
 
 // Call this when something was added or renamed, so that an error from an earlier try does not stay.
-export function clearError() {
-    if (isOldError) hideBanner();
+// With a message, it closes only that one.
+export function clearError(message = text().textContent) {
+    if (isOldError && text().textContent === message) hideBanner();
+}
+
+export function closeError() {
+    if (!banner().classList.contains("success")) hideBanner();
 }

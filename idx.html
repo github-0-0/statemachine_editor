@@ -43,11 +43,6 @@
                 <button type="button" id="undoBtn" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
                 <button type="button" id="redoBtn" title="Redo (Ctrl/Cmd+Y or Cmd+Shift+Z)" disabled>&#8631; REDO</button>
             </div>
-
-            <div id="statusBanner" class="inline-banner" role="status" aria-live="polite">
-                <span id="statusBannerText"></span>
-                <button type="button" class="icon-btn inline-banner-close" id="closeBannerBtn" aria-label="Dismiss message">&times;</button>
-            </div>
         </header>
 
         <!-- ======================= VIEW 1: FSM EDITOR ======================= -->
@@ -124,7 +119,11 @@
             </div>
 
             <div class="workspace">
-                <div class="container" id="viewport">
+                <div class="problems" id="problems" hidden>
+                    <button type="button" id="problemsBtn" aria-expanded="false" aria-controls="problemsList"></button>
+                    <div id="problemsList" hidden></div>
+                </div>
+                <div class="container" id="viewport" tabindex="-1">
                     <div class="board-sizer" id="boardSizer">
                         <div class="board workspace-board" id="board">
                             <svg id="edges">
@@ -254,6 +253,13 @@
                 </aside>
             </div>
         </section>
+
+        <!-- ======================== MESSAGES ======================== -->
+        <!-- An error takes room below the view, so that it covers nothing -->
+        <div id="statusBanner" class="inline-banner" role="status">
+            <span id="statusBannerText"></span>
+            <button type="button" class="icon-btn inline-banner-close" id="closeBannerBtn" aria-label="Dismiss message">&times;</button>
+        </div>
 
         <!-- ========================= MODALS ========================= -->
         <dialog class="dialogue" id="confirmDialogue" aria-labelledby="confirmTitle">

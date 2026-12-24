@@ -1265,7 +1265,7 @@ def deleted_inputs():
     def warnings(area):
         return page.locator(f"{area} .missing-link").evaluate_all("list => list.map((el) => el.title)")
 
-    problems = lambda: page.text_content("#hwConflictBar")
+    problems = lambda: page.locator("#hwConflictBar button").all_text_contents()
     start(INPUTS)
     tab("hardware")
     open_hardware("LEVEL")
@@ -1273,14 +1273,14 @@ def deleted_inputs():
         one_step(lambda: row(key, "button").click())
     assert shown(starting()) == "⚠ Deleted option" and item("LEVEL")["defaultOptionId"] == "l3", "the starting option was changed"
     assert warnings("#hwInputsList") == ["Uses a deleted starting option"], warnings("#hwInputsList")
-    assert problems() == "trigger AT uses a deleted option of LEVEL · decision LEVEL uses a deleted starting option", problems()
+    assert problems() == ["trigger AT uses a deleted option of LEVEL", "decision LEVEL uses a deleted starting option"], problems()
     tab("fsm")
     node("AT").click()
     assert (shown(param("decisionId")), shown(param("optionId"))) == ("LEVEL", "⚠ Deleted option"), "the deleted option is not shown"
     tab("hardware")
     for key in ("level", "score"):
         one_step(lambda: page.click(f"[data-key={key}] button[title=Delete]"))
-    assert problems() == "trigger AT uses a deleted decision · trigger ASK uses a deleted request", problems()
+    assert problems() == ["trigger AT uses a deleted decision", "trigger ASK uses a deleted request"], problems()
     assert warnings("#triggersList") == ["Uses a deleted decision", "Uses a deleted request"], warnings("#triggersList")
     tab("fsm")
     assert (shown(param("decisionId")), shown(param("optionId"))) == ("⚠ Deleted decision", "⚠ Deleted option"), "the deleted decision is not shown"
@@ -1627,6 +1627,76 @@ def hide_sides():
     assert snapshot() == before and page.is_disabled("#undoBtn"), "H changed the project"
 
 
+def go_to_problems():
+    """A click on a problem opens the field that has it, and changes nothing."""
+    trigger = lambda key, name, sensor_id: {"id": key, "kind": "trigger", "name": name, "source": "template", "templateId": "beam_break",
+                                            "params": {"sensorId": sensor_id, "inverted": False}}
+    robot = json.loads(project(("IDLE", "state", 100, 100), ("SCORE", "state", 2600, 3000), items=[
+        {**SUBSYSTEM, "followers": [{"id": "f", "name": "F1", "port": 1, "canBus": "canivore", "motorAlignment": "Aligned"}]},
+        {"id": "level", "kind": "decision", "name": "LEVEL", "options": [], "defaultOptionId": "gone"},
+        trigger("seen", "SCORE", "gone"), trigger("spare", "SPARE", "gone")]))
+    robot["items"][1]["assignments"] = {"arm": "s1", "old": "x"}
+    robot["nodes"] += [{"id": f"copy-{x}", "itemId": "seen", "position": [x, 1500], "notSide": None} for x in (100, 2000)]
+    start(json.dumps(robot))
+    before = snapshot()
+    opener = page.get_by_role("button", name="⚠ 5 problems")
+    focused = lambda: page.evaluate("document.activeElement.closest('[data-key]:not(button)')?.dataset.key ?? document.activeElement.id")
+    is_open = lambda: opener.get_attribute("aria-expanded") == "true" and page.is_visible("#problemsList")
+    selected = lambda: page.locator("#board .node.selected")
+
+    def go(text, where="#problemsList"):
+        page.locator(f"{where} button", has_text=text).click()
+
+    def all_in_view():
+        view = page.locator("#viewport").bounding_box()
+        boxes = [el.bounding_box() for el in selected().all()]
+        return all(box["x"] >= view["x"] and box["y"] >= view["y"] and box["x"] + box["width"] <= view["x"] + view["width"]
+                   and box["y"] + box["height"] <= view["y"] + view["height"] for box in boxes)
+
+    assert not is_open(), "the list is open at first"
+    page.keyboard.press("h")
+    opener.focus()
+    page.keyboard.press("Enter")
+    page.locator("#problemsList button", has_text="state SCORE uses a deleted subsystem").focus()
+    for _ in range(2):  # held down, so the key repeats
+        page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    assert snapshot() == before, "holding Enter also presses the button it goes to"
+    assert focused() == "old" and selected().count() == 1 and all_in_view(), f"a state out of view: focus on {focused()}"
+    assert is_open(), "a redraw closed the list"
+    go("trigger SCORE")
+    assert focused() == "sensorId" and selected().count() == 2 and all_in_view(), f"a trigger with copies: focus on {focused()}"
+    page.evaluate("document.getElementById('triggers').open = false")
+    go("trigger SPARE")
+    assert focused() == "spare" and page.locator("#triggersList [data-key=spare]").is_visible(), f"a trigger off the board: focus on {focused()}"
+    go("F1 is on canivore")
+    assert focused() == "canBus" and page.is_visible("#hwDetailPane"), f"a follower: focus on {focused()}"
+    go("decision LEVEL", "#hwConflictBar")
+    assert focused() == "defaultOptionId", f"a decision: focus on {focused()}"
+    go("trigger SCORE", "#hwConflictBar")
+    assert focused() == "sensorId" and page.is_visible("#board"), f"from the Hardware tab: focus on {focused()}"
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "going to a problem changed the project"
+    page.locator("#problemsList button").first.focus()
+    page.keyboard.press("Escape")
+    assert not is_open() and focused() == "problemsBtn" and selected().count() == 2, "Escape does not only close the list"
+
+
+def errors_stay():
+    """An error stays until Escape, unless that Escape is for something else, and covers nothing."""
+    start(TWO_NODES)
+    message = lambda: page.is_visible("#statusBanner")
+    add_state("idle")
+    page.wait_for_timeout(4000)  # a success is gone after 3.5 s
+    assert page.get_by_role("alert").inner_text().startswith('"IDLE" already exists'), "the error is gone, or is no alert"
+    for selector in ("#toggleRightSide", "#fitBtn", "#zoomLabel"):
+        page.click(selector, trial=True)
+    node("WAIT").click()
+    page.keyboard.press("Escape")
+    assert message() and not page.locator(".node.selected").count(), "the Escape that deselects closed the error"
+    page.keyboard.press("Escape")
+    assert not message(), "Escape does not close the error"
+
+
 run([
     ("empty project", empty_project),
     ("missing entity", missing_entity),
@@ -1680,4 +1750,6 @@ run([
     ("substates table", substates_table),
     ("large substates table", large_substates_table),
     ("scrolling names", scrolling_names),
+    ("go to problems", go_to_problems),
+    ("errors stay", errors_stay),
 ])

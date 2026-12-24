@@ -1,8 +1,8 @@
 import { changed } from "../core/changes.js";
 import { board, graphObjects, keepOnBoard, snap } from "./board.js";
-import { IS_MAC, clamp, clientToBoard, getBoardBox } from "./viewport.js";
+import { IS_MAC, clamp, clientToBoard, getBoardBox, viewport } from "./viewport.js";
 import { makeDraggable } from "./drag.js";
-import { cancelConnecting } from "./connect.js";
+import { cancelConnecting, waitingNode } from "./connect.js";
 import { Arrow } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
 import { Node } from "./node.js";
@@ -46,13 +46,17 @@ export function deselectAll() {
     clearSelection();
 }
 
+// Selects these nodes and nothing else.
+export function selectNodes(nodes) {
+    deselectAll();
+    for (const node of nodes) setSelected(node, true);
+}
+
 // Puts each selected trigger on the board once more, and selects these copies.
 export function copySelectedTriggers() {
     const triggers = [...selection].filter((item) => item instanceof Node && item.data.kind === "trigger");
     if (!triggers.length) return;
-    const copies = triggers.map(({ data }) => new Node(data));
-    deselectAll();
-    for (const copy of copies) setSelected(copy, true);
+    selectNodes(triggers.map(({ data }) => new Node(data)));
 }
 
 /* ---- Group drag ---- */
@@ -242,6 +246,8 @@ function initializeMarqueeSelection() {
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape' || isModalOpen()) return;
         if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+        // Then this Escape does not also close a message.
+        if ((selection.size || waitingNode()) && viewport.checkVisibility()) e.preventDefault();
         deselectAll();
     });
 }

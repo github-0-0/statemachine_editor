@@ -1,7 +1,8 @@
-import { showBanner } from "./banner.js";
+import { clearError, showBanner } from "./banner.js";
 import { ignoreHeldKeys } from "./controls.js";
 
 const byId = (id) => document.getElementById(id);
+const ANSWER_FIRST = "Answer the open question first, then try again.";
 
 export const isModalOpen = () => document.querySelector("dialog[open]") !== null;
 
@@ -11,7 +12,7 @@ export const isModalOpen = () => document.querySelector("dialog[open]") !== null
 async function ask(dialog, cancelButton, prepare) {
     await null; // what was just stored is drawn first, because Chromium loses the caret of a field redrawn behind the question
     if (isModalOpen()) { // must not take over the answer to the first question
-        showBanner("Answer the open question first, then try again.");
+        showBanner(ANSWER_FIRST);
         return null;
     }
     const field = document.activeElement;
@@ -19,6 +20,7 @@ async function ask(dialog, cancelButton, prepare) {
     return new Promise((resolve) => {
         const answer = (value) => {
             dialog.close();
+            clearError(ANSWER_FIRST);
             // Chromium loses the caret. Number fields do not tell where it is.
             if (typeof selectionStart === "number") field.setSelectionRange(selectionStart, selectionEnd);
             resolve(value);

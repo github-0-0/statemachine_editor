@@ -8,11 +8,12 @@ import * as store from "./core/store.js";
 import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
 import { serializeGraph, restoreGraph } from "./core/project.js";
 import { copySelectedTriggers, selection } from "./graph/selection.js";
+import { renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
 import { fitToScreen } from "./graph/viewport.js";
-import { clearError, hideBanner, showBanner } from "./ui/banner.js";
+import { clearError, closeError, hideBanner, showBanner } from "./ui/banner.js";
 import { addOnEnter, emptyField } from "./ui/controls.js";
 import { isModalOpen } from "./ui/modal.js";
 import { afterPress } from "./ui/press.js";
@@ -99,6 +100,7 @@ function redrawViews() {
     renderLists();
     renderDetails();
     renderAssignments();
+    renderProblems({ leftSide, rightSide });
     Node.nameHandles();
 }
 onGraphChange((options) => {
@@ -107,6 +109,7 @@ onGraphChange((options) => {
 });
 renderDetails();
 setupHardwareAdders();
+setupProblems();
 // During a drag, undo would drop the drag and also revert the edit before it.
 const unlessDragging = (step) => () => {
     if (!document.querySelector("#board .is-dragging")) step();
@@ -131,6 +134,8 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     if (isModalOpen()) return;
+    // Not an Escape that did something else, such as deselecting.
+    if (key === "escape" && !event.defaultPrevented) return closeError();
     // Keys pressed in a field are for its text. Undo and redo are for the project once that text is saved.
     const isSaved = event.target.isTyping === false && !event.target.closest(".inline-rename-row");
     if (event.target.matches("input, select, textarea") && !(isSaved && command && ["z", "y"].includes(key))) return;

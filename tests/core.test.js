@@ -12,6 +12,7 @@ import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.js";
 import { conflicts, nextPort, strayFollowers } from "../src/core/devices.js";
+import { findProblems } from "../src/core/problems.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.js";
 
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -265,6 +266,8 @@ test("validation checks nested IDs, config values and trigger parameters", () =>
 const follower = (id, port, canBus) => ({ id, name: id.toUpperCase(), port, canBus, motorAlignment: "Aligned" });
 const device = (id, deviceType, port, canBus) => ({ id, kind: "sensor", name: id.toUpperCase(), deviceType, port, canBus });
 
+const textsOf = (problems) => problems.map(({ text }) => text);
+
 test("conflicts cover leaders, followers, CAN sensors and DIO ports", () => {
     store.replaceAll([
         { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "rio"), follower("g", 1, "canivore")] },
@@ -278,16 +281,16 @@ test("conflicts cover leaders, followers, CAN sensors and DIO ports", () => {
         device("free", "DIO_DIGITAL_INPUT", 1),
         device("camera", "VISION", 1),
     ]);
-    assert.deepEqual(conflicts().sort(), [
-        "CAN ID 1 on rio: ARM, LIFT",
-        "CAN ID 2 on rio: CODER, CODER2",
-        "DIO port 2: BEAM, LIMIT",
+    assert.deepEqual(textsOf(conflicts()).sort(), [
+        "Duplicate CAN ID 1 on rio: ARM, LIFT",
+        "Duplicate CAN ID 2 on rio: CODER, CODER2",
+        "Duplicate DIO port 2: BEAM, LIMIT",
     ]);
     store.update("lift", { port: 2 });
-    assert.deepEqual(conflicts().sort(), [
-        "CAN ID 2 on rio: CODER, CODER2",
-        "CAN ID 2 on rio: F, LIFT",
-        "DIO port 2: BEAM, LIMIT",
+    assert.deepEqual(textsOf(conflicts()).sort(), [
+        "Duplicate CAN ID 2 on rio: CODER, CODER2",
+        "Duplicate CAN ID 2 on rio: F, LIFT",
+        "Duplicate DIO port 2: BEAM, LIMIT",
     ]);
 });
 
@@ -295,7 +298,7 @@ test("bus names are compared without spaces, and rio without case", () => {
     const motor = (id, canBus) => ({ id, kind: "subsystem", name: id.toUpperCase(), port: 0, canBus });
     store.replaceAll([motor("a", " RIO "), motor("b", "rio"), motor("c"), motor("d", " "),
         motor("e", "canivore"), motor("f", "canivore "), motor("g", "Canivore"), motor("h", "*")]);
-    assert.deepEqual(conflicts(), ["CAN ID 0 on rio: A, B, C, D", "CAN ID 0 on canivore: E, F"]);
+    assert.deepEqual(textsOf(conflicts()), ["Duplicate CAN ID 0 on rio: A, B, C, D", "Duplicate CAN ID 0 on canivore: E, F"]);
     assert.equal(nextPort("Rio", false), 1);
     assert.equal(nextPort(" canivore", false), 1);
     assert.equal(store.get("a").canBus, " RIO ", "the stored name is kept");
@@ -308,7 +311,7 @@ test("followers on another bus than their leader are reported", () => {
         { id: "bare", kind: "subsystem", name: "BARE", port: 5 },
         { id: "empty", kind: "subsystem", name: "EMPTY", port: 6, followers: null },
     ]);
-    assert.deepEqual(strayFollowers(), [
+    assert.deepEqual(textsOf(strayFollowers()), [
         "G is on canivore, but its leader ARM is on rio",
         "J is on rio, but its leader LIFT is on canivore",
     ]);
@@ -319,10 +322,32 @@ test("followers on another bus than their leader are reported", () => {
         motor("one", "canivore", follower("i", 2, "*")),
         motor("home", undefined, follower("j", 2, "*")),
     ]);
-    assert.deepEqual(strayFollowers(), [
+    assert.deepEqual(textsOf(strayFollowers()), [
         "H is on rio, but its leader ANY is on *",
         "J is on *, but its leader HOME is on rio",
     ]);
+});
+
+test("each problem says which field of which entity to open", () => {
+    store.replaceAll([
+        { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "rio"), follower("g", 3, "canivore")] },
+        { id: "lift", kind: "subsystem", name: "LIFT", port: 2 },
+        device("beam", "DIO_DIGITAL_INPUT", 4), device("limit", "DIO_DIGITAL_INPUT", 4),
+        { id: "score", kind: "state", name: "SCORE", assignments: { arm: "gone", old: "x" } },
+        { id: "seen", kind: "trigger", name: "SCORE", templateId: "beam_break", params: { sensorId: "gone" } },
+        { id: "level", kind: "decision", name: "LEVEL", defaultOptionId: "gone" },
+    ]);
+    assert.deepEqual(findProblems().map(({ text, entityId, path }) => [text, entityId, ...path]), [
+        ["Duplicate CAN ID 2 on rio: F, LIFT", "arm", "f", "port"],
+        ["Duplicate DIO port 4: BEAM, LIMIT", "beam", "port"],
+        ["G is on canivore, but its leader ARM is on rio", "arm", "g", "canBus"],
+        ["state SCORE uses a deleted substate of ARM", "score", "arm"],
+        ["state SCORE uses a deleted subsystem", "score", "old"],
+        ["trigger SCORE uses a deleted sensor", "seen", "sensorId"],
+        ["decision LEVEL uses a deleted starting option", "level", "defaultOptionId"],
+    ]);
+    store.replaceAll([]);
+    assert.deepEqual(findProblems(), []);
 });
 
 test("default names use the first free number", () => {

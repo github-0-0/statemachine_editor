@@ -107,25 +107,46 @@ function stepZoom(direction) {
     if (next !== undefined) setZoom(next);
 }
 
-// Shows everything on the board, at 100% or smaller. If it does not fit at the smallest zoom, shows its top left part.
-export function fitToScreen() {
-    // A side can still be sliding. This jumps to its final width.
+// A side or a section in it can still be sliding. This jumps to its final size.
+export function finishSlides() {
     for (const side of document.querySelectorAll(".side")) {
-        for (const slide of side.getAnimations()) slide.finish();
+        for (const slide of side.getAnimations({ subtree: true })) slide.finish();
     }
-    const boxes = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge")].map((el) => el.getBoundingClientRect());
-    if (!boxes.length) return setZoom(1);
+}
+
+// Puts these in the middle, at this zoom or smaller. If they do not fit at the smallest zoom, shows their top left part.
+function fit(elements, largestZoom) {
+    const boxes = elements.map((el) => el.getBoundingClientRect());
     const [left, top] = clientToBoard(Math.min(...boxes.map((box) => box.left)), Math.min(...boxes.map((box) => box.top)));
     const [right, bottom] = clientToBoard(Math.max(...boxes.map((box) => box.right)), Math.max(...boxes.map((box) => box.bottom)));
 
     // Measured with the scrollbars, which can come and go with the zoom.
     const fits = (viewSize, size) => (viewSize - 2 * FIT_MARGIN) / size;
-    setZoom(Math.min(1, fits(viewport.offsetWidth, right - left), fits(viewport.offsetHeight, bottom - top)));
+    setZoom(Math.min(largestZoom, fits(viewport.offsetWidth, right - left), fits(viewport.offsetHeight, bottom - top)));
     const scrollTo = (viewSize, start, end) => {
         const free = viewSize - (end - start) * zoom;
         return start * zoom - (free > FIT_MARGIN ? free / 2 : FIT_MARGIN);
     };
     viewport.scrollTo(scrollTo(viewport.clientWidth, left, right), scrollTo(viewport.clientHeight, top, bottom));
+}
+
+// Shows everything on the board, at 100% or smaller.
+export function fitToScreen() {
+    finishSlides();
+    const elements = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge")];
+    if (elements.length) fit(elements, 1);
+    else setZoom(1);
+}
+
+// Moves the view only if one of these is out of it, or under something that lies over the board.
+export function showOnBoard(elements) {
+    finishSlides();
+    const isShown = (el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return getOffsetFromView(getBoardBox(el)).every((offset) => offset === 0)
+            && el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    };
+    if (!elements.every(isShown)) fit(elements, zoom);
 }
 
 viewport.addEventListener('wheel', (e) => {
