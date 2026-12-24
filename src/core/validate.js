@@ -4,7 +4,7 @@ import { isPort } from "./devices.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
 import { TALON_FX_CONFIG_SCHEMA } from "./talonfx-config.js";
 
-// Version 1 is the old editor's format. See convert-v1.js.
+// Raise VERSION when the format changes in a way that older files need converting for.
 export const FORMAT = "monophonic-project";
 export const VERSION = 2;
 
@@ -93,7 +93,7 @@ function checkVersion({ format, version }) {
 export function parseProject(json) {
     const graph = readJson(json);
     checkVersion(graph ?? {});
-    const { nodes, arrows, notBlocks, templates = [] } = graph ?? {};
+    const { nodes, arrows, notBlocks } = graph ?? {};
     check([nodes, arrows, notBlocks].every(Array.isArray), "missing lists");
     // Earlier drafts kept names on the nodes and had no item list.
     graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
@@ -106,10 +106,6 @@ export function parseProject(json) {
         if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
         if (e.kind === "state") checkState(e);
     }
-
-    // Saved subsystem templates: a unit basis and substates to start from.
-    check(Array.isArray(templates) && templates.every((t) => isText(t?.id) && isText(t.name) && isText(t.defaultName)), "template");
-    for (const template of templates) checkHardware({ ...template, port: 0 });
 
     const all = [...nodes, ...arrows, ...notBlocks];
     check(all.every((object) => isText(object?.id)), "object ID");
@@ -135,5 +131,5 @@ export function parseProject(json) {
     }
     check(unique(arrows.map((a) => `${a.startNodeId}>${a.endNodeId}`)), "duplicate arrow");
 
-    return { ...graph, items, templates };
+    return { ...graph, items };
 }

@@ -361,32 +361,24 @@ with sync_playwright() as playwright:
         page.click("#confirmOkBtn")
         assert badge.is_visible(), "badge hidden after deleting the open project's save"
 
-    def old_saves():
-        old = json.loads((ROOT / "tests/fixtures/old-editor-v1.mono.json").read_text())
-        stored = json.dumps({"Old robot": old})
-        page.evaluate("text => localStorage.setItem('monophonic_projects', text)", stored)
-        page.reload(timeout=20000)
-        tab("saves")
-        page.click("#oldProjects >> text=Open a converted copy")
-        assert page.input_value("#projectName") == "Old robot" and badge.is_visible(), "the copy is not an unsaved project"
-        assert "CURRENT SPIKE: choose a subsystem" in page.inner_text("#conversionNotes"), "notes are missing"
-        graph = json.loads(snapshot())
-        assert graph["version"] == 2, "no version"
-        assert [n["position"] for n in graph["nodes"]] == [[n["x"], n["y"]] for n in old["data"]["graph"]["nodes"]], "nodes moved"
-        assert graph["nodes"][4]["notSide"] == "right" and len(graph["arrows"]) == 5 and len(graph["notBlocks"]) == 1, "board differs"
-        page.click("#saveProjectBtn")
-        page.click("#savedProjectsGrid .save-project-card:has-text('Old robot') >> text=Load")
-        assert snapshot() == json.dumps(graph, separators=(",", ":"), ensure_ascii=False), "saving and loading changed the copy"
-        assert not page.is_visible("#conversionNotes"), "notes stayed after another load"
-        assert page.evaluate("() => localStorage.getItem('monophonic_projects')") == stored, "the old save changed"
-        import_file("old.mono.json", json.dumps(old))
-        assert page.is_visible("#conversionNotes"), "importing an old file did not convert it"
-
     def loaded_layout():
         """Loading happens while the board is hidden, where nothing can be measured."""
         drawn = """() => [...document.querySelectorAll('#board .node, #board .edge')]
             .map((el) => el.getAttribute('d') ?? [el.textContent, el.offsetWidth])"""
         tab("fsm")
+        add_state("a much longer name")
+        page.fill("#triggerTemplateName", "long trigger name")
+        page.click("#spawnTriggerTemplateBtn")
+        drag(node("LONG TRIGGER"), 250, 200)
+        page.keyboard.press("Escape")
+        node("MUCH LONGER").click()
+        node("LONG TRIGGER").click()
+        tab("saves")
+        page.fill("#projectName", "layout")
+        page.click("#saveProjectBtn")
+        page.click(".save-project-card:has-text('layout') >> text=Load")
+        tab("fsm")
+        assert page.locator("#board .edge").count() == 1, "the arrow is missing"
         page.wait_for_timeout(100)
         for name, width in (e for e in page.evaluate(drawn) if isinstance(e, list)):
             text = page.evaluate("""name => { const el = [...document.querySelectorAll('#board .node')]
@@ -412,9 +404,7 @@ with sync_playwright() as playwright:
     if dialogue.is_visible():
         page.click("#confirmCancelBtn")
     check("rename and delete saves", rename_and_delete)
-    check("old saves", old_saves)
     check("layout after loading", loaded_layout)
-    step("add from a saved template", saved_template)
 
     browser.close()
 server.shutdown()

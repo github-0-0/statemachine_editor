@@ -37,8 +37,6 @@ Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it b
 ## Saving
 
 Browser saves live in this browser's `localStorage`, so export a file for backups or to move machines.
-Projects saved by the old `t.js` editor open as converted copies, from **Saves & Export** or by importing the exported file.
-The original is left untouched, and the page lists what to check. Browser saves only show up if this page has the same address as the old one.
 
 ## Test
 

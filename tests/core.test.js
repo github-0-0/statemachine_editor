@@ -1,12 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import * as store from "../src/core/store.js";
 import { parseProject } from "../src/core/validate.js";
 import { createHistory } from "../src/core/history.js";
 import { missingReferences } from "../src/core/references.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, isParamValue } from "../src/core/registry.js";
-import { convertVersion1, isVersion1 } from "../src/core/convert-v1.js";
 import { conflicts, nextPort } from "../src/core/devices.js";
 
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -184,83 +182,9 @@ test("projects have a checked format and version", () => {
     load({});
     load({ format: "monophonic-project", version: 2 });
     assert.throws(() => load({ format: "monophonic-project", version: 3 }), /newer version/);
-    assert.throws(() => load({ format: "monophonic-project", version: 0 }), /unknown format version/);
+    assert.throws(() => load({ format: "monophonic-project", version: 1 }), /unknown format version/);
     assert.throws(() => load({ format: "monophonic-project" }), /unknown format version/);
     assert.throws(() => load({ format: "other", version: 2 }), /not a Monophonic project/);
     assert.throws(() => parseProject("{"), /not valid JSON/);
     assert.throws(() => parseProject("null"), /missing lists/);
-});
-
-// Written by the old editor itself, not by hand.
-const oldSave = () => JSON.parse(readFileSync(new URL("fixtures/old-editor-v1.mono.json", import.meta.url), "utf8"));
-
-test("an old save converts to a valid project, the same way every time", () => {
-    const old = oldSave();
-    const first = convertVersion1(old);
-    assert.deepEqual(old, oldSave(), "the original must not change");
-    assert.deepEqual(convertVersion1(oldSave()), first);
-    const { items } = parseProject(JSON.stringify(first.project));
-    assert.deepEqual(items, first.project.items, "it is already in the current format");
-    assert.deepEqual(convertVersion1({ ...oldSave(), format: "staticvoid-project" }), first);
-});
-
-test("converting an old save keeps the board, states and values", () => {
-    const { data } = oldSave();
-    const { project, notes } = convertVersion1(oldSave());
-    const item = (name) => project.items.find((e) => e.name === name);
-    const substate = (owner, name) => item(owner).substates.find((s) => s.name === name);
-
-    assert.deepEqual(project.nodes.map((n) => [n.id, ...n.position, n.notSide]), data.graph.nodes.map((n) => [n.id, n.x, n.y, n.notSide]));
-    assert.deepEqual(project.notBlocks, data.graph.notBlocks.map(({ id, x, y }) => ({ id, position: [x, y] })));
-    assert.deepEqual(project.arrows, data.graph.arrows.filter((a) => a.id !== "arrow-10"), "only the duplicate arrow goes");
-    assert.ok(notes.some((n) => /two arrows from IDLE to DRIVER BTN/.test(n)));
-    assert.notEqual(project.nodes[2].itemId, project.nodes[3].itemId);
-    assert.deepEqual(item("DRIVER BTN 2").params, item("DRIVER BTN").params);
-
-    for (const state of data.states) {
-        const kept = Object.entries(item(state.name).assignments).map(([subsystemId, substateId]) => {
-            const subsystem = project.items.find((e) => e.id === subsystemId);
-            return [subsystem.name, subsystem.substates.find((s) => s.id === substateId).name];
-        });
-        assert.deepEqual(kept, state.substates);
-    }
-    assert.deepEqual(substate("ARM", "SCORE").params, { setpoint: 65, enableFOC: true, feedforward: 0, slot: 0 });
-    assert.equal(substate("FLYWHEEL", "SHOOT").templateId, "talonfx.velocity_torque_current_foc");
-    assert.equal(substate("CLIMBER", "OUT").description, "Reach: 0.6 m");
-    assert.equal(substate("ARM", "DUTY CYCLE").description, "Position: 1.5");
-    assert.equal(item("ARM").unitBasis, "deg");
-    assert.equal(item("AT SETPOINT").params.subsystemId, item("ARM").id);
-    assert.equal(item("BEAM BREAK").params.sensorId, item("DIO 0").id);
-    assert.equal(item("DRIVER BTN").description, "Controller: 1");
-    assert.equal(item("HAS NOTE").description, "Source: photon");
-    assert.equal(item("IDLE").kind, "state");
-    assert.equal(item("IDLE 2").kind, "trigger");
-    assert.equal(project.templates[0].substates.length, item("ARM").substates.length);
-    assert.equal(new Set(notes).size, notes.length, "no repeated notes");
-});
-
-test("every old control mode is converted or reported", () => {
-    const { project, notes } = convertVersion1(oldSave());
-    const arm = project.items.find((e) => e.name === "ARM");
-    const custom = arm.substates.filter((s) => s.source === "custom").map((s) => s.name);
-    assert.deepEqual(custom, ["VELOCITY EXPONENTIAL", "VELOCITY EXPONENTIAL FOC"]);
-    for (const name of custom) assert.ok(notes.some((n) => n.startsWith(`ARM ${name} is now custom code`)));
-});
-
-test("broken old saves give a clear error", () => {
-    const broken = (change) => {
-        const old = oldSave();
-        change(old.data);
-        return () => parseProject(JSON.stringify(convertVersion1(old).project));
-    };
-    assert.throws(broken((d) => { delete d.graph; }), /Invalid old project: graph/);
-    assert.throws(broken((d) => { d.states = {}; }), /state list/);
-    assert.throws(broken((d) => { d.states[0].name = " "; }), /state without a name/);
-    assert.throws(broken((d) => { d.subsystems.push(d.subsystems[0]); }), /duplicate subsystem/);
-    assert.throws(broken((d) => { d.subsystems[0].substates[0].values = null; }), /values of ELEVATOR STOWED/);
-    assert.throws(broken((d) => { d.triggers[0].attrs = []; }), /properties of ACTION BTN/);
-    assert.throws(broken((d) => { d.graph.nodes[0].name = "GONE"; }), /node node-1 has no state/);
-    assert.throws(broken((d) => { d.graph.nodes[0].x = null; }), /Invalid project: node/);
-    assert.throws(broken((d) => { d.graph.arrows[0].endNodeId = "gone"; }), /arrow end/);
-    assert.ok(!isVersion1(null) && !isVersion1({ format: "monophonic-project", version: 2 }));
 });

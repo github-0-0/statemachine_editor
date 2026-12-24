@@ -1454,9 +1454,6 @@ input:checked + .slider::before {
 
 .edge-group.selected .edge { stroke-width: 4; stroke-dasharray: 8 4; }
 
-.saves-view [hidden] { display: none; }
-#conversionList { margin: 0; padding-left: 20px; }
-
 .add-to-board { margin-left: auto; }
 
 /* Bevelled corners for browsers without corner-shape (Firefox, Safari).

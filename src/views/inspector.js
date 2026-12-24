@@ -60,12 +60,6 @@ function substateLabel({ unitBasis = "rot" }, [, label]) {
     return label.replace("(position)", `(${position})`).replace("(velocity)", `(${velocity})`);
 }
 
-function notesField({ description }, edit) {
-    const input = textInput(description, (text) => edit({ description: text }));
-    input.title = description ?? "";
-    return field("Notes", input);
-}
-
 function triggerFields(trigger, node) {
     const inverted = element("input");
     inverted.type = "checkbox";
@@ -73,14 +67,11 @@ function triggerFields(trigger, node) {
     inverted.addEventListener("change", () => node.setNot(inverted.checked ? "left" : null));
     return [
         ...(trigger.source === "template"
-            ? [
-                ...paramFields(trigger, TRIGGER_TEMPLATES[trigger.templateId], (param) => triggerLabel(trigger, param),
-                    (params) => store.update(trigger.id, { params })),
-                ...(trigger.description ? [notesField(trigger, (changes) => store.update(trigger.id, changes))] : []),
-            ]
+            ? paramFields(trigger, TRIGGER_TEMPLATES[trigger.templateId], (param) => triggerLabel(trigger, param),
+                (params) => store.update(trigger.id, { params }))
             : [
                 field("Symbol", textInput(trigger.symbol, (symbol) => store.update(trigger.id, { symbol }))),
-                notesField(trigger, (changes) => store.update(trigger.id, changes)),
+                field("Notes", textInput(trigger.description, (description) => store.update(trigger.id, { description }))),
             ]),
         field("Inverted (NOT)", inverted),
     ];
@@ -111,11 +102,10 @@ function renderInspector() {
 }
 
 // Switching keeps the ID and name, plus any parameter both templates share.
-function withTemplate({ id, name, templateId, params, description }, nextId) {
-    const kept = { id, name, ...(description && { description }) };
-    if (nextId === "custom") return { ...kept, source: "custom", symbol: "" };
+function withTemplate({ id, name, templateId, params }, nextId) {
+    if (nextId === "custom") return { id, name, source: "custom", symbol: "" };
     return {
-        ...kept, source: "template", templateId: nextId,
+        id, name, source: "template", templateId: nextId,
         params: defaultParams(SUBSTATE_TEMPLATES[nextId], SUBSTATE_TEMPLATES[templateId], params),
     };
 }
@@ -135,13 +125,10 @@ function substateCard(subsystem) {
             nameInput(substate.name, (name) => edit({ name })),
             select(templates, isCustom ? "custom" : substate.templateId, (id) => replace(withTemplate(substate, id))),
             button("×", "Delete substate", () => save(substates.filter((s) => s.id !== substate.id))),
-        ], [
-            ...(isCustom
-                ? [field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol })))]
-                : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
-                    (params) => edit({ params }))),
-            ...(isCustom || substate.description ? [notesField(substate, edit)] : []),
-        ]));
+        ], isCustom
+            ? [field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol })))]
+            : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
+                (params) => edit({ params }))));
     }
     card.append(buttonRow(button("+ Add substate", "Add a substate", () => save([...substates, {
         id: crypto.randomUUID(), name: `SUBSTATE ${substates.length + 1}`,

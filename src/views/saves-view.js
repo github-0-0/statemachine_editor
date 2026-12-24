@@ -1,13 +1,10 @@
 import { startInlineRename } from "../ui/inline-rename.js";
 import { readSetting, writeSetting } from "../core/storage.js";
 import { serializeGraph, restoreGraph } from "../core/project.js";
-import { parseProject, readJson } from "../core/validate.js";
-import { convertVersion1, isVersion1 } from "../core/convert-v1.js";
+import { parseProject } from "../core/validate.js";
 import { showBanner } from "../ui/banner.js";
 import { confirmAction } from "../ui/modal.js";
 
-// A new key, so projects saved by the old editor are left untouched. Those are only ever read.
-const OLD_STORAGE_KEYS = ["monophonic_projects", "staticvoid_projects"];
 const STORAGE_KEY = "monophonic_graph_projects";
 const byId = (id) => document.getElementById(id);
 const projectName = () => byId("projectName").value.trim() || "Untitled Project";
@@ -42,37 +39,15 @@ function markUnstored() {
     refreshDirty();
 }
 
-// Returns the project in the current format, or throws. Notes are null unless it was converted.
-function open(json) {
-    const raw = readJson(json);
-    const { project, notes } = isVersion1(raw) ? convertVersion1(raw) : { project: null, notes: null };
-    const current = project ? JSON.stringify(project) : json;
-    parseProject(current);
-    return { current, notes };
-}
-
-function showNotes(name, notes) {
-    byId("conversionNotes").hidden = !notes;
-    if (!notes) return;
-    byId("conversionTitle").textContent = `Converted "${name}" from the old editor. Check these, then save:`;
-    byId("conversionList").replaceChildren(...notes.map((note) => {
-        const item = document.createElement("li");
-        item.textContent = note;
-        return item;
-    }));
-}
-
 async function load(name, json, history) {
-    let opened;
     try {
-        opened = open(json);
+        parseProject(json);
     } catch (error) {
         return showBanner(`That project could not be read. ${error.message}`);
     }
     if (isDirty() && !(await confirmAction(
         `"${projectName()}" has changes that are not saved in this browser. Discard them and load "${name}"?`))) return;
-    restoreGraph(opened.current);
-    showNotes(name, opened.notes);
+    restoreGraph(json);
     byId("projectName").value = name;
     history.reset();
     if (storedProjects()[name]?.json === json) {
@@ -161,29 +136,6 @@ function renderProjects(history) {
     byId("savedProjectsGrid").replaceChildren(...cards);
 }
 
-function renderOldProjects(history) {
-    const cards = OLD_STORAGE_KEYS.flatMap((key) => {
-        let projects = {};
-        try {
-            projects = JSON.parse(readSetting(key)) ?? {};
-        } catch {
-            // Unreadable storage is treated as empty and left alone.
-        }
-        return Object.entries(projects).map(([name, project]) => {
-            const card = document.createElement("div");
-            card.className = "save-project-card";
-            const title = document.createElement("strong");
-            title.textContent = name;
-            const details = document.createElement("small");
-            details.textContent = project?.savedAt ? new Date(project.savedAt).toLocaleString() : "Save date unknown";
-            card.append(title, details, button("Open a converted copy", () => load(name, JSON.stringify(project), history)));
-            return card;
-        });
-    });
-    byId("oldProjects").hidden = !cards.length;
-    byId("oldProjectsGrid").replaceChildren(...cards);
-}
-
 export function setupSavesView(history) {
     byId("saveProjectBtn").addEventListener("click", async () => {
         const name = projectName();
@@ -217,5 +169,4 @@ export function setupSavesView(history) {
     byId("projectName").addEventListener("input", refreshDirty);
     markSaved();
     renderProjects(history);
-    renderOldProjects(history);
 }
