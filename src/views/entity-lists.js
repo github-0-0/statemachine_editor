@@ -56,13 +56,7 @@ function row(entity) {
         warning.title = `Uses ${missing.join(", ")}`;
         el.append(warning);
     }
-    if (isHardware) {
-        if (entity.kind === "sensor" && entity.deviceType !== "VISION") el.append(portField(entity));
-    }
-    else if (!nodesOf(entity.id).length) el.append(button("==>", "Add to board", () => {
-        new Node(entity);
-        store.update(entity.id, {});
-    }));
+    if (entity.kind === "sensor" && entity.deviceType !== "VISION") el.append(portField(entity));
     el.append(
         button("✎", "Rename", () => startInlineRename(name, entity.name, (value) => renameEntity(entity, value))),
         button("×", "Delete", () => {
@@ -70,6 +64,14 @@ function row(entity) {
             store.remove(entity.id);
         }),
     );
+    if (!isHardware && !nodesOf(entity.id).length) {
+        const add = button("==>", "Add to board", () => {
+            new Node(entity);
+            store.update(entity.id, {});
+        });
+        add.classList.add("add-to-board");
+        el.append(add);
+    }
     return el;
 }
 

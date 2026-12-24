@@ -60,8 +60,8 @@
                                 <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn">==&gt;</button></div>
                                 <div class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name"></div>
                             </div>
+                            <div id="statesList"></div>
                         </div>
-                        <div id="statesList"></div>
                     </details>
 
                     <details class="selection triggers" id="triggers" open>
@@ -91,8 +91,8 @@
                                     <button type="button" class="form-btn" id="spawnNotBtn">==&gt;</button>
                                 </div>
                             </div>
+                            <div id="triggersList"></div>
                         </div>
-                        <div id="triggersList"></div>
                     </details>
 
                     <div class="theme-section">
@@ -232,7 +232,7 @@
         </div>
 
         <template id="tpl-node">
-            <div class="node"><span class="node-label"></span></div>
+            <div class="node board-node-base"><span class="node-label"></span></div>
         </template>
 
         <template id="tpl-inline-rename">

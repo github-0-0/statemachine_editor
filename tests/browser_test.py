@@ -1,11 +1,12 @@
 """Browser test: every edit is one undo step, and saves never lose work silently.
 
-Run from the project root: python3 tests/browser_test.py  (needs Playwright)
+Run from the project root: python3 tests/browser_test.py [firefox]  (needs Playwright)
 """
 import functools
 import http.server
 import json
 import pathlib
+import sys
 import threading
 
 from playwright.sync_api import sync_playwright
@@ -22,7 +23,7 @@ server = http.server.ThreadingHTTPServer(("localhost", 0), functools.partial(Qui
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch()
+    browser = getattr(playwright, sys.argv[1] if len(sys.argv) > 1 else "chromium").launch()
     page = browser.new_page(viewport={"width": 1400, "height": 900})
     page.set_default_timeout(3000)
     errors, failures = [], []
@@ -223,6 +224,21 @@ with sync_playwright() as playwright:
     node("READY").click()
     step("assign substate", lambda: page.locator("#inspectorContent select").first.select_option(label="SUBSTATE 1"))
 
+    def board_shapes():
+        size = page.evaluate("""() => [...document.querySelectorAll('#board .node')]
+            .map((el) => [el.offsetWidth % 40, el.offsetHeight, parseFloat(el.style.left) % 20])""")
+        assert size and all(entry == [0, 60, 0] for entry in size), f"nodes are not centered on the grid: {size}"
+        bevelled = page.evaluate("""() => CSS.supports('corner-shape', 'bevel') || ['.trigger', '.not-block', '.not-tile']
+            .every((name) => getComputedStyle(document.querySelector(name), '::before').clipPath.startsWith('polygon'))""")
+        assert bevelled, "triggers and NOT blocks have no bevel"
+
+    def add_button():
+        gap = page.evaluate("""() => { document.querySelector('#triggers').open = true;
+            const add = document.querySelector('#triggersList .add-to-board');
+            const right = (el) => el.getBoundingClientRect().right;
+            return right(add.parentElement) - right(add); }""")
+        assert 0 < gap <= 17, f"the add button is {gap}px from the right edge"
+
     def layout():
         for name in ("fsm", "hardware", "saves"):
             tab(name)
@@ -245,6 +261,7 @@ with sync_playwright() as playwright:
         assert cards and all(width <= 440 and not clipped for width, clipped in cards), f"wide or clipped cards: {cards}"
         tab("fsm")
 
+    check("board shapes", board_shapes)
     check("layout", layout)
 
     def deleted_links():
@@ -255,7 +272,7 @@ with sync_playwright() as playwright:
         assert "READY uses a deleted substate" in page.inner_text("#hwConflictBar"), "not reported in the hardware view"
         tab("fsm")
         assert warning.count() == 1, "no warning in the sidebar"
-        assert "Deleted substate" in page.locator("#inspectorContent select").first.inner_text(), "not shown in the inspector"
+        assert "Deleted substate" in page.locator("#inspectorContent select").first.text_content(), "not shown in the inspector"
         tab("hardware")
         page.locator("#hwSubsystemsList button[title=Delete]").first.click()
         tab("fsm")
@@ -272,6 +289,8 @@ with sync_playwright() as playwright:
         page.keyboard.press("Delete")
 
     step("delete node and its edge", delete_node)
+
+    check("add button", add_button)
 
     # Unsaved badge and history across save, load, import, rename and delete.
     badge = page.locator("#projectDirtyBadge")

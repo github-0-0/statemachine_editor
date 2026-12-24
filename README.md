@@ -45,6 +45,7 @@ The original is left untouched, and the page lists what to check. Browser saves 
 ```
 npm test                        # store, validation, history (Node)
 python3 tests/browser_test.py   # undo and save behavior (needs Playwright and Chromium)
+python3 tests/browser_test.py firefox   # the same in Firefox
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PLAN.md](docs/PLAN.md).

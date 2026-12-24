@@ -339,8 +339,21 @@ details[open]::details-content {
 
 .selection-body {
     background: rgba(0, 0, 0, 0.45);
-    padding: 8px 10px;
+    padding: 10px;
 }
+
+/* Even spacing between the cards in a section, including the state and trigger lists */
+.selection-body,
+#statesList,
+#triggersList {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.selection-body .form-card-mb { margin-bottom: 0; }
+#statesList:empty,
+#triggersList:empty { display: none; }
 
 .state,
 .trigger,
@@ -1443,3 +1456,96 @@ input:checked + .slider::before {
 
 .saves-view [hidden] { display: none; }
 #conversionList { margin: 0; padding-left: 20px; }
+
+.add-to-board { margin-left: auto; }
+
+/* Bevelled corners for browsers without corner-shape (Firefox, Safari).
+   ::before is the filled shape with its gloss, ::after is the border ring. */
+@supports not (corner-shape: bevel) {
+    .trigger,
+    .not-block,
+    .not-tile {
+        --bevel: 15px;
+        --ring: 2px;
+        --ring-color: rgba(255, 255, 255, 0.45);
+        --fill: var(--not-gate);
+        isolation: isolate;
+        border-color: transparent;
+        border-radius: 0;
+        background: none !important;
+        box-shadow: none;
+        filter: drop-shadow(2px 2px 1px #0004);
+    }
+
+    .trigger { --fill: var(--triggers); }
+    .trigger.node { --bevel: 29px; } /* just under half the height, so the ends are points */
+
+    .trigger.selected,
+    .not-tile.selected {
+        --ring: 4px;
+        --ring-color: var(--select);
+        outline: none;
+    }
+
+    .trigger::before,
+    .not-block::before,
+    .not-tile::before,
+    .trigger::after,
+    .not-block::after,
+    .not-tile::after {
+        content: "";
+        position: absolute;
+        inset: -2px; /* covers the element's own border */
+        border-radius: 0;
+        pointer-events: none;
+    }
+
+    .trigger::before,
+    .not-block::before,
+    .not-tile::before {
+        z-index: -1;
+        background:
+            linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 8px, transparent 35px),
+            linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.25) 45%, rgba(255, 255, 255, 0.02) 55%, transparent 70%),
+            var(--fill);
+        clip-path: polygon(
+            var(--bevel) 0px,
+            calc(100% - var(--bevel)) 0px,
+            100% var(--bevel),
+            100% calc(100% - var(--bevel)),
+            calc(100% - var(--bevel)) 100%,
+            var(--bevel) 100%,
+            0px calc(100% - var(--bevel)),
+            0px var(--bevel),
+            var(--bevel) 0px
+        );
+    }
+
+    .trigger::after,
+    .not-block::after,
+    .not-tile::after {
+        background: var(--ring-color) !important;
+        clip-path: polygon(evenodd,
+            var(--bevel) 0px,
+            calc(100% - var(--bevel)) 0px,
+            100% var(--bevel),
+            100% calc(100% - var(--bevel)),
+            calc(100% - var(--bevel)) 100%,
+            var(--bevel) 100%,
+            0px calc(100% - var(--bevel)),
+            0px var(--bevel),
+            var(--bevel) 0px,
+            calc(var(--bevel) + var(--ring) * 0.414) var(--ring),
+            calc(100% - var(--bevel) - var(--ring) * 0.414) var(--ring),
+            calc(100% - var(--ring)) calc(var(--bevel) + var(--ring) * 0.414),
+            calc(100% - var(--ring)) calc(100% - var(--bevel) - var(--ring) * 0.414),
+            calc(100% - var(--bevel) - var(--ring) * 0.414) calc(100% - var(--ring)),
+            calc(var(--bevel) + var(--ring) * 0.414) calc(100% - var(--ring)),
+            var(--ring) calc(100% - var(--bevel) - var(--ring) * 0.414),
+            var(--ring) calc(var(--bevel) + var(--ring) * 0.414),
+            calc(var(--bevel) + var(--ring) * 0.414) var(--ring)
+        );
+    }
+
+    :root[data-style="flat"] :is(.trigger, .not-block, .not-tile)::before { background: var(--fill); }
+}
