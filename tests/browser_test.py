@@ -514,8 +514,7 @@ with sync_playwright() as playwright:
         assert shown == params, shown
 
     tab("fsm")
-    step("add decision trigger", lambda: add_and_inspect("decision_is", "DECISION IS", ["decisionId", "optionId"]))
-    step("add request trigger", lambda: add_and_inspect("requested", "REQUESTED", ["requestId"]))
+    step("add decision trigger", lambda: add_and_inspect("decision", "DECISION", ["decisionId"]))
 
     browser.close()
 server.shutdown()

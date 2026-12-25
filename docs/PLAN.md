@@ -24,7 +24,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 | `src/preview/` | Joint poses, robot models, 3D scene |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems, sensors, decisions and requests, and edits the selected one. The store holds states, triggers, subsystems, sensors, decisions and requests by stable ID. Board nodes and references use IDs, never names.
+The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems, sensors and decisions, and edits the selected one. The store holds states, triggers, subsystems, sensors and decisions by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -121,12 +121,13 @@ Rules:
 
 Done when selecting any state shows its pose, editing a position setpoint moves the joint, and the editor still works without WebGL.
 
-## Decisions and requests
+## Decisions in the graph
 
-One graph for auto and teleop: the graph waits for a decision or a request, and robot code sets them. The rules are in `ARCHITECTURE.md`.
+One graph for auto and teleop: some paths wait for a decision, which is on or off. The rules are in `ARCHITECTURE.md`.
 
-- [x] Data: `decision` and `request` entities, the trigger templates "Decision is" and "Requested", file checks and deleted-link warnings
-- [x] Interface: lists and editors for both, and dropdowns in the trigger inspector
+- [x] Data: `decision` entities, the trigger template "Decision", file checks and deleted-link warnings
+- [x] Interface: a list, and a dropdown in the trigger inspector
+- [x] Matches `Decision` in the robot library. The first version had decisions with options, and separate requests. Older files are converted.
 
 ## Quality of life
 
@@ -147,7 +148,7 @@ Asked for during this work:
 
 ## Phase 5: versioning
 
-- [x] Every project has a format name and version (`monophonic-project`, version 2; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
+- [x] Every project has a format name and version (`monophonic-project`, version 3 since decisions are on or off; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
 - [x] Files from a newer version are refused with a clear message
 
 The editor was never released before this rewrite, so there are no old saves to convert.
@@ -192,7 +193,8 @@ To settle, because the editor and the library differ today:
 
 The library's owner makes a state machine a kind of subsystem, and a superstate a kind of state. A state of the upper machine then chooses a superstate of the lower one, the way it chooses a substate of a motor.
 
-- **Auto:** an auto machine on top steps through the routine and tells the machine below which state to go to. Auto and teleop share the lower machine.
+- **One machine on top for each auto routine, and one for teleop.** Only the one for the current mode runs. All of them share the machine below, and tell it which state to go to. An auto machine steps through its routine, with triggers such as "arrived" and timers. The teleop machine changes state on the driver's buttons.
+- **Decisions belong to the lower machine.** The state chosen from above is its target. The decisions on the way to it turn on, and all others turn off. Nobody sets a decision by hand.
 - **Sub-state machines:** an "armlevator" combines arm and elevator, with its own states and safe paths between them. The machine above sees one subsystem.
 - **Choosing a state of a lower machine sets a goal.** The lower machine never jumps: it goes there along its own paths, so an armlevator does not collide. The upper machine can wait for it with an "arrived" trigger.
 - **The path to a goal is the one with the fewest states.** If two are equally short, the state names decide for now: at the first state where the paths differ, the one that comes first in the alphabet wins.
@@ -212,7 +214,7 @@ In the editor:
 To settle with the library:
 - **Building order:** a superstate has to know its machine, but the builder creates the machine last.
 - **Running:** `Subsystem` has only `getKey()` and `log()`, so nothing runs a lower machine yet. A `StateMachine` also enters its default state as soon as it is built.
-- **Decisions and requests:** they were made so that one graph serves auto and teleop. Once an auto machine sets the state below, are they still needed for the driver, or do they go? They stay until this is decided.
+- **Changing mode:** what the shared machine does when the machine on top changes, for example from auto to teleop: keep its last target, or go to its default state.
 
 ## Work order
 
@@ -223,7 +225,7 @@ To settle with the library:
 5. Interface polish
 6. Phase 5
 7. Phase 4
-8. Decisions and requests
+8. Decisions in the graph
 9. Quality of life
 10. Phase 6 (robot project and code export)
 11. Phase 7 (nested state machines)

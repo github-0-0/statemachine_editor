@@ -16,7 +16,7 @@ The **Hardware & Subsystems** tab shows the same list in a red bar.
 | Two devices have the same CAN ID or DIO port | Give one of them another number |
 | A follower is on another CAN bus than its leader | Set the same bus for both |
 | A state uses a deleted subsystem or substate | Choose another substate, or remove the assignment |
-| A trigger or decision uses something deleted | Choose something else in its settings |
+| A trigger uses something deleted | Choose something else in its settings |
 | A trigger uses a sensor of the wrong type | Choose a sensor that fits |
 
 {% hint style="warning" %}

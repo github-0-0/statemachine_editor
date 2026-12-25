@@ -79,7 +79,7 @@ def project(*nodes, items=()):
     """A project with these (name, kind, x, y) nodes. The first node is always node-1."""
     kinds = {"state": {}, "trigger": {"source": "template", "templateId": "timer_elapsed", "params": {"durationSec": 1}}}
     return json.dumps({
-        "format": "monophonic-project", "version": 2, "arrows": [], "notBlocks": [],
+        "format": "monophonic-project", "version": 3, "arrows": [], "notBlocks": [],
         "items": [{"id": f"item-{name}", "kind": kind, "name": name, **kinds[kind]} for name, kind, _, _ in nodes] + list(items),
         "nodes": [{"id": f"node-{i}", "itemId": f"item-{name}", "position": [x, y], "notSide": None}
                   for i, (name, _, x, y) in enumerate(nodes, 1)]})

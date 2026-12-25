@@ -5,7 +5,7 @@ import { element, field, textInput, numberInput, select, checkbox, button, ignor
 import { clearError } from "../ui/banner.js";
 import { keyed, redraw } from "../ui/redraw.js";
 import {
-    motorCard, configCard, sensorCard, decisionCard, requestCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
+    motorCard, configCard, sensorCard, decisionCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
 } from "./hardware-view.js";
 import { assignmentFields } from "./assignments-view.js";
 import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
@@ -23,8 +23,7 @@ function stateFields(state) {
 }
 
 // What a parameter that holds an ID can link to, or null for one that holds a value.
-function linkTargets([, , type, , limits], { decisionId }) {
-    if (type === "option") return store.list("decision").find(({ id }) => id === decisionId)?.options ?? [];
+function linkTargets([, , type, , limits]) {
     if (!store.KINDS.includes(type)) return null;
     return store.list(type).filter((entity) => !limits || limits.includes(entity.deviceType));
 }
@@ -32,7 +31,7 @@ function linkTargets([, , type, , limits], { decisionId }) {
 function paramControl(param, params, save) {
     const [key, , type, , limits] = param;
     const value = params[key];
-    const targets = linkTargets(param, params);
+    const targets = linkTargets(param);
     if (targets) {
         const options = [["", "Choose…"], ...targets.map(({ id, name }) => [id, name])];
         return select(withLinked(options, value, type), value, save);
@@ -47,9 +46,7 @@ function paramFields({ params, templateId }, template, labelOf, change) {
         const [key] = param;
         const save = (value) => change((current) => {
             if (current.templateId !== templateId || current.params[key] === value) return current;
-            // An option belongs to its decision.
-            const cleared = key === "decisionId" ? { optionId: "" } : {};
-            return { ...current, params: { ...current.params, ...cleared, [key]: value } };
+            return { ...current, params: { ...current.params, [key]: value } };
         });
         const row = field(labelOf(param), paramControl(param, params, save));
         row.dataset.param = key;
@@ -171,7 +168,7 @@ function column(...cards) {
 function hardwareColumns() {
     const entity = selectedHardware();
     if (!entity) return [column(element("p", "Add a subsystem or sensor to start.", "inspector-hint"))];
-    const card = { sensor: sensorCard, decision: decisionCard, request: requestCard }[entity.kind];
+    const card = { sensor: sensorCard, decision: decisionCard }[entity.kind];
     if (card) return [column(card(entity))];
     return [column(motorCard(entity), configCard(entity)), column(previewPanel(), substateCard(entity))];
 }

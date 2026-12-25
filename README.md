@@ -1,6 +1,6 @@
 # Monophonic FSM editor
 
-A browser editor for robot finite state machines: states, triggers, subsystems, sensors, and the decisions and requests that the driver or the auto routine makes.
+A browser editor for robot finite state machines: states, triggers, subsystems, sensors, and decisions.
 It uses native ES modules, with no build step or runtime dependencies. It does not generate robot code.
 
 ## Run
@@ -19,7 +19,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 ## Use
 
-1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions and requests](#decisions-and-requests) here too.
+1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions](#decisions) here too.
 2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. A trigger without a name is called like its preset. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
@@ -70,23 +70,18 @@ Say the states L1, L2 and L3 all wait for the same SCORE trigger, and each goes 
 
 The copies are one trigger: a new name or setting applies to all of them. Arrows and NOT belong to each copy. A state is on the board only once.
 
-## Decisions and requests
+## Decisions
 
-They let one graph work in both auto and teleop. The graph says what it waits for. Robot code sets it, from a button in teleop or from the routine in auto.
+A decision marks a path that the robot should take only on purpose. It is on or off, like `Decision` in the robot library: the state machine turns it on when the chosen target lies behind it.
 
-- A **decision** is a choice that stays until it is changed, such as TARGET LEVEL with the options L3 and L4.
-- A **request** is a one-time "go", such as CONFIRM SCORE.
+For example, to score on L3 or L4:
 
-For example, to score on L3 or L4 with one confirm button:
+1. In **Hardware & Subsystems**, under **Decisions**, add WANT L3 and WANT L4.
+2. In **FSM Editor**, add the states READY, SCORE L3 and SCORE L4.
+3. Add two triggers with the preset **Decision**, called GO L3 and GO L4. Select each one, and choose its decision.
+4. Connect READY → GO L3 → SCORE L3, and READY → GO L4 → SCORE L4.
 
-1. In **Hardware & Subsystems**, under **Driver & Auto Inputs**, add a decision called TARGET LEVEL. Add the options L3 and L4. If the robot should start with one of them chosen, set it as **Starting option**.
-2. Add a request called CONFIRM SCORE. **Remember early press** matters only if a path also waits for something else, such as a sensor: the press is then kept until that is true.
-3. In **FSM Editor**, add the states READY, SCORE L3 and SCORE L4.
-4. Add two triggers with the preset **Decision is**, called WANT L3 and WANT L4. Select each one, and choose TARGET LEVEL and its option.
-5. Add a trigger with the preset **Requested**, called CONFIRM. Select it and choose CONFIRM SCORE. Press `==>` in its row, so that each path has [its own copy](#one-trigger-in-several-paths).
-6. Connect READY → WANT L3 → CONFIRM → SCORE L3, and READY → WANT L4 → the other CONFIRM → SCORE L4.
-
-In READY, the driver picks a level and then presses confirm, and the robot scores there. A press before READY is ignored, and changing the level clears an earlier press. In auto, the routine does the same two things. The editor does not store which button does what: that is set in robot code.
+Robot code chooses the target with `setTarget`, from a button in teleop or from the routine in auto, so one graph works in both. The editor does not store which button does what.
 
 ## 3D preview
 

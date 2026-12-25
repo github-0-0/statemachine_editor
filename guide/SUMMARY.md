@@ -14,7 +14,7 @@
 ## Guides
 
 * [One trigger in several paths](guides/trigger-copies.md)
-* [Driver and auto choices](guides/decisions-and-requests.md)
+* [Decisions](guides/decisions.md)
 * [Fix problems](guides/problems.md)
 * [Use your own 3D robot](guides/robot-model.md)
 * [Save, back up and share](guides/saving.md)

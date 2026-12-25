@@ -1,4 +1,4 @@
-// Detail cards for motors, followers, TalonFX settings, sensors, decisions and requests.
+// Detail cards for motors, followers, TalonFX settings, sensors and decisions.
 import * as store from "../core/store.js";
 import { changed } from "../core/changes.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.js";
@@ -12,9 +12,9 @@ const openGroups = new Set(); // stays open across re-renders
 let copiedConfig = null;
 let selectedId = null;
 
-// The subsystem, sensor, decision or request being edited. Falls back to the first one, hardware before the others.
+// The subsystem, sensor or decision being edited. Falls back to the first one, hardware before the others.
 export function selectedHardware() {
-    const entities = [...store.list("subsystem", "sensor"), ...store.list("decision", "request")];
+    const entities = [...store.list("subsystem", "sensor"), ...store.list("decision")];
     return entities.find((entity) => entity.id === selectedId) ?? entities[0];
 }
 
@@ -23,7 +23,7 @@ export function selectHardware(id) {
     changed(); // redraws; selecting is not an undo step
 }
 
-// The name of a follower, substate or option. `list` is the field of the subsystem or decision that it is in.
+// The name of a follower or substate. `list` is the field of the subsystem that it is in.
 export function nameInput(entityId, list, { id, name: value }) {
     const input = textInput(value, (text) => {
         const name = text.toUpperCase();
@@ -43,7 +43,7 @@ export function buttonRow(...buttons) {
     return row;
 }
 
-// A boxed follower, substate or option: a header line, then one line per field.
+// A boxed follower or substate: a header line, then one line per field.
 export function editorRow(header, fields = []) {
     const box = element("div", "", "substate-editor-row");
     const top = element("div", "", "leftright");
@@ -165,40 +165,14 @@ export function sensorCard(sensor) {
     return card;
 }
 
-// The editor of a decision or request, which robot code sets.
-function inputCard(entity, ...content) {
+// A decision has nothing to set here: the state machine turns it on and off.
+export function decisionCard(decision) {
     const card = element("div", "", "input-block glass no-active");
-    const users = store.list("trigger").filter(({ params }) => params?.[`${entity.kind}Id`] === entity.id).map(({ name }) => name);
+    const users = store.list("trigger").filter(({ params }) => params?.decisionId === decision.id).map(({ name }) => name);
     card.append(
-        element("h3", entity.name),
-        element("p", "Robot code sets this, from a button or the auto routine.", "inspector-hint"),
-        ...content,
+        element("h3", decision.name),
+        element("p", "Turns on when the chosen target lies behind it.", "inspector-hint"),
         element("p", users.length ? `Used by: ${users.join(", ")}` : "No trigger uses this yet.", "inspector-hint"),
     );
     return card;
-}
-
-export function decisionCard(decision) {
-    const options = decision.options ?? [];
-    const rows = options.map((option) => keyed(option.id, editorRow([
-        nameInput(decision.id, "options", option),
-        named(`Delete ${option.name}`, button("×", "Delete option", () => store.editItem(decision.id, "options", option.id, () => null))),
-    ])));
-    const add = button("+ Add option", "Add an option", () => {
-        store.edit(decision.id, ({ options: current = [] }) => ({ options: [...current, {
-            id: crypto.randomUUID(), name: store.freeName("OPTION", current.map((o) => o.name)),
-        }] }));
-        clearError();
-    });
-    const starting = withLinked([["", "None"], ...options.map(({ id, name }) => [id, name])], decision.defaultOptionId, "option");
-    return inputCard(decision, ...rows, buttonRow(ignoreHeldKeys(add)), keyed("defaultOptionId", field("Starting option", select(starting, decision.defaultOptionId,
-        (id) => store.edit(decision.id, () => ({ defaultOptionId: id || undefined }))))));
-}
-
-export function requestCard(request) {
-    return inputCard(request,
-        field("Remember early press", checkbox(request.remember, (remember) => store.edit(request.id, () => ({ remember })))),
-        element("p", "On: a press in a state that waits for it is kept until the other conditions are true. Changing a decision clears it. "
-            + "Off: a press counts only if they are true at that moment.", "inspector-hint"),
-    );
 }

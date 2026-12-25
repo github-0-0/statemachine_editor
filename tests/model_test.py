@@ -95,7 +95,7 @@ def subsystem(name, port, unit, *substates):
 
 
 PROJECT = json.dumps({
-    "format": "monophonic-project", "version": 2, "arrows": [], "notBlocks": [],
+    "format": "monophonic-project", "version": 3, "arrows": [], "notBlocks": [],
     "items": [subsystem("LIFT", 1, "m", substate("UP", 0.5), substate("FAR", 5)), subsystem("ARM", 2, "deg", substate("OUT", 90)),
               subsystem("SPARE", 3, "deg", substate("ON", 10)),
               {"id": "s", "kind": "state", "name": "SCORE", "assignments": {"LIFT": "UP", "ARM": "OUT"}}],
@@ -113,7 +113,7 @@ def velocity(name, setpoint):
 
 
 def project(states, *subsystems):
-    return json.dumps({"format": "monophonic-project", "version": 2, "arrows": [], "notBlocks": [], "nodes": [], "items": [
+    return json.dumps({"format": "monophonic-project", "version": 3, "arrows": [], "notBlocks": [], "nodes": [], "items": [
         *subsystems, *({"id": name, "kind": "state", "name": name, "assignments": assignments} for name, assignments in states.items())]})
 
 
@@ -493,7 +493,7 @@ with sync_playwright() as playwright:
     check("unreadable stored model", broken_storage)
 
     def no_subsystems():
-        editor.open(json.dumps({"format": "monophonic-project", "version": 2, "items": [], "nodes": [], "arrows": [], "notBlocks": []}))
+        editor.open(json.dumps({"format": "monophonic-project", "version": 3, "items": [], "nodes": [], "arrows": [], "notBlocks": []}))
         editor.tab("preview3d")
         assert page.is_visible("#previewEmpty") and not page.is_visible("#previewJoints"), "wrong contents without subsystems"
         editor.load()

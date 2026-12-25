@@ -96,7 +96,7 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 ```json
 {
   "format": "monophonic-project",
-  "version": 2,
+  "version": 3,
   "items": [{ "id": "…", "kind": "state", "name": "IDLE", "assignments": {} }],
   "nodes": [{ "id": "…", "itemId": "…", "position": [0, 0], "notSide": null }],
   "arrows": [{ "id": "…", "startNodeId": "…", "endNodeId": "…", "waypoints": [] }],
@@ -110,40 +110,30 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 | `trigger` | `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config`, `visualization` |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
-| `decision` | `options`: list of `{ id, name }`, and `defaultOptionId`, the starting option (absent or empty: none) |
-| `request` | `remember`: keep an early press. Missing in a file means `true`, which `store.js` fills in |
+| `decision` | none |
 
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`).
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
-Raise `VERSION` in `validate.js` when old files need converting.
+Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-decisions.js` turns each option and each request into a decision.
 
 A project is validated in full before the board is replaced. Links to deleted entities, and to sensors that do not fit the trigger, are kept and shown as warnings.
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.
 Files with more than 100 nested levels are refused, because copying them would overflow the stack.
 Each kind has its own set of names, so a state and a trigger can both be SCORE. Anything that names an item outside its own list or node also says its kind.
 Several `nodes` can have the same `itemId` if it is a trigger. Each is a copy with its own position, arrows and `notSide`, and shares everything else. A state has at most one node.
-Older copies of the editor refuse files with such names or copies. `VERSION` is the same, because nothing needs converting.
+Older copies of the editor refuse files with such names or copies. `VERSION` was not raised for them, because nothing needs converting.
 Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).
 
-### Decisions and requests
+### Decisions
 
-A decision is a choice between options, such as TARGET LEVEL with L3 and L4. A request is a one-time signal, such as CONFIRM SCORE.
-Neither has a board node. Triggers use them through the templates `decision_is` (`decisionId`, `optionId`) and `requested` (`requestId`), so several triggers can share one.
-The editor only stores and documents them. The robot code follows these rules:
+A decision is on or off, like `Decision` in the robot library. It marks a path that is taken only on purpose, such as WANT L4.
+It has no board node. Triggers use it through the template `decision` (`decisionId`), so several triggers can share one.
+The editor only stores it. On the robot, `setTarget` on the state machine turns on the decisions along the path to the target, and turns off all others.
+Buttons and auto routines choose the target in robot code, not in the project, so one graph serves both auto and teleop.
 
-- A decision keeps its value until it is set again. It starts at its starting option, or unset.
-- A request counts only if the current state has an arrow that uses it. Otherwise it is ignored.
-- With `remember` on, a request that arrives early stays pending until the rest of that transition is true. With it off, it counts only at the moment it arrives.
-- A pending request is cleared when it is used, when the robot leaves the state, when any decision changes, and on a mode change or disable.
-- When both arrive in the same cycle, decisions are applied before requests. Otherwise the decision would clear the new request.
-- Buttons and auto routines are bound in robot code, not in the project.
-
-They are listed together under "Driver & Auto Inputs" on the Hardware tab, and `hardware-view.js` draws their editors. An editor names the triggers that use it.
-In the trigger inspector, the options offered are those of the chosen decision. Choosing another decision clears the option in the same edit.
-
-One graph then serves both auto and teleop, because it says only which decision or request it waits for. For example, the L3 and L4 paths each check TARGET LEVEL, and both wait for CONFIRM SCORE. In teleop the driver's buttons set them, and in auto the routine does.
+Decisions are listed on the Hardware tab. `hardware-view.js` shows which triggers use one.
 
 ### Saves in this browser
 
@@ -203,6 +193,6 @@ Each frame computes parts from their rest positions, so errors do not add up. Th
 
 ## Extending
 
-- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. A `sensor` parameter lists the device types that fit. A `decision`, `request` or `subsystem` parameter becomes a dropdown of those entities. An `option` parameter belongs to the decision in `decisionId`, so name them `optionId` and `decisionId`.
+- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. A `sensor` parameter lists the device types that fit. A `decision` or `subsystem` parameter becomes a dropdown of those entities.
 - **Substate template:** add an entry to `SUBSTATE_TEMPLATES`. Its `params` become fields, with limits.
 - **TalonFX setting:** add `[name, default, options or limits]` to `TALON_FX_CONFIG_SCHEMA`.

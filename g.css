@@ -467,7 +467,7 @@ details[open]::details-content {
     background: var(--sensors);
 }
 
-/* Decisions and requests, in the color of the triggers that wait for them */
+/* Decisions, in the color of the triggers that wait for them */
 .input-block {
     border-radius: 8px;
     background: var(--triggers);
@@ -1446,7 +1446,6 @@ input:checked + .slider::before {
 .hw-column > * { flex-shrink: 0; }
 .hw-list-item { cursor: pointer; }
 .hw-list-item .hw-item-name { flex: 1; max-width: 100%; font-size: 13px; overflow-wrap: break-word; }
-.hw-item-kind { font-size: 11px; }
 @media (max-width: 1100px) {
     #hwDetailPane { display: block; overflow-y: auto; }
     .hw-column { overflow: visible; margin-bottom: 14px; }

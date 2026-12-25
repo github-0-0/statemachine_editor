@@ -73,17 +73,10 @@ export function missingMark(entity) {
 function row(entity) {
     const el = document.createElement("div");
     const isForBoard = entity.kind === "state" || entity.kind === "trigger";
-    const isInput = entity.kind === "decision" || entity.kind === "request";
     el.className = isForBoard ? `${entity.kind} ${entity.kind}s glass form-card-mb` : "hw-list-item";
     const name = isForBoard ? scrollingName(entity.name) : document.createElement("span");
     name.textContent = entity.name;
     el.append(name);
-    if (isInput) {
-        const kind = document.createElement("span");
-        kind.className = "hw-item-kind";
-        kind.textContent = entity.kind;
-        el.append(kind);
-    }
     // Two of different kinds can have the same name.
     const fullName = `${entity.kind} ${entity.name}`;
     el.append(...missingMark(entity));
@@ -117,7 +110,7 @@ function row(entity) {
 export function renderLists() {
     const containers = {
         statesList: ["state"], triggersList: ["trigger"], hwSubsystemsList: ["subsystem"], hwSensorsList: ["sensor"],
-        hwInputsList: ["decision", "request"],
+        hwDecisionsList: ["decision"],
     };
     for (const [id, kinds] of Object.entries(containers)) redraw(byId(id), "", () => store.list(...kinds).map(row));
 }
@@ -141,8 +134,8 @@ export function setupHardwareAdders() {
         const deviceType = byId("hwSensorTypeSelect").value;
         addHardware("sensor", "hwNewSensorName", { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT") });
     });
-    byId("hwAddInputBtn").addEventListener("click", () => addHardware(byId("hwInputTypeSelect").value, "hwNewInputName"));
+    byId("hwAddDecisionBtn").addEventListener("click", () => addHardware("decision", "hwNewDecisionName"));
     addOnEnter(byId("hwAddSubsystemBtn"), byId("hwNewSubsystemName"));
     addOnEnter(byId("hwAddSensorBtn"), byId("hwNewSensorName"));
-    addOnEnter(byId("hwAddInputBtn"), byId("hwNewInputName"));
+    addOnEnter(byId("hwAddDecisionBtn"), byId("hwNewDecisionName"));
 }

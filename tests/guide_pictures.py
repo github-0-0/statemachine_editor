@@ -239,16 +239,9 @@ picture("trigger-copies")
 
 page = open_editor()
 tab("Hardware")
-page.select_option("#hwInputTypeSelect", "request")
-page.fill("#hwNewInputName", "CONFIRM SCORE")
-page.press("#hwNewInputName", "Enter")
-page.select_option("#hwInputTypeSelect", "decision")
-page.fill("#hwNewInputName", "TARGET LEVEL")
-page.press("#hwNewInputName", "Enter")
-for number, option in enumerate(("L3", "L4")):
-    page.click("text=+ Add option")
-    page.locator("#hwDetailPane .hw-name-input").nth(number).fill(option)
-    page.locator("#hwDetailPane .hw-name-input").nth(number).press("Enter")
+for decision in ("WANT L3", "WANT L4"):
+    page.fill("#hwNewDecisionName", decision)
+    page.press("#hwNewDecisionName", "Enter")
 picture("decision", ".hw-sidebar .input-block, #hwDetailPane .input-block")
 
 browser.close()

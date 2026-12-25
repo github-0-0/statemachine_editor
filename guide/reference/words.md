@@ -8,8 +8,7 @@
 | Substate | One thing a subsystem can do, such as UP. A state chooses one for each subsystem |
 | Setpoint | The position, speed or power that a substate asks for |
 | Leader, follower | Two motors that do the same. The follower copies the leader |
-| Decision | A choice that robot code makes and that stays until it changes |
-| Request | A one-time "go" from robot code |
+| Decision | Marks a path that is taken only on purpose. On when the chosen target lies behind it |
 | NOT | Turns a trigger around: it waits until something is not true |
 | Waypoint | A point that an arrow passes through |
 | Copy | The same trigger in another place on the board |

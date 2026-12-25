@@ -1,26 +1,19 @@
 import { TRIGGER_TEMPLATES } from "./registry.js";
 
-// Links to deleted entities, substates and options, and to sensors that do not fit, are kept, so they can be
+// Links to deleted entities and substates, and to sensors that do not fit, are kept, so they can be
 // shown and fixed. Returns the text that describes each broken link, and the key of its field. `get` looks up an entity by ID.
-export function brokenLinks({ assignments = {}, params = {}, templateId, options, defaultOptionId }, get) {
+export function brokenLinks({ assignments = {}, params = {}, templateId }, get) {
     const broken = [];
     const report = (key, text) => broken.push({ key, text });
-    const isDeleted = (optionId, list) => optionId && !list?.some((option) => option.id === optionId);
     for (const [subsystemId, substateId] of Object.entries(assignments)) {
         const subsystem = get(subsystemId);
         if (subsystem?.kind !== "subsystem") report(subsystemId, "a deleted subsystem");
         else if (!subsystem.substates?.some((s) => s.id === substateId)) report(subsystemId, `a deleted substate of ${subsystem.name}`);
     }
-    for (const kind of ["sensor", "subsystem", "decision", "request"]) {
+    for (const kind of ["sensor", "subsystem", "decision"]) {
         const id = params[`${kind}Id`];
         if (id && get(id)?.kind !== kind) report(`${kind}Id`, `a deleted ${kind}`);
     }
-    // An option of a deleted decision is not reported on its own.
-    const decision = get(params.decisionId);
-    if ((!params.decisionId || decision?.kind === "decision") && isDeleted(params.optionId, decision?.options)) {
-        report("optionId", decision ? `a deleted option of ${decision.name}` : "a deleted option");
-    }
-    if (isDeleted(defaultOptionId, options)) report("defaultOptionId", "a deleted starting option");
     const sensor = get(params.sensorId);
     // Only a trigger has a sensor. Other items can hold any templateId, which is not checked.
     const types = sensor?.kind === "sensor" && TRIGGER_TEMPLATES[templateId]?.params?.find(([key]) => key === "sensorId")?.[4];

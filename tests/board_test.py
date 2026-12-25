@@ -33,7 +33,7 @@ WAYPOINT = [260, 300]
 def project(waypoints=(WAYPOINT,), **moved):
     at = {**START, **moved}
     return json.dumps({
-        "format": "monophonic-project", "version": 2,
+        "format": "monophonic-project", "version": 3,
         "items": [{"id": f"item-{n}", "kind": "state", "name": n * 3} for n in "AB"]
         + [{"id": f"item-{n}", "kind": "trigger", "name": n * 3, "source": "custom"} for n in "TU"],
         "nodes": [{"id": n, "itemId": f"item-{n}", "position": at[n], "notSide": None} for n in "ABTU"],
@@ -46,7 +46,7 @@ def large_project(count):
     """States and triggers in turn, each connected to the next."""
     nodes = [f"n{i}" for i in range(count)]
     return json.dumps({
-        "format": "monophonic-project", "version": 2,
+        "format": "monophonic-project", "version": 3,
         "items": [{"id": f"item-{n}", "kind": "trigger" if i % 2 else "state", "name": f"NAME {'W' * (i % 7)} {i}",
                    **({"source": "custom"} if i % 2 else {})} for i, n in enumerate(nodes)],
         "nodes": [{"id": n, "itemId": f"item-{n}", "position": [40 + i % 10 * 300, 40 + i // 10 * 180],

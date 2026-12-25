@@ -4,10 +4,12 @@ import { isPort } from "./devices.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
 import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.js";
 import { UNIT_BASES } from "../preview/pose.js";
+import { convertDecisions } from "./old-decisions.js";
 
 // Raise VERSION when the format changes in a way that older files need converting for.
 export const FORMAT = "monophonic-project";
-export const VERSION = 2;
+export const VERSION = 3;
+const OLDEST_VERSION = 2; // before it, files had no version
 const MAX_DEPTH = 100; // real projects have fewer than 10 levels; thousands overflow the stack later on
 
 const isText = (value) => typeof value === "string" && value !== "";
@@ -42,7 +44,7 @@ function upgradeSubstate(substate) {
 // The only kind that has each of these fields. The views do not expect null, or a field on another kind.
 const OWNERS = {
     assignments: "state", params: "trigger", substates: "subsystem", followers: "subsystem", config: "subsystem",
-    unitBasis: "subsystem", visualization: "subsystem", options: "decision", defaultOptionId: "decision", remember: "request",
+    unitBasis: "subsystem", visualization: "subsystem",
 };
 
 function upgrade(source) {
@@ -105,15 +107,10 @@ function checkState({ name, assignments = {} }) {
     check(assignments && typeof assignments === "object" && Object.values(assignments).every(isText), `assignments of ${name}`);
 }
 
-// An empty defaultOptionId is like an absent one.
-function checkDecision({ name, options = [], defaultOptionId }) {
-    check(Array.isArray(options), "lists");
-    check(options.every((option) => isText(option?.id) && isText(option.name)), "option");
-    check(defaultOptionId === undefined || typeof defaultOptionId === "string", `starting option of ${name}`);
-}
-
-function checkRequest({ name, remember }) {
-    check(remember === undefined || typeof remember === "boolean", `remember of ${name}`);
+// Only files from before format 3 have options.
+function checkOptions({ name, options = [] }) {
+    check(Array.isArray(options ?? []), "lists");
+    check((options ?? []).every((option) => isText(option?.id) && isText(option.name)), `option of ${name}`);
 }
 
 export function readJson(json) {
@@ -138,7 +135,7 @@ function checkVersion({ format, version }) {
     if (format === undefined && version === undefined) return;
     if (format !== FORMAT) throw new Error("It is not a Monophonic project.");
     if (Number.isFinite(version) && version > VERSION) throw new Error(`It was made by a newer version of this editor (format ${version}).`);
-    check(version === VERSION, `unknown format version ${JSON.stringify(version)}`);
+    check(Number.isInteger(version) && version >= OLDEST_VERSION, `unknown format version ${JSON.stringify(version)}`);
 }
 
 export function parseProject(json) {
@@ -153,17 +150,21 @@ export function parseProject(json) {
     graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
         ({ id: itemId, kind: type, name, symbol, description }));
 
-    check(Array.isArray(graph.items) && graph.items.every((e) => isText(e?.id) && isText(e.name) && KINDS.includes(e.kind)), "item");
+    const isOld = graph.version !== VERSION;
+    const kinds = isOld ? [...KINDS, "request"] : KINDS;
+    check(Array.isArray(graph.items) && graph.items.every((e) => isText(e?.id) && isText(e.name) && kinds.includes(e.kind)), "item");
+    if (isOld) {
+        graph.items.filter(({ kind }) => kind === "decision").forEach(checkOptions);
+        graph.items = convertDecisions(graph.items);
+    }
     const items = graph.items.map(upgrade);
     for (const e of items) {
         if (e.kind === "subsystem" || e.kind === "sensor") checkHardware(e);
         if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
         if (e.kind === "state") checkState(e);
-        if (e.kind === "decision") checkDecision(e);
-        if (e.kind === "request") checkRequest(e);
     }
 
-    const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? []), ...(e.options ?? [])]);
+    const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? [])]);
     check(unique([...items, ...nested].map((e) => e.id)), "duplicate item ID");
     check(unique(all.map((object) => object.id)), "duplicate object ID");
     check(unique(items.map((e) => `${e.kind}:${e.name}`)), "duplicate name");

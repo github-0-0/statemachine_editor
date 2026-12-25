@@ -31,4 +31,4 @@ The project is saved in this browser only. To keep a backup or use another compu
 ## What next?
 
 - Score on different levels: [One trigger in several paths](../guides/trigger-copies.md).
-- Let the driver choose, and use the same graph in auto: [Driver and auto choices](../guides/decisions-and-requests.md).
+- Take a path only on purpose, in teleop and in auto: [Decisions](../guides/decisions.md).

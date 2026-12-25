@@ -63,39 +63,20 @@ test("copying assignments leaves out broken links", () => {
     assert.deepEqual(copy(undefined, { gone: "x" }), {});
 });
 
-test("links to deleted decisions, options and requests are kept and reported", () => {
+test("links to deleted decisions are kept and reported", () => {
     const missing = (id) => missingReferences(store.get(id), store.get);
-    const isOption = (id, decisionId, optionId) =>
-        ({ id, kind: "trigger", name: id.toUpperCase(), source: "template", templateId: "decision_is", params: { decisionId, optionId } });
+    const waitsFor = (id, decisionId) =>
+        ({ id, kind: "trigger", name: id.toUpperCase(), source: "template", templateId: "decision", params: { decisionId } });
     store.replaceAll([
-        { id: "level", kind: "decision", name: "LEVEL", options: [{ id: "l3", name: "L3" }, { id: "l4", name: "L4" }], defaultOptionId: "l4" },
-        { id: "side", kind: "decision", name: "SIDE", options: [{ id: "left", name: "LEFT" }], defaultOptionId: "l3" },
-        { id: "empty", kind: "decision", name: "EMPTY" },
-        { id: "score", kind: "request", name: "SCORE" },
-        isOption("good", "level", "l4"), isOption("other", "level", "left"), isOption("none", "", ""), isOption("half", "level", ""),
-        isOption("loose", "", "l4"), isOption("bare", "empty", "l4"), isOption("wrong", "score", "l4"),
-        { id: "ask", kind: "trigger", name: "ASK", source: "template", templateId: "requested", params: { requestId: "score" } },
-        { id: "unset", kind: "trigger", name: "UNSET", source: "template", templateId: "requested", params: { requestId: "" } },
+        { id: "score", kind: "decision", name: "SCORE" }, waitsFor("good", "score"), waitsFor("unset", ""), waitsFor("wrong", "good"),
     ]);
-    for (const id of ["level", "empty", "score", "good", "none", "half", "ask", "unset"]) assert.deepEqual(missing(id), [], id);
-    assert.deepEqual(missing("side"), ["a deleted starting option"], "it belongs to another decision");
-    assert.deepEqual(missing("other"), ["a deleted option of LEVEL"]);
-    assert.deepEqual(missing("bare"), ["a deleted option of EMPTY"]);
-    assert.deepEqual(missing("loose"), ["a deleted option"]);
+    for (const id of ["score", "good", "unset"]) assert.deepEqual(missing(id), [], id);
     assert.deepEqual(missing("wrong"), ["a deleted decision"]);
-
-    store.update("level", { name: "TARGET LEVEL" });
-    store.editItem("level", "options", "l4", (option) => ({ ...option, name: "TOP" }));
-    assert.deepEqual([...missing("good"), ...missing("level")], [], "renaming keeps links");
-    store.editItem("level", "options", "l4", () => null);
-    assert.deepEqual(missing("good"), ["a deleted option of TARGET LEVEL"]);
-    assert.deepEqual(missing("level"), ["a deleted starting option"]);
-    assert.equal(store.get("level").defaultOptionId, "l4");
-    store.remove("level");
+    store.update("score", { name: "CONFIRM" });
+    assert.deepEqual(missing("good"), [], "renaming keeps links");
     store.remove("score");
     assert.deepEqual(missing("good"), ["a deleted decision"]);
-    assert.deepEqual(missing("ask"), ["a deleted request"]);
-    assert.deepEqual(store.get("good").params, { decisionId: "level", optionId: "l4" });
+    assert.deepEqual(store.get("good").params, { decisionId: "score" });
 });
 
 test("each kind has its own names", () => {
@@ -106,37 +87,48 @@ test("each kind has its own names", () => {
         assert.ok(!store.isNameTaken(kind, "SCORE", kind));
         assert.throws(() => store.add(kind, { name: "SCORE" }), /Name taken/);
     }
-    parseProject(project([{ id: "d", kind: "decision", name: "SCORE" }, { id: "r", kind: "request", name: "SCORE" }]));
     parseProject(project([{ id: "s", kind: "state", name: "SCORE" }, { id: "t", kind: "trigger", name: "SCORE" }]));
 });
 
-test("a request remembers early presses unless told otherwise", () => {
-    store.replaceAll([]);
-    store.add("request", { id: "new", name: "NEW" });
-    assert.equal(store.get("new").remember, true);
-    store.update("new", { remember: false });
-    store.update("new", { name: "RENAMED" });
-    assert.equal(store.get("new").remember, false);
-    const requests = [{}, { remember: null }, { remember: true }, { remember: false }]
-        .map((fields, i) => ({ id: `r${i}`, kind: "request", name: `R${i}`, ...fields }));
-    store.replaceAll(parseProject(project([...requests, { id: "d", kind: "decision", name: "D" }])).items);
-    assert.deepEqual(store.list("request").map((r) => r.remember), [true, true, true, false]);
-    assert.ok(!("remember" in store.get("d")));
+test("options and requests of older files become decisions", () => {
+    const trigger = (id, templateId, params) => ({ id, kind: "trigger", name: id.toUpperCase(), source: "template", templateId, params });
+    const load = (items) => parseProject(JSON.stringify({ ...JSON.parse(project(items)), format: "monophonic-project", version: 2 })).items;
+    const items = load([
+        { id: "level", kind: "decision", name: "LEVEL", options: [{ id: "l3", name: "L3" }, { id: "l4", name: "L4" }], defaultOptionId: "l3" },
+        { id: "empty", kind: "decision", name: "SCORE", options: [] },
+        { id: "score", kind: "request", name: "SCORE", remember: false },
+        trigger("chosen", "decision_is", { decisionId: "level", optionId: "l4" }),
+        trigger("open", "decision_is", { decisionId: "level", optionId: "" }),
+        trigger("gone", "decision_is", { decisionId: "level", optionId: "gone" }),
+        trigger("unset", "decision_is", { decisionId: "", optionId: "" }),
+        trigger("ask", "requested", { requestId: "score" }),
+        trigger("timer", "timer_elapsed", { durationSec: 1 }),
+    ]);
+    assert.deepEqual(items.slice(0, 4), [
+        { id: "l3", kind: "decision", name: "LEVEL L3" }, { id: "l4", kind: "decision", name: "LEVEL L4" },
+        { id: "empty", kind: "decision", name: "SCORE" }, { id: "score", kind: "decision", name: "SCORE 2" },
+    ]);
+    assert.deepEqual(items.slice(4, 9).map(({ templateId, params }) => [templateId, params]),
+        ["l4", "", "level", "", "score"].map((decisionId) => ["decision", { decisionId }]));
+    assert.deepEqual(items.at(-1).params, { durationSec: 1 });
+    store.replaceAll(items);
+    assert.deepEqual(findProblems().map(({ text }) => text), ["trigger GONE uses a deleted decision"]);
+    assert.deepEqual(load(items), items, "converting it again changes nothing");
+    for (const options of [5, "l3", {}]) assert.throws(() => load([{ id: "d", kind: "decision", name: "D", options }]), /lists/);
+    for (const option of [null, "l3", { id: "l3" }, { id: 3, name: "L3" }]) {
+        assert.throws(() => load([{ id: "d", kind: "decision", name: "D", options: [option] }]), /option of D/);
+    }
 });
 
-test("edits of decisions and requests are undone and redone one at a time", () => {
+test("edits of decisions are undone and redone one at a time", () => {
     store.replaceAll([]);
     const save = () => project(store.list());
     const history = createHistory({ serialize: save, restore: (json) => store.replaceAll(parseProject(json).items) });
     const steps = [
         () => store.add("decision", { id: "d", name: "LEVEL" }),
-        () => store.edit("d", ({ options = [] }) => ({ options: [...options, { id: "a", name: "L3" }] })),
-        () => store.update("d", { defaultOptionId: "a" }),
-        () => store.editItem("d", "options", "a", (option) => ({ ...option, name: "L4" })),
-        () => store.editItem("d", "options", "a", () => null),
-        () => store.update("d", { defaultOptionId: undefined }),
-        () => store.add("request", { id: "r", name: "SCORE" }),
-        () => store.update("r", { remember: false }),
+        () => store.add("trigger", { id: "t", name: "GO", source: "template", templateId: "decision", params: { decisionId: "" } }),
+        () => store.update("t", { params: { decisionId: "d" } }),
+        () => store.update("d", { name: "SCORE" }),
         () => store.remove("d"),
     ];
     const seen = [save()];
@@ -335,7 +327,6 @@ test("each problem says which field of which entity to open", () => {
         device("beam", "DIO_DIGITAL_INPUT", 4), device("limit", "DIO_DIGITAL_INPUT", 4),
         { id: "score", kind: "state", name: "SCORE", assignments: { arm: "gone", old: "x" } },
         { id: "seen", kind: "trigger", name: "SCORE", templateId: "beam_break", params: { sensorId: "gone" } },
-        { id: "level", kind: "decision", name: "LEVEL", defaultOptionId: "gone" },
     ]);
     assert.deepEqual(findProblems().map(({ text, entityId, path }) => [text, entityId, ...path]), [
         ["Duplicate CAN ID 2 on rio: F, LIFT", "arm", "f", "port"],
@@ -344,7 +335,6 @@ test("each problem says which field of which entity to open", () => {
         ["state SCORE uses a deleted substate of ARM", "score", "arm"],
         ["state SCORE uses a deleted subsystem", "score", "old"],
         ["trigger SCORE uses a deleted sensor", "seen", "sensorId"],
-        ["decision LEVEL uses a deleted starting option", "level", "defaultOptionId"],
     ]);
     store.replaceAll([]);
     assert.deepEqual(findProblems(), []);
@@ -471,8 +461,8 @@ test("switching templates keeps only parameters with the same meaning", () => {
 test("projects have a checked format and version", () => {
     const load = (fields) => parseProject(JSON.stringify({ ...fields, items: [], nodes: [], arrows: [], notBlocks: [] }));
     load({});
-    load({ format: "monophonic-project", version: 2 });
-    assert.throws(() => load({ format: "monophonic-project", version: 3 }), /newer version/);
+    for (const version of [2, 3]) load({ format: "monophonic-project", version });
+    assert.throws(() => load({ format: "monophonic-project", version: 4 }), /newer version/);
     assert.throws(() => load({ format: "monophonic-project", version: 1 }), /unknown format version/);
     assert.throws(() => load({ format: "monophonic-project" }), /unknown format version/);
     assert.throws(() => load({ format: "other", version: 2 }), /not a Monophonic project/);
@@ -910,7 +900,7 @@ test("the TalonFX config stores only what differs from the default", () => {
 
 // One project with every kind of entry, for the tables below. Each row changes a fresh copy.
 const goodProject = () => ({
-    format: "monophonic-project", version: 2,
+    format: "monophonic-project", version: 3,
     items: [
         { id: "idle", kind: "state", name: "IDLE", assignments: { arm: "up" } },
         { id: "go", kind: "state", name: "GO" },
@@ -922,16 +912,14 @@ const goodProject = () => ({
             substates: [{ id: "up", name: "UP", source: "template", templateId: "talonfx.voltage", params: { setpoint: 6, enableFOC: true } }],
         },
         { ...sensor },
-        { id: "level", kind: "decision", name: "TARGET LEVEL", options: [{ id: "l3", name: "L3" }, { id: "l4", name: "L4" }], defaultOptionId: "l3" },
-        { id: "score", kind: "request", name: "CONFIRM SCORE", remember: false },
-        { id: "isL4", kind: "trigger", name: "IS L4", source: "template", templateId: "decision_is", params: { decisionId: "level", optionId: "l4" } },
-        { id: "confirm", kind: "trigger", name: "CONFIRM", source: "template", templateId: "requested", params: { requestId: "score" } },
+        { id: "score", kind: "decision", name: "SCORE" },
+        { id: "confirm", kind: "trigger", name: "CONFIRM", source: "template", templateId: "decision", params: { decisionId: "score" } },
     ],
     nodes: ["idle", "go", "wait", "code"].map((itemId, i) => ({ id: `node-${i}`, itemId, position: [100 * i, 100], notSide: null })),
     arrows: [{ id: "arrow-1", startNodeId: "node-0", endNodeId: "node-2", waypoints: [[40, 60]] }],
     notBlocks: [{ id: "not-1", position: [20, 20] }],
 });
-const [IDLE, GO, WAIT, CODE, ARM, BEAM, LEVEL, SCORE, IS_L4, CONFIRM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const [IDLE, GO, WAIT, CODE, ARM, BEAM, SCORE, CONFIRM] = [0, 1, 2, 3, 4, 5, 6, 7];
 const parseChanged = (change) => {
     const graph = goodProject();
     return parseProject(JSON.stringify(change(graph) ?? graph));
@@ -948,13 +936,13 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: missing lists", () => 5],
         ["Invalid project: missing lists", (p) => { delete p.arrows; }],
         ["It is not a Monophonic project.", (p) => { p.format = trap; }],
-        ["It was made by a newer version of this editor (format 3).", (p) => { p.version = 3; }],
+        ["It was made by a newer version of this editor (format 4).", (p) => { p.version = 4; }],
         ['Invalid project: unknown format version "2"', (p) => { p.version = "2"; }],
         ["Invalid project: unknown format version [2]", (p) => { p.version = [2]; }],
         ['Invalid project: unknown format version {"toString":1,"valueOf":1}', (p) => { p.version = trap; }],
         ["Invalid project: item", (p) => { p.items[IDLE] = null; }],
         ["Invalid project: item", item(IDLE, { name: "" })],
-        ["Invalid project: item", item(IDLE, { kind: "robot" })],
+        ...["robot", "request"].map((kind) => ["Invalid project: item", item(IDLE, { kind })]),
         ["Invalid project: item", (p) => { delete p.items; }], // these nodes have no names
         ["Invalid project: object ID", (p) => { delete p.items; p.nodes = [null]; }],
         ["Invalid project: object ID", (p) => { p.nodes[0] = null; }],
@@ -1002,23 +990,11 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: 3D setup of ARM", item(ARM, { visualization: { axis: "w" } })],
         ["Invalid project: 3D setup of ARM", item(ARM, { visualization: "" })],
         ["Invalid project: address of BEAM", item(BEAM, { canBus: null })],
-        ...["level", "score"].map((itemId) => ["Invalid project: node", (p) => { p.nodes[1].itemId = itemId; }]),
-        ...[5, "l3", {}, trap].map((options) => ["Invalid project: lists", item(LEVEL, { options })]),
-        ...[null, "l3", [], {}, { id: "l3" }, { name: "L3" }, { id: "", name: "L3" }, { id: "l3", name: "" }, { id: 3, name: "L3" },
-            { id: "l3", name: trap }].map((option) => ["Invalid project: option", item(LEVEL, { options: [option] })]),
-        ...[5, false, ["l3"], trap].map((defaultOptionId) =>
-            ["Invalid project: starting option of TARGET LEVEL", item(LEVEL, { defaultOptionId })]),
-        ...[0, 1, "true", "", [], trap].map((remember) => ["Invalid project: remember of CONFIRM SCORE", item(SCORE, { remember })]),
-        ...["l4", "up", "f", "idle", "level"].map((id) =>
-            ["Invalid project: duplicate item ID", item(LEVEL, { options: [{ id: "l4", name: "L4" }, { id, name: "L3" }] })]),
-        ["Invalid project: duplicate name", (p) => { p.items.push({ id: "level2", kind: "decision", name: "TARGET LEVEL" }); }],
-        ["Invalid project: duplicate name", (p) => { p.items.push({ id: "score2", kind: "request", name: "CONFIRM SCORE" }); }],
-        ...[null, 5, ["level"], trap, undefined].flatMap((id) => [
-            ["Invalid project: parameter decisionId of IS L4", item(IS_L4, { params: { decisionId: id, optionId: "l4" } })],
-            ["Invalid project: parameter optionId of IS L4", item(IS_L4, { params: { decisionId: "level", optionId: id } })],
-            ["Invalid project: parameter requestId of CONFIRM", item(CONFIRM, { params: { requestId: id } })],
-        ]),
-        ["Invalid project: unknown parameter optionId of CONFIRM", item(CONFIRM, { params: { requestId: "score", optionId: "l4" } })],
+        ["Invalid project: node", (p) => { p.nodes[1].itemId = "score"; }],
+        ["Invalid project: duplicate name", (p) => { p.items.push({ id: "score2", kind: "decision", name: "SCORE" }); }],
+        ...[null, 5, ["score"], trap, undefined].map((id) =>
+            ["Invalid project: parameter decisionId of CONFIRM", item(CONFIRM, { params: { decisionId: id } })]),
+        ["Invalid project: unknown parameter optionId of CONFIRM", item(CONFIRM, { params: { decisionId: "score", optionId: "l4" } })],
     ];
     for (const [message, change] of rows) assert.throws(() => parseChanged(change), { message }, `${message}: ${change}`);
 });
@@ -1037,17 +1013,8 @@ test("oddities that do no harm load, and become something the editor can show", 
         ...UNIT_BASES.map((unit) => [ARM, "unitBasis", unit, unit]), [ARM, "unitBasis", undefined, undefined],
         ...["text", true, 7, [], [1]].map((value) => [ARM, "visualization", value, undefined]),
         [ARM, "visualization", {}, {}],
-        ...["options", "defaultOptionId", "remember"].flatMap((field) => [null, 5, trap].flatMap((value) =>
-            [IDLE, CODE, ARM, BEAM].map((index) => [index, field, value, undefined]))),
-        [LEVEL, "options", null, undefined], [LEVEL, "options", undefined, undefined], [LEVEL, "options", [], []],
-        [LEVEL, "options", [{ id: "a", name: "SAME" }, { id: "b", name: "SAME" }], [{ id: "a", name: "SAME" }, { id: "b", name: "SAME" }]],
-        [LEVEL, "defaultOptionId", null, undefined], [LEVEL, "defaultOptionId", "", ""], [LEVEL, "defaultOptionId", "gone", "gone"],
-        [LEVEL, "remember", 5, undefined], [LEVEL, "params", 5, undefined], [LEVEL, "substates", [null], undefined],
-        [SCORE, "remember", null, undefined], [SCORE, "remember", true, true], [SCORE, "options", [null], undefined],
-        [SCORE, "defaultOptionId", 5, undefined], [SCORE, "assignments", 5, undefined],
-        [IS_L4, "params", { decisionId: "", optionId: "" }, { decisionId: "", optionId: "" }],
-        [IS_L4, "params", { decisionId: "score", optionId: "gone" }, { decisionId: "score", optionId: "gone" }],
-        [CONFIRM, "params", { requestId: "level" }, { requestId: "level" }],
+        [SCORE, "params", 5, undefined], [SCORE, "substates", [null], undefined], [SCORE, "assignments", 5, undefined],
+        [CONFIRM, "params", { decisionId: "" }, { decisionId: "" }], [CONFIRM, "params", { decisionId: "gone" }, { decisionId: "gone" }],
     ];
     for (const [index, field, value, expected] of rows) {
         const { items } = parseChanged((p) => { p.items[index][field] = value; });
@@ -1063,9 +1030,9 @@ test("oddities that do no harm load, and become something the editor can show", 
     assert.deepEqual(items[ARM].substates, [neutral]);
 });
 
-test("projects without decisions and requests load and save unchanged", () => {
-    const old = goodProject();
-    old.items = old.items.slice(0, LEVEL);
+test("projects without decisions load and save unchanged", () => {
+    const old = { ...goodProject(), version: 2 };
+    old.items = old.items.slice(0, SCORE);
     store.replaceAll(parseProject(JSON.stringify(old)).items);
     const saved = JSON.stringify(store.list());
     const withType = (item) => (["state", "trigger"].includes(item.kind) ? { ...item, type: item.kind } : item);

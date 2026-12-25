@@ -798,30 +798,20 @@ def names_in_use():
             pane(f"text={add}").click()
         assert sorted(added()) == [f"{default} {n}" for n in (1, 2, 3)], f"default names: {added()}"
 
-    start(INPUTS)
+    start(DECISIONS)
     tab("hardware")
-    open_hardware("LEVEL")
     before = snapshot()
-    name = row("l3", ".hw-name-input")
-    enter(name, "l4")
-    banner('"L4" already exists')
-    assert snapshot() == before and name.input_value() == "L3", "an option name was accepted twice"
-    enter(name, "left")
-    assert item("LEVEL")["options"][0]["name"] == "LEFT", "an option name of another decision is taken"
-    page.click("#closeBannerBtn") if page.is_visible("#statusBanner") else None
-    for kind, name in (("decision", "side"), ("request", "score")):
-        before = snapshot()
-        add_input(kind, name)
-        banner(f'"{name.upper()}" already exists')
-        page.click("#closeBannerBtn")
-        assert snapshot() == before, f"a {kind} name was accepted twice"
+    add_decision("score")
+    banner('"SCORE" already exists')
+    page.click("#closeBannerBtn")
+    assert snapshot() == before, "a decision name was accepted twice"
 
 
 def default_hardware_names():
     start()
     tab("hardware")
     adders = {"Subsystem": lambda: page.click("#hwAddSubsystemBtn"), "Sensor": lambda: page.click("#hwAddSensorBtn"),
-              "Decision": lambda: add_input("decision"), "Request": lambda: add_input("request")}
+              "Decision": lambda: add_decision()}
     for kind, add in adders.items():
         first = f"{kind.upper()} 1"
         for _ in range(2):
@@ -1031,10 +1021,7 @@ def old_errors():
         "a NOT block": ("fsm", lambda: page.click("#spawnNotBtn")), "a renamed state": ("fsm", rename("#statesList")),
         "a subsystem": ("hardware", lambda: page.click("#hwAddSubsystemBtn")), "a follower": ("hardware", lambda: page.click("text=+ Add follower")),
         "a substate": ("hardware", lambda: page.click("text=+ Add substate")), "a renamed substate": ("hardware", rename_substate),
-        "a decision": ("hardware", lambda: add_input("decision")), "a request": ("hardware", lambda: add_input("request")),
-        "an option": ("hardware", lambda: (open_hardware("LEVEL"), page.click("text=+ Add option"))),
-        "a renamed option": ("hardware", lambda: (open_hardware("LEVEL"), rename_substate())),
-        "a renamed decision": ("hardware", rename("#hwInputsList")),
+        "a decision": ("hardware", lambda: add_decision()), "a renamed decision": ("hardware", rename("#hwDecisionsList")),
         "a renamed project": ("saves", lambda: rename_card("robot", "renamed")),
         "a duplicated project": ("saves", lambda: card("robot").locator("text=Duplicate").click()),
         "a state put back on the board": ("fsm", lambda: page.click("#statesList button[title='Add to board']")),
@@ -1042,7 +1029,7 @@ def old_errors():
     message = lambda: page.is_visible("#statusBanner")
     for name, (view, action) in actions.items():
         start(project(("IDLE", "state", 100, 100), items=[SUBSYSTEM, {"id": "spare", "kind": "state", "name": "SPARE"},
-            {"id": "level", "kind": "decision", "name": "LEVEL", "options": [{"id": "l3", "name": "L3"}]}]))
+            {"id": "score", "kind": "decision", "name": "SCORE"}]))
         save_as("robot")
         tab("fsm")
         add_state("idle")
@@ -1072,15 +1059,12 @@ def old_errors():
     banner("already exists")
 
 
-# Decisions and requests.
-INPUTS = json.loads(project(("AT", "trigger", 100, 100), ("ASK", "trigger", 500, 100), items=[
+DECISIONS = json.loads(project(("WANT", "trigger", 100, 100), ("ASK", "trigger", 500, 100), items=[
     SUBSYSTEM, {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 3, "deviceType": "DIO_DIGITAL_INPUT"},
-    {"id": "level", "kind": "decision", "name": "LEVEL", "options": [{"id": "l3", "name": "L3"}, {"id": "l4", "name": "L4"}], "defaultOptionId": "l3"},
-    {"id": "side", "kind": "decision", "name": "SIDE", "options": [{"id": "left", "name": "LEFT"}]},
-    {"id": "score", "kind": "request", "name": "SCORE", "remember": True}]))
-INPUTS["items"][0].update(templateId="decision_is", params={"decisionId": "level", "optionId": "l4"})
-INPUTS["items"][1].update(templateId="requested", params={"requestId": "score"})
-INPUTS = json.dumps(INPUTS)
+    {"id": "level", "kind": "decision", "name": "WANT L4"}, {"id": "score", "kind": "decision", "name": "SCORE"}]))
+for trigger, decision in zip(DECISIONS["items"], ("level", "score")):
+    trigger.update(templateId="decision", params={"decisionId": decision})
+DECISIONS = json.dumps(DECISIONS)
 
 
 def one_step(action):
@@ -1095,10 +1079,9 @@ def one_step(action):
     assert snapshot() == after, "redo did not restore it"
 
 
-def add_input(kind, name=""):
-    page.select_option("#hwInputTypeSelect", kind)
-    page.fill("#hwNewInputName", name)
-    page.click("#hwAddInputBtn")
+def add_decision(name=""):
+    page.fill("#hwNewDecisionName", name)
+    page.click("#hwAddDecisionBtn")
 
 
 def open_hardware(name):
@@ -1122,24 +1105,13 @@ def shown(dropdown):
     return dropdown.evaluate("el => el.selectedOptions[0]?.text")
 
 
-starting = lambda: pane("label:has-text('Starting option') select")
-remembers = lambda: pane("label:has-text('Remember early press') input")
-
-
 def one_confirm_for_two_paths():
-    """The L3 and L4 paths check one decision and wait for one request, made through the interface, saved and loaded."""
+    """The L3 and L4 paths wait for decisions of their own and for a shared one, made through the interface, saved and loaded."""
     start()
     tab("hardware")
-    one_step(lambda: add_input("decision", "target level"))
-    assert pane("h3").all_text_contents() == ["TARGET LEVEL"], "a new decision is not opened"
-    assert not item("TARGET LEVEL").get("options") and shown(starting()) == "None", "a new decision has options"
-    for name in ("l3", "l4"):
-        one_step(lambda: pane("text=+ Add option").click())
-        one_step(lambda: enter(pane(".hw-name-input").last, name))
-    one_step(lambda: starting().select_option(label="L3"))
-    one_step(lambda: add_input("request", "confirm score"))
-    assert pane("h3").all_text_contents() == ["CONFIRM SCORE"] and remembers().is_checked(), "a new request forgets early presses"
-    assert not {"port", "deviceType"} & {*item("TARGET LEVEL"), *item("CONFIRM SCORE")}, "they have a port"
+    for name in ("want l3", "want l4", "confirm"):
+        one_step(lambda: add_decision(name))
+        assert pane("h3").all_text_contents() == [name.upper()], "a new decision is not opened"
 
     def place(name, x, y):
         box = node(name).bounding_box()
@@ -1149,26 +1121,22 @@ def one_confirm_for_two_paths():
     add_state("ready")
     place("READY", 600, 150)
     paths = (("L3", 380), ("L4", 800))
+    page.select_option("#triggerTemplateSelect", "decision")
     for level, x in paths:
-        for name, template, y in ((f"WANT {level}", "decision_is", 300), (f"CONFIRM {level}", "requested", 450)):
-            page.select_option("#triggerTemplateSelect", template)
+        for name, y in ((f"IS {level}", 300), (f"CONFIRM {level}", 450)):
             page.fill("#triggerTemplateName", name)
             page.click("#spawnTriggerTemplateBtn")
             place(name, x, y)
         add_state(f"score {level}")
         place(f"SCORE {level}", x, 600)
     for level, _ in paths:
+        for trigger, decision in ((f"IS {level}", f"WANT {level}"), (f"CONFIRM {level}", "CONFIRM")):
+            page.keyboard.press("Escape")
+            node(trigger).click()
+            assert offered(param("decisionId")) == ["Choose…", "WANT L3", "WANT L4", "CONFIRM"], offered(param("decisionId"))
+            one_step(lambda: param("decisionId").select_option(label=decision))
         page.keyboard.press("Escape")
-        node(f"WANT {level}").click()
-        assert offered(param("optionId")) == ["Choose…"], "options are offered before a decision is chosen"
-        one_step(lambda: param("decisionId").select_option(label="TARGET LEVEL"))
-        assert offered(param("optionId")) == ["Choose…", "L3", "L4"], offered(param("optionId"))
-        one_step(lambda: param("optionId").select_option(label=level))
-        page.keyboard.press("Escape")
-        node(f"CONFIRM {level}").click()
-        assert offered(param("requestId")) == ["Choose…", "CONFIRM SCORE"], offered(param("requestId"))
-        one_step(lambda: param("requestId").select_option(label="CONFIRM SCORE"))
-        chain = ("READY", f"WANT {level}", f"CONFIRM {level}", f"SCORE {level}")
+        chain = ("READY", f"IS {level}", f"CONFIRM {level}", f"SCORE {level}")
         node(chain[0]).locator(".connect-handle").click()
         for name in chain[1:]:
             one_step(lambda: node(name).click()) if name == chain[-1] else node(name).click()
@@ -1180,19 +1148,16 @@ def one_confirm_for_two_paths():
         name = lambda node_id: entities[nodes[node_id]["itemId"]]["name"]
         arrows = {(name(arrow["startNodeId"]), name(arrow["endNodeId"])) for arrow in stored["arrows"]}
         assert arrows == {pair for level, _ in paths for pair in (
-            ("READY", f"WANT {level}"), (f"WANT {level}", f"CONFIRM {level}"), (f"CONFIRM {level}", f"SCORE {level}"))}, arrows
-        decision, request = item("TARGET LEVEL"), item("CONFIRM SCORE")
-        ids = {option["name"]: option["id"] for option in decision["options"]}
-        assert [*ids] == ["L3", "L4"] and decision["defaultOptionId"] == ids["L3"] and request["remember"] is True, "wrong hardware"
+            ("READY", f"IS {level}"), (f"IS {level}", f"CONFIRM {level}"), (f"CONFIRM {level}", f"SCORE {level}"))}, arrows
         for level, _ in paths:
-            assert item(f"WANT {level}")["params"] == {"decisionId": decision["id"], "optionId": ids[level]}, f"wrong option for {level}"
-            assert item(f"CONFIRM {level}")["params"] == {"requestId": request["id"]}, f"wrong request for {level}"
+            assert item(f"IS {level}")["params"] == {"decisionId": item(f"WANT {level}")["id"]}, f"wrong decision for {level}"
+            assert item(f"CONFIRM {level}")["params"] == {"decisionId": item("CONFIRM")["id"]}, f"wrong confirm for {level}"
         assert not page.locator(".missing-link").count() and not page.text_content("#hwConflictBar"), "there is a warning"
 
     check_all()
     save_as("robot")
     counts = lambda: card("robot").locator("small").text_content()
-    assert counts().endswith("0 sensors · 1 decisions · 1 requests"), counts()
+    assert counts().endswith("0 sensors · 3 decisions"), counts()
     before = snapshot()
     page.reload()
     page.wait_for_selector("#inspectorContent p")
@@ -1202,101 +1167,48 @@ def one_confirm_for_two_paths():
     assert snapshot() == before, "saving and loading changed the project"
     check_all()
     tab("hardware")
-    for name, users in (("TARGET LEVEL", "WANT L3, WANT L4"), ("CONFIRM SCORE", "CONFIRM L3, CONFIRM L4")):
-        open_hardware(name)
-        text = pane(".hw-column").text_content()
-        assert users in text and "Robot code sets this" in text, f"{name} is described as {text}"
+    open_hardware("CONFIRM")
+    text = pane(".hw-column").text_content()
+    assert "CONFIRM L3, CONFIRM L4" in text and "Turns on when" in text, f"it is described as {text}"
 
 
-def edits_of_inputs():
-    start(INPUTS)
-    tab("hardware")
-    rows = page.locator("#hwInputsList .hw-list-item")
-    texts = [" ".join(row.text_content().replace("✎", " ").split()) for row in rows.all()]
-    assert [text.replace(" ×", "").upper() for text in texts] == ["LEVELDECISION", "SIDEDECISION", "SCOREREQUEST"], f"the list shows {texts}"
-    assert not rows.locator(".add-to-board").count(), "they can be added to the board"
-    open_hardware("LEVEL")
-    one_step(lambda: enter(row("l4", ".hw-name-input"), "top"))
-    one_step(lambda: starting().select_option(label="TOP"))
-    one_step(lambda: starting().select_option(label="None"))
-    assert not item("LEVEL").get("defaultOptionId"), "None is not stored as none"
-    one_step(lambda: row("l3", "button").click())
-    open_hardware("SCORE")
-    one_step(lambda: remembers().click())
-    assert item("SCORE")["remember"] is False, "unchecking it is not stored"
-
-    def rename():
-        page.click("[data-key=score] button[title=Rename]")
-        page.keyboard.type("level")  # a decision's name is free for a request
-        page.keyboard.press("Enter")
-
-    one_step(rename)
-    one_step(lambda: page.click("[data-key=side] button[title=Delete]"))
-    assert item("SIDE") is None, "the wrong row was deleted"
-
-    tab("fsm")
-    node("ASK").click()
-    one_step(lambda: param("requestId").select_option(""))
-    tab("hardware")
-    assert "No trigger uses" in pane(".hw-column").text_content(), "it does not say that no trigger uses it"
-
-
-def change_decision():
-    """The option belongs to the decision, so another decision clears it in the same undo step."""
-    start(INPUTS)
-    node("AT").click()
+def edits_of_decisions():
+    """Deleting a decision that a trigger uses keeps the link, with a warning."""
+    start(DECISIONS)
+    node("WANT").click()
     before = snapshot()
     param("decisionId").select_option("level")
     assert snapshot() == before and page.is_disabled("#undoBtn"), "choosing the same decision changed something"
-    one_step(lambda: param("decisionId").select_option("side"))
-    assert item("AT")["params"] == {"decisionId": "side", "optionId": ""}, item("AT")["params"]
-    assert offered(param("optionId")) == ["Choose…", "LEFT"] and shown(param("optionId")) == "Choose…", "the old option is still shown"
-    param("optionId").select_option("left")
     one_step(lambda: param("decisionId").select_option(""))
-    assert item("AT")["params"] == {"decisionId": "", "optionId": ""}, item("AT")["params"]
-    assert offered(param("optionId")) == ["Choose…"], "options are offered without a decision"
-    for _ in range(3):
-        page.click("#undoBtn")
-    assert snapshot() == before and shown(param("optionId")) == "L4", "undo does not bring the option back"
-
-
-def deleted_inputs():
-    """Links to a deleted decision, option or request stay, with a warning."""
-    def warnings(area):
-        return page.locator(f"{area} .missing-link").evaluate_all("list => list.map((el) => el.title)")
-
-    problems = lambda: page.locator("#hwConflictBar button").all_text_contents()
-    start(INPUTS)
     tab("hardware")
-    open_hardware("LEVEL")
-    for key in ("l3", "l4"):
-        one_step(lambda: row(key, "button").click())
-    assert shown(starting()) == "⚠ Deleted option" and item("LEVEL")["defaultOptionId"] == "l3", "the starting option was changed"
-    assert warnings("#hwInputsList") == ["Uses a deleted starting option"], warnings("#hwInputsList")
-    assert problems() == ["trigger AT uses a deleted option of LEVEL", "decision LEVEL uses a deleted starting option"], problems()
+    rows = page.locator("#hwDecisionsList .hw-list-item")
+    assert rows.locator(".hw-item-name").all_text_contents() == ["WANT L4", "SCORE"], "the list is wrong"
+    assert not rows.locator(".add-to-board").count(), "they can be added to the board"
+    open_hardware("WANT L4")
+    assert "No trigger uses" in pane(".hw-column").text_content(), "it does not say that no trigger uses it"
+
+    def rename():
+        page.click("[data-key=score] button[title=Rename]")
+        page.keyboard.type("confirm")
+        page.keyboard.press("Enter")
+
+    one_step(rename)
+    assert item("CONFIRM")["id"] == "score", "the wrong row was renamed"
+    one_step(lambda: page.click("[data-key=score] button[title=Delete]"))
+    assert page.locator("#hwConflictBar button").all_text_contents() == ["trigger ASK uses a deleted decision"], "no problem is shown"
     tab("fsm")
-    node("AT").click()
-    assert (shown(param("decisionId")), shown(param("optionId"))) == ("LEVEL", "⚠ Deleted option"), "the deleted option is not shown"
-    tab("hardware")
-    for key in ("level", "score"):
-        one_step(lambda: page.click(f"[data-key={key}] button[title=Delete]"))
-    assert problems() == ["trigger AT uses a deleted decision", "trigger ASK uses a deleted request"], problems()
-    assert warnings("#triggersList") == ["Uses a deleted decision", "Uses a deleted request"], warnings("#triggersList")
-    tab("fsm")
-    assert (shown(param("decisionId")), shown(param("optionId"))) == ("⚠ Deleted decision", "⚠ Deleted option"), "the deleted decision is not shown"
     page.keyboard.press("Escape")
     node("ASK").click()
-    assert shown(param("requestId")) == "⚠ Deleted request", "the deleted request is not shown"
-    assert item("AT")["params"] == {"decisionId": "level", "optionId": "l4"} and item("ASK")["params"] == {"requestId": "score"}, "a link was changed"
+    assert shown(param("decisionId")) == "⚠ Deleted decision" and item("ASK")["params"] == {"decisionId": "score"}, "the link was changed"
 
 
-def four_kinds_of_hardware():
+def kinds_of_hardware():
     """Every kind opens its own editor. Only a subsystem has a preview."""
-    start(INPUTS)
+    start(DECISIONS)
     tab("hardware")
     assert pane("h3").first.text_content() == "ARM motors", "a subsystem is not opened first"
     before = snapshot()
-    kinds = {"ARM": "+ Add substate", "BEAM": "DIO port", "LEVEL": "+ Add option", "SCORE": "Remember early press"}
+    kinds = {"ARM": "+ Add substate", "BEAM": "DIO port", "SCORE": "Turns on when"}
     for first in kinds:
         for name in kinds:
             for opened in (first, name):
@@ -1306,33 +1218,16 @@ def four_kinds_of_hardware():
                 assert page.locator(".hw-list-item.active").get_attribute("data-key") == item(opened)["id"], f"{opened} is not marked"
                 assert pane(".preview-panel").count() == (opened == "ARM"), f"wrong preview for {opened}"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "selecting changed the project"
-    page.locator("[data-key=side] .hw-item-name").press("Enter")
-    assert pane("h3").all_text_contents() == ["SIDE"], "Enter does not open a decision"
+    page.locator("[data-key=level] .hw-item-name").press("Enter")
+    assert pane("h3").all_text_contents() == ["WANT L4"], "Enter does not open a decision"
 
-    # The first subsystem or sensor is open at the start, or else the first decision or request.
-    entries = json.loads(INPUTS)["items"]
-    for kinds_left, title in ((("request", "decision", "sensor"), "BEAM"), (("request", "decision"), "LEVEL")):
+    # The first subsystem or sensor is open at the start, or else the first decision.
+    entries = json.loads(DECISIONS)["items"]
+    for kinds_left, title in ((("decision", "sensor"), "BEAM"), (("decision",), "WANT L4")):
         entries = [entry for entry in reversed(entries) if entry["kind"] in kinds_left]
         start(project(items=entries))
         tab("hardware")
         assert pane("h3").all_text_contents() == [title] and not pane(".preview-panel").count(), f"{title} is not open"
-
-
-def focus_while_adding_options():
-    start()
-    tab("hardware")
-    add_input("decision")
-    pane("text=+ Add option").focus()
-    for count in range(1, 5):
-        page.keyboard.press("Enter")
-        added = [option["name"] for option in item("DECISION 1")["options"]]
-        assert added == [f"OPTION {n}" for n in range(1, count + 1)], added
-        assert page.evaluate("document.activeElement.textContent") == "+ Add option", f"after {count} options the focus is on '{focused()}'"
-    type_unfinished(pane(".hw-name-input").first, "left")
-    page.keyboard.press("Tab")
-    assert page.evaluate("document.activeElement.ariaLabel") == "Delete LEFT", f"after a rename the focus is on '{focused()}'"
-    page.keyboard.press("Enter")
-    assert page.evaluate("document.activeElement.ariaLabel") == "Delete OPTION 2", "a delete lost the focus"
 
 
 def enter_adds():
@@ -1381,7 +1276,7 @@ def enter_adds():
     assert page.input_value("#customTriggerName") == "slow", "the next name cannot be typed"
 
     tab("hardware")
-    for name, field in (("ARM", "#hwNewSubsystemName"), ("BEAM", "#hwNewSensorName"), ("LEVEL", "#hwNewInputName")):
+    for name, field in (("ARM", "#hwNewSubsystemName"), ("BEAM", "#hwNewSensorName"), ("SCORE", "#hwNewDecisionName")):
         page.fill(field, name)
         page.press(field, "Enter")
         assert item(name) and page.input_value(field) == "", f"Enter does not add {name}"
@@ -1633,13 +1528,12 @@ def go_to_problems():
                                             "params": {"sensorId": sensor_id, "inverted": False}}
     robot = json.loads(project(("IDLE", "state", 100, 100), ("SCORE", "state", 2600, 3000), items=[
         {**SUBSYSTEM, "followers": [{"id": "f", "name": "F1", "port": 1, "canBus": "canivore", "motorAlignment": "Aligned"}]},
-        {"id": "level", "kind": "decision", "name": "LEVEL", "options": [], "defaultOptionId": "gone"},
         trigger("seen", "SCORE", "gone"), trigger("spare", "SPARE", "gone")]))
     robot["items"][1]["assignments"] = {"arm": "s1", "old": "x"}
     robot["nodes"] += [{"id": f"copy-{x}", "itemId": "seen", "position": [x, 1500], "notSide": None} for x in (100, 2000)]
     start(json.dumps(robot))
     before = snapshot()
-    opener = page.get_by_role("button", name="⚠ 5 problems")
+    opener = page.get_by_role("button", name="⚠ 4 problems")
     focused = lambda: page.evaluate("document.activeElement.closest('[data-key]:not(button)')?.dataset.key ?? document.activeElement.id")
     is_open = lambda: opener.get_attribute("aria-expanded") == "true" and page.is_visible("#problemsList")
     selected = lambda: page.locator("#board .node.selected")
@@ -1671,8 +1565,6 @@ def go_to_problems():
     assert focused() == "spare" and page.locator("#triggersList [data-key=spare]").is_visible(), f"a trigger off the board: focus on {focused()}"
     go("F1 is on canivore")
     assert focused() == "canBus" and page.is_visible("#hwDetailPane"), f"a follower: focus on {focused()}"
-    go("decision LEVEL", "#hwConflictBar")
-    assert focused() == "defaultOptionId", f"a decision: focus on {focused()}"
     go("trigger SCORE", "#hwConflictBar")
     assert focused() == "sensorId" and page.is_visible("#board"), f"from the Hardware tab: focus on {focused()}"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "going to a problem changed the project"
@@ -1737,11 +1629,8 @@ run([
     ("tolerance unit", tolerance_unit),
     ("old errors", old_errors),
     ("one confirm for two paths", one_confirm_for_two_paths),
-    ("edits of decisions and requests", edits_of_inputs),
-    ("change the decision", change_decision),
-    ("deleted decisions and requests", deleted_inputs),
-    ("four kinds of hardware", four_kinds_of_hardware),
-    ("focus while adding options", focus_while_adding_options),
+    ("edits of decisions", edits_of_decisions),
+    ("kinds of hardware", kinds_of_hardware),
     ("Enter adds", enter_adds),
     ("guide on an empty board", guide),
     ("a state and a trigger with one name", state_and_trigger_names),

@@ -28,7 +28,7 @@ class Server(http.server.ThreadingHTTPServer):
 
 
 GOOD = {
-    "format": "monophonic-project", "version": 2,
+    "format": "monophonic-project", "version": 3,
     "items": [
         {"id": "arm", "kind": "subsystem", "name": "ARM", "port": 1, "substates": [
             {"id": "up", "name": "UP", "source": "template", "templateId": "talonfx.position_voltage",
@@ -168,33 +168,26 @@ with sync_playwright() as playwright:
                 load(version)
                 assert positions() == given, f"{given} moved to {positions()}"
 
-    def decisions_and_requests():
+    def decisions():
         """Broken links are shown, and the project is the same after saving, also when it is loaded again."""
         project = copy.deepcopy(GOOD)
         project["items"] += [
-            {"id": "level", "kind": "decision", "name": "LEVEL", "options": [{"id": "l3", "name": "L3"}], "defaultOptionId": "gone"},
-            {"id": "score", "kind": "request", "name": "SCORE", "remember": False},
-            {"id": "at", "kind": "trigger", "name": "AT L4", "source": "template", "templateId": "decision_is",
-             "params": {"decisionId": "level", "optionId": "gone"}},
-            {"id": "ask", "kind": "trigger", "name": "ASK", "source": "template", "templateId": "requested",
-             "params": {"requestId": "gone"}},
+            {"id": "score", "kind": "decision", "name": "SCORE"},
+            *({"id": key, "kind": "trigger", "name": key.upper(), "source": "template", "templateId": "decision",
+               "params": {"decisionId": decision}} for key, decision in (("ask", "score"), ("lost", "gone"))),
         ]
-        project["nodes"] += [{"id": "node-5", "itemId": "at", "position": [400, 300], "notSide": None},
-                             {"id": "node-6", "itemId": "ask", "position": [600, 300], "notSide": None}]
+        project["nodes"] += [{"id": "node-5", "itemId": "ask", "position": [400, 300], "notSide": None},
+                             {"id": "node-6", "itemId": "lost", "position": [600, 300], "notSide": None}]
         shows_everywhere(project)
-        tab("fsm")
-        for name in ("AT L4", "ASK"):
-            page.locator("#board .node", has_text=name).click()
-        page.keyboard.press("Escape")
         titles = page.locator("#triggersList .missing-link").evaluate_all("list => list.map((el) => el.title)")
-        assert titles == ["Uses a deleted option of LEVEL", "Uses a deleted request"], titles
+        assert titles == ["Uses a deleted decision"], titles
         saved = snapshot()
         items = [{key: value for key, value in item.items() if key != "type"} for item in json.loads(saved)["items"]]
         assert items == project["items"], "the items changed"
         load(saved)
         assert snapshot() == saved, "loading it again changed it"
 
-    check("decisions and requests", decisions_and_requests)
+    check("decisions", decisions)
     check("refused files leave the board alone", refused_untouched)
     check("a huge number in a node ID", huge_node_id)
     check("positions off the board", off_the_board)

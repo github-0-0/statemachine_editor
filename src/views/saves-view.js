@@ -89,7 +89,7 @@ function describe(entry) {
     try {
         const { items } = parseProject(textOf(entry));
         const counts = KINDS.map((kind) => [items.filter((item) => item.kind === kind).length, kind])
-            .filter(([count, kind]) => count || !["decision", "request"].includes(kind))
+            .filter(([count, kind]) => count || kind !== "decision")
             .map(([count, kind]) => `${count} ${kind}s`);
         return [entry.savedAt ? new Date(entry.savedAt).toLocaleString() : "Save date unknown", ...counts].join(" · ");
     } catch {
