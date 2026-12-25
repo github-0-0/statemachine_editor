@@ -48,11 +48,15 @@ run_suite() {
 }
 export -f run_suite
 
+touch "$OUT/started"
 before=$(bash "$here/snapshot.sh") || { echo "Could not take a snapshot" >&2; exit 1; }
 grep -qx node <<< "$suites" && run_suite node
 # Three browsers at once: with more, slow pages make checks time out.
 grep -vx node <<< "$suites" | xargs -P 3 -I{} bash -c 'run_suite "$1"' _ {}
 after=$(bash "$here/snapshot.sh")
+# Also finds files that were changed and then changed back, which the snapshots cannot show.
+touched=$(git ls-files -z --cached --others --exclude-standard |
+    xargs -0 sh -c 'find "$@" -maxdepth 0 -newer "$OUT/started" 2> /dev/null' _)
 
 failed=0
 while read -r name; do
@@ -68,11 +72,12 @@ while read -r name; do
 done <<< "$suites" > "$OUT/results"
 cat "$OUT/results"
 
-if [ "$before" != "$after" ]; then
+if [ "$before" != "$after" ] || [ -n "$touched" ]; then
     echo "FILES CHANGED DURING THE RUN, so these results are not saved. Run the tests again."
+    [ -n "$touched" ] && head -n 10 <<< "$touched" | sed 's/^/    /'
     exit 1
 fi
-folder=$(git rev-parse --git-path supervise)
+folder=$(git rev-parse --path-format=absolute --git-path supervise)
 mkdir -p "$folder"
 file="$folder/$after-$kind-$$.txt"
 cp "$OUT/results" "$file"
