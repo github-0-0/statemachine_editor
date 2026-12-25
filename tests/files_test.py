@@ -182,7 +182,8 @@ with sync_playwright() as playwright:
         titles = page.locator("#triggersList .missing-link").evaluate_all("list => list.map((el) => el.title)")
         assert titles == ["Uses a deleted decision"], titles
         saved = snapshot()
-        items = [{key: value for key, value in item.items() if key != "type"} for item in json.loads(saved)["items"]]
+        items = [{key: value for key, value in item.items() if key not in ("type", "machineId")}
+                 for item in json.loads(saved)["items"] if item["kind"] != "machine"]
         assert items == project["items"], "the items changed"
         load(saved)
         assert snapshot() == saved, "loading it again changed it"

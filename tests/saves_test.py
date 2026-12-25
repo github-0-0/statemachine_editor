@@ -127,7 +127,7 @@ def save_shortcut():
     node("IDLE").dblclick()
     page.keyboard.type("ready")
     page.keyboard.press("Control+s")
-    assert set(items()) == {"WAIT", "READY"}, "the new name was not saved"
+    assert set(items()) == {"WAIT", "READY", "MAIN"}, "the new name was not saved"
     page.fill("#stateName", "next")
     page.keyboard.press("Control+s")
     assert page.input_value("#stateName") == "next" and page.evaluate("document.activeElement.id") == "stateName", "the name for a new state is gone"

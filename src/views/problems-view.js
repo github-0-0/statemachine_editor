@@ -1,6 +1,7 @@
 // Shows the problems of the project: in the red bar of the Hardware tab, and in a list over the board that a button
 // opens. A click on a problem goes to it.
 import { findProblems } from "../core/problems.js";
+import { boardOf } from "../core/project.js";
 import * as store from "../core/store.js";
 import { nodesOf } from "../graph/node.js";
 import { selectNodes } from "../graph/selection.js";
@@ -10,6 +11,7 @@ import { afterPress } from "../ui/press.js";
 import { keyed, redraw } from "../ui/redraw.js";
 import { showView } from "../ui/shell.js";
 import { selectHardware } from "./hardware-view.js";
+import { openFromList } from "./machine-bar.js";
 
 const byId = (id) => document.getElementById(id);
 const CONTROL = ":is(input, select, button):not(:disabled)";
@@ -47,6 +49,7 @@ function goTo({ entityId, path }, { leftSide, rightSide }) {
         selectHardware(entityId);
         return afterDrawing(() => goToField(byId("hwDetailPane"), path));
     }
+    openFromList(entity.machineId);
     showView("fsm");
     const nodes = nodesOf(entityId);
     const side = nodes.length ? rightSide : leftSide;
@@ -64,7 +67,7 @@ function setOpen(isOpen) {
 const isOpen = () => !byId("problemsList").hidden;
 
 export function renderProblems(sides) {
-    const problems = findProblems();
+    const problems = findProblems(boardOf);
     const hadFocus = byId("problems").contains(document.activeElement);
     const items = () => problems.map((problem) => {
         const item = element("div");

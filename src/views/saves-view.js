@@ -89,8 +89,9 @@ function describe(entry) {
     try {
         const { items } = parseProject(textOf(entry));
         const counts = KINDS.map((kind) => [items.filter((item) => item.kind === kind).length, kind])
-            .filter(([count, kind]) => count || kind !== "decision")
-            .map(([count, kind]) => `${count} ${kind}s`);
+            // Only what says something: no "0 decisions", and no state machines if there is just one.
+            .filter(([count, kind]) => (kind === "machine" ? count > 1 : count || kind !== "decision"))
+            .map(([count, kind]) => `${count} ${kind === "machine" ? "state machine" : kind}s`);
         return [entry.savedAt ? new Date(entry.savedAt).toLocaleString() : "Save date unknown", ...counts].join(" · ");
     } catch {
         return "Unreadable";

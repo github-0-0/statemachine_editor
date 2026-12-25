@@ -5,11 +5,12 @@ import { element, field, textInput, numberInput, select, checkbox, button, ignor
 import { clearError } from "../ui/banner.js";
 import { keyed, redraw } from "../ui/redraw.js";
 import {
-    motorCard, configCard, sensorCard, decisionCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
+    motorCard, configCard, sensorCard, decisionCard, machineCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
 } from "./hardware-view.js";
 import { assignmentFields } from "./assignments-view.js";
 import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
 import * as store from "../core/store.js";
+import { offeredTo, openMachine } from "../core/machines.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { jointOf } from "../preview/pose.js";
 import { selection } from "../graph/selection.js";
@@ -25,6 +26,8 @@ function stateFields(state) {
 // What a parameter that holds an ID can link to, or null for one that holds a value.
 function linkTargets([, , type, , limits]) {
     if (!store.KINDS.includes(type)) return null;
+    // The inspector shows only triggers of the open state machine.
+    if (type === "machine") return offeredTo(openMachine()).filter(({ kind }) => kind === "machine");
     return store.list(type).filter((entity) => !limits || limits.includes(entity.deviceType));
 }
 
@@ -34,7 +37,7 @@ function paramControl(param, params, save) {
     const targets = linkTargets(param);
     if (targets) {
         const options = [["", "Choose…"], ...targets.map(({ id, name }) => [id, name])];
-        return select(withLinked(options, value, type), value, save);
+        return select(withLinked(options, value, type === "machine" ? "state machine" : type), value, save);
     }
     if (type === "boolean") return checkbox(value, save);
     return type === "number" ? numberInput(value, limits, save) : textInput(value, save);
@@ -168,7 +171,7 @@ function column(...cards) {
 function hardwareColumns() {
     const entity = selectedHardware();
     if (!entity) return [column(element("p", "Add a subsystem or sensor to start.", "inspector-hint"))];
-    const card = { sensor: sensorCard, decision: decisionCard }[entity.kind];
+    const card = { sensor: sensorCard, decision: decisionCard, machine: machineCard }[entity.kind];
     if (card) return [column(card(entity))];
     return [column(motorCard(entity), configCard(entity)), column(previewPanel(), substateCard(entity))];
 }

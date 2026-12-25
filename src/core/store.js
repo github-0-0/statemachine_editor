@@ -1,16 +1,17 @@
-// The source of truth for states, triggers, subsystems, sensors and decisions, keyed by ID.
+// The source of truth for states, triggers, subsystems, sensors, decisions and state machines, keyed by ID.
 // Entities are frozen: change them through update().
 import { changed } from "./changes.js";
 
-export const KINDS = ["state", "trigger", "subsystem", "sensor", "decision"];
+export const KINDS = ["state", "trigger", "subsystem", "sensor", "decision", "machine"];
 const entities = new Map();
 
 export const get = (id) => entities.get(id);
 export const list = (...kinds) => [...entities.values()].filter((e) => !kinds.length || kinds.includes(e.kind));
 
-// Each kind has its own set of names.
-export function isNameTaken(kind, name, exceptId) {
-    return list(kind).some((e) => e.id !== exceptId && e.name === name);
+// Each kind has its own set of names, and so do the states and triggers of each state machine.
+// Leave out the ID for an entity that is still to be added.
+export function isNameTaken({ id, kind, name, machineId }) {
+    return list(kind).some((e) => e.id !== id && e.name === name && e.machineId === machineId);
 }
 
 // A default name with the first free number, such as "SENSOR 2".
@@ -31,7 +32,7 @@ function freeze(value) {
 function put(entity) {
     if (!KINDS.includes(entity.kind)) throw new Error(`Unknown kind: ${entity.kind}`);
     if (!entity.id || !entity.name) throw new Error("An entity needs an ID and a name");
-    if (isNameTaken(entity.kind, entity.name, entity.id)) throw new Error(`Name taken: ${entity.name}`);
+    if (isNameTaken(entity)) throw new Error(`Name taken: ${entity.name}`);
     const copy = structuredClone(entity);
     if (copy.kind === "state" || copy.kind === "trigger") copy.type = copy.kind;
     entities.set(copy.id, freeze(copy));

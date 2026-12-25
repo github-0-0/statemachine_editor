@@ -1,6 +1,7 @@
 // Decides what the 3D preview shows, and moves the one 3D view to where it is needed:
 // the inspector (selected state), the subsystem editor, or the 3D Preview tab.
 import * as store from "../core/store.js";
+import { allAssignments, openMachine, statesOf } from "../core/machines.js";
 import { inRange } from "../core/registry.js";
 import { jointOf, poseOf, statePoses } from "../preview/pose.js";
 import { parseRobotModel } from "../preview/robot-model.js";
@@ -65,7 +66,7 @@ export function followSubstate(box, substate) {
 }
 
 function chosenState() {
-    const states = store.list("state");
+    const states = statesOf(openMachine().id);
     const [onBoard] = selection;
     return states.find((s) => s.id === stateId)
         ?? (stateId === "" ? undefined : states.find((s) => onBoard instanceof Node && s.id === onBoard.entityId) ?? states[0]);
@@ -78,7 +79,7 @@ function currentView(setpoint) {
     if (view === "fsm") {
         const [node] = selection;
         if (selection.size !== 1 || !(node instanceof Node) || node.data.kind !== "state") return null;
-        return { parent: byId("inspectorContent"), joints: statePoses(subsystems, node.data.assignments, robot) };
+        return { parent: byId("inspectorContent"), joints: statePoses(subsystems, allAssignments(node.data), robot) };
     }
     if (view === "hardware") {
         const subsystem = selectedHardware();
@@ -90,7 +91,7 @@ function currentView(setpoint) {
         if (focus.pose.type !== "unlinked") focus.pose = poseOf(subsystem, substate, setpoint, robot, "No substates yet");
         return { parent: byId("hwDetailPane"), joints, focus };
     }
-    if (view === "preview3d") return { parent: byId("preview3dView"), joints: statePoses(subsystems, chosenState()?.assignments, robot), zoom: true };
+    if (view === "preview3d") return { parent: byId("preview3dView"), joints: statePoses(subsystems, allAssignments(chosenState()), robot), zoom: true };
     return null;
 }
 
@@ -275,7 +276,7 @@ export function renderPreviewTab() {
     byId("removeRobotBtn").hidden = !robotName;
     byId("previewEmpty").hidden = subsystems.length > 0;
     byId("previewJoints").hidden = !subsystems.length;
-    const states = store.list("state").map((state) => [state.id, state.name]);
+    const states = statesOf(openMachine().id).map((state) => [state.id, state.name]);
     redraw(byId("previewStatePicker"), "", () => [field("State", select([["", "None (at rest)"], ...states], chosenState()?.id ?? "", (id) => {
         stateId = id;
         refreshPreview();

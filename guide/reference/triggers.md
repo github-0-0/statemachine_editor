@@ -10,6 +10,7 @@ Choose a preset when you add a trigger. Then select it on the board to change it
 | Current spike | The motor draws more current than the threshold | Subsystem, threshold, debounce |
 | Timer elapsed | The time is over | Duration |
 | Vision aligned | The camera sees the target close and straight enough | Camera, maximum distance, yaw tolerance |
+| Arrived | The [machine below](../guides/state-machines.md) has reached the chosen state | State machine |
 | Decision | The [decision](../guides/decisions.md) is on | Decision |
 
 **Debounce** and **hold** are times in seconds. The signal must stay that long before it counts.

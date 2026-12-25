@@ -12,10 +12,16 @@ import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.js";
 import { conflicts, nextPort, strayFollowers } from "../src/core/devices.js";
+import { allAssignments, offeredTo } from "../src/core/machines.js";
 import { findProblems } from "../src/core/problems.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.js";
 
+// An early draft, from before there were versions and several state machines.
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
+// Its items after loading, without the state machine that it gets.
+const itemsOf = (json) => parseProject(json).items.filter(({ kind }) => kind !== "machine").map(({ machineId, ...item }) => item);
+const MAIN = { id: "main", kind: "machine", name: "MAIN" };
+const current = (items, others) => JSON.stringify({ format: "monophonic-project", version: 4, items, nodes: [], arrows: [], notBlocks: [], ...others });
 const sensor = { id: "s", kind: "sensor", name: "BEAM", port: 0, deviceType: "DIO_DIGITAL_INPUT" };
 
 test("store rejects invalid mutations", () => {
@@ -83,8 +89,8 @@ test("each kind has its own names", () => {
     store.replaceAll([]);
     for (const kind of store.KINDS) store.add(kind, { id: kind, name: "SCORE" });
     for (const kind of store.KINDS) {
-        assert.ok(store.isNameTaken(kind, "SCORE"));
-        assert.ok(!store.isNameTaken(kind, "SCORE", kind));
+        assert.ok(store.isNameTaken({ kind, name: "SCORE" }));
+        assert.ok(!store.isNameTaken({ id: kind, kind, name: "SCORE" }));
         assert.throws(() => store.add(kind, { name: "SCORE" }), /Name taken/);
     }
     parseProject(project([{ id: "s", kind: "state", name: "SCORE" }, { id: "t", kind: "trigger", name: "SCORE" }]));
@@ -92,7 +98,7 @@ test("each kind has its own names", () => {
 
 test("options and requests of older files become decisions", () => {
     const trigger = (id, templateId, params) => ({ id, kind: "trigger", name: id.toUpperCase(), source: "template", templateId, params });
-    const load = (items) => parseProject(JSON.stringify({ ...JSON.parse(project(items)), format: "monophonic-project", version: 2 })).items;
+    const load = (items) => itemsOf(JSON.stringify({ ...JSON.parse(project(items)), format: "monophonic-project", version: 2 }));
     const items = load([
         { id: "level", kind: "decision", name: "LEVEL", options: [{ id: "l3", name: "L3" }, { id: "l4", name: "L4" }], defaultOptionId: "l3" },
         { id: "empty", kind: "decision", name: "SCORE", options: [] },
@@ -121,12 +127,12 @@ test("options and requests of older files become decisions", () => {
 });
 
 test("edits of decisions are undone and redone one at a time", () => {
-    store.replaceAll([]);
-    const save = () => project(store.list());
+    store.replaceAll([MAIN]);
+    const save = () => current(store.list());
     const history = createHistory({ serialize: save, restore: (json) => store.replaceAll(parseProject(json).items) });
     const steps = [
         () => store.add("decision", { id: "d", name: "LEVEL" }),
-        () => store.add("trigger", { id: "t", name: "GO", source: "template", templateId: "decision", params: { decisionId: "" } }),
+        () => store.add("trigger", { id: "t", name: "GO", machineId: "main", source: "template", templateId: "decision", params: { decisionId: "" } }),
         () => store.update("t", { params: { decisionId: "d" } }),
         () => store.update("d", { name: "SCORE" }),
         () => store.remove("d"),
@@ -164,7 +170,7 @@ test("a sensor that does not fit its trigger is reported", () => {
 });
 
 test("validation accepts a good project and rejects bad ones", () => {
-    assert.equal(parseProject(project([sensor])).items.length, 1);
+    assert.equal(itemsOf(project([sensor])).length, 1);
     const state = { id: "a", kind: "state", name: "IDLE" };
     const node = (id) => ({ id, itemId: "a", position: [0, 0], notSide: null });
     assert.throws(() => parseProject(project([sensor, sensor])), /duplicate item ID/);
@@ -379,7 +385,7 @@ test("every template's defaults pass its own schema and load", () => {
         for (const [templateId, template] of Object.entries(templates)) {
             for (const param of template.params) assert.ok(isParamValue(param, param[3]), `${templateId}.${param[0]}`);
             const item = wrap({ source: "template", templateId, params: defaultParams(template) });
-            assert.deepEqual(parseProject(project([item])).items, [item]);
+            assert.deepEqual(itemsOf(project([item])), [item]);
         }
     }
 });
@@ -428,7 +434,7 @@ test("items of one subsystem with the same name still load", () => {
     const motor = motorWith({ source: "custom", symbol: "" });
     motor.substates.push({ ...motor.substates[0], id: "y" });
     motor.followers = [follower("f", 1, "rio"), { ...follower("g", 2, "rio"), name: "F" }];
-    assert.deepEqual(parseProject(project([motor])).items, [motor]);
+    assert.deepEqual(itemsOf(project([motor])), [motor]);
 });
 
 test("projects without a source field are upgraded once", () => {
@@ -438,14 +444,14 @@ test("projects without a source field are upgraded once", () => {
         { id: "b", kind: "trigger", name: "B", templateId: "timer_elapsed", params: { durationSec: 2 } },
     ];
     old[0].substates.push({ id: "y", name: "CODE", templateId: "custom", symbol: "run" }, { id: "z", name: "OFF", templateId: "talonfx.neutral", setpoint: 4 });
-    const { items } = parseProject(project(old));
+    const items = itemsOf(project(old));
     assert.deepEqual(items[0].substates, [
         { id: "x", name: "UP", source: "template", templateId: "talonfx.voltage", params: { setpoint: 6, enableFOC: true } },
         { id: "y", name: "CODE", source: "custom", symbol: "run" },
         { id: "z", name: "OFF", source: "template", templateId: "talonfx.neutral", params: {} },
     ]);
     assert.deepEqual(items.slice(1).map((e) => e.source), ["custom", "template"]);
-    assert.equal(JSON.stringify(parseProject(project(items)).items), JSON.stringify(items));
+    assert.equal(JSON.stringify(itemsOf(project(items))), JSON.stringify(items));
 });
 
 test("switching templates keeps only parameters with the same meaning", () => {
@@ -462,7 +468,8 @@ test("projects have a checked format and version", () => {
     const load = (fields) => parseProject(JSON.stringify({ ...fields, items: [], nodes: [], arrows: [], notBlocks: [] }));
     load({});
     for (const version of [2, 3]) load({ format: "monophonic-project", version });
-    assert.throws(() => load({ format: "monophonic-project", version: 4 }), /newer version/);
+    assert.throws(() => load({ format: "monophonic-project", version: 4 }), /no state machine/);
+    assert.throws(() => load({ format: "monophonic-project", version: 5 }), /newer version/);
     assert.throws(() => load({ format: "monophonic-project", version: 1 }), /unknown format version/);
     assert.throws(() => load({ format: "monophonic-project" }), /unknown format version/);
     assert.throws(() => load({ format: "other", version: 2 }), /not a Monophonic project/);
@@ -900,12 +907,12 @@ test("the TalonFX config stores only what differs from the default", () => {
 
 // One project with every kind of entry, for the tables below. Each row changes a fresh copy.
 const goodProject = () => ({
-    format: "monophonic-project", version: 3,
+    format: "monophonic-project", version: 4,
     items: [
-        { id: "idle", kind: "state", name: "IDLE", assignments: { arm: "up" } },
-        { id: "go", kind: "state", name: "GO" },
-        { id: "wait", kind: "trigger", name: "WAIT", source: "template", templateId: "timer_elapsed", params: { durationSec: 1 } },
-        { id: "code", kind: "trigger", name: "CODE", source: "custom", symbol: "isReady", description: "notes" },
+        { id: "idle", kind: "state", name: "IDLE", machineId: "main", assignments: { arm: "up" } },
+        { id: "go", kind: "state", name: "GO", machineId: "main" },
+        { id: "wait", kind: "trigger", name: "WAIT", machineId: "main", source: "template", templateId: "timer_elapsed", params: { durationSec: 1 } },
+        { id: "code", kind: "trigger", name: "CODE", machineId: "main", source: "custom", symbol: "isReady", description: "notes" },
         {
             id: "arm", kind: "subsystem", name: "ARM", port: 1, canBus: "rio", unitBasis: "deg", config: { "MotorOutput.NeutralMode": "Brake" },
             visualization: { scale: 2 }, followers: [follower("f", 2, "rio")],
@@ -913,13 +920,14 @@ const goodProject = () => ({
         },
         { ...sensor },
         { id: "score", kind: "decision", name: "SCORE" },
-        { id: "confirm", kind: "trigger", name: "CONFIRM", source: "template", templateId: "decision", params: { decisionId: "score" } },
+        { id: "confirm", kind: "trigger", name: "CONFIRM", machineId: "main", source: "template", templateId: "decision", params: { decisionId: "score" } },
+        { ...MAIN },
     ],
     nodes: ["idle", "go", "wait", "code"].map((itemId, i) => ({ id: `node-${i}`, itemId, position: [100 * i, 100], notSide: null })),
     arrows: [{ id: "arrow-1", startNodeId: "node-0", endNodeId: "node-2", waypoints: [[40, 60]] }],
-    notBlocks: [{ id: "not-1", position: [20, 20] }],
+    notBlocks: [{ id: "not-1", position: [20, 20], machineId: "main" }],
 });
-const [IDLE, GO, WAIT, CODE, ARM, BEAM, SCORE, CONFIRM] = [0, 1, 2, 3, 4, 5, 6, 7];
+const [IDLE, GO, WAIT, CODE, ARM, BEAM, SCORE, CONFIRM, MACHINE] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 const parseChanged = (change) => {
     const graph = goodProject();
     return parseProject(JSON.stringify(change(graph) ?? graph));
@@ -936,7 +944,7 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: missing lists", () => 5],
         ["Invalid project: missing lists", (p) => { delete p.arrows; }],
         ["It is not a Monophonic project.", (p) => { p.format = trap; }],
-        ["It was made by a newer version of this editor (format 4).", (p) => { p.version = 4; }],
+        ["It was made by a newer version of this editor (format 5).", (p) => { p.version = 5; }],
         ['Invalid project: unknown format version "2"', (p) => { p.version = "2"; }],
         ["Invalid project: unknown format version [2]", (p) => { p.version = [2]; }],
         ['Invalid project: unknown format version {"toString":1,"valueOf":1}', (p) => { p.version = trap; }],
@@ -994,6 +1002,16 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: duplicate name", (p) => { p.items.push({ id: "score2", kind: "decision", name: "SCORE" }); }],
         ...[null, 5, ["score"], trap, undefined].map((id) =>
             ["Invalid project: parameter decisionId of CONFIRM", item(CONFIRM, { params: { decisionId: id } })]),
+        ["Invalid project: no state machine", (p) => { p.items.pop(); }],
+        ["Invalid project: state machine of GO", item(GO, { machineId: "arm" })],
+        ["Invalid project: state machine of WAIT", item(WAIT, { machineId: undefined })],
+        ["Invalid project: default state of MAIN", item(MACHINE, { defaultStateId: 5 })],
+        ...[5, "arm", [5]].map((notAwaited) => ["Invalid project: what IDLE waits for", item(IDLE, { notAwaited })]),
+        ["Invalid project: NOT block", (p) => { delete p.notBlocks[0].machineId; }],
+        ["Invalid project: arrow between two state machines", (p) => {
+            p.items.push({ id: "other", kind: "machine", name: "OTHER" });
+            p.items[WAIT].machineId = "other";
+        }],
         ["Invalid project: unknown parameter optionId of CONFIRM", item(CONFIRM, { params: { decisionId: "score", optionId: "l4" } })],
     ];
     for (const [message, change] of rows) assert.throws(() => parseChanged(change), { message }, `${message}: ${change}`);
@@ -1031,13 +1049,13 @@ test("oddities that do no harm load, and become something the editor can show", 
 });
 
 test("projects without decisions load and save unchanged", () => {
-    const old = { ...goodProject(), version: 2 };
-    old.items = old.items.slice(0, SCORE);
-    store.replaceAll(parseProject(JSON.stringify(old)).items);
+    const old = { ...goodProject(), version: 3 };
+    old.items = old.items.slice(0, SCORE).map(({ machineId, ...item }) => item);
+    store.replaceAll(itemsOf(JSON.stringify(old)));
     const saved = JSON.stringify(store.list());
     const withType = (item) => (["state", "trigger"].includes(item.kind) ? { ...item, type: item.kind } : item);
     assert.equal(saved, JSON.stringify(old.items.map(withType)));
-    store.replaceAll(parseProject(JSON.stringify({ ...old, items: JSON.parse(saved) })).items);
+    store.replaceAll(itemsOf(JSON.stringify({ ...old, items: JSON.parse(saved) })));
     assert.equal(JSON.stringify(store.list()), saved);
 });
 
@@ -1052,9 +1070,89 @@ test("absurdly deep nesting is refused with a clear message", () => {
     }
 });
 
+// AUTO and TELEOP are on top of ROBOT, which runs the ARM.
+const robotStates = ["idle", "ready", "score", "climb"];
+const nested = ({ arrows = [["idle", "ready"], ["ready", "score"], ["score", "idle"]], more = [] } = {}) => {
+    const state = (id, machineId, assignments = {}) => ({ id, kind: "state", name: id.toUpperCase(), machineId, assignments });
+    store.replaceAll([
+        ...["auto", "teleop", "robot"].map((id) => ({ id, kind: "machine", name: id.toUpperCase(), defaultStateId: id === "robot" ? "idle" : undefined })),
+        { id: "arm", kind: "subsystem", name: "ARM", port: 1, substates: [{ id: "up", name: "UP" }] },
+        ...robotStates.map((id) => state(id, "robot", { arm: "up" })),
+        state("place", "auto", { robot: "score" }), state("drive", "teleop", { robot: "idle" }), ...more,
+    ]);
+    // Each arrow stands for a path through a trigger.
+    const nodes = [...robotStates, ...arrows.map((_, i) => `t${i}`)].map((itemId) => ({ id: `node-${itemId}`, itemId }));
+    const ends = arrows.flatMap(([from, to], i) => [[from, `t${i}`], [`t${i}`, to]]);
+    const board = { nodes, arrows: ends.map(([from, to]) => ({ startNodeId: `node-${from}`, endNodeId: `node-${to}` })) };
+    return { state, problems: () => findProblems((id) => (id === "robot" ? board : { nodes: [], arrows: [] })).map(({ text }) => text) };
+};
+
+test("older projects become the state machine MAIN", () => {
+    const old = { ...goodProject(), version: 3 };
+    old.items = old.items.slice(0, MACHINE).map(({ machineId, ...item }) => item);
+    delete old.notBlocks[0].machineId;
+    const strip = ({ nodes, ...others }) => ({ ...others, nodes: nodes.map(({ type, ...node }) => node) });
+    assert.deepEqual(strip({ ...parseProject(JSON.stringify(old)), version: 4 }), goodProject());
+    old.items[SCORE].id = "main";
+    assert.equal(parseProject(JSON.stringify(old)).items.at(-1).id, "main-2");
+});
+
+test("each state machine has its own names for states and triggers", () => {
+    const items = ["a", "b"].flatMap((id) => [{ id, kind: "machine", name: id }, { id: `${id}1`, kind: "state", name: "IDLE", machineId: id }]);
+    store.replaceAll(parseProject(current(items)).items);
+    assert.throws(() => store.add("state", { name: "IDLE", machineId: "a" }), /Name taken/);
+    items[3].machineId = "a";
+    assert.throws(() => parseProject(current(items)), /duplicate name/);
+});
+
+test("a state of a lower machine is chosen like a substate", () => {
+    const { problems } = nested();
+    assert.deepEqual(problems(), []);
+    assert.deepEqual(allAssignments(store.get("place")), { arm: "up" }, "followed down to the subsystem");
+    assert.deepEqual(copiedAssignments({}, { assignments: { robot: "score" } }, store.get), { assignments: { robot: "score" } });
+    const offered = (id) => offeredTo(store.get(id)).map((entity) => entity.id);
+    assert.deepEqual(offered("teleop"), ["robot"], "the arm belongs to the robot, and the auto machine is not free");
+    assert.deepEqual(offered("robot"), ["arm"], "nothing from above");
+    store.remove("score");
+    assert.deepEqual(problems(), ["state PLACE of AUTO uses a deleted state of ROBOT"]);
+    store.update("robot", { defaultStateId: "gone" });
+    assert.ok(problems().includes("state machine ROBOT uses a deleted state"));
+});
+
+test("a machine must have paths between the states chosen from above and its default state", () => {
+    assert.deepEqual(nested({ arrows: [["idle", "ready"], ["ready", "score"]] }).problems(), ["ROBOT has no path to IDLE from SCORE"]);
+    assert.deepEqual(nested({ arrows: [["ready", "score"], ["score", "idle"]] }).problems(), ["ROBOT has no path to SCORE from IDLE"]);
+    const { state, problems } = nested();
+    store.add("state", state("lift", "teleop", { robot: "climb" }));
+    assert.deepEqual(problems(), ["ROBOT has no path to IDLE from CLIMB", "ROBOT has no path to SCORE from CLIMB",
+        "ROBOT has no path to CLIMB from IDLE, SCORE"]);
+});
+
+test("machines that run at the same time cannot share a subsystem or decision", () => {
+    const { problems } = nested();
+    store.update("drive", { assignments: { robot: "idle", arm: "up" } });
+    assert.deepEqual(problems(), ["ARM is used by several state machines at once: TELEOP, ROBOT"]);
+    store.update("drive", { assignments: { robot: "idle" } });
+    store.add("decision", { id: "go", name: "GO" });
+    for (const machineId of ["auto", "teleop"]) {
+        store.add("trigger", { id: `${machineId}Go`, name: "GO", machineId, source: "template", templateId: "decision", params: { decisionId: "go" } });
+    }
+    assert.deepEqual(problems(), [], "only one of these two runs at a time");
+    store.update("autoGo", { machineId: "robot" });
+    assert.deepEqual(problems(), ["GO is used by several state machines at once: TELEOP, ROBOT"]);
+});
+
+test("a state machine that contains itself is reported and does no harm", () => {
+    const { problems } = nested();
+    store.update("idle", { assignments: { teleop: "drive" } });
+    assert.deepEqual(problems(), ["state machine TELEOP contains itself", "state machine ROBOT contains itself"]);
+    assert.deepEqual(allAssignments(store.get("drive")), {});
+    offeredTo(store.get("auto"));
+});
+
 test("the oldest drafts keep the names, symbols and notes stored on their nodes", () => {
     const node = (id, type, fields) => ({ id: `node-${id}`, itemId: id, type, position: [0, 0], notSide: null, ...fields });
-    const { items } = parseProject(JSON.stringify({ arrows: [], notBlocks: [], nodes: [
+    const items = itemsOf(JSON.stringify({ arrows: [], notBlocks: [], nodes: [
         node("a", "state", { name: "IDLE" }), node("b", "trigger", { name: "SEEN", symbol: "isSeen", description: "By the camera" })] }));
     const [state, trigger] = JSON.parse(JSON.stringify(items));
     assert.deepEqual(state, { id: "a", kind: "state", name: "IDLE" });

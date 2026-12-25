@@ -17,6 +17,9 @@ The **Hardware & Subsystems** tab shows the same list in a red bar.
 | A follower is on another CAN bus than its leader | Set the same bus for both |
 | A state uses a deleted subsystem or substate | Choose another substate, or remove the assignment |
 | A trigger uses something deleted | Choose something else in its settings |
+| Several state machines use something at once | Let only one of them use it |
+| A machine has no path to a state | Add the missing arrows on its board |
+| A state machine contains itself | Choose "Unchanged" for one of them in a state |
 | A trigger uses a sensor of the wrong type | Choose a sensor that fits |
 
 {% hint style="warning" %}

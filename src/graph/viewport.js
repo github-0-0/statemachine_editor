@@ -138,6 +138,16 @@ export function fitToScreen() {
     else setZoom(1);
 }
 
+// Shows everything on a board that was just opened, now or when the board is next visible.
+let isWaitingToFrame = false;
+export function frameBoard() {
+    isWaitingToFrame = !viewport.offsetWidth;
+    if (!isWaitingToFrame) fitToScreen();
+}
+export function frameIfWaiting() {
+    if (isWaitingToFrame) frameBoard();
+}
+
 // Moves the view only if one of these is out of it, or under something that lies over the board.
 export function showOnBoard(elements) {
     finishSlides();

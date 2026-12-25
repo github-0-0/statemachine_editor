@@ -3,6 +3,8 @@ import { nextPort } from "../core/devices.js";
 import { selectHardware, selectedHardware } from "./hardware-view.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
+import { openMachine } from "../core/machines.js";
+import { removeMachine } from "../core/project.js";
 import { changed } from "../core/changes.js";
 import { Node, nodesOf } from "../graph/node.js";
 import { startInlineRename } from "../ui/inline-rename.js";
@@ -16,7 +18,7 @@ const byId = (id) => document.getElementById(id);
 export function renameEntity(entity, value) {
     if (!store.get(entity?.id)) return;
     const name = value.toUpperCase();
-    if (store.isNameTaken(entity.kind, name, entity.id)) return showRefusal(`"${name}" already exists.`);
+    if (store.isNameTaken({ ...entity, name })) return showRefusal(`"${name}" already exists.`);
     store.update(entity.id, { name });
     clearError();
     // Measured when the rename field is gone.
@@ -85,10 +87,12 @@ function row(entity) {
         named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
             store.get(entity.id)?.name, (value) => renameEntity(entity, value)))),
         named(`Delete ${fullName}`, button("×", "Delete", () => {
+            if (entity.kind === "machine") return removeMachine(entity.id);
             for (const node of nodesOf(entity.id)) node.remove();
             store.remove(entity.id);
         })),
     );
+    if (entity.kind === "machine") el.lastElementChild.disabled = store.list("machine").length < 2;
     const isOnBoard = nodesOf(entity.id).length > 0;
     if (entity.kind === "trigger" || (entity.kind === "state" && !isOnBoard)) {
         const add = button("==>", "Add to board", () => {
@@ -110,9 +114,10 @@ function row(entity) {
 export function renderLists() {
     const containers = {
         statesList: ["state"], triggersList: ["trigger"], hwSubsystemsList: ["subsystem"], hwSensorsList: ["sensor"],
-        hwDecisionsList: ["decision"],
+        hwDecisionsList: ["decision"], hwMachinesList: ["machine"],
     };
-    for (const [id, kinds] of Object.entries(containers)) redraw(byId(id), "", () => store.list(...kinds).map(row));
+    const isInView = ({ machineId }) => !machineId || machineId === openMachine().id;
+    for (const [id, kinds] of Object.entries(containers)) redraw(byId(id), "", () => store.list(...kinds).filter(isInView).map(row));
 }
 
 export function setupHardwareAdders() {
@@ -123,7 +128,7 @@ export function setupHardwareAdders() {
     function addHardware(kind, inputId, fields = {}) {
         const input = byId(inputId);
         const name = input.value.trim().toUpperCase() || store.freeName(kind.toUpperCase(), store.list(kind).map((e) => e.name));
-        if (store.isNameTaken(kind, name)) return showBanner(`"${name}" already exists.`);
+        if (store.isNameTaken({ kind, name })) return showBanner(`"${name}" already exists.`);
         selectHardware(store.add(kind, { ...fields, name }).id);
         emptyField(input);
         clearError();
@@ -135,6 +140,8 @@ export function setupHardwareAdders() {
         addHardware("sensor", "hwNewSensorName", { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT") });
     });
     byId("hwAddDecisionBtn").addEventListener("click", () => addHardware("decision", "hwNewDecisionName"));
+    byId("hwAddMachineBtn").addEventListener("click", () => addHardware("machine", "hwNewMachineName"));
+    addOnEnter(byId("hwAddMachineBtn"), byId("hwNewMachineName"));
     addOnEnter(byId("hwAddSubsystemBtn"), byId("hwNewSubsystemName"));
     addOnEnter(byId("hwAddSensorBtn"), byId("hwNewSensorName"));
     addOnEnter(byId("hwAddDecisionBtn"), byId("hwNewDecisionName"));

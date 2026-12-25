@@ -25,10 +25,6 @@ When SCORE L4 is the target, WANT L4 is on and WANT L3 is off, so the robot goes
 
 ## Who chooses the target
 
-Robot code does, with `setTarget`: from a button in teleop, or from the routine in auto. Both use the same graph.
+A [state machine on top](state-machines.md) does: one for teleop, which listens to the driver's buttons, and one for each auto routine. Robot code can also do it, with `setTarget`. The graph below stays the same.
 
-To pick a level first and confirm it later, let robot code remember the level, and call `setTarget` when confirm is pressed.
-
-{% hint style="info" %}
-The editor does not store which button does what. That is set in robot code.
-{% endhint %}
+To pick a level first and confirm it later, let the machine on top wait for both before it chooses SCORE L4.

@@ -244,6 +244,31 @@ for decision in ("WANT L3", "WANT L4"):
     page.press("#hwNewDecisionName", "Enter")
 picture("decision", ".hw-sidebar .input-block, #hwDetailPane .input-block")
 
+page = open_editor()
+tab("Hardware")
+page.locator("#hwMachinesList button[title=Rename]").click()
+page.keyboard.type("ROBOT")
+page.keyboard.press("Enter")
+for name in ("ARM", "CLAW"):
+    page.fill("#hwNewSubsystemName", name)
+    page.press("#hwNewSubsystemName", "Enter")
+    page.click("text=+ Add substate")
+tab("FSM Editor")
+for state in ("IDLE", "SCORE"):
+    add_state(state)
+    node(state).click()
+    for subsystem in ("ARM", "CLAW"):
+        field(subsystem, "#inspectorContent").select_option(label="SUBSTATE 1")
+tab("Hardware")
+page.fill("#hwNewMachineName", "TELEOP")
+page.press("#hwNewMachineName", "Enter")
+page.click("#hwDetailPane button[title='Open on the board']")
+for state in ("DRIVE", "PLACE"):
+    add_state(state)
+node("PLACE").click()
+field("ROBOT", "#inspectorContent").select_option(label="SCORE")
+picture("state-machines")
+
 browser.close()
 playwright.stop()
 print(f"The tutorial works. {len(list(PICTURES.glob('*.jpg')))} pictures are in {PICTURES.relative_to(ROOT)}.")

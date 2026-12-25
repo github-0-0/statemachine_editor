@@ -6,14 +6,16 @@ import { onGraphChange } from "./core/changes.js";
 import { createHistory } from "./core/history.js";
 import * as store from "./core/store.js";
 import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
-import { serializeGraph, restoreGraph } from "./core/project.js";
+import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.js";
+import { openMachine } from "./core/machines.js";
+import { renderMachineBars } from "./views/machine-bar.js";
 import { copySelectedTriggers, selection } from "./graph/selection.js";
 import { cancelConnecting } from "./graph/connect.js";
 import { renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
-import { fitToScreen } from "./graph/viewport.js";
+import { fitToScreen, frameIfWaiting } from "./graph/viewport.js";
 import { clearError, closeError, hideBanner, showBanner } from "./ui/banner.js";
 import { addOnEnter, emptyField, ignoreHeldKeys } from "./ui/controls.js";
 import { isModalOpen } from "./ui/modal.js";
@@ -24,8 +26,10 @@ setupAppearanceToggles();
 // Nodes have no size while the board is hidden, so projects loaded or undone from
 // another tab are measured when it is shown.
 setupViewTabs((view) => {
-    if (view === "fsm") Node.refreshLabels();
-    else cancelConnecting();
+    if (view === "fsm") {
+        Node.refreshLabels();
+        frameIfWaiting();
+    } else cancelConnecting();
     if (view === "assign") renderAssignments();
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
     refreshPreview();
@@ -49,14 +53,15 @@ function addNode(type, inputId, detailInputs = {}, fields = {}) {
     const input = document.getElementById(inputId);
     const name = input.value.trim().toUpperCase();
     if (!name) return showBanner("Enter a name first.");
-    if (store.isNameTaken(type, name)) return showBanner(`"${name}" already exists.`);
+    const machineId = openMachine().id;
+    if (store.isNameTaken({ kind: type, name, machineId })) return showBanner(`"${name}" already exists.`);
     const details = { ...fields };
     for (const [key, id] of Object.entries(detailInputs)) {
         const field = document.getElementById(id);
         details[key] = field.value.trim();
         emptyField(field);
     }
-    new Node(store.add(type, { ...details, name }));
+    new Node(store.add(type, { ...details, name, machineId }));
     emptyField(input);
     clearError();
 }
@@ -67,10 +72,11 @@ templateSelect.append(...Object.entries(TRIGGER_TEMPLATES).map(([key, t]) => new
 document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () => {
     const input = document.getElementById("triggerTemplateName");
     const template = TRIGGER_TEMPLATES[templateSelect.value];
-    const name = input.value.trim().toUpperCase() || store.nameOrNext(template.label.toUpperCase(), store.list("trigger").map((t) => t.name));
-    if (store.isNameTaken("trigger", name)) return showBanner(`"${name}" already exists.`);
+    const machineId = openMachine().id;
+    const name = input.value.trim().toUpperCase() || store.nameOrNext(template.label.toUpperCase(), store.list("trigger").filter((t) => t.machineId === machineId).map((t) => t.name));
+    if (store.isNameTaken({ kind: "trigger", name, machineId })) return showBanner(`"${name}" already exists.`);
     new Node(store.add("trigger", {
-        name, source: "template", templateId: templateSelect.value, params: defaultParams(template),
+        name, machineId, source: "template", templateId: templateSelect.value, params: defaultParams(template),
     }));
     emptyField(input);
     clearError();
@@ -87,6 +93,7 @@ ignoreHeldKeys(document.getElementById("spawnNotBtn"));
 
 const undoBtn = document.getElementById("undoBtn");
 const redoBtn = document.getElementById("redoBtn");
+restoreGraph(EMPTY_PROJECT);
 const history = createHistory({
     serialize: serializeGraph,
     restore: (json) => restoreGraph(json, { exact: true }),
@@ -97,6 +104,7 @@ const history = createHistory({
     },
 });
 function redrawViews() {
+    renderMachineBars();
     renderLists();
     renderDetails();
     renderAssignments();
@@ -108,6 +116,7 @@ onGraphChange((options) => {
     afterPress(redrawViews);
 });
 renderDetails();
+renderMachineBars();
 setupHardwareAdders();
 setupProblems();
 const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box

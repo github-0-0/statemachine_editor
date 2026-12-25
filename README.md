@@ -53,7 +53,7 @@ When two nodes are connected both ways, one of the arrows is drawn around them, 
 A name that is too long for its row scrolls sideways. Rest the pointer on it to see all of it.
 
 Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it, with all its copies.
-A state and a trigger can have the same name. Two states cannot, and neither can two triggers.
+A state and a trigger can have the same name. Two states of one state machine cannot, and neither can two of its triggers.
 
 ## Problems
 
@@ -81,7 +81,20 @@ For example, to score on L3 or L4:
 3. Add two triggers with the preset **Decision**, called GO L3 and GO L4. Select each one, and choose its decision.
 4. Connect READY → GO L3 → SCORE L3, and READY → GO L4 → SCORE L4.
 
-Robot code chooses the target with `setTarget`, from a button in teleop or from the routine in auto, so one graph works in both. The editor does not store which button does what.
+A [state machine on top](#several-state-machines) chooses the target, or robot code does with `setTarget`. So one graph works in both teleop and auto.
+
+## Several state machines
+
+A project can hold several state machines, each with its own board. A state of one can choose a state of another, the way it chooses a substate of a motor. So TELEOP, and a machine for each auto routine, can all tell ROBOT where to go. ROBOT gets there along its own paths.
+
+1. Press **+** next to the machine's name, at the top left of **FSM Editor**. A new machine opens. The dropdown goes from one to another.
+2. Add its states. In the inspector, choose the state of the machine below for each one. **Open** goes down to it, and a button at the top left brings you back.
+3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
+4. In **Hardware & Subsystems**, rename machines and choose their **Default state**.
+
+A state is finished when all its subsystems are. Uncheck those that do not matter under **Must be finished** in the inspector.
+The problems list shows subsystems that several machines use at once, and states chosen from above that the machine below has no path to.
+Projects from before this have one machine, called MAIN.
 
 ## 3D preview
 
@@ -111,6 +124,7 @@ python3 tests/guide_pictures.py # follows the tutorial and renews the guide's pi
 python3 tests/browser_test.py   # undo and the main features (needs Playwright and Chromium)
 python3 tests/editing_test.py   # fields, clicks and shortcuts (needs the same)
 python3 tests/saves_test.py     # saves, files and other tabs (needs the same)
+python3 tests/machines_test.py  # several state machines (needs the same)
 python3 tests/board_test.py     # dragging, selecting and connecting on the board (needs the same)
 python3 tests/files_test.py     # odd and damaged project files (needs the same)
 python3 tests/access_test.py    # contrast, keyboard use and names for screen readers (needs the same)

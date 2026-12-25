@@ -1,7 +1,22 @@
-// Converts files from format 2 and earlier. There, a decision was a choice between options, and a request was a kind of
+// Converts projects from older versions of the editor.
+import { MAIN_MACHINE } from "./machines.js";
+import { nameOrNext } from "./store.js";
+
+// Up to format 3, a project was a single state machine. It becomes the machine MAIN.
+export function addMainMachine({ items, notBlocks, ...others }) {
+    let { id } = MAIN_MACHINE;
+    while (items.some((item) => item.id === id)) id += "-2";
+    const inMachine = (object) => ({ ...object, machineId: id });
+    return {
+        ...others,
+        items: [...items.map((item) => (["state", "trigger"].includes(item.kind) ? inMachine(item) : item)), { ...MAIN_MACHINE, id }],
+        notBlocks: notBlocks.map(inMachine),
+    };
+}
+
+// Up to format 2, a decision was a choice between options, and a request was a kind of
 // its own. Now a decision is on or off, like `Decision` in the robot library. So each option and each request becomes
 // a decision, and keeps its ID. The starting option and "Remember early press" have no counterpart and are left out.
-import { nameOrNext } from "./store.js";
 
 const optionsOf = (item) => (item.kind === "decision" ? item.options ?? [] : []);
 

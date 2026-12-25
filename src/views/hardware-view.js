@@ -1,21 +1,25 @@
-// Detail cards for motors, followers, TalonFX settings, sensors and decisions.
+// Detail cards for motors, followers, TalonFX settings, sensors, decisions and state machines.
 import * as store from "../core/store.js";
 import { changed } from "../core/changes.js";
+import { offeredTo, statesOf, usersOf } from "../core/machines.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.js";
 import { maxPort, nextPort } from "../core/devices.js";
 import { UNIT_BASES } from "../preview/pose.js";
 import { element, field, textInput, numberInput, select, checkbox, button, ignoreHeldKeys, named } from "../ui/controls.js";
 import { clearError } from "../ui/banner.js";
+import { showView } from "../ui/shell.js";
+import { openFromList } from "./machine-bar.js";
 import { keyed, on } from "../ui/redraw.js";
 
 const openGroups = new Set(); // stays open across re-renders
 let copiedConfig = null;
 let selectedId = null;
 
-// The subsystem, sensor or decision being edited. Falls back to the first one, hardware before the others.
+// The subsystem, sensor, decision or state machine being edited. Falls back to the first one, but not to a state machine:
+// there always is one.
 export function selectedHardware() {
     const entities = [...store.list("subsystem", "sensor"), ...store.list("decision")];
-    return entities.find((entity) => entity.id === selectedId) ?? entities[0];
+    return [...entities, ...store.list("machine")].find((entity) => entity.id === selectedId) ?? entities[0];
 }
 
 export function selectHardware(id) {
@@ -173,6 +177,27 @@ export function decisionCard(decision) {
         element("h3", decision.name),
         element("p", "Turns on when the chosen target lies behind it.", "inspector-hint"),
         element("p", users.length ? `Used by: ${users.join(", ")}` : "No trigger uses this yet.", "inspector-hint"),
+    );
+    return card;
+}
+
+export function machineCard(machine) {
+    const card = element("div", "", "machine-block glass no-active");
+    const states = statesOf(machine.id).map(({ id, name }) => [id, name]);
+    const save = (id) => store.edit(machine.id, () => ({ defaultStateId: id || undefined }));
+    const names = (entities) => entities.map(({ name }) => name).join(", ");
+    const above = usersOf(machine.id);
+    const below = offeredTo(machine).filter(({ id }) => usersOf(id).includes(machine));
+    card.append(
+        element("h3", machine.name),
+        keyed("defaultStateId", field("Default state", select(withLinked([["", "None"], ...states], machine.defaultStateId, "state"),
+            machine.defaultStateId, save))),
+        element("p", above.length ? `Its target is chosen by: ${names(above)}` : "On top: no other state machine chooses its target.", "inspector-hint"),
+        element("p", below.length ? `Runs: ${names(below)}` : "Runs nothing yet.", "inspector-hint"),
+        buttonRow(named(`Open ${machine.name} on the board`, button("Open on the board", "Open on the board", () => {
+            openFromList(machine.id);
+            showView("fsm");
+        }))),
     );
     return card;
 }

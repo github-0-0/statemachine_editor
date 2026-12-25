@@ -2,7 +2,7 @@
 
 Merged from the original refactor plan, its amendments and the implementation review.
 
-`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
 
 ## Decisions
 
@@ -24,7 +24,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 | `src/preview/` | Joint poses, robot models, 3D scene |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems, sensors and decisions, and edits the selected one. The store holds states, triggers, subsystems, sensors and decisions by stable ID. Board nodes and references use IDs, never names.
+The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems, sensors, state machines and decisions, and edits the selected one. The store holds states, triggers, subsystems, sensors and decisions by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -148,7 +148,7 @@ Asked for during this work:
 
 ## Phase 5: versioning
 
-- [x] Every project has a format name and version (`monophonic-project`, version 3 since decisions are on or off; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
+- [x] Every project has a format name and version (`monophonic-project`, version 4 since a project can hold several state machines; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
 - [x] Files from a newer version are refused with a clear message
 
 The editor was never released before this rewrite, so there are no old saves to convert.
@@ -165,7 +165,7 @@ The editor works inside the robot code project, like PathPlanner, so the state m
   - one generated Java class that builds a `StateMachine` with `SmBuilder`, in a `generated` package. It is never edited by hand, and says so at the top.
 - [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java file stays.
 - [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the two files instead.
-- [ ] **Starting state:** the editor has none yet, and `setDefault` needs one.
+- [x] **Starting state:** the default state of each machine, for `setDefault`.
 - [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
 - [ ] **Test:** the generated code of an example project compiles against the library.
 
@@ -203,13 +203,14 @@ The library's owner makes a state machine a kind of subsystem, and a superstate 
 - **If the goal changes on the way,** the lower machine first finishes the state it is in, then takes the path to the new goal.
 
 In the editor:
-- [ ] A project holds several state machines, each with its own board. Files with one machine still open (`VERSION` goes up, and old files are converted).
-- [ ] A state machine is listed with the subsystems, and its states are offered as its substates, also in the substates table.
-- [ ] Opening a machine from the one above and going back, with the path shown.
-- [ ] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
-- [ ] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
-- [ ] Checks: no machine contains itself, each subsystem belongs to one machine, and every state chosen from above can be reached along the lower machine's paths.
-- [ ] The 3D preview shows a chosen state through all levels.
+- [x] A project holds several state machines, each with its own board. Files with one machine still open (`VERSION` goes up, and old files are converted).
+- [x] A state machine is listed with the subsystems, and its states are offered as its substates, also in the substates table.
+- [x] Opening a machine from the one above and going back, with the path shown.
+- [x] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
+- [x] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
+- [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one), and every state chosen from above can be reached along the lower machine's paths.
+- [x] The 3D preview shows a chosen state through all levels.
+- [x] A default state for each machine.
 - [ ] Export writes the lower machines first.
 
 To settle with the library:

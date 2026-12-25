@@ -1297,7 +1297,7 @@ def state_and_trigger_names():
     page.locator("#triggersList [data-key] button[title=Rename]").first.click()
     page.keyboard.type("four")
     page.keyboard.press("Enter")
-    kinds = lambda: sorted((entry["name"], entry["kind"]) for entry in json.loads(snapshot())["items"])
+    kinds = lambda: sorted((entry["name"], entry["kind"]) for entry in json.loads(snapshot())["items"] if entry["kind"] != "machine")
     assert kinds() == [(name, kind) for name in ("FOUR", "THREE", "TWO") for kind in ("state", "trigger")], kinds()
     page.locator("#board .state", has_text="FOUR").locator(".connect-handle").click()
     page.locator("#board .trigger", has_text="FOUR").click()

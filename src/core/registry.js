@@ -1,5 +1,5 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
-// "sensor", "subsystem" and "decision" params hold an entity ID.
+// "sensor", "subsystem", "decision" and "machine" params hold an entity ID.
 // Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
 const NOT_NEGATIVE = { min: 0 };
 
@@ -48,6 +48,7 @@ export const TRIGGER_TEMPLATES = {
     vision_aligned: { label: "Vision aligned", params: [
         ["sensorId", "Camera", "sensor", "", ["VISION"]], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
         ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
+    arrived: { label: "Arrived", params: [["machineId", "State machine", "machine", ""]] },
     decision: { label: "Decision", params: [["decisionId", "Decision", "decision", ""]] },
 };
 

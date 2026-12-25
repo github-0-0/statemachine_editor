@@ -156,7 +156,7 @@ def edit(name):
 
 
 def names():
-    return {item["name"] for item in json.loads(snapshot())["items"]}
+    return {item["name"] for item in json.loads(snapshot())["items"] if item["kind"] != "machine"}
 
 
 def wait_until(condition, message):

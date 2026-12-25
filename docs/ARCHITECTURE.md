@@ -8,7 +8,9 @@
 | `src/core/store.js` | Entities by ID, the source of truth |
 | `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities or unfit sensors |
 | `src/core/problems.js` | The one list of problems, and where to fix each |
-| `src/core/project.js` | Board to JSON and back |
+| `src/core/machines.js` | State machines: which is open, which is below which, the paths in them |
+| `src/core/project.js` | Boards to JSON and back, opening and deleting a state machine |
+| `src/core/old-formats.js` | Converts older projects |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
@@ -96,18 +98,19 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 ```json
 {
   "format": "monophonic-project",
-  "version": 3,
-  "items": [{ "id": "…", "kind": "state", "name": "IDLE", "assignments": {} }],
+  "version": 4,
+  "items": [{ "id": "main", "kind": "machine", "name": "MAIN" }, { "id": "…", "kind": "state", "name": "IDLE", "machineId": "main", "assignments": {} }],
   "nodes": [{ "id": "…", "itemId": "…", "position": [0, 0], "notSide": null }],
   "arrows": [{ "id": "…", "startNodeId": "…", "endNodeId": "…", "waypoints": [] }],
-  "notBlocks": [{ "id": "…", "position": [0, 0] }]
+  "notBlocks": [{ "id": "…", "position": [0, 0], "machineId": "main" }]
 }
 ```
 
 | Kind | Main fields besides `id`, `kind`, `name` |
 |---|---|
-| `state` | `assignments`: subsystem ID to substate ID |
-| `trigger` | `source`, then `templateId` and `params`, or `symbol` and `description` |
+| `machine` | `defaultStateId` |
+| `state` | `machineId`, `assignments`: subsystem ID to substate ID, or machine ID to state ID. `notAwaited`: IDs of those that need not be finished |
+| `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config`, `visualization` |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 | `decision` | none |
@@ -116,22 +119,33 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
-Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-decisions.js` turns each option and each request into a decision.
+Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.js` turns each option and each request into a decision. In version 3, there was one state machine: it becomes MAIN.
 
 A project is validated in full before the board is replaced. Links to deleted entities, and to sensors that do not fit the trigger, are kept and shown as warnings.
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.
 Files with more than 100 nested levels are refused, because copying them would overflow the stack.
-Each kind has its own set of names, so a state and a trigger can both be SCORE. Anything that names an item outside its own list or node also says its kind.
+Each kind has its own set of names, and so do the states and triggers of each state machine. So a state and a trigger can both be SCORE. Anything that names an item outside its own list or node also says its kind.
 Several `nodes` can have the same `itemId` if it is a trigger. Each is a copy with its own position, arrows and `notSide`, and shares everything else. A state has at most one node.
 Older copies of the editor refuse files with such names or copies. `VERSION` was not raised for them, because nothing needs converting.
 Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).
+
+### State machines
+
+`machines.js` answers what is open, what runs what, and which paths are missing. A machine is below another if a state of that one chooses one of its states.
+
+- Each state, trigger and NOT block belongs to one machine. Nodes and arrows belong to the machine of their item. A project has at least one machine.
+- Only the open machine is on the board (`graphObjects`). `closedBoards` in `board.js` holds the others as plain data. `boardOf(machineId)` in `project.js` gives either. So `nodesOf()` finds only nodes of the open machine.
+- `showMachine()` opens another one. This must leave `serializeGraph()` exactly the same, or it becomes an undo step. So loading draws every board once, which puts everything on the grid.
+- Undo and redo open the machine that they change.
+- `offeredTo(machine)` lists what its states can use. Machines on top take turns, so they can share. All others run at the same time, so they cannot.
+- `machine-bar.js` draws the switcher on three tabs, and remembers the way back.
 
 ### Decisions
 
 A decision is on or off, like `Decision` in the robot library. It marks a path that is taken only on purpose, such as WANT L4.
 It has no board node. Triggers use it through the template `decision` (`decisionId`), so several triggers can share one.
 The editor only stores it. On the robot, `setTarget` on the state machine turns on the decisions along the path to the target, and turns off all others.
-Buttons and auto routines choose the target in robot code, not in the project, so one graph serves both auto and teleop.
+A state machine on top chooses the target, or robot code does.
 
 Decisions are listed on the Hardware tab. `hardware-view.js` shows which triggers use one.
 
@@ -193,6 +207,6 @@ Each frame computes parts from their rest positions, so errors do not add up. Th
 
 ## Extending
 
-- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. A `sensor` parameter lists the device types that fit. A `decision` or `subsystem` parameter becomes a dropdown of those entities.
+- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. A `sensor` parameter lists the device types that fit. A `decision`, `subsystem` or `machine` parameter becomes a dropdown of those entities.
 - **Substate template:** add an entry to `SUBSTATE_TEMPLATES`. Its `params` become fields, with limits.
 - **TalonFX setting:** add `[name, default, options or limits]` to `TALON_FX_CONFIG_SCHEMA`.

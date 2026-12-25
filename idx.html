@@ -54,6 +54,7 @@
                 </div>
                 <button type="button" class="side-collapsed-tab" id="expandLeftTab" title="Expand States &amp; Triggers panel">STATES &amp; TRIGGERS</button>
                 <div class="side-content">
+                    <div class="machine-bar"></div>
                     <details class="selection states" id="states" open>
                         <summary class="selection-summary glass">states</summary>
                         <div class="selection-body">
@@ -170,6 +171,7 @@
         <!-- ======================= VIEW 2: SUBSTATES ======================== -->
         <section class="view-panel assign-view" data-view-panel="assign" id="assignView">
             <h2 class="hw-section-title" id="assignTitle">Substate of each subsystem in each state</h2>
+            <div class="machine-bar"></div>
             <div class="assign-area" id="assignArea"></div>
         </section>
 
@@ -196,6 +198,15 @@
                             <button type="button" id="hwAddSensorBtn">+ Add Sensor</button>
                         </div>
                         <div id="hwSensorsList" class="hw-list"></div>
+                    </div>
+
+                    <div class="hw-sidebar-block machine-block glass no-active">
+                        <h2 class="hw-sidebar-title">STATE MACHINES</h2>
+                        <div class="hw-add-row">
+                            <input id="hwNewMachineName" type="text" aria-label="New state machine name" placeholder="Optional name">
+                            <button type="button" id="hwAddMachineBtn">+ Add State Machine</button>
+                        </div>
+                        <div id="hwMachinesList" class="hw-list"></div>
                     </div>
 
                     <div class="hw-sidebar-block input-block glass no-active">
@@ -244,6 +255,7 @@
                         <input id="robotModelFiles" type="file" accept=".glb,.json" multiple hidden>
                     </div>
                     <div id="previewJoints" class="preview-joints">
+                        <div class="machine-bar"></div>
                         <div id="previewStatePicker"></div>
                         <h2 class="hw-section-title">How each joint moves</h2>
                         <div id="previewSetup" class="preview-setup"></div>

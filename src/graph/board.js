@@ -2,13 +2,17 @@ export const scale = 20;
 export const board = document.getElementById('board');
 export const svg = document.getElementById('edges');
 export const SVG_NS = "http://www.w3.org/2000/svg";
-export const graphObjects = new Map();
+export const graphObjects = new Map(); // of the open state machine
+export const closedBoards = new Map(); // of the other ones: plain { nodes, arrows, notBlocks } by machine ID
 let lastGraphObjectId = 0;
 let boardSize = null;
 
+const isInClosedBoard = (id) => [...closedBoards.values()].some((closed) =>
+    Object.values(closed).some((objects) => objects.some((object) => object.id === id)));
+
 export function registerGraphObject(object, prefix, requestedId = null) {
     let id = requestedId;
-    while (!id || (!requestedId && graphObjects.has(id))) id = `${prefix}-${++lastGraphObjectId}`;
+    while (!id || (!requestedId && (graphObjects.has(id) || isInClosedBoard(id)))) id = `${prefix}-${++lastGraphObjectId}`;
     if (graphObjects.has(id)) {
         throw new Error(`Duplicate graph object ID: ${id}`);
     }
