@@ -15,6 +15,7 @@ import { goToSettings, renderProblems, setupProblems } from "./views/problems-vi
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
+import { organizeBoard } from "./graph/organize.js";
 import { fitToScreen, frameIfWaiting } from "./graph/viewport.js";
 import { clearError, closeError, hideBanner, showBanner } from "./ui/banner.js";
 import { addOnEnter, emptyField, ignoreHeldKeys } from "./ui/controls.js";
@@ -133,7 +134,8 @@ redoBtn.addEventListener("click", redo);
 setupSavesView(history);
 setupRobotModel();
 
-const viewKeys = { h: toggleSides, f: fitToScreen };
+const boardKeys = { h: toggleSides, f: fitToScreen, o: organizeBoard };
+document.getElementById("organizeBtn").addEventListener("click", organizeBoard);
 
 document.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
@@ -150,17 +152,17 @@ document.addEventListener("keydown", (event) => {
     const isSaved = event.target.isTyping === false && !event.target.closest(".inline-rename-row");
     if (event.target.matches("input, select, textarea") && !(isSaved && command && ["z", "y"].includes(key))) return;
     const isCopy = command && key === "d" && !event.shiftKey;
-    const changeView = !command && !event.shiftKey && !event.altKey && viewKeys[key];
+    const runBoardKey = !command && !event.shiftKey && !event.altKey && boardKeys[key];
     // The board's own shortcuts must not change it while it is hidden.
-    if ((isCopy || changeView || ["f2", "delete", "backspace"].includes(key)) && !document.getElementById("fsmView").classList.contains("active")) return;
+    if ((isCopy || runBoardKey || ["f2", "delete", "backspace"].includes(key)) && !document.getElementById("fsmView").classList.contains("active")) return;
     if (key === "f2" && selection.size === 1) {
         [...selection][0].rename?.();
     } else if (key === "delete" || key === "backspace") {
         for (const object of [...selection]) object.remove();
     } else if (isCopy) {
         if (!event.repeat) copyTriggers();
-    } else if (changeView) {
-        if (!event.repeat && !isDragging()) changeView();
+    } else if (runBoardKey) {
+        if (!event.repeat && !isDragging()) runBoardKey();
     } else if (command && (key === "y" || (key === "z" && event.shiftKey))) {
         redo();
     } else if (command && key === "z") {

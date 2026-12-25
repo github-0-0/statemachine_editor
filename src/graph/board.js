@@ -35,9 +35,14 @@ export function snap(point) {
     ];
 }
 
+// Read once, because it never changes. From the style, because offsetWidth is 0 while the board is hidden.
+export function getBoardSize() {
+    boardSize ??= ["width", "height"].map((side) => parseFloat(getComputedStyle(board)[side]));
+    return boardSize;
+}
+
 // Moves a point that is off the board to its nearest edge, leaving room for something of this size.
 export function keepOnBoard(point, size = [0, 0]) {
-    // Read once, because it never changes. From the style, because offsetWidth is 0 while the board is hidden.
-    boardSize ??= ["width", "height"].map((side) => parseFloat(getComputedStyle(board)[side]));
-    return point.map((value, i) => Math.min(boardSize[i] - size[i], Math.max(0, value)));
+    const limits = getBoardSize();
+    return point.map((value, i) => Math.min(limits[i] - size[i], Math.max(0, value)));
 }

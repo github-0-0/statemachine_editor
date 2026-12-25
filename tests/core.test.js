@@ -14,6 +14,7 @@ import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/c
 import { conflicts, nextPort, strayFollowers } from "../src/core/devices.js";
 import { allAssignments, offeredTo } from "../src/core/machines.js";
 import { findProblems } from "../src/core/problems.js";
+import { planLayout } from "../src/layout/organize.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.js";
 
 // An early draft, from before there were versions and several state machines.
@@ -1147,4 +1148,44 @@ test("the oldest drafts keep the names, symbols and notes stored on their nodes"
     const [state, trigger] = JSON.parse(JSON.stringify(items));
     assert.deepEqual(state, { id: "a", kind: "state", name: "IDLE" });
     assert.deepEqual(trigger, { id: "b", kind: "trigger", name: "SEEN", source: "custom", symbol: "isSeen", description: "By the camera" });
+});
+
+// Organizing: nodes are 4 squares wide, states have capital letters, and every arrow is written as "from>to".
+const BOARD = [160, 195];
+const boardNode = (id) => ({ id, kind: id === id.toUpperCase() ? "state" : "trigger", width: 4, left: 2, right: 2 });
+const organized = (ids, arrows = "", size = BOARD) => planLayout(ids.split(" ").map(boardNode),
+    arrows.split(" ").filter(Boolean).map((id) => ({ id, from: id.split(">")[0], to: id.split(">")[1] })), "A", size);
+
+test("organizing leads a path straight down with 2 free squares between the nodes", () => {
+    const { positions, waypoints } = organized("B x A y C", "A>x x>B B>y y>C");
+    const [left, top] = positions.get("A");
+    assert.deepEqual(["A", "x", "B", "y", "C"].map((id) => positions.get(id)), [0, 5, 10, 15, 20].map((down) => [left, top + down]));
+    assert.ok([...waypoints.values()].every((points) => points.length === 0));
+});
+
+test("organizing puts parallel paths side by side, and leads the way back around them", () => {
+    const { positions, waypoints } = organized("A x y B C z", "A>x A>y x>B y>C B>z z>A");
+    const [x, y, b, c] = ["x", "y", "B", "C"].map((id) => positions.get(id));
+    assert.equal(y[1], x[1]);
+    assert.equal(Math.abs(y[0] - x[0]), 4 + 2);
+    assert.deepEqual([b[0], c[0]], [x[0], y[0]]);
+    const [below, above] = waypoints.get("z>A");
+    assert.equal(below[0], above[0], "the way back is vertical");
+    assert.ok([...positions.values()].every(([left]) => below[0] < left || below[0] > left + 4), "the way back runs through a node");
+});
+
+test("organizing gives every node a place of its own", () => {
+    const ids = "A x y z B C D w v E F u G t";
+    const { positions } = organized(ids, "A>x x>y y>B A>z z>B B>w w>C w>D C>v D>v v>A E>u u>F F>u");
+    const places = [...positions.values()];
+    assert.equal(places.length, ids.split(" ").length);
+    places.forEach(([left, top], i) => places.slice(0, i).forEach(([otherLeft, otherTop]) =>
+        assert.ok(Math.abs(left - otherLeft) >= 6 || Math.abs(top - otherTop) >= 5, "two nodes are too close")));
+});
+
+test("organizing stays on the board", () => {
+    const ids = Array.from({ length: 60 }, (_, i) => (i ? (i % 2 ? `t${i}` : `S${i}`) : "A"));
+    const plan = organized(ids.join(" "), ids.slice(1).map((id, i) => `${ids[i]}>${id}`).join(" "));
+    assert.ok(plan.width <= BOARD[0] && plan.height <= BOARD[1], `it takes ${plan.width} by ${plan.height} squares`);
+    assert.equal(organized("A x B", "A>x x>B", [5, 5]), null);
 });

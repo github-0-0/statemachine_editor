@@ -46,6 +46,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 | Undo / redo | Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z |
 | Zoom | Zoom buttons, or Ctrl/Cmd + mouse wheel |
 | See the whole graph | F, or press **Fit** next to the zoom buttons |
+| Tidy up the graph | O, or press **Organize** there. It goes from top to bottom, starting with the default state. Undo brings the old places back |
 | Close an error | Escape, or press × in it |
 | Hide or show both side panels | H. For one of them, press « or » |
 

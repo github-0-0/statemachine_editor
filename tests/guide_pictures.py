@@ -184,14 +184,7 @@ field("Duration", "#inspectorContent").press("Enter")
 # --- Tutorial 3: connect them ---
 connect("IDLE", "INTAKE BTN", "INTAKE", "HAS PIECE", "HOLD", "SCORE BTN", "SCORE", "SCORED", "IDLE")
 picture("connected")
-# The arrow back to IDLE runs behind the triggers. Two waypoints take it around them.
-for number, (start, end) in enumerate((((200, 140), (440, 640)), ((440, 500), (440, 20)))):
-    page.mouse.click(*window_place(700, 500))
-    page.mouse.click(*window_place(*start))  # selects the arrow
-    page.mouse.click(*window_place(*start))  # adds a waypoint there
-    drag(page.locator(".waypoint").nth(number), *window_place(*end))
-assert page.locator(".waypoint").count() == 2
-page.mouse.click(*window_place(700, 500))
+page.click("#organizeBtn")
 picture("loop")
 assert arrows() == sorted(["IDLE > INTAKE BTN", "INTAKE BTN > INTAKE", "INTAKE > HAS PIECE", "HAS PIECE > HOLD",
                            "HOLD > SCORE BTN", "SCORE BTN > SCORE", "SCORE > SCORED", "SCORED > IDLE"]), arrows()

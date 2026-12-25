@@ -16,15 +16,12 @@ Read it from the top: in IDLE, the robot waits for INTAKE BTN. When the driver p
 There must be a trigger between two states. The editor does not connect a state straight to another state.
 {% endhint %}
 
-## Tidy the last arrow
+## Tidy up
 
-The arrow from SCORED back to IDLE runs behind the other triggers. Lead it around them with two waypoints:
+The nodes and arrows are all over the place. Press **Organize** at the bottom right, or the <kbd>O</kbd> key.
 
-1. Click the slanted part of the arrow to select it. Click it again in the same place to add a waypoint.
-2. Drag the waypoint to the right of **SCORED**.
-3. Click the empty board. Then click the long part on the right twice, for a second waypoint.
-4. Drag that one up, to the right of the top of **IDLE**.
+![The organized graph](../pictures/loop.jpg)
 
-![The last arrow leads around the triggers](../pictures/loop.jpg)
+Now the path goes straight down from IDLE, and the arrow from SCORED leads around it back to IDLE. If you liked it better before, press **Undo**.
 
-You can also drag the nodes to other places. This changes only the drawing, not what the robot does.
+You can also drag the nodes to other places. To lead an arrow another way, click it to select it, click it again to add a waypoint, and drag the waypoint. This changes only the drawing, not what the robot does.

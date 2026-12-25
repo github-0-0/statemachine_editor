@@ -232,9 +232,11 @@ export class Arrow {
         }
     }
 
-    // Replaces every waypoint at once (used when the arrow's nodes are dragged)
+    // Replaces every waypoint at once (used when the arrow's nodes are dragged, or the board is organized)
     setWaypoints(points) {
         this.waypoints = points.map(point => snap(point));
+        for (const circle of this.dragElements.splice(points.length)) circle.remove();
+        for (const point of this.waypoints.slice(this.dragElements.length)) this.dragElements.push(this.getDragElement(point));
         for (let i = 0; i < this.waypoints.length; i++) {
             this.syncWaypointHandle(i);
         }

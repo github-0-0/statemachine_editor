@@ -421,7 +421,7 @@ def message_place():
                 box = button.bounding_box()
                 assert box["y"] + box["height"] <= message["y"], f"it covers a header button at {width}px"
         show_message(text, True, True)
-        for width in (600, 1100, 1200, 1201, 1366, 1920):
+        for width in (600, 1100, 1330, 1331, 1366, 1920):
             page.set_viewport_size({"width": width, "height": 768})
             message, zoom = (page.locator(selector).bounding_box() for selector in ("#statusBanner", "#zoomControls"))
             assert message["x"] + message["width"] < zoom["x"] or message["y"] + message["height"] < zoom["y"], f"it covers the zoom buttons at {width}px"

@@ -16,6 +16,7 @@
 | `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/saved-projects.js` | Projects saved in this browser, and backups of unreadable ones |
 | `src/graph/` | Nodes, arrows, connecting, NOT blocks, free places for new nodes, dragging, selection, viewport |
+| `src/layout/` | Works out a tidy board for the Organize button, no graphics |
 | `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
 | `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.js` | Reads a `.glb` and moves its parts, works without WebGL |
@@ -55,6 +56,15 @@ Arrows into and out of one node combine freely: any way in can take any way out.
 `findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: every other column for states, the ones between for triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, with the other kind's columns last, or else the one that needs the least scrolling. It keeps off the zoom buttons and the problems button with its list. The same board and view always give the same place.
 A node or NOT block made without a position uses it, and is then scrolled into view. Loading, undo and redo always give a position.
 The guide on an empty board is shown by CSS alone (`.board-guide`).
+
+### Organizing
+
+`organizeBoard()` in `graph/organize.js` moves everything on the open board and replaces all waypoints, as one edit. `planLayout()` works out the places, in squares of the grid. The same board always gives the same result.
+
+1. `grid.js` gives each node a row and a column. Arrows lead down one row at a time, except those that lead back in a loop, so states and triggers alternate. A path stays in one column as long as it can. Columns are chosen for vertical arrows, few crossings and little width.
+2. `routes.js` leaves 2 squares between nodes, and more only where several arrows run side by side. An arrow to the next row bends in the gap between the two. Any other arrow gets waypoints that lead it along a vertical lane beside the nodes.
+
+A path that is too long for the board goes on at the top, further to the right. Nodes without arrows and loose NOT blocks go to the right of the rest.
 
 ### The view
 

@@ -138,7 +138,7 @@ The aim is ergonomics: fewer clicks, less travel, and nothing changed by acciden
 - [x] **5. Assigning substates:** one table of states against subsystems, with copying from another state. Before: 55 clicks for 5 states and 5 subsystems. After: 51 clicks, or 25 if the states are similar.
 - [x] **6. Finding problems:** warnings on the FSM tab, a click goes to the problem, and errors stay until closed.
 
-If time runs short, drop step 6 first, then step 5. Not included: Java export (Phase 6), simulation, automatic layout, touch support.
+If time runs short, drop step 6 first, then step 5. Not included: Java export (Phase 6), simulation, touch support. Automatic layout came later: the **Organize** button.
 
 Asked for during this work:
 - [x] **State and trigger names:** a state and a trigger can have the same name.

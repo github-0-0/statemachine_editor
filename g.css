@@ -1252,12 +1252,12 @@ hr {
     left: 50%;
     translate: -50%;
     width: max-content;
-    max-width: calc(100% - 1020px); /* the room between the zoom buttons and the same distance on the left */
+    max-width: calc(100% - 1150px); /* the room between the zoom buttons and the same distance on the left */
     border-radius: 16px;
     background: rgba(15, 130, 50, 0.94);
 }
 /* Too narrow for both side by side: it goes above the zoom buttons. */
-@media (max-width: 1200px) {
+@media (max-width: 1330px) {
     .inline-banner.success { bottom: 66px; max-width: calc(100% - 28px); }
 }
 .inline-banner.visible { display: flex; }

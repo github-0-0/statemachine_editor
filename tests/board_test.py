@@ -1200,6 +1200,36 @@ with sync_playwright() as playwright:
     check("fit a small graph", fit_small)
     check("fit an empty board", fit_empty, empty)
 
+    # ---- Organizing ----
+    def organize():
+        before = graph()
+        page.click("#organizeBtn")
+        tidy = places()
+        a, t = tidy["A"], tidy["T"]
+        assert t[1] - a[1] == 100, f"the next node is {t[1] - a[1]} px lower"
+        assert tidy["waypoints"] == [] and page.locator(".waypoint").count() == 0, "a straight arrow has waypoints"
+        for n in "ATBU":
+            x, y = tidy[n]
+            assert not (abs(tidy["not"][0] - x) < 100 and abs(tidy["not"][1] - y) < 100), f"the NOT block is at {n}"
+        page.keyboard.press("o")  # the same again is no edit
+        page.click("#undoBtn")
+        assert graph() == before and no_undo_step(), "organizing is not one undo step"
+
+    def organize_loop():
+        looped = json.loads(project())
+        looped["arrows"] += [{"id": f"{a}{b}", "startNodeId": a, "endNodeId": b, "waypoints": []} for a, b in ("TB", "BU", "UA")]
+        load(json.dumps(looped))
+        page.keyboard.press("o")
+        after = graph()
+        assert len(after["arrows"][3]["waypoints"]) == 2, f"the way back has {after['arrows'][3]['waypoints']}"
+        assert page.locator(".waypoint").count() == 2, "the handles differ from the waypoints"
+        box = page.locator(".waypoint").first.bounding_box()
+        drag((box["x"] + box["width"] / 2, box["y"] + box["height"] / 2), 40, 0)
+        assert graph() != after, "a new waypoint cannot be dragged"
+
+    check("organize", organize)
+    check("organize a loop", organize_loop)
+
     # ---- Late fonts ----
     def late_font():
         save()

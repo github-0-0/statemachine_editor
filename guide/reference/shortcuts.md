@@ -16,6 +16,7 @@ On a Mac, use <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd>.
 | Keys or mouse | What they do |
 |---|---|
 | <kbd>F</kbd> | Show the whole graph |
+| <kbd>O</kbd> | Organize the graph from top to bottom |
 | <kbd>H</kbd> | Hide or show both side panels |
 | <kbd>F2</kbd> | Rename the selected state or trigger |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Copy the selected trigger |
