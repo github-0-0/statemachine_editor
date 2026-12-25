@@ -98,7 +98,7 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 ```json
 {
   "format": "monophonic-project",
-  "version": 4,
+  "version": 5,
   "items": [{ "id": "main", "kind": "machine", "name": "MAIN" }, { "id": "…", "kind": "state", "name": "IDLE", "machineId": "main", "assignments": {} }],
   "nodes": [{ "id": "…", "itemId": "…", "position": [0, 0], "notSide": null }],
   "arrows": [{ "id": "…", "startNodeId": "…", "endNodeId": "…", "waypoints": [] }],
@@ -113,13 +113,12 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 | `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config`, `visualization` |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
-| `decision` | none |
 
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`).
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
-Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.js` turns each option and each request into a decision. In version 3, there was one state machine: it becomes MAIN.
+Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.js` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board.
 
 A project is validated in full before the board is replaced. Links to deleted entities, and to sensors that do not fit the trigger, are kept and shown as warnings.
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.
@@ -138,16 +137,13 @@ Triggers and substates have a `source`: `"template"` (with `templateId` and `par
 - `showMachine()` opens another one. This must leave `serializeGraph()` exactly the same, or it becomes an undo step. So loading draws every board once, which puts everything on the grid.
 - Undo and redo open the machine that they change.
 - `offeredTo(machine)` lists what its states can use. Machines on top take turns, so they can share. All others run at the same time, so they cannot.
-- `machine-bar.js` draws the switcher on three tabs, and remembers the way back.
+- `machine-bar.js` draws the switcher on three tabs, and remembers the way back. `machine-view.js` has the settings of a machine, which the inspector shows while nothing is selected.
 
 ### Decisions
 
-A decision is on or off, like `Decision` in the robot library. It marks a path that is taken only on purpose, such as WANT L4.
-It has no board node. Triggers use it through the template `decision` (`decisionId`), so several triggers can share one.
-The editor only stores it. On the robot, `setTarget` on the state machine turns on the decisions along the path to the target, and turns off all others.
+A decision is a trigger with the template `decision`, like `SmDecision` in the robot library. It marks a path that is taken only on purpose, such as WANT L4. Paths that share one use copies of the trigger.
+The editor only stores it. On the robot, the state machine turns on the decisions on the next step towards its target, and turns off all others.
 A state machine on top chooses the target, or robot code does.
-
-Decisions are listed on the Hardware tab. `hardware-view.js` shows which triggers use one.
 
 ### Saves in this browser
 
@@ -207,6 +203,6 @@ Each frame computes parts from their rest positions, so errors do not add up. Th
 
 ## Extending
 
-- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. A `sensor` parameter lists the device types that fit. A `decision`, `subsystem` or `machine` parameter becomes a dropdown of those entities.
+- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. An optional `hint` is shown above its settings. A `sensor` parameter lists the device types that fit. A `subsystem` or `machine` parameter becomes a dropdown of those entities.
 - **Substate template:** add an entry to `SUBSTATE_TEMPLATES`. Its `params` become fields, with limits.
 - **TalonFX setting:** add `[name, default, options or limits]` to `TALON_FX_CONFIG_SCHEMA`.

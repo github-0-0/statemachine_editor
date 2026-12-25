@@ -4,7 +4,7 @@ import { findProblems } from "../core/problems.js";
 import { boardOf } from "../core/project.js";
 import * as store from "../core/store.js";
 import { nodesOf } from "../graph/node.js";
-import { selectNodes } from "../graph/selection.js";
+import { deselectAll, selectNodes } from "../graph/selection.js";
 import { finishSlides, showOnBoard } from "../graph/viewport.js";
 import { button, element, ignoreHeldKeys } from "../ui/controls.js";
 import { afterPress } from "../ui/press.js";
@@ -23,6 +23,7 @@ function goToControl(control, marked = control) {
     control.addEventListener("blur", () => marked.classList.remove("found"), { once: true });
     ignoreHeldKeys(control); // the Enter that chose the problem can still be held down
     control.focus();
+    control.select?.();
 }
 
 function goToField(area, path) {
@@ -41,9 +42,23 @@ function goToRow({ id, kind }) {
     goToControl(row.querySelector("button"), row);
 }
 
+function openInspector(rightSide, path) {
+    showView("fsm");
+    if (rightSide.isCollapsed()) rightSide.set(false);
+    afterDrawing(() => goToField(byId("inspectorContent"), path));
+}
+
+// The settings of a state machine, which the inspector shows while nothing is selected.
+export function goToSettings(machineId, rightSide, path = ["name"]) {
+    openFromList(machineId);
+    deselectAll();
+    openInspector(rightSide, path);
+}
+
 function goTo({ entityId, path }, { leftSide, rightSide }) {
     const entity = store.get(entityId);
     if (!entity) return;
+    if (entity.kind === "machine") return goToSettings(entityId, rightSide, path);
     if (entity.kind !== "state" && entity.kind !== "trigger") {
         showView("hardware");
         selectHardware(entityId);
@@ -52,12 +67,13 @@ function goTo({ entityId, path }, { leftSide, rightSide }) {
     openFromList(entity.machineId);
     showView("fsm");
     const nodes = nodesOf(entityId);
-    const side = nodes.length ? rightSide : leftSide;
-    if (side.isCollapsed()) side.set(false);
-    if (!nodes.length) return afterDrawing(() => goToRow(entity));
+    if (!nodes.length) {
+        if (leftSide.isCollapsed()) leftSide.set(false);
+        return afterDrawing(() => goToRow(entity));
+    }
     selectNodes(nodes);
     showOnBoard(nodes.map(({ el }) => el));
-    afterDrawing(() => goToField(byId("inspectorContent"), path));
+    openInspector(rightSide, path);
 }
 
 function setOpen(isOpen) {

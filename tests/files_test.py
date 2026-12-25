@@ -168,19 +168,18 @@ with sync_playwright() as playwright:
                 load(version)
                 assert positions() == given, f"{given} moved to {positions()}"
 
-    def decisions():
+    def broken_links():
         """Broken links are shown, and the project is the same after saving, also when it is loaded again."""
         project = copy.deepcopy(GOOD)
         project["items"] += [
-            {"id": "score", "kind": "decision", "name": "SCORE"},
-            *({"id": key, "kind": "trigger", "name": key.upper(), "source": "template", "templateId": "decision",
-               "params": {"decisionId": decision}} for key, decision in (("ask", "score"), ("lost", "gone"))),
+            {"id": key, "kind": "trigger", "name": key.upper(), "source": "template", "templateId": "beam_break",
+             "params": {"sensorId": sensor, "inverted": False}} for key, sensor in (("ask", ""), ("lost", "gone"))
         ]
         project["nodes"] += [{"id": "node-5", "itemId": "ask", "position": [400, 300], "notSide": None},
                              {"id": "node-6", "itemId": "lost", "position": [600, 300], "notSide": None}]
         shows_everywhere(project)
         titles = page.locator("#triggersList .missing-link").evaluate_all("list => list.map((el) => el.title)")
-        assert titles == ["Uses a deleted decision"], titles
+        assert titles == ["Uses a deleted sensor"], titles
         saved = snapshot()
         items = [{key: value for key, value in item.items() if key not in ("type", "machineId")}
                  for item in json.loads(saved)["items"] if item["kind"] != "machine"]
@@ -188,7 +187,7 @@ with sync_playwright() as playwright:
         load(saved)
         assert snapshot() == saved, "loading it again changed it"
 
-    check("decisions", decisions)
+    check("broken links", broken_links)
     check("refused files leave the board alone", refused_untouched)
     check("a huge number in a node ID", huge_node_id)
     check("positions off the board", off_the_board)

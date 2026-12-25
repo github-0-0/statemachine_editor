@@ -11,7 +11,7 @@ import { openMachine } from "./core/machines.js";
 import { renderMachineBars } from "./views/machine-bar.js";
 import { copySelectedTriggers, selection } from "./graph/selection.js";
 import { cancelConnecting } from "./graph/connect.js";
-import { renderProblems, setupProblems } from "./views/problems-view.js";
+import { goToSettings, renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
@@ -103,8 +103,9 @@ const history = createHistory({
         refreshDirty();
     },
 });
+const drawMachineBars = () => renderMachineBars((machineId) => goToSettings(machineId, rightSide));
 function redrawViews() {
-    renderMachineBars();
+    drawMachineBars();
     renderLists();
     renderDetails();
     renderAssignments();
@@ -116,7 +117,7 @@ onGraphChange((options) => {
     afterPress(redrawViews);
 });
 renderDetails();
-renderMachineBars();
+drawMachineBars();
 setupHardwareAdders();
 setupProblems();
 const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box

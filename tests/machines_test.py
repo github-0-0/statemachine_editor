@@ -16,7 +16,7 @@ def nested():
     place = lambda key, x, y: {"id": f"node-{key}", "itemId": key, "position": [x, y], "notSide": None}
     arrow = lambda start, end: {"id": f"{start}-{end}", "startNodeId": f"node-{start}", "endNodeId": f"node-{end}", "waypoints": []}
     return json.dumps({
-        "format": "monophonic-project", "version": 4,
+        "format": "monophonic-project", "version": 5,
         "items": [
             {"id": "robot", "kind": "machine", "name": "ROBOT", "defaultStateId": "idle"}, {"id": "teleop", "kind": "machine", "name": "TELEOP"},
             SUBSYSTEM, {"id": "intake", "kind": "subsystem", "name": "INTAKE", "port": 2},
@@ -35,6 +35,7 @@ bar = lambda: page.locator(".view-panel.active .machine-bar")
 opened = lambda: bar().locator("select").evaluate("el => el.selectedOptions[0].text")
 on_board = lambda: sorted(page.locator("#board .node-label").all_text_contents())
 inspector = lambda key: page.locator(f"#inspectorContent [data-key='{key}']").first
+SETTINGS = ["State machine"]  # what the inspector shows while nothing is selected
 problems = lambda: page.locator("#hwConflictBar button").all_text_contents()
 
 
@@ -81,7 +82,7 @@ def select_in_sidebar():
     switch("TELEOP")
     row("place").click(position={"x": 12, "y": 25})
     inspector("robot").locator("button").click()
-    assert opened() == "ROBOT" and not title(), "Open cannot be reached from the sidebar"
+    assert opened() == "ROBOT" and title() == SETTINGS, "Open cannot be reached from the sidebar"
     switch("TELEOP")
     bar().locator("button", has_text="ROBOT").click()
     assert opened() == "ROBOT" and bar().locator("button", has_text="TELEOP").count() == 1, "the bar does not go down"
@@ -92,7 +93,7 @@ def select_in_sidebar():
     inspector("arm").locator("select").select_option(label="S5")
     assert item("SCORE")["assignments"] == {"arm": "s5"} and title() == ["SCORE"], "it cannot be edited off the board"
     click_empty_board()
-    assert not title(), "it stays selected"
+    assert title() == SETTINGS, "it stays selected"
 
 
 def undo_shows_the_edit():
@@ -141,14 +142,23 @@ def build_one():
     assert choice.locator("option").all_text_contents() == ["Choose…", "MAIN"], "a machine can wait for itself"
     choice.select_option(label="MAIN")
     assert item("ARRIVED")["params"] == {"machineId": "main"}, item("ARRIVED")
-    tab("hardware")
-    page.locator("#hwMachinesList [data-key=main] .hw-item-name").click()
-    pane = page.locator("#hwDetailPane")
-    assert "MACHINE 1" in pane.text_content(), "it does not say what is above"
-    pane.locator("select").select_option(label="IDLE")
-    assert item("MAIN")["defaultStateId"], "the default state is not stored"
-    pane.locator("button", has_text="Open").click()
-    assert page.is_visible("#board") and opened() == "MAIN", "the board is not shown"
+    switch("MAIN")
+    page.click("#leftSide button[title='Settings of this state machine']")
+    assert page.evaluate("document.activeElement.value") == "MAIN", "the name does not have the focus"
+    page.keyboard.type("robot")
+    page.keyboard.press("Enter")
+    assert opened() == "ROBOT" and item("ROBOT")["id"] == "main", "the machine is not renamed"
+    settings = page.locator("#inspectorContent")
+    assert "chosen by: MACHINE 1" in settings.text_content(), "it does not say what is above"
+    inspector("name").locator("input").fill("machine 1")
+    page.keyboard.press("Enter")
+    banner('"MACHINE 1" already exists')
+    inspector("defaultStateId").locator("select").select_option(label="IDLE")
+    assert item("ROBOT")["defaultStateId"], "the default state is not stored"
+    page.click("#toggleRightSide")
+    tab("assign")
+    page.click("#assignView button[title='Settings of this state machine']")
+    assert settings.is_visible() and page.is_visible("#board"), "the settings do not open from another tab"
 
 
 def choices():
@@ -190,14 +200,14 @@ def problems_and_deleting():
     assert page.is_visible("#board") and opened() == "ROBOT", "the problem does not open its machine"
     assert page.locator("#board .node.selected").all_inner_texts() == ["IDLE"], "its state is not selected"
     before = snapshot()
-    tab("hardware")
-    page.click("#hwMachinesList [data-key=robot] button[title=Delete]")
+    click_empty_board()
+    delete = page.locator("#inspectorContent button", has_text="Delete")
+    delete.click()
     assert names() == {"ARM", "INTAKE", "DRIVE", "PLACE"}, names()
     assert problems() == ["state DRIVE uses a deleted subsystem", "state PLACE uses a deleted subsystem"], problems()
-    assert page.is_disabled("#hwMachinesList [data-key=teleop] button[title=Delete]"), "the last machine can be deleted"
+    assert opened() == "TELEOP" and delete.is_disabled(), "the last machine can be deleted"
     page.click("#undoBtn")
     assert snapshot() == before, "one undo does not bring it back"
-    tab("fsm")
     assert on_board() == ["GO", "IDLE", "SCORE"], on_board()
 
 

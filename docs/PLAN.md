@@ -7,7 +7,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 ## Decisions
 
 - Zero build: native ES modules, no bundler and no TypeScript.
-- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library's `SmBuilder`. `.mono.json` project import/export stays.
+- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library. `.mono.json` project import/export stays.
 - Trigger-to-trigger chaining stays. A chain means that all of its triggers must be true.
 - **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
 - The right sidebar is an inspector for the selected state, trigger or edge.
@@ -24,7 +24,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 | `src/preview/` | Joint poses, robot models, 3D scene |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems, sensors, state machines and decisions, and edits the selected one. The store holds states, triggers, subsystems, sensors and decisions by stable ID. Board nodes and references use IDs, never names.
+The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems and sensors, and edits the selected one. State machines have their settings in the inspector of the FSM Editor. The store holds states, triggers, subsystems, sensors and state machines by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -56,7 +56,7 @@ Done when invalid projects cannot partly replace the workspace, invalid edits fa
 
 Implemented:
 - [x] Subsystems with unit basis, leader CAN ID and bus, followers (aligned or opposed)
-- [x] Sensors: DIO, CANcoder, Pigeon 2, vision camera
+- [x] Sensors: DIO, CANrange, CANcoder, Pigeon 2, vision camera
 - [x] Duplicate CAN ID (per bus and device type) and DIO port warnings
 - [x] TalonFX editor with per-field and per-group reset, copy and paste
 
@@ -125,9 +125,7 @@ Done when selecting any state shows its pose, editing a position setpoint moves 
 
 One graph for auto and teleop: some paths wait for a decision, which is on or off. The rules are in `ARCHITECTURE.md`.
 
-- [x] Data: `decision` entities, the trigger template "Decision", file checks and deleted-link warnings
-- [x] Interface: a list, and a dropdown in the trigger inspector
-- [x] Matches `Decision` in the robot library. The first version had decisions with options, and separate requests. Older files are converted.
+- [x] A decision is a trigger preset, as in the robot library, where `SmDecision` is an `SmTrigger`. Older files, which had decisions as a list of their own, are converted.
 
 ## Quality of life
 
@@ -148,46 +146,49 @@ Asked for during this work:
 
 ## Phase 5: versioning
 
-- [x] Every project has a format name and version (`monophonic-project`, version 4 since a project can hold several state machines; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
+- [x] Every project has a format name and version (`monophonic-project`, version 5 since decisions are triggers; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
 - [x] Files from a newer version are refused with a clear message
 
 The editor was never released before this rewrite, so there are no old saves to convert.
 
 ## Phase 6: robot project and code export
 
-Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Written against commit `6147d55`; the library is still changing, so check it again before starting.
+Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `57b55ab`; the library is still changing, so check it again before starting. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
 
 The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
 
 - [ ] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
 - [ ] **Save writes both files**, with Ctrl+S or the save button:
   - the project, as `monophonic/<name>.mono.json` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
-  - one generated Java class that builds a `StateMachine` with `SmBuilder`, in a `generated` package. It is never edited by hand, and says so at the top.
+  - one generated Java class that builds a `StateMachine`, in a `generated` package. It is never edited by hand, and says so at the top.
 - [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java file stays.
 - [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the two files instead.
 - [x] **Starting state:** the default state of each machine, for `setDefault`.
 - [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
 - [ ] **Test:** the generated code of an example project compiles against the library.
 
-How the project maps to the builder:
+How the project maps to the library:
 
 | Editor | Java |
 |---|---|
 | Subsystem | `TalonFxSubsystem`, with its motor, followers and changed TalonFX settings |
-| Substate from a template | `getControlModeState(mode, value)`. The 14 templates match the 14 `ControlMode` values |
+| Substate from a template | `getControlModeState(mode, value, name)`. The 14 templates match the 14 `ControlMode` values |
 | Custom substate or trigger | The symbol, which robot code must provide |
 | Subsystem and all its substates | `registerSubsystem(subsystem, Set.of(...))` |
-| State | `Substates.of(...).getSuperstate()`, then `registerSuperstate` |
+| State | `machine.createSuperstate(Substates.of(...), name)` |
 | Path from state to state | `registerTransition(from, trigger, to)`, one for each path |
-| Triggers in a row, NOT | `a.and(b)`, `a.negate()` |
+| Decision | `SmDecision.named(name)` |
+| Triggers in a row, NOT | `a.and(b)`, `a.not()` |
+| Default state | `setDefault(state)`, then `start()` when the mode begins |
 
 To settle, because the editor and the library differ today:
 - **"Unchanged" subsystems:** the library needs a substate for every subsystem in every superstate. Either the library learns to leave one alone, or the export refuses.
 - **Gain slot, FOC and feedforward:** substates have them, `getControlModeState` does not take them.
 - **Linear subsystems:** setpoints in meters, but positions in the library are angles. A drum or sprocket size is needed.
-- **Equal substates:** two substates of a subsystem with the same mode and value are equal records, and `Set.of` refuses them.
+- **TalonFX settings:** the robot code sets current limits and peak voltages, which the editor does not have.
+- **Finished:** the library has no way to ask whether a state is finished. The robot code checks each motor with its own tolerance, which the editor does not have either.
 - **Order:** the first true trigger wins, in the order of registration. The editor does not show or set an order.
-- **Triggers with a memory** (timer, debounce, edges): the library reads a trigger only while its state is active, so an old value can be left over from the last visit. They need a reset when the state is entered.
+- **Triggers with a memory** (timer, debounce, edges): the library reads a trigger only while its state is active, so an old value can be left over from the last visit. A debounce then lets a single bad reading through at the first moment of a state. They need a reset when the state is entered.
 
 ## Phase 7: nested state machines
 
@@ -213,9 +214,7 @@ In the editor:
 - [x] A default state for each machine.
 - [ ] Export writes the lower machines first.
 
-To settle with the library:
-- **Building order:** a superstate has to know its machine, but the builder creates the machine last.
-- **Running:** `Subsystem` has only `getKey()` and `log()`, so nothing runs a lower machine yet. A `StateMachine` also enters its default state as soon as it is built.
+Settled in the library: a superstate knows its machine (`createSuperstate`), a machine runs the ones below it (`periodic`), and nothing moves before `start()`.
 
 ## Work order
 

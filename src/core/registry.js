@@ -1,5 +1,5 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
-// "sensor", "subsystem", "decision" and "machine" params hold an entity ID.
+// "sensor", "subsystem" and "machine" params hold an entity ID.
 // Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
 const NOT_NEGATIVE = { min: 0 };
 
@@ -38,6 +38,9 @@ export const TRIGGER_TEMPLATES = {
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     beam_break: { label: "Beam break", params: [
         ["sensorId", "Sensor", "sensor", "", ["DIO_DIGITAL_INPUT"]], ["inverted", "Sensor inverted", "boolean", false]] },
+    object_near: { label: "Object near", params: [
+        ["sensorId", "Sensor", "sensor", "", ["CANRANGE"]], ["maxDistM", "Max distance (m)", "number", 0.1, NOT_NEGATIVE],
+        ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     at_setpoint: { label: "At setpoint", params: [
         ["subsystemId", "Subsystem", "subsystem", ""], ["tolerance", "Tolerance", "number", 0, NOT_NEGATIVE],
         ["holdTimeSec", "Hold (s)", "number", 0, NOT_NEGATIVE]] },
@@ -49,7 +52,7 @@ export const TRIGGER_TEMPLATES = {
         ["sensorId", "Camera", "sensor", "", ["VISION"]], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
         ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
     arrived: { label: "Arrived", params: [["machineId", "State machine", "machine", ""]] },
-    decision: { label: "Decision", params: [["decisionId", "Decision", "decision", ""]] },
+    decision: { label: "Decision", params: [], hint: "The state machine turns this on when the way to its target leads through it." },
 };
 
 export const inRange = (value, { min = -Infinity, max = Infinity, integer = false, notZero = false } = {}) =>

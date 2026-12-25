@@ -1,8 +1,8 @@
-// The source of truth for states, triggers, subsystems, sensors, decisions and state machines, keyed by ID.
+// The source of truth for states, triggers, subsystems, sensors and state machines, keyed by ID.
 // Entities are frozen: change them through update().
 import { changed } from "./changes.js";
 
-export const KINDS = ["state", "trigger", "subsystem", "sensor", "decision", "machine"];
+export const KINDS = ["state", "trigger", "subsystem", "sensor", "machine"];
 const entities = new Map();
 
 export const get = (id) => entities.get(id);

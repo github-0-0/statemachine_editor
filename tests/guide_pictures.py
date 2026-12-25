@@ -91,6 +91,13 @@ def add_trigger(preset, name):
     page.press("#triggerTemplateName", "Enter")
 
 
+def name_machine(name):
+    """Renames the open state machine."""
+    page.click("#leftSide button[title='Settings of this state machine']")
+    page.keyboard.type(name)
+    page.keyboard.press("Enter")
+
+
 def node(name, copy=0):
     return page.locator("#board .node").filter(has=page.get_by_text(name, exact=True)).nth(copy)
 
@@ -238,17 +245,19 @@ page.mouse.click(*window_place(700, 500))
 picture("trigger-copies")
 
 page = open_editor()
-tab("Hardware")
-for decision in ("WANT L3", "WANT L4"):
-    page.fill("#hwNewDecisionName", decision)
-    page.press("#hwNewDecisionName", "Enter")
-picture("decision", ".hw-sidebar .input-block, #hwDetailPane .input-block")
+for state in ("READY", "SCORE L3", "SCORE L4"):
+    add_state(state)
+for level in ("L3", "L4"):
+    add_trigger("Decision", f"WANT {level}")
+    connect("READY", f"WANT {level}", f"SCORE {level}")
+for name, x, y in (("READY", 330, 60), ("WANT L3", 180, 200), ("WANT L4", 480, 200), ("SCORE L3", 180, 340), ("SCORE L4", 480, 340)):
+    drag(node(name).locator(".node-label"), *window_place(x, y))
+page.mouse.click(*window_place(700, 500))
+picture("decision", "#board .node")
 
 page = open_editor()
+name_machine("ROBOT")
 tab("Hardware")
-page.locator("#hwMachinesList button[title=Rename]").click()
-page.keyboard.type("ROBOT")
-page.keyboard.press("Enter")
 for name in ("ARM", "CLAW"):
     page.fill("#hwNewSubsystemName", name)
     page.press("#hwNewSubsystemName", "Enter")
@@ -259,10 +268,8 @@ for state in ("IDLE", "SCORE"):
     node(state).click()
     for subsystem in ("ARM", "CLAW"):
         field(subsystem, "#inspectorContent").select_option(label="SUBSTATE 1")
-tab("Hardware")
-page.fill("#hwNewMachineName", "TELEOP")
-page.press("#hwNewMachineName", "Enter")
-page.click("#hwDetailPane button[title='Open on the board']")
+page.click("#leftSide button[title='Add a state machine']")
+name_machine("TELEOP")
 for state in ("DRIVE", "PLACE"):
     add_state(state)
 node("PLACE").click()

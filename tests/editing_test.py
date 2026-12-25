@@ -798,20 +798,20 @@ def names_in_use():
             pane(f"text={add}").click()
         assert sorted(added()) == [f"{default} {n}" for n in (1, 2, 3)], f"default names: {added()}"
 
-    start(DECISIONS)
+    start(HARDWARE)
     tab("hardware")
     before = snapshot()
-    add_decision("score")
-    banner('"SCORE" already exists')
+    page.fill("#hwNewSensorName", "beam")
+    page.click("#hwAddSensorBtn")
+    banner('"BEAM" already exists')
     page.click("#closeBannerBtn")
-    assert snapshot() == before, "a decision name was accepted twice"
+    assert snapshot() == before, "a sensor name was accepted twice"
 
 
 def default_hardware_names():
     start()
     tab("hardware")
-    adders = {"Subsystem": lambda: page.click("#hwAddSubsystemBtn"), "Sensor": lambda: page.click("#hwAddSensorBtn"),
-              "Decision": lambda: add_decision()}
+    adders = {"Subsystem": lambda: page.click("#hwAddSubsystemBtn"), "Sensor": lambda: page.click("#hwAddSensorBtn")}
     for kind, add in adders.items():
         first = f"{kind.upper()} 1"
         for _ in range(2):
@@ -1021,7 +1021,7 @@ def old_errors():
         "a NOT block": ("fsm", lambda: page.click("#spawnNotBtn")), "a renamed state": ("fsm", rename("#statesList")),
         "a subsystem": ("hardware", lambda: page.click("#hwAddSubsystemBtn")), "a follower": ("hardware", lambda: page.click("text=+ Add follower")),
         "a substate": ("hardware", lambda: page.click("text=+ Add substate")), "a renamed substate": ("hardware", rename_substate),
-        "a decision": ("hardware", lambda: add_decision()), "a renamed decision": ("hardware", rename("#hwDecisionsList")),
+        "a renamed sensor": ("hardware", rename("#hwSensorsList")),
         "a renamed project": ("saves", lambda: rename_card("robot", "renamed")),
         "a duplicated project": ("saves", lambda: card("robot").locator("text=Duplicate").click()),
         "a state put back on the board": ("fsm", lambda: page.click("#statesList button[title='Add to board']")),
@@ -1029,7 +1029,7 @@ def old_errors():
     message = lambda: page.is_visible("#statusBanner")
     for name, (view, action) in actions.items():
         start(project(("IDLE", "state", 100, 100), items=[SUBSYSTEM, {"id": "spare", "kind": "state", "name": "SPARE"},
-            {"id": "score", "kind": "decision", "name": "SCORE"}]))
+            {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 3, "deviceType": "DIO_DIGITAL_INPUT"}]))
         save_as("robot")
         tab("fsm")
         add_state("idle")
@@ -1059,12 +1059,7 @@ def old_errors():
     banner("already exists")
 
 
-DECISIONS = json.loads(project(("WANT", "trigger", 100, 100), ("ASK", "trigger", 500, 100), items=[
-    SUBSYSTEM, {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 3, "deviceType": "DIO_DIGITAL_INPUT"},
-    {"id": "level", "kind": "decision", "name": "WANT L4"}, {"id": "score", "kind": "decision", "name": "SCORE"}]))
-for trigger, decision in zip(DECISIONS["items"], ("level", "score")):
-    trigger.update(templateId="decision", params={"decisionId": decision})
-DECISIONS = json.dumps(DECISIONS)
+HARDWARE = project(items=[SUBSYSTEM, {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 3, "deviceType": "DIO_DIGITAL_INPUT"}])
 
 
 def one_step(action):
@@ -1077,11 +1072,6 @@ def one_step(action):
     assert snapshot() == before, "one undo did not revert it"
     page.click("#redoBtn")
     assert snapshot() == after, "redo did not restore it"
-
-
-def add_decision(name=""):
-    page.fill("#hwNewDecisionName", name)
-    page.click("#hwAddDecisionBtn")
 
 
 def open_hardware(name):
@@ -1108,56 +1098,51 @@ def shown(dropdown):
 def one_confirm_for_two_paths():
     """The L3 and L4 paths wait for decisions of their own and for a shared one, made through the interface, saved and loaded."""
     start()
-    tab("hardware")
-    for name in ("want l3", "want l4", "confirm"):
-        one_step(lambda: add_decision(name))
-        assert pane("h3").all_text_contents() == [name.upper()], "a new decision is not opened"
 
-    def place(name, x, y):
-        box = node(name).bounding_box()
-        drag(node(name), x - box["x"], y - box["y"])
+    def place(name, x, y, copy=0):
+        target = node(name).nth(copy)
+        box = target.bounding_box()
+        drag(target, x - box["x"], y - box["y"])
 
-    tab("fsm")
     add_state("ready")
     place("READY", 600, 150)
     paths = (("L3", 380), ("L4", 800))
     page.select_option("#triggerTemplateSelect", "decision")
-    for level, x in paths:
-        for name, y in ((f"IS {level}", 300), (f"CONFIRM {level}", 450)):
-            page.fill("#triggerTemplateName", name)
+    for copy, (level, x) in enumerate(paths):
+        page.fill("#triggerTemplateName", f"want {level}")
+        one_step(lambda: page.click("#spawnTriggerTemplateBtn"))
+        place(f"WANT {level}", x, 300)
+        if copy:
+            page.get_by_label("Add another copy of trigger CONFIRM to the board").click()
+        else:
+            page.fill("#triggerTemplateName", "confirm")
             page.click("#spawnTriggerTemplateBtn")
-            place(name, x, y)
+        place("CONFIRM", x, 450, copy)
         add_state(f"score {level}")
         place(f"SCORE {level}", x, 600)
-    for level, _ in paths:
-        for trigger, decision in ((f"IS {level}", f"WANT {level}"), (f"CONFIRM {level}", "CONFIRM")):
-            page.keyboard.press("Escape")
-            node(trigger).click()
-            assert offered(param("decisionId")) == ["Choose…", "WANT L3", "WANT L4", "CONFIRM"], offered(param("decisionId"))
-            one_step(lambda: param("decisionId").select_option(label=decision))
+    page.keyboard.press("Escape")
+    node("WANT L3").click()
+    assert "The state machine turns this on" in page.text_content("#inspectorContent"), "a decision is not explained"
+    for copy, (level, _) in enumerate(paths):
         page.keyboard.press("Escape")
-        chain = ("READY", f"IS {level}", f"CONFIRM {level}", f"SCORE {level}")
-        node(chain[0]).locator(".connect-handle").click()
-        for name in chain[1:]:
-            one_step(lambda: node(name).click()) if name == chain[-1] else node(name).click()
+        chain = (node("READY"), node(f"WANT {level}"), node("CONFIRM").nth(copy), node(f"SCORE {level}"))
+        chain[0].locator(".connect-handle").click()
+        for target in chain[1:]:
+            target.click()
         page.keyboard.press("Escape")
 
     def check_all():
         stored = json.loads(snapshot())
         entities, nodes = ({entry["id"]: entry for entry in stored[key]} for key in ("items", "nodes"))
         name = lambda node_id: entities[nodes[node_id]["itemId"]]["name"]
-        arrows = {(name(arrow["startNodeId"]), name(arrow["endNodeId"])) for arrow in stored["arrows"]}
-        assert arrows == {pair for level, _ in paths for pair in (
-            ("READY", f"IS {level}"), (f"IS {level}", f"CONFIRM {level}"), (f"CONFIRM {level}", f"SCORE {level}"))}, arrows
-        for level, _ in paths:
-            assert item(f"IS {level}")["params"] == {"decisionId": item(f"WANT {level}")["id"]}, f"wrong decision for {level}"
-            assert item(f"CONFIRM {level}")["params"] == {"decisionId": item("CONFIRM")["id"]}, f"wrong confirm for {level}"
+        arrows = sorted((name(arrow["startNodeId"]), name(arrow["endNodeId"])) for arrow in stored["arrows"])
+        assert arrows == sorted(pair for level, _ in paths for pair in (
+            ("READY", f"WANT {level}"), (f"WANT {level}", "CONFIRM"), ("CONFIRM", f"SCORE {level}"))), arrows
+        assert item("CONFIRM")["templateId"] == "decision" and item("CONFIRM")["params"] == {}, item("CONFIRM")
         assert not page.locator(".missing-link").count() and not page.text_content("#hwConflictBar"), "there is a warning"
 
     check_all()
     save_as("robot")
-    counts = lambda: card("robot").locator("small").text_content()
-    assert counts().endswith("0 sensors · 3 decisions"), counts()
     before = snapshot()
     page.reload()
     page.wait_for_selector("#inspectorContent p")
@@ -1166,49 +1151,15 @@ def one_confirm_for_two_paths():
     banner("Loaded")
     assert snapshot() == before, "saving and loading changed the project"
     check_all()
-    tab("hardware")
-    open_hardware("CONFIRM")
-    text = pane(".hw-column").text_content()
-    assert "CONFIRM L3, CONFIRM L4" in text and "Turns on when" in text, f"it is described as {text}"
-
-
-def edits_of_decisions():
-    """Deleting a decision that a trigger uses keeps the link, with a warning."""
-    start(DECISIONS)
-    node("WANT").click()
-    before = snapshot()
-    param("decisionId").select_option("level")
-    assert snapshot() == before and page.is_disabled("#undoBtn"), "choosing the same decision changed something"
-    one_step(lambda: param("decisionId").select_option(""))
-    tab("hardware")
-    rows = page.locator("#hwDecisionsList .hw-list-item")
-    assert rows.locator(".hw-item-name").all_text_contents() == ["WANT L4", "SCORE"], "the list is wrong"
-    assert not rows.locator(".add-to-board").count(), "they can be added to the board"
-    open_hardware("WANT L4")
-    assert "No trigger uses" in pane(".hw-column").text_content(), "it does not say that no trigger uses it"
-
-    def rename():
-        page.click("[data-key=score] button[title=Rename]")
-        page.keyboard.type("confirm")
-        page.keyboard.press("Enter")
-
-    one_step(rename)
-    assert item("CONFIRM")["id"] == "score", "the wrong row was renamed"
-    one_step(lambda: page.click("[data-key=score] button[title=Delete]"))
-    assert page.locator("#hwConflictBar button").all_text_contents() == ["trigger ASK uses a deleted decision"], "no problem is shown"
-    tab("fsm")
-    page.keyboard.press("Escape")
-    node("ASK").click()
-    assert shown(param("decisionId")) == "⚠ Deleted decision" and item("ASK")["params"] == {"decisionId": "score"}, "the link was changed"
 
 
 def kinds_of_hardware():
     """Every kind opens its own editor. Only a subsystem has a preview."""
-    start(DECISIONS)
+    start(HARDWARE)
     tab("hardware")
     assert pane("h3").first.text_content() == "ARM motors", "a subsystem is not opened first"
     before = snapshot()
-    kinds = {"ARM": "+ Add substate", "BEAM": "DIO port", "SCORE": "Turns on when"}
+    kinds = {"ARM": "+ Add substate", "BEAM": "DIO port"}
     for first in kinds:
         for name in kinds:
             for opened in (first, name):
@@ -1218,16 +1169,12 @@ def kinds_of_hardware():
                 assert page.locator(".hw-list-item.active").get_attribute("data-key") == item(opened)["id"], f"{opened} is not marked"
                 assert pane(".preview-panel").count() == (opened == "ARM"), f"wrong preview for {opened}"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "selecting changed the project"
-    page.locator("[data-key=level] .hw-item-name").press("Enter")
-    assert pane("h3").all_text_contents() == ["WANT L4"], "Enter does not open a decision"
-
-    # The first subsystem or sensor is open at the start, or else the first decision.
-    entries = json.loads(DECISIONS)["items"]
-    for kinds_left, title in ((("decision", "sensor"), "BEAM"), (("decision",), "WANT L4")):
-        entries = [entry for entry in reversed(entries) if entry["kind"] in kinds_left]
-        start(project(items=entries))
-        tab("hardware")
-        assert pane("h3").all_text_contents() == [title] and not pane(".preview-panel").count(), f"{title} is not open"
+    page.locator("[data-key=beam] .hw-item-name").press("Enter")
+    assert pane("h3").all_text_contents() == ["BEAM"], "Enter does not open a sensor"
+    # Without a subsystem, the first sensor is open at the start.
+    start(project(items=json.loads(HARDWARE)["items"][1:]))
+    tab("hardware")
+    assert pane("h3").all_text_contents() == ["BEAM"] and not pane(".preview-panel").count(), "the sensor is not open"
 
 
 def enter_adds():
@@ -1276,7 +1223,7 @@ def enter_adds():
     assert page.input_value("#customTriggerName") == "slow", "the next name cannot be typed"
 
     tab("hardware")
-    for name, field in (("ARM", "#hwNewSubsystemName"), ("BEAM", "#hwNewSensorName"), ("SCORE", "#hwNewDecisionName")):
+    for name, field in (("ARM", "#hwNewSubsystemName"), ("BEAM", "#hwNewSensorName")):
         page.fill(field, name)
         page.press(field, "Enter")
         assert item(name) and page.input_value(field) == "", f"Enter does not add {name}"
@@ -1629,7 +1576,6 @@ run([
     ("tolerance unit", tolerance_unit),
     ("old errors", old_errors),
     ("one confirm for two paths", one_confirm_for_two_paths),
-    ("edits of decisions", edits_of_decisions),
     ("kinds of hardware", kinds_of_hardware),
     ("Enter adds", enter_adds),
     ("guide on an empty board", guide),

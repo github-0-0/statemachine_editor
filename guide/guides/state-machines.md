@@ -9,7 +9,7 @@ A new project has one state machine, called MAIN.
 
 ## Add a machine on top
 
-1. At the top left of **FSM Editor**, press **+** next to the machine's name. A new, empty board opens.
+1. At the top left of **FSM Editor**, press **+** next to the machine's name. A new, empty board opens. Type a name for it in the inspector.
 2. Add its states, such as `DRIVE` and `PLACE`.
 3. Select `PLACE`. In the inspector, choose what the machine below should do, such as **ROBOT** → **SCORE**.
 
@@ -17,7 +17,9 @@ A new project has one state machine, called MAIN.
 
 ROBOT does not jump to SCORE. It goes there along its own arrows, by the path with the fewest states.
 
-To rename or delete a machine, or to add one with a name, use **State Machines** in **Hardware & Subsystems**.
+## Settings of a machine
+
+Press **⚙** next to the machine's name, or click the empty board. The inspector then shows the machine's name, its default state and **Delete**.
 
 ## Go from one machine to another
 
@@ -33,7 +35,7 @@ A state is finished when all its subsystems have done what it asks for. If one o
 
 ## Default state
 
-Choose it in **Hardware & Subsystems**: select the machine, then its **Default state**. The machine goes there when the robot changes from auto to teleop, for example.
+Choose it in the settings of the machine. The machine goes there when the robot changes from auto to teleop, for example.
 
 ## What the editor checks
 

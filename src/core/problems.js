@@ -16,13 +16,8 @@ function machineProblems(boardOf) {
     const loops = machines.filter(({ id }) => isBelow(id, id));
     if (loops.length) return loops.map(({ id, name }) => ({ text: `state machine ${name} contains itself`, entityId: id, path: [] }));
 
-    const waitingFor = (decision) => machines.filter(({ id }) => store.list("trigger")
-        .some(({ machineId, params }) => machineId === id && params?.decisionId === decision.id));
-    const shared = [
-        ...store.list("subsystem", "machine").map((entity) => [entity, usersOf(entity.id)]),
-        ...store.list("decision").map((decision) => [decision, waitingFor(decision)]),
-    ].filter(([, users]) => !canShare(users)).map(([{ id, name }, users]) =>
-        ({ text: `${name} is used by several state machines at once: ${namesOf(users)}`, entityId: id, path: [] }));
+    const shared = store.list("subsystem", "machine").filter(({ id }) => !canShare(usersOf(id))).map(({ id, name }) =>
+        ({ text: `${name} is used by several state machines at once: ${namesOf(usersOf(id))}`, entityId: id, path: [] }));
     const noPath = machines.flatMap((machine) => missingPaths(machine, boardOf(machine.id)).map(({ target, from }) =>
         ({ text: `${machine.name} has no path to ${target.name} from ${namesOf(from)}`, entityId: target.id, path: [] })));
     return [...shared, ...noPath];

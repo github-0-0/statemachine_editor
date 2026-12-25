@@ -1,6 +1,6 @@
 # Monophonic FSM editor
 
-A browser editor for robot finite state machines: states, triggers, subsystems, sensors, and decisions.
+A browser editor for robot finite state machines: states, triggers, subsystems and sensors.
 It uses native ES modules, with no build step or runtime dependencies. It does not generate robot code.
 
 ## Run
@@ -19,7 +19,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 ## Use
 
-1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions](#decisions) here too.
+1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates.
 2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. A trigger without a name is called like its preset. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
@@ -73,14 +73,13 @@ The copies are one trigger: a new name or setting applies to all of them. Arrows
 
 ## Decisions
 
-A decision marks a path that the robot should take only on purpose. It is on or off, like `Decision` in the robot library: the state machine turns it on when the chosen target lies behind it.
+A decision marks a path that the robot should take only on purpose. It is a trigger, like `SmDecision` in the robot library: the state machine turns it on when the way to its target leads through it.
 
 For example, to score on L3 or L4:
 
-1. In **Hardware & Subsystems**, under **Decisions**, add WANT L3 and WANT L4.
-2. In **FSM Editor**, add the states READY, SCORE L3 and SCORE L4.
-3. Add two triggers with the preset **Decision**, called GO L3 and GO L4. Select each one, and choose its decision.
-4. Connect READY → GO L3 → SCORE L3, and READY → GO L4 → SCORE L4.
+1. In **FSM Editor**, add the states READY, SCORE L3 and SCORE L4.
+2. Add two triggers with the preset **Decision**, called WANT L3 and WANT L4.
+3. Connect READY → WANT L3 → SCORE L3, and READY → WANT L4 → SCORE L4.
 
 A [state machine on top](#several-state-machines) chooses the target, or robot code does with `setTarget`. So one graph works in both teleop and auto.
 
@@ -91,7 +90,7 @@ A project can hold several state machines, each with its own board. A state of o
 1. Press **+** next to the machine's name, at the top left of **FSM Editor**. A new machine opens. The dropdown goes from one to another.
 2. Add its states. In the inspector, choose the state of the machine below for each one. The buttons at the top left go down to it (↓) and back (›).
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
-4. In **Hardware & Subsystems**, rename machines and choose their **Default state**.
+4. Press **⚙** next to the name to rename or delete a machine, or to choose its **Default state**. The inspector also shows this while nothing is selected.
 
 A state is finished when all its subsystems are. Uncheck those that do not matter under **Must be finished** in the inspector.
 The problems list shows subsystems that several machines use at once, and states chosen from above that the machine below has no path to.

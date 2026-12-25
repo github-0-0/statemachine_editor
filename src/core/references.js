@@ -12,7 +12,7 @@ export function brokenLinks({ assignments = {}, params = {}, templateId, default
         } else if (subsystem?.kind !== "subsystem") report(subsystemId, "a deleted subsystem");
         else if (!subsystem.substates?.some((s) => s.id === substateId)) report(subsystemId, `a deleted substate of ${subsystem.name}`);
     }
-    for (const kind of ["sensor", "subsystem", "decision", "machine"]) {
+    for (const kind of ["sensor", "subsystem", "machine"]) {
         const id = params[`${kind}Id`];
         if (id && get(id)?.kind !== kind) report(`${kind}Id`, `a deleted ${kind === "machine" ? "state machine" : kind}`);
     }

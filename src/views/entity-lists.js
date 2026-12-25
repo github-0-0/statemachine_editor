@@ -4,7 +4,6 @@ import { selectHardware, selectedHardware } from "./hardware-view.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
 import { openMachine } from "../core/machines.js";
-import { removeMachine } from "../core/project.js";
 import { changed } from "../core/changes.js";
 import { Node, nodesOf } from "../graph/node.js";
 import { selectNodes, selectOffBoard, selectedEntity } from "../graph/selection.js";
@@ -98,12 +97,10 @@ function row(entity) {
         named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
             store.get(entity.id)?.name, (value) => renameEntity(entity, value)))),
         named(`Delete ${fullName}`, button("×", "Delete", () => {
-            if (entity.kind === "machine") return removeMachine(entity.id);
             for (const node of nodesOf(entity.id)) node.remove();
             store.remove(entity.id);
         })),
     );
-    if (entity.kind === "machine") el.lastElementChild.disabled = store.list("machine").length < 2;
     const isOnBoard = nodesOf(entity.id).length > 0;
     if (entity.kind === "trigger" || (entity.kind === "state" && !isOnBoard)) {
         const add = button("==>", "Add to board", () => {
@@ -125,7 +122,6 @@ function row(entity) {
 export function renderLists() {
     const containers = {
         statesList: ["state"], triggersList: ["trigger"], hwSubsystemsList: ["subsystem"], hwSensorsList: ["sensor"],
-        hwDecisionsList: ["decision"], hwMachinesList: ["machine"],
     };
     const isInView = ({ machineId }) => !machineId || machineId === openMachine().id;
     for (const [id, kinds] of Object.entries(containers)) redraw(byId(id), "", () => store.list(...kinds).filter(isInView).map(row));
@@ -133,7 +129,7 @@ export function renderLists() {
 
 export function setupHardwareAdders() {
     byId("hwPresetSelect").replaceChildren(new Option("TalonFxSubsystem"));
-    const types = ["DIO_DIGITAL_INPUT", "CANCODER", "PIGEON2", "VISION"];
+    const types = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANCODER", "PIGEON2", "VISION"];
     byId("hwSensorTypeSelect").replaceChildren(...types.map((type) => new Option(type)));
 
     function addHardware(kind, inputId, fields = {}) {
@@ -150,10 +146,6 @@ export function setupHardwareAdders() {
         const deviceType = byId("hwSensorTypeSelect").value;
         addHardware("sensor", "hwNewSensorName", { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT") });
     });
-    byId("hwAddDecisionBtn").addEventListener("click", () => addHardware("decision", "hwNewDecisionName"));
-    byId("hwAddMachineBtn").addEventListener("click", () => addHardware("machine", "hwNewMachineName"));
-    addOnEnter(byId("hwAddMachineBtn"), byId("hwNewMachineName"));
     addOnEnter(byId("hwAddSubsystemBtn"), byId("hwNewSubsystemName"));
     addOnEnter(byId("hwAddSensorBtn"), byId("hwNewSensorName"));
-    addOnEnter(byId("hwAddDecisionBtn"), byId("hwNewDecisionName"));
 }

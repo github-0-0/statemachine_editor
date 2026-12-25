@@ -427,8 +427,6 @@ details[open]::details-content {
 .not-block,
 .subsystem,
 .sensor-block,
-.input-block,
-.machine-block,
 .save {
     border: 2px solid rgba(255, 255, 255, 0.45);
     padding: 10px 14px;
@@ -468,12 +466,6 @@ details[open]::details-content {
     background: var(--sensors);
 }
 
-/* State machines, in the color of their states */
-.machine-block {
-    border-radius: 8px;
-    background: var(--states);
-}
-
 .machine-bar { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .side .machine-bar { margin: 8px; }
 .machine-path { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -483,12 +475,6 @@ details[open]::details-content {
 
 .awaited { margin: 12px 0 0; padding: 4px 8px 8px; border: 1px solid var(--muted); border-radius: 6px; }
 .awaited label { display: block; overflow-wrap: anywhere; }
-
-/* Decisions, in the color of the triggers that wait for them */
-.input-block {
-    border-radius: 8px;
-    background: var(--triggers);
-}
 
 .save {
     border-radius: 8px;

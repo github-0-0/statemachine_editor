@@ -6,12 +6,13 @@ Choose a preset when you add a trigger. Then select it on the board to change it
 |---|---|---|
 | Controller button | The button is pressed | Controller port, button, debounce |
 | Beam break | The sensor sees something | Sensor, sensor inverted |
+| Object near | The sensor sees something closer than the distance | Sensor (`CANRANGE`), maximum distance, debounce |
 | At setpoint | The subsystem has reached its setpoint | Subsystem, tolerance, hold time |
 | Current spike | The motor draws more current than the threshold | Subsystem, threshold, debounce |
 | Timer elapsed | The time is over | Duration |
 | Vision aligned | The camera sees the target close and straight enough | Camera, maximum distance, yaw tolerance |
 | Arrived | The [machine below](../guides/state-machines.md) has reached the chosen state | State machine |
-| Decision | The [decision](../guides/decisions.md) is on | Decision |
+| Decision | The way to the target leads [through it](../guides/decisions.md) | None |
 
 **Debounce** and **hold** are times in seconds. The signal must stay that long before it counts.
 

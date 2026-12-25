@@ -16,8 +16,7 @@ LINKED = json.loads(project(("IDLE", "state", 100, 100), ("AT L4", "trigger", 10
      "followers": [{"id": "f", "name": "F1", "port": 1, "canBus": "rio", "motorAlignment": "Aligned"}]},  # a conflict
     {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 3, "deviceType": "DIO_DIGITAL_INPUT"},
     {"id": "camera", "kind": "sensor", "name": "CAMERA", "port": 0, "deviceType": "VISION"},
-    {"id": "score", "kind": "decision", "name": "SCORE"},
-    {"id": "want", "kind": "trigger", "name": "WANT", "source": "template", "templateId": "decision", "params": {"decisionId": "score"}},
+    {"id": "want", "kind": "trigger", "name": "WANT", "source": "template", "templateId": "decision", "params": {}},
     {"id": "spare", "kind": "state", "name": "SPARE", "assignments": {"gone": "gone"}}]))
 # Before the state below it, because Tab reaches the nodes in the order of the project.
 LINKED["nodes"].insert(2, {"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
@@ -154,7 +153,9 @@ def readable():
     measure("a selected trigger", "#rightSide")
     click_empty_board()
     node("WANT").click()
-    measure("a trigger with a decision", "#rightSide")
+    measure("a decision", "#rightSide")
+    click_empty_board()
+    measure("the settings of the state machine", "#rightSide")
     page.click("#problemsBtn")
     page.hover("#problemsList button")
     measure("the problems", "#problems")
@@ -174,14 +175,11 @@ def readable():
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     measure("hardware")
     for name, root in (("open item", ".hw-list-item.active"), ("item", ".hw-list-item:not(.active)"), ("item's button", ".hw-list-item.active button"),
-                       ("add button", "#hwAddSubsystemBtn"), ("sensor button", "#hwAddSensorBtn"), ("decision button", "#hwAddDecisionBtn"), ("substate button", ".substate-editor-row button")):
+                       ("add button", "#hwAddSubsystemBtn"), ("sensor button", "#hwAddSensorBtn"), ("substate button", ".substate-editor-row button")):
         page.locator(root).first.hover()
         measure(f"{name} under the pointer", root)
     page.click(".hw-list-item:has-text('CAMERA') .hw-item-name")
     measure("a camera", "#hwDetailPane")
-    page.click(".hw-list-item:has-text('SCORE') .hw-item-name")
-    measure("the list of decisions", "#hwDecisionsList")
-    measure("a decision", "#hwDetailPane")
     tab("preview3d")
     measure("the 3D tab", "#preview3dView")
     save_as("robot")
@@ -372,8 +370,7 @@ def names_of_controls():
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     check("Rename subsystem ARM", "Delete sensor BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
-          "Name of S1", "Template of S1", "Delete S1", "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0",
-          "New decision name", "Rename decision SCORE", "Delete decision SCORE")
+          "Name of S1", "Template of S1", "Delete S1", "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0")
     tab("preview3d")
     check()
     assert page.locator("#preview3dView").get_by_role("img", name="3D preview").count() == 1, "the 3D view has no role"
@@ -391,7 +388,7 @@ def headings():
     """Every section has a heading, and the page title shows the project and unsaved changes."""
     start()
     for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("assign", {"Substate of each subsystem in each state"}), ("saves", {"Saved in This Browser"}),
-                           ("hardware", {"SUBSYSTEMS (TalonFxSubsystem)", "SENSORS (NON-SUBSYSTEM)", "DECISIONS"}), ("preview3d", {"Robot model"})):
+                           ("hardware", {"SUBSYSTEMS (TalonFxSubsystem)", "SENSORS (NON-SUBSYSTEM)"}), ("preview3d", {"Robot model"})):
         tab(view)
         found = {text.strip().lower() for text in page.locator("h1:visible, h2:visible").all_text_contents()}
         missing = {text for text in expected if text.lower() not in found}
@@ -447,9 +444,8 @@ def reduced_motion():
 def long_names():
     """A long name without spaces leaves the inspector's dropdowns usable."""
     start(project(("IDLE", "state", 100, 100), items=[{**SUBSYSTEM, "name": LONG_NAME},
-        {"id": "score", "kind": "decision", "name": LONG_NAME * 2},
-        *({"id": f"ask{i}", "kind": "trigger", "name": f"{i}{LONG_NAME * 3}", "source": "template", "templateId": "decision",
-           "params": {"decisionId": "score"}} for i in range(3))]))
+        {"id": "beam", "kind": "sensor", "name": LONG_NAME * 2, "port": 3, "deviceType": "DIO_DIGITAL_INPUT"},
+        {"id": "ask", "kind": "trigger", "name": LONG_NAME * 3, "source": "template", "templateId": "decision", "params": {}}]))
     node("IDLE").click()
     dropdown = page.locator("#inspectorContent select")
     side, box = page.locator("#inspectorContent").bounding_box(), dropdown.bounding_box()
@@ -459,8 +455,8 @@ def long_names():
         tab(view)
         assert fits(area), f"{view} must be scrolled sideways"
     tab("hardware")
-    page.click("[data-key=score] .hw-item-name")
-    assert fits("#hwDetailPane .hw-column") and fits(".hw-sidebar"), "a decision must be scrolled sideways"
+    page.click("[data-key=beam] .hw-item-name")
+    assert fits("#hwDetailPane .hw-column") and fits(".hw-sidebar"), "a sensor must be scrolled sideways"
     tab("fsm")
     dropdown.select_option(label="S1")
     assert item("IDLE")["assignments"] == {"arm": "s1"}, "choosing a substate does not work"

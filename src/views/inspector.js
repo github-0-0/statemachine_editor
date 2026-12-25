@@ -1,12 +1,13 @@
 import { graphObjects } from "../graph/board.js";
 import { Arrow } from "../graph/arrow.js";
-// Right sidebar for the selected node, and the substate editor in the hardware view.
+// Right sidebar for what is selected, or else for the open state machine, and the substate editor in the hardware view.
 import { element, field, textInput, numberInput, select, checkbox, button, ignoreHeldKeys, named } from "../ui/controls.js";
 import { clearError } from "../ui/banner.js";
 import { keyed, redraw } from "../ui/redraw.js";
 import {
-    motorCard, configCard, sensorCard, decisionCard, machineCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
+    motorCard, configCard, sensorCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
 } from "./hardware-view.js";
+import { machineFields } from "./machine-view.js";
 import { assignmentFields } from "./assignments-view.js";
 import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
 import * as store from "../core/store.js";
@@ -74,12 +75,15 @@ function substateLabel(subsystem, [, label]) {
 function triggerFields(trigger, node) {
     const invert = (inverted) => graphObjects.get(node.id)?.setNot(inverted ? "left" : null);
     const { length: copies } = nodesOf(trigger.id);
+    const template = TRIGGER_TEMPLATES[trigger.templateId];
     return [
         ...(copies > 1 ? [keyed("copies", element("p", `On the board ${copies} times. Name and settings are shared. NOT and arrows belong to ${
             node ? "this copy" : "each copy"}.`, "inspector-hint"))] : []),
         ...(trigger.source === "template"
-            ? paramFields(trigger, TRIGGER_TEMPLATES[trigger.templateId], (param) => triggerLabel(trigger, param),
-                (change) => store.edit(trigger.id, change))
+            ? [
+                ...(template.hint ? [element("p", template.hint, "inspector-hint")] : []),
+                ...paramFields(trigger, template, (param) => triggerLabel(trigger, param), (change) => store.edit(trigger.id, change)),
+            ]
             : [
                 field("Symbol", textInput(trigger.symbol, (symbol) => store.edit(trigger.id, () => ({ symbol })))),
                 field("Notes", textInput(trigger.description, (description) => store.edit(trigger.id, () => ({ description })))),
@@ -107,6 +111,7 @@ function renderInspector() {
     const [only] = selection;
     if (selection.size === 1 && only instanceof Arrow) return redraw(area, only.id, () => edgeFields(only));
     const selected = selectedEntity();
+    if (!selected && !selection.size) return redraw(area, `settings ${openMachine().id}`, () => machineFields(openMachine()));
     if (!selected) return redraw(area, "", () => [element("p", "Select one state or trigger.", "inspector-hint")]);
     const { entity, node } = selected;
     redraw(area, `${node?.id} ${entity.id}`, () => {
@@ -169,8 +174,7 @@ function column(...cards) {
 function hardwareColumns() {
     const entity = selectedHardware();
     if (!entity) return [column(element("p", "Add a subsystem or sensor to start.", "inspector-hint"))];
-    const card = { sensor: sensorCard, decision: decisionCard, machine: machineCard }[entity.kind];
-    if (card) return [column(card(entity))];
+    if (entity.kind === "sensor") return [column(sensorCard(entity))];
     return [column(motorCard(entity), configCard(entity)), column(previewPanel(), substateCard(entity))];
 }
 

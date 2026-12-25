@@ -514,7 +514,8 @@ with sync_playwright() as playwright:
         assert shown == params, shown
 
     tab("fsm")
-    step("add decision trigger", lambda: add_and_inspect("decision", "DECISION", ["decisionId"]))
+    step("add decision trigger", lambda: add_and_inspect("decision", "DECISION", []))
+    step("add distance trigger", lambda: add_and_inspect("object_near", "OBJECT NEAR", ["sensorId", "maxDistM", "debounceSec"]))
 
     browser.close()
 server.shutdown()

@@ -4,11 +4,11 @@ import { isPort } from "./devices.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
 import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.js";
 import { UNIT_BASES } from "../preview/pose.js";
-import { addMainMachine, convertDecisions } from "./old-formats.js";
+import { OLD_KINDS, addMainMachine, convertDecisions } from "./old-formats.js";
 
 // Raise VERSION when the format changes in a way that older files need converting for.
 export const FORMAT = "monophonic-project";
-export const VERSION = 4;
+export const VERSION = 5;
 const OLDEST_VERSION = 2; // before it, files had no version
 const MAX_DEPTH = 100; // real projects have fewer than 10 levels; thousands overflow the stack later on
 
@@ -108,7 +108,7 @@ function checkState({ name, assignments = {}, notAwaited = [] }) {
     check(Array.isArray(notAwaited) && notAwaited.every(isText), `what ${name} waits for`);
 }
 
-// Only files from before format 3 have options.
+// Only files of format 2 have options.
 function checkOptions({ name, options = [] }) {
     check(Array.isArray(options ?? []), "lists");
     check((options ?? []).every((option) => isText(option?.id) && isText(option.name)), `option of ${name}`);
@@ -151,14 +151,12 @@ export function parseProject(json) {
     graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
         ({ id: itemId, kind: type, name, symbol, description }));
 
-    const hasOptions = version < 3;
-    const kinds = hasOptions ? [...KINDS, "request"] : KINDS;
+    const hasDecisions = version < 5;
+    const kinds = hasDecisions ? [...KINDS, ...OLD_KINDS] : KINDS;
     check(Array.isArray(graph.items) && graph.items.every((e) => isText(e?.id) && isText(e.name) && kinds.includes(e.kind)), "item");
-    if (hasOptions) {
-        graph.items.filter(({ kind }) => kind === "decision").forEach(checkOptions);
-        graph.items = convertDecisions(graph.items);
-    }
+    if (hasDecisions) graph.items.filter(({ kind }) => kind === "decision").forEach(checkOptions);
     if (version < 4) graph = addMainMachine(graph);
+    if (hasDecisions) graph = convertDecisions(graph);
     const { notBlocks } = graph;
     const items = graph.items.map(upgrade);
     for (const e of items) {

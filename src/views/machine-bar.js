@@ -18,12 +18,13 @@ export function openFromAbove(id) {
     showMachine(id);
 }
 
-function addMachine() {
+// `openSettings` gets the ID of the machine.
+function addMachine(openSettings) {
     const { id } = store.add("machine", { name: store.freeName("MACHINE", store.list("machine").map(({ name }) => name)) });
-    openFromList(id);
+    openSettings(id);
 }
 
-function bar() {
+function bar(openSettings) {
     const open = openMachine();
     const machines = above.map((id) => store.get(id));
     if (machines.includes(undefined) || machines.includes(open)) above = []; // by an undo or a delete
@@ -38,7 +39,8 @@ function bar() {
     const row = element("div", "", "machine-row");
     row.append(
         named("State machine", select(store.list("machine").map(({ id, name }) => [id, name]), open.id, openFromList)),
-        named("Add a state machine", ignoreHeldKeys(button("+", "Add a state machine", addMachine))),
+        named("Add a state machine", ignoreHeldKeys(button("+", "Add a state machine", () => addMachine(openSettings)))),
+        named("Settings of this state machine", button("⚙", "Settings of this state machine", () => openSettings(openMachine().id))),
     );
     const below = element("div", "", "machine-path");
     const lower = offeredTo(open).filter(({ id, kind }) => kind === "machine" && usersOf(id).includes(open));
@@ -47,6 +49,6 @@ function bar() {
     return [...(above.length ? [path] : []), row, ...(lower.length ? [below] : [])];
 }
 
-export function renderMachineBars() {
-    for (const area of document.querySelectorAll(".machine-bar")) redraw(area, "", bar);
+export function renderMachineBars(openSettings) {
+    for (const area of document.querySelectorAll(".machine-bar")) redraw(area, "", () => bar(openSettings));
 }
