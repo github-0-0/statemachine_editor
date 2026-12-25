@@ -758,6 +758,35 @@ def old_config_values():
     assert item("ARM")["config"] == good, "the imported file was not corrected"
 
 
+def readable_zoom():
+    """Opening and organizing keep names readable and start at DEFAULT. Only Fit shows everything."""
+    def zoom():
+        return int(page.inner_text("#zoomLabel").rstrip("%"))
+
+    def assert_starts_at_default(when):
+        assert zoom() == 60, f"{when} shows the board at {zoom()}%"
+        view, start_node = page.locator("#viewport").bounding_box(), node("DEFAULT").bounding_box()
+        x, y = start_node["x"] - view["x"], start_node["y"] - view["y"]
+        assert 0 <= x <= view["width"] - start_node["width"] - 15 and 0 <= y <= 100, f"{when} shows DEFAULT at {(x, y)}"
+
+    path = [("DEFAULT", "state", 1500, 1500), *((f"T{i}", "trigger", 180 * i, 200 * i) for i in range(16))]
+    start(project(*path))
+    assert_starts_at_default("opening a project")
+    page.click("#fitBtn")
+    assert zoom() < 60, f"Fit shows only a part, at {zoom()}%"
+
+    in_a_row = json.loads(project(*path, *((f"S{i}", "state", 180 * i, 200 * i + 100) for i in range(16))))
+    ids = [f"node-{i}" for i in [1, *(n for pair in zip(range(2, 18), range(18, 34)) for n in pair)]]
+    in_a_row["arrows"] = [{"id": f"arrow-{a}", "startNodeId": a, "endNodeId": b, "waypoints": []} for a, b in zip(ids, ids[1:])]
+    start(json.dumps(in_a_row))
+    page.click("#fitBtn")
+    page.click("#organizeBtn")
+    assert_starts_at_default("organizing")
+
+    start(project(("DEFAULT", "state", 100, 100), ("A", "state", 100, 300)))
+    assert zoom() == 100, f"a small project opens at {zoom()}%"
+
+
 run([
     ("leaving the page", leaving_the_page),
     ("leaving while typing", leaving_while_typing),
@@ -791,4 +820,5 @@ run([
     ("export and import", export_and_import),
     ("oldest storage", oldest_storage),
     ("old config values", old_config_values),
+    ("readable zoom", readable_zoom),
 ])

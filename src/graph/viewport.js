@@ -1,6 +1,7 @@
 // Zoom, scrolling and coordinate helpers. The board is scaled with a CSS transform. #boardSizer takes the scaled
 // size, so the scrollbars match what is on screen. Everything else works in board space (pixels at 100%).
-import { scale, board } from "./board.js";
+import { isDefaultState } from "../core/default-state.js";
+import { scale, board, graphObjects } from "./board.js";
 
 export const viewport = document.getElementById('viewport');
 const boardSizer = document.getElementById('boardSizer');
@@ -13,6 +14,7 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3;
 const ZOOM_LEVELS = [0.25, 0.4, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const WHEEL_ZOOM_SPEED = 0.0015;
+const READABLE_ZOOM = 0.6;            // names are still easy to read
 const FIT_MARGIN = 40;                // screen px around the graph
 export const DRAG_THRESHOLD = 3;      // screen px a press must travel before it counts as a drag
 export const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
@@ -114,35 +116,55 @@ export function finishSlides() {
     }
 }
 
-// Puts these in the middle, at this zoom or smaller. If they do not fit at the smallest zoom, shows their top left part.
-function fit(elements, largestZoom) {
+// The box around these elements, in board space
+function getBoxAround(elements) {
     const boxes = elements.map((el) => el.getBoundingClientRect());
     const [left, top] = clientToBoard(Math.min(...boxes.map((box) => box.left)), Math.min(...boxes.map((box) => box.top)));
     const [right, bottom] = clientToBoard(Math.max(...boxes.map((box) => box.right)), Math.max(...boxes.map((box) => box.bottom)));
+    return { left, top, right, bottom };
+}
+
+// Puts these in the middle, at a zoom between the two. If they do not fit, shows the part around `first`, which goes to
+// the top and the middle, or else their top left part.
+function fit(elements, largestZoom, { smallestZoom = ZOOM_MIN, first = null } = {}) {
+    const { left, top, right, bottom } = getBoxAround(elements);
+    const start = first ? getBoxAround([first]) : { left, right: left, top };
 
     // Measured with the scrollbars, which can come and go with the zoom.
     const fits = (viewSize, size) => (viewSize - 2 * FIT_MARGIN) / size;
-    setZoom(Math.min(largestZoom, fits(viewport.offsetWidth, right - left), fits(viewport.offsetHeight, bottom - top)));
-    const scrollTo = (viewSize, start, end) => {
-        const free = viewSize - (end - start) * zoom;
-        return start * zoom - (free > FIT_MARGIN ? free / 2 : FIT_MARGIN);
+    const wholeZoom = Math.min(fits(viewport.offsetWidth, right - left), fits(viewport.offsetHeight, bottom - top));
+    setZoom(clamp(wholeZoom, smallestZoom, largestZoom));
+
+    // `wanted` is what the view should start with if there is more than fits, in screen px.
+    const scrollTo = (viewSize, from, to, wanted) => {
+        const free = viewSize - (to - from) * zoom;
+        if (free > FIT_MARGIN) return from * zoom - free / 2;
+        const [earliest, latest] = [from * zoom - FIT_MARGIN, to * zoom + FIT_MARGIN - viewSize];
+        return clamp(wanted, earliest, Math.max(earliest, latest));
     };
-    viewport.scrollTo(scrollTo(viewport.clientWidth, left, right), scrollTo(viewport.clientHeight, top, bottom));
+    viewport.scrollTo(
+        scrollTo(viewport.clientWidth, left, right, (start.left + start.right) / 2 * zoom - viewport.clientWidth / 2),
+        scrollTo(viewport.clientHeight, top, bottom, start.top * zoom - FIT_MARGIN));
 }
 
-// Shows everything on the board, at 100% or smaller.
-export function fitToScreen() {
+function fitBoard(options) {
     finishSlides();
     const elements = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge, .start-mark")];
-    if (elements.length) fit(elements, 1);
+    if (elements.length) fit(elements, 1, options);
     else setZoom(1);
 }
 
-// Shows everything on a board that was just opened, now or when the board is next visible.
+// Shows everything on the board, at 100% or smaller.
+export const fitToScreen = () => fitBoard();
+
+// Shows a board that was just opened or organized, now or when the board is next visible. Only as much of it as is
+// readable, starting at the default state.
 let isWaitingToFrame = false;
 export function frameBoard() {
     isWaitingToFrame = !viewport.offsetWidth;
-    if (!isWaitingToFrame) fitToScreen();
+    if (isWaitingToFrame) return;
+    const start = [...graphObjects.values()].find(({ data }) => isDefaultState(data));
+    fitBoard({ smallestZoom: READABLE_ZOOM, first: start?.el });
 }
 export function frameIfWaiting() {
     if (isWaitingToFrame) frameBoard();

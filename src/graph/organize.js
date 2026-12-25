@@ -8,7 +8,7 @@ import { getBoardSize, graphObjects, scale } from "./board.js";
 import { cancelConnecting } from "./connect.js";
 import { Node } from "./node.js";
 import { NotBlock } from "./not-block.js";
-import { fitToScreen } from "./viewport.js";
+import { frameBoard } from "./viewport.js";
 
 const NOT_TAB_REACH = 2; // squares it sticks out of its trigger
 const START_REACH = 3;   // squares for the START label beside the default state
@@ -45,5 +45,5 @@ export function organizeBoard() {
         item.el.style.top = `${top}px`;
     }
     for (const arrow of arrows) arrow.setWaypoints(plan.waypoints.get(arrow.id).map(toBoard));
-    fitToScreen();
+    frameBoard();
 }

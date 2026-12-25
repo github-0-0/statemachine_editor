@@ -54,6 +54,7 @@ async function canReplace(action) {
 function openProject(name, text, history) {
     deselectAll(); // the new project can use the same IDs
     restoreGraph(text);
+    frameBoard();
     byId("projectName").value = name;
     history.reset();
 }
@@ -61,7 +62,6 @@ function openProject(name, text, history) {
 async function newProject(history) {
     if (!(await canReplace("start a new project"))) return;
     openProject(nameOrNext(UNTITLED, [...readProjects().keys()]), EMPTY_PROJECT, history);
-    frameBoard();
     saved = { name: projectName(), graph: serializeGraph(), text: null };
     renderProjects(history);
     showBanner("Started a new project.", true);
