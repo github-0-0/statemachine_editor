@@ -133,7 +133,7 @@ function fit(elements, largestZoom) {
 // Shows everything on the board, at 100% or smaller.
 export function fitToScreen() {
     finishSlides();
-    const elements = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge")];
+    const elements = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge, .start-mark")];
     if (elements.length) fit(elements, 1);
     else setZoom(1);
 }

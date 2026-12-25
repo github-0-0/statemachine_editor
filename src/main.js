@@ -13,7 +13,8 @@ import { renderMachineBars } from "./views/machine-bar.js";
 import { copySelectedTriggers, selectAdded, selection } from "./graph/selection.js";
 import { openAddMenu } from "./graph/add-menu.js";
 import { cancelConnecting, chooseNextBelow, waitingNode } from "./graph/connect.js";
-import { goToSettings, renderProblems, setupProblems } from "./views/problems-view.js";
+import { findIssues } from "./views/issues.js";
+import { closeProblems, goToSettings, renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
@@ -29,6 +30,7 @@ setupAppearanceToggles();
 // Nodes have no size while the board is hidden, so projects loaded or undone from
 // another tab are measured when it is shown.
 setupViewTabs((view) => {
+    if (view !== "fsm") closeProblems();
     if (view === "fsm") {
         Node.refreshLabels();
         frameIfWaiting();
@@ -94,6 +96,7 @@ const history = createHistory({
 });
 const drawMachineBars = () => renderMachineBars((machineId) => goToSettings(machineId, rightSide));
 function redrawViews() {
+    findIssues();
     drawMachineBars();
     renderLists();
     renderDetails();

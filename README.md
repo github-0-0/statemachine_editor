@@ -58,9 +58,9 @@ A name that is too long for its row scrolls sideways. Rest the pointer on it to 
 Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it, with all its copies.
 A state and a trigger can have the same name. Two states of one state machine cannot, and neither can two of its triggers.
 
-## Problems
+## Problems and unfinished things
 
-When something does not fit, such as two devices with the same CAN ID or a state that uses a deleted substate, a red **⚠ problems** button appears at the top of the board. Press it to see the list, and press a problem to go to the field where you can fix it. If a trigger has copies on the board, all of them are selected. The **Hardware & Subsystems** tab shows the same list in a red bar.
+The button at the top right shows on every tab what is wrong or missing. Red problems contradict something, such as two devices with the same CAN ID. Orange things are not there yet, such as a trigger without a sensor or a state that leads nowhere. Press the button to see the list, and press a line to go to the place where you can fix it. If a trigger has copies on the board, all of them are selected. The states and triggers in the list also have a **!** on the board and in the sidebar.
 
 An error message, such as for a name that is already taken, stays at the bottom until you close it or the next try works.
 
@@ -92,7 +92,7 @@ A project can hold several state machines, each with its own board. A state of o
 1. Press **+** next to the machine's name, at the top left of **FSM Editor**. A new machine opens. The dropdown goes from one to another.
 2. Add its states. In the inspector, choose the state of the machine below for each one. The buttons at the top left go down to it (↓) and back (›).
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
-4. Press **⚙** next to the name to rename or delete a machine, or to choose its **Default state**. The inspector also shows this while nothing is selected.
+4. Press **⚙** next to the name to rename or delete a machine, or to choose its **Default state**, which has a green **START** label. The first state gets it by itself, and **Start here** in the inspector of a state moves it. The inspector also shows these settings while nothing is selected.
 
 A state is finished when all its subsystems are. Uncheck those that do not matter under **Must be finished** in the inspector.
 The problems list shows subsystems that several machines use at once, and states chosen from above that the machine below has no path to.

@@ -17,7 +17,7 @@ const isTooClose = (a, b, gap = GAP) =>
 function takenBoxes(except) {
     const items = [...board.querySelectorAll(".node, .not-tile")].filter((el) => el !== except);
     // The zoom buttons and the list of problems cover a part of the board.
-    const covers = document.querySelectorAll("#zoomControls, #problems:not([hidden])");
+    const covers = document.querySelectorAll("#zoomControls, #problemsList:not([hidden])");
     return [...items.map(getBoardBox), ...[...covers].map((el) => {
         const { x, y, width, height } = el.getBoundingClientRect();
         const [left, top] = clientToBoard(x, y);

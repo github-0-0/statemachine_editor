@@ -35,7 +35,9 @@ A state is finished when all its subsystems have done what it asks for. If one o
 
 ## Default state
 
-Choose it in the settings of the machine. The machine goes there when the robot changes from auto to teleop, for example.
+The machine starts in this state. It has a green **START** label. The first state that you add gets it. To move it, select another state and press **Start here**, or choose the state in the settings of the machine.
+
+The machine also goes there when the robot changes from auto to teleop, for example.
 
 ## What the editor checks
 

@@ -182,13 +182,14 @@ Each step works by itself, and is tried by hand before the next one starts.
   - Double-click the empty board: a new state, ready to be named.
   - Something new is selected, so its settings are open. Typing several names in a row still works.
   - Adding a node, its arrow and its name is one undo step. Escape closes the menu and adds nothing.
-- [ ] **2. Say what is missing.**
+- [x] **2. Say what is missing.**
   - A second, orange list next to the red problems: "2 to finish". A click goes to the field, as for problems.
   - It names: a trigger without its sensor, subsystem or state machine; a trigger that nothing leads to, or that leads nowhere; a state that cannot be reached from the default state, or has no way out; a state machine without a default state; a NOT block that is on no trigger.
   - An orange mark on the node and its row. Red stays for what contradicts itself.
   - The controller button is chosen from a list. A name in an old file that is not on it stays, and is named in the list.
-  - The default state has a START mark on the board and in the list. The first state of a new state machine becomes the default one. The inspector of a state has "Make this the start".
+  - The default state has a START mark on the board and in the list. The first state of a new state machine becomes the default one. The inspector of a state has **Start here**.
   - One button in the header for both lists, on every tab. The bar on the Hardware tab goes away.
+  - A trigger that is on no board is only kept for later, so it is not named. Neither is the only node on a board.
   - The mock robot (apart from its known problem) and the finished tutorial must have nothing to finish. Phase 6 needs the same checks before it writes code.
 - [ ] **3. A short left panel.**
   - **+ State** and **+ Trigger** stay at the top while the list scrolls. A trigger is chosen from the same menu as in step 1, which also has custom code and NOT.

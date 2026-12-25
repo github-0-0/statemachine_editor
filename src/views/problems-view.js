@@ -1,8 +1,7 @@
-// Shows the problems of the project: in the red bar of the Hardware tab, and in a list over the board that a button
-// opens. A click on a problem goes to it.
-import { findProblems } from "../core/problems.js";
-import { boardOf } from "../core/project.js";
+// The button in the header with the number of problems and unfinished things, and the list that it opens. A click in the
+// list goes to the place where it can be fixed.
 import * as store from "../core/store.js";
+import { graphObjects } from "../graph/board.js";
 import { nodesOf } from "../graph/node.js";
 import { deselectAll, selectNodes } from "../graph/selection.js";
 import { finishSlides, showOnBoard } from "../graph/viewport.js";
@@ -11,6 +10,7 @@ import { afterPress } from "../ui/press.js";
 import { keyed, redraw } from "../ui/redraw.js";
 import { showView } from "../ui/shell.js";
 import { selectHardware } from "./hardware-view.js";
+import { allIssues, markNodes } from "./issues.js";
 import { openFromList } from "./machine-bar.js";
 
 const byId = (id) => document.getElementById(id);
@@ -55,9 +55,21 @@ export function goToSettings(machineId, rightSide, path = ["name"]) {
     openInspector(rightSide, path);
 }
 
-function goTo({ entityId, path }, { leftSide, rightSide }) {
+// One place on the board: a NOT block, or a node that lacks an arrow. Its handle gets the focus, to go on from there.
+function goToPlace({ machineId = null, id }, nodeId) {
+    openFromList(machineId ?? id);
+    showView("fsm");
+    const object = graphObjects.get(nodeId);
+    if (!object) return;
+    selectNodes([object]);
+    showOnBoard([object.el]);
+    if (object.handle) afterDrawing(() => goToControl(object.handle, object.el));
+}
+
+function goTo({ entityId, nodeId, path }, { leftSide, rightSide }) {
     const entity = store.get(entityId);
     if (!entity) return;
+    if (nodeId) return goToPlace(entity, nodeId);
     if (entity.kind === "machine") return goToSettings(entityId, rightSide, path);
     if (entity.kind !== "state" && entity.kind !== "trigger") {
         showView("hardware");
@@ -80,21 +92,38 @@ function setOpen(isOpen) {
     byId("problemsBtn").setAttribute("aria-expanded", String(isOpen));
     byId("problemsList").hidden = !isOpen;
 }
+// The board has room for the list. On the other tabs it would lie over what is there.
+export const closeProblems = () => setOpen(false);
 const isOpen = () => !byId("problemsList").hidden;
 
+function labelFor(problems, unfinished) {
+    if (!problems.length) return `${unfinished.length} to finish`;
+    if (unfinished.length) return `⚠ ${problems.length + unfinished.length} to fix`;
+    return `⚠ ${problems.length} ${problems.length === 1 ? "problem" : "problems"}`;
+}
+
 export function renderProblems(sides) {
-    const problems = findProblems(boardOf);
+    markNodes();
+    const issues = allIssues();
+    const [problems, unfinished] = [true, false].map((isProblem) => issues.filter((issue) => issue.isProblem === isProblem));
     const hadFocus = byId("problems").contains(document.activeElement);
-    const items = () => problems.map((problem) => {
+
+    const items = (list) => list.map((issue) => {
         const item = element("div");
-        item.append(button(problem.text, "Go to this problem", () => goTo(problem, sides)));
-        return keyed([problem.entityId, ...problem.path].join(" "), item);
+        item.append(button(issue.text, "Go there", () => goTo(issue, sides)));
+        return keyed([issue.entityId, issue.nodeId, ...issue.path].join(" "), item);
     });
-    redraw(byId("hwConflictBar"), "", items);
-    redraw(byId("problemsList"), "", items);
-    byId("problemsBtn").textContent = `⚠ ${problems.length} ${problems.length === 1 ? "problem" : "problems"}`;
-    byId("problems").hidden = !problems.length;
-    if (problems.length) return;
+    const section = (title, className, list) => {
+        const el = keyed(title, element("section", "", className));
+        el.append(element("h2", title), ...items(list));
+        return list.length ? [el] : [];
+    };
+    redraw(byId("problemsList"), "", () => [...section("Problems", "is-problem", problems), ...section("To finish", "", unfinished)]);
+
+    byId("problemsBtn").textContent = labelFor(problems, unfinished);
+    byId("problemsBtn").classList.toggle("is-problem", problems.length > 0);
+    byId("problems").hidden = !issues.length;
+    if (issues.length) return;
     setOpen(false);
     if (hadFocus) byId("viewport").focus();
 }

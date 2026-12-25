@@ -36,7 +36,7 @@ opened = lambda: bar().locator("select").evaluate("el => el.selectedOptions[0].t
 on_board = lambda: sorted(page.locator("#board .node-label").all_text_contents())
 inspector = lambda key: page.locator(f"#inspectorContent [data-key='{key}']").first
 SETTINGS = ["State machine"]  # what the inspector shows while nothing is selected
-problems = lambda: page.locator("#hwConflictBar button").all_text_contents()
+problems = lambda: page.locator("#problemsList .is-problem button").all_text_contents()
 
 
 def switch(name):
@@ -196,7 +196,8 @@ def problems_and_deleting():
     switch("TELEOP")
     assert problems() == ["ROBOT has no path to IDLE from SCORE"], problems()
     tab("hardware")
-    page.locator("#hwConflictBar button").first.click()
+    page.click("#problemsBtn")
+    page.locator("#problemsList button").first.click()
     assert page.is_visible("#board") and opened() == "ROBOT", "the problem does not open its machine"
     assert page.locator("#board .node.selected").all_inner_texts() == ["IDLE"], "its state is not selected"
     before = snapshot()

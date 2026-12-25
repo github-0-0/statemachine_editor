@@ -1,5 +1,6 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
 // "sensor", "subsystem" and "machine" params hold an entity ID.
+// A "button" param holds one of BUTTONS.
 // Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
 const NOT_NEGATIVE = { min: 0 };
 
@@ -32,9 +33,17 @@ export const SUBSTATE_TEMPLATES = {
         label: "Position (Motion Magic Expo, torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
 };
 
+// The buttons of an Xbox controller, by their names in WPILib.
+export const BUTTONS = {
+    a: "A", b: "B", x: "X", y: "Y",
+    leftBumper: "Left bumper", rightBumper: "Right bumper", leftTrigger: "Left trigger", rightTrigger: "Right trigger",
+    leftStick: "Left stick pressed", rightStick: "Right stick pressed", back: "Back", start: "Start",
+    povUp: "D-pad up", povDown: "D-pad down", povLeft: "D-pad left", povRight: "D-pad right",
+};
+
 export const TRIGGER_TEMPLATES = {
     button: { label: "Controller button", params: [
-        ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }], ["buttonName", "Button", "text", "a"],
+        ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }], ["buttonName", "Button", "button", "a"],
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     beam_break: { label: "Beam break", params: [
         ["sensorId", "Sensor", "sensor", "", ["DIO_DIGITAL_INPUT"]], ["inverted", "Sensor inverted", "boolean", false]] },

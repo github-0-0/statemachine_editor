@@ -14,6 +14,8 @@ import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/c
 import { conflicts, nextPort, strayFollowers } from "../src/core/devices.js";
 import { allAssignments, offeredTo } from "../src/core/machines.js";
 import { findProblems } from "../src/core/problems.js";
+import { findUnfinished } from "../src/core/unfinished.js";
+import { addNamed, presetFields } from "../src/core/new-items.js";
 import { planLayout } from "../src/layout/organize.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.js";
 
@@ -1188,4 +1190,46 @@ test("organizing stays on the board", () => {
     const plan = organized(ids.join(" "), ids.slice(1).map((id, i) => `${ids[i]}>${id}`).join(" "));
     assert.ok(plan.width <= BOARD[0] && plan.height <= BOARD[1], `it takes ${plan.width} by ${plan.height} squares`);
     assert.equal(organized("A x B", "A>x x>B", [5, 5]), null);
+});
+
+// The unfinished things of one state machine with these entities. A path is written as "A>x x>B", by name, and each
+// name is on the board once.
+function unfinished(states, triggers, path, { start = states[0], notBlocks = [] } = {}) {
+    store.replaceAll([{ ...MAIN, defaultStateId: start ?? undefined }]);
+    for (const name of states) store.add("state", { id: name, name, machineId: "main" });
+    for (const [name, fields] of Object.entries(triggers)) store.add("trigger", { id: name, name, machineId: "main", ...fields });
+    const nodes = [...states, ...Object.keys(triggers)].map((name) => ({ id: `node ${name}`, itemId: name }));
+    const arrows = path.split(" ").filter(Boolean).map((arrow) => arrow.split(">"))
+        .map(([from, to]) => ({ startNodeId: `node ${from}`, endNodeId: `node ${to}` }));
+    return findUnfinished(() => ({ nodes, arrows, notBlocks })).map(({ text }) => text);
+}
+const timer = presetFields("timer_elapsed");
+
+test("a finished loop has nothing left to do, and neither does a single state", () => {
+    assert.deepEqual(unfinished(["IDLE", "RUN"], { go: timer, done: timer }, "IDLE>go go>RUN RUN>done done>IDLE"), []);
+    assert.deepEqual(unfinished(["IDLE"], {}, ""), []);
+});
+
+test("missing settings are named", () => {
+    const { params, ...button } = presetFields("button");
+    const misspelt = { ...button, params: { ...params, buttonName: "leftBumpr" } };
+    const texts = unfinished(["IDLE"], { seen: presetFields("beam_break"), at: presetFields("at_setpoint"), go: { ...button, params }, bad: misspelt, own: { source: "custom", symbol: "" } },
+        "IDLE>seen seen>at at>go go>bad bad>own own>IDLE");
+    assert.deepEqual(texts, ["seen: choose a sensor", "at: choose a subsystem", 'bad: "leftBumpr" is not a button', "own: enter its symbol"]);
+});
+
+test("loose ends are named once, at the place where something is missing", () => {
+    assert.deepEqual(unfinished(["IDLE", "RUN"], { go: timer }, "IDLE>go"), ["RUN is not connected yet", "go leads nowhere yet"]);
+    assert.deepEqual(unfinished(["IDLE", "A", "B"], { go: timer, x: timer, y: timer }, "IDLE>go go>IDLE A>x x>B B>y y>IDLE"), ["A has no way in yet"]);
+    assert.deepEqual(unfinished(["IDLE", "A", "B"], { go: timer, x: timer, y: timer }, "IDLE>go go>IDLE A>x x>B B>y y>A"), ["A cannot be reached from IDLE"]);
+    assert.deepEqual(unfinished(["IDLE", "RUN"], { go: timer }, "IDLE>go go>RUN RUN>go", { start: null, notBlocks: [{ id: "not" }] }),
+        ["MAIN has no default state", "A NOT block is not on a trigger"]);
+});
+
+test("the first state of a state machine becomes its default one", () => {
+    store.replaceAll([MAIN]);
+    const { entity } = addNamed("state", "idle");
+    addNamed("state", "run");
+    assert.equal(store.get("main").defaultStateId, entity.id);
+    assert.deepEqual(addNamed("state", "IDLE"), { reason: '"IDLE" already exists.' });
 });

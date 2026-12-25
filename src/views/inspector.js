@@ -12,7 +12,7 @@ import { assignmentFields } from "./assignments-view.js";
 import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
 import * as store from "../core/store.js";
 import { offeredTo, openMachine } from "../core/machines.js";
-import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
+import { BUTTONS, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { jointOf } from "../preview/pose.js";
 import { selectedEntity, selection } from "../graph/selection.js";
 import { nodesOf } from "../graph/node.js";
@@ -21,7 +21,24 @@ const byId = (id) => document.getElementById(id);
 
 function stateFields(state) {
     const rows = assignmentFields(state);
-    return rows.length ? rows : [element("p", "Add a subsystem in Hardware & Subsystems first.", "inspector-hint")];
+    return [
+        startField(state),
+        ...(rows.length ? rows : [element("p", "Add a subsystem in Hardware & Subsystems first.", "inspector-hint")]),
+    ];
+}
+
+// Says that this is the default state, or offers to make it that.
+function startField({ id, machineId }) {
+    const machine = store.get(machineId);
+    if (machine.defaultStateId === id) return element("p", `START: ${machine.name} begins in this state.`, "inspector-hint");
+    return keyed("start", buttonRow(button("Start here", "Make this the default state",
+        () => store.edit(machineId, () => ({ defaultStateId: id })))));
+}
+
+// A name from an old file that is no button stays, until another one is chosen.
+function buttonSelect(value, save) {
+    const options = Object.entries(BUTTONS);
+    return select(Object.hasOwn(BUTTONS, value) ? options : [[value, value ? `⚠ ${value}` : "Choose…"], ...options], value, save);
 }
 
 // What a parameter that holds an ID can link to, or null for one that holds a value.
@@ -41,6 +58,7 @@ function paramControl(param, params, save) {
         return select(withLinked(options, value, type === "machine" ? "state machine" : type), value, save);
     }
     if (type === "boolean") return checkbox(value, save);
+    if (type === "button") return buttonSelect(value, save);
     return type === "number" ? numberInput(value, limits, save) : textInput(value, save);
 }
 
@@ -85,7 +103,7 @@ function triggerFields(trigger, node) {
                 ...paramFields(trigger, template, (param) => triggerLabel(trigger, param), (change) => store.edit(trigger.id, change)),
             ]
             : [
-                field("Symbol", textInput(trigger.symbol, (symbol) => store.edit(trigger.id, () => ({ symbol })))),
+                keyed("symbol", field("Symbol", textInput(trigger.symbol, (symbol) => store.edit(trigger.id, () => ({ symbol }))))),
                 field("Notes", textInput(trigger.description, (description) => store.edit(trigger.id, () => ({ description })))),
             ]),
         ...(node ? [field("Inverted (NOT)", checkbox(node.isInverted, invert))] : []),

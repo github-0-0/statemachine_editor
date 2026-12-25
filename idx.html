@@ -40,6 +40,10 @@
             </nav>
 
             <div class="nav-actions">
+                <div class="problems" id="problems" hidden>
+                    <button type="button" id="problemsBtn" aria-live="polite" title="What is wrong or missing in this project" aria-expanded="false" aria-controls="problemsList"></button>
+                    <div id="problemsList" hidden></div>
+                </div>
                 <button type="button" id="undoBtn" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
                 <button type="button" id="redoBtn" title="Redo (Ctrl/Cmd+Y or Cmd+Shift+Z)" disabled>&#8631; REDO</button>
             </div>
@@ -121,10 +125,6 @@
             </div>
 
             <div class="workspace">
-                <div class="problems" id="problems" hidden>
-                    <button type="button" id="problemsBtn" aria-expanded="false" aria-controls="problemsList"></button>
-                    <div id="problemsList" hidden></div>
-                </div>
                 <div class="container" id="viewport" tabindex="-1">
                     <div class="board-sizer" id="boardSizer">
                         <div class="board workspace-board" id="board">
@@ -178,7 +178,6 @@
 
         <!-- =================== VIEW 3: HARDWARE & SUBSYSTEMS =================== -->
         <section class="view-panel hw-view" data-view-panel="hardware" id="hardwareView">
-            <div class="hw-conflict-bar" id="hwConflictBar" role="alert"></div>
             <div class="hw-layout">
                 <aside class="hw-sidebar">
                     <div class="hw-sidebar-block subsystem glass no-active">

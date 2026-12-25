@@ -8,6 +8,7 @@
 | `src/core/store.js` | Entities by ID, the source of truth |
 | `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities or unfit sensors |
 | `src/core/problems.js` | The one list of problems, and where to fix each |
+| `src/core/unfinished.js` | The one list of what is still missing, and where to add it |
 | `src/core/machines.js` | State machines: which is open, which is below which, the paths in them |
 | `src/core/project.js` | Boards to JSON and back, opening and deleting a state machine |
 | `src/core/old-formats.js` | Converts older projects |
@@ -73,8 +74,10 @@ Zoom, scroll position and hidden side panels are not part of the project, so cha
 
 ### Problems and messages
 
-`findProblems()` in `problems.js` is the only list of problems. Each one names the entity to open and the `path` to its field: the `data-key` of the field in the inspector or hardware editor. So a field that can have a problem needs a key.
-`problems-view.js` draws the list over the board and on the Hardware tab, and goes to a problem. This selects and scrolls, but changes no project data.
+`findProblems()` in `problems.js` is the only list of problems, and `findUnfinished()` in `unfinished.js` the only list of what is missing. Each item names the entity to open and the `path` to its field: the `data-key` of the field in the inspector or hardware editor. So a field that can have a problem needs a key. An item about one place on the board also has a `nodeId`.
+A thing is a problem when it contradicts something else, and unfinished when it only is not there yet. An item is in one list, not in both.
+`views/issues.js` works out both lists once for each redraw. The header, the nodes and the rows read them from there.
+`problems-view.js` draws the button and the list in the header, and goes to an item. This selects and scrolls, but changes no project data.
 When copies of one trigger are selected together, the inspector shows the settings they share.
 
 An error stays until it is closed, replaced, or `clearError()` is called because the next try worked. So call that when something succeeds without a message of its own. An error takes room below the view and covers nothing. A success lies over the view for 3.5 seconds.

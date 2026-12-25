@@ -4,7 +4,7 @@ Go to the **FSM Editor** tab. You build the whole path on the board, from the fi
 
 ## Start with a state
 
-Double-click the empty board, type `IDLE` and press <kbd>Enter</kbd>.
+Double-click the empty board, type `IDLE` and press <kbd>Enter</kbd>. It gets a green **START** label, because the robot starts in the first state that you add.
 
 ## Say what comes next
 

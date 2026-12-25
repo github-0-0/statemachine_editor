@@ -117,10 +117,62 @@ def closing():
     assert not menu() and names() == {"IDLE"}, "undo does not work with the menu open"
 
 
+def to_finish():
+    """What is missing is listed and marked, a click goes there, and each thing disappears when it is done."""
+    beam = {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 0, "deviceType": "DIO_DIGITAL_INPUT"}
+    start(project(items=[beam]))
+    texts = lambda: page.locator("#problemsList button").all_text_contents()
+    marks = lambda name: node(name).locator(".issue-mark").count()
+    page.mouse.dblclick(660, 150)
+    type_name("idle")
+    assert node("IDLE").locator(".start-mark").is_visible() and not page.is_visible("#problems"), "the first state is not the start, or is unfinished"
+    page.click("#undoBtn")
+    assert "defaultStateId" not in snapshot() and is_new(), "the first state and the start are not one undo step"
+    page.click("#redoBtn")
+    pull_from("IDLE", 670, 300)
+    choose("Beam break")
+    type_name("seen")
+    page.keyboard.press("Escape")
+    assert texts() == ["SEEN: choose a sensor", "SEEN leads nowhere yet"] and marks("SEEN") == 1 and not marks("IDLE"), texts()
+    before = snapshot()
+    page.click("#problemsBtn")
+    page.locator("#problemsList button").first.click()
+    page.locator("#inspectorContent select:focus").select_option(label="BEAM")
+    page.locator("#problemsList button", has_text="leads nowhere").click()
+    assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "Connect trigger SEEN", "the dot has no focus"
+    page.keyboard.press("n")
+    type_name("run")
+    assert texts() == ["RUN leads nowhere yet"], texts()
+    page.locator("#inspectorContent button", has_text="Start here").click()
+    assert node("RUN").locator(".start-mark").count() == 1 and page.locator("#board .start-mark").count() == 1, "the start does not move"
+    page.locator("#statesList [aria-label='Delete state RUN']").click()
+    assert "MAIN has no default state" in texts() and not page.locator("#problemsList .is-problem").count(), texts()
+    page.click("#undoBtn")
+    assert node("RUN").locator(".start-mark").count() == 1, "one undo does not bring back the state and the start"
+    tab("hardware")
+    assert page.is_visible("#problemsBtn") and not page.is_visible("#problemsList"), "the list stays open over another tab"
+
+
+def buttons():
+    """A button is chosen from a list. A name from an old file stays until another one is chosen."""
+    wrong = {"id": "go", "kind": "trigger", "name": "GO", "source": "template", "templateId": "button",
+             "params": {"controllerPort": 0, "buttonName": "leftBumpr", "debounceSec": 0}}
+    text = json.loads(project(("IDLE", "state", 100, 100), items=[wrong]))
+    text["nodes"].append({"id": "go-node", "itemId": "go", "position": [400, 100], "notSide": None})
+    start(json.dumps(text))
+    node("GO").click()
+    dropdown = page.locator("#inspectorContent [data-param=buttonName] select")
+    assert dropdown.input_value() == "leftBumpr" and is_new(), "the old name is lost"
+    dropdown.select_option(label="Left bumper")
+    assert item("GO")["params"]["buttonName"] == "leftBumper" and dropdown.locator("option", has_text="leftBumpr").count() == 0, "the old name stays"
+
+
 run([
     ("with the mouse", with_mouse),
     ("with the keyboard", with_keyboard),
     ("between states", between_states),
     ("use again", use_again),
     ("closing", closing),
+    ("to finish", to_finish),
+    ("buttons", buttons),
 ])

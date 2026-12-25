@@ -12,9 +12,9 @@ The rollers say "position unknown". That is fine: a duty cycle makes them turn, 
 
 ## Check it
 
-Go back to **FSM Editor**. If something does not fit, a red **⚠ problems** button is at the top of the board. Press it, then press a problem to [go to the field where you can fix it](../guides/problems.md).
+If something is wrong or missing, there is a red or orange button at the top right. Press it, then press a line to [go to the place where you can fix it](../guides/problems.md).
 
-No red button? Then the editor found no problems.
+No button? Then the editor found nothing to fix.
 
 ## Save it
 

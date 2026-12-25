@@ -374,7 +374,7 @@ with sync_playwright() as playwright:
         assert warning.count() == 0, "warning shown for a good link"
         tab("hardware")
         page.click("#hwDetailPane button[title='Delete substate']")
-        assert "READY uses a deleted substate" in page.inner_text("#hwConflictBar"), "not reported in the hardware view"
+        assert "READY uses a deleted substate" in page.text_content("#problemsList"), "not reported in the hardware view"
         tab("fsm")
         assert warning.count() == 1, "no warning in the sidebar"
         assert "Deleted substate" in page.locator("#inspectorContent select").first.text_content(), "not shown in the inspector"

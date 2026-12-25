@@ -647,7 +647,7 @@ def lost_release():
     def cancelled():
         page.evaluate("dispatchEvent(new PointerEvent('pointercancel'))")
 
-    is_shown = lambda: "Duplicate CAN ID 10" in page.inner_text("#hwConflictBar")
+    is_shown = lambda: "Duplicate CAN ID 10" in page.text_content("#problemsList")
     for name, end, button in (("released outside", outside, "left"), ("dragged", dragged, "left"), ("cancelled", cancelled, "left"),
                               ("never released", lambda: None, "left"), ("the right button", lambda: page.mouse.up(button="right"), "right")):
         press(button)
@@ -671,7 +671,7 @@ def touch():
     page.keyboard.type("10")
     pane("text=+ Add follower").tap()
     wait_until(lambda: len(item("ARM")["followers"]) == 4, "the tap was lost")
-    assert item("ARM")["port"] == 10 and "Duplicate CAN ID 10" in page.inner_text("#hwConflictBar"), "the text was lost"
+    assert item("ARM")["port"] == 10 and "Duplicate CAN ID 10" in page.text_content("#problemsList"), "the text was lost"
 
 
 def edits_without_effect():
@@ -870,7 +870,7 @@ def fitting_sensors():
     node("SEEN").click()
     assert offered() == ["Choose…", "BEAM", "⚠ CAMERA does not fit"], f"offered for a beam break: {offered()}"
     assert sensor.input_value() == "camera" and item("SEEN")["params"]["sensorId"] == "camera", "the link was changed"
-    assert warnings() == 1 and problem in page.text_content("#hwConflictBar"), "no warning"
+    assert warnings() == 1 and problem in page.text_content("#problemsList"), "no warning"
     before = snapshot()
     sensor.select_option("beam")
     assert warnings() == 0 and offered() == ["Choose…", "BEAM"], "the warning stays"
@@ -883,10 +883,10 @@ def follower_bus():
     tab("hardware")
     type_unfinished(follower(0, "Bus"), "canivore")
     page.keyboard.press("Enter")
-    assert "F0 is on canivore, but its leader ARM is on rio" in page.inner_text("#hwConflictBar"), "no warning"
+    assert "F0 is on canivore, but its leader ARM is on rio" in page.text_content("#problemsList"), "no warning"
     type_unfinished(follower(0, "Bus"), "RIO")
     page.keyboard.press("Enter")
-    assert not page.is_visible("#hwConflictBar"), page.inner_text("#hwConflictBar")
+    assert not page.locator("#problemsList .is-problem").count(), page.text_content("#problemsList")
 
 
 def no_follower_list():
@@ -1139,7 +1139,7 @@ def one_confirm_for_two_paths():
         assert arrows == sorted(pair for level, _ in paths for pair in (
             ("READY", f"WANT {level}"), (f"WANT {level}", "CONFIRM"), ("CONFIRM", f"SCORE {level}"))), arrows
         assert item("CONFIRM")["templateId"] == "decision" and item("CONFIRM")["params"] == {}, item("CONFIRM")
-        assert not page.locator(".missing-link").count() and not page.text_content("#hwConflictBar"), "there is a warning"
+        assert not page.locator(".missing-link").count() and not page.locator("#problemsList .is-problem").count(), "there is a warning"
 
     check_all()
     save_as("robot")
@@ -1480,13 +1480,14 @@ def go_to_problems():
     robot["nodes"] += [{"id": f"copy-{x}", "itemId": "seen", "position": [x, 1500], "notSide": None} for x in (100, 2000)]
     start(json.dumps(robot))
     before = snapshot()
-    opener = page.get_by_role("button", name="⚠ 4 problems")
+    opener = page.locator("#problemsBtn")
+    assert page.locator("#problemsList .is-problem button").count() == 4 and opener.inner_text().endswith("to fix"), opener.inner_text()
     focused = lambda: page.evaluate("document.activeElement.closest('[data-key]:not(button)')?.dataset.key ?? document.activeElement.id")
     is_open = lambda: opener.get_attribute("aria-expanded") == "true" and page.is_visible("#problemsList")
     selected = lambda: page.locator("#board .node.selected")
 
-    def go(text, where="#problemsList"):
-        page.locator(f"{where} button", has_text=text).click()
+    def go(text):
+        page.locator("#problemsList button", has_text=text).click()
 
     def all_in_view():
         view = page.locator("#viewport").bounding_box()
@@ -1512,7 +1513,8 @@ def go_to_problems():
     assert focused() == "spare" and page.locator("#triggersList [data-key=spare]").is_visible(), f"a trigger off the board: focus on {focused()}"
     go("F1 is on canivore")
     assert focused() == "canBus" and page.is_visible("#hwDetailPane"), f"a follower: focus on {focused()}"
-    go("trigger SCORE", "#hwConflictBar")
+    opener.click()  # going to the Hardware tab closed the list, which would lie over the field
+    go("trigger SCORE")
     assert focused() == "sensorId" and page.is_visible("#board"), f"from the Hardware tab: focus on {focused()}"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "going to a problem changed the project"
     page.locator("#problemsList button").first.focus()
