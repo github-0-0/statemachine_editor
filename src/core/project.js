@@ -4,6 +4,7 @@ import { FORMAT, VERSION, parseProject } from "./validate.js";
 import { isDefaultState, withDefaultStates } from "./default-state.js";
 import { MAIN_MACHINE, openMachine, setOpenMachine } from "./machines.js";
 import { changed } from "./changes.js";
+import { dropAddMenu } from "../graph/add-menu.js";
 import { deselectAll, selection, setSelected } from "../graph/selection.js";
 import { closedBoards, graphObjects, keepOnBoard } from "../graph/board.js";
 import { frameBoard } from "../graph/viewport.js";
@@ -39,6 +40,7 @@ function readBoard() {
 }
 
 function clearBoard() {
+    dropAddMenu();
     for (const object of [...graphObjects.values()]) {
         if (graphObjects.has(object.id)) object.remove();
     }

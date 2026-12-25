@@ -91,6 +91,7 @@ An Escape that does something else calls `preventDefault()` or stops there, so t
 
 - `add-menu.js` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, or with **+ State** and **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
 - Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
+- Undo, redo, loading and opening another state machine all go through `clearBoard()` in `project.js`. It closes the menu with `dropAddMenu()`, because what the menu lists may be gone. A typed name is dropped.
 - `placeNear()` in `placement.js` puts the new node at the place that was clicked, or at the free one closest to it.
 - The first click of a double-click can finish an arrow. `takeBackClicks()` removes it and calls `changed({ replaces: arrow })`. The new snapshot then takes the place of the one from `changed({ edit: arrow })`, so the double-click is one undo step. After any other edit in between, it is a normal undo step.
 - Double-clicks on a node count only if both presses were plain clicks (`isDoubleClick()`). The browser also reports them after a drag.

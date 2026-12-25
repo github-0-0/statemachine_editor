@@ -127,6 +127,13 @@ export function closeAddMenu() {
     opener?.setAttribute("aria-expanded", "false");
 }
 
+// Call this when another project or board replaces the open one, because what the menu lists may be gone.
+export function dropAddMenu() {
+    const opener = menu?.el.contains(document.activeElement) ? menu.opener : null;
+    cancelConnecting();
+    opener?.focus({ preventScroll: true });
+}
+
 // Closes it without a choice, but a typed name is not lost.
 function leaveMenu() {
     const { input, submit } = menu.nameForm ?? {};
@@ -140,7 +147,7 @@ function closeOutside({ target }) {
 }
 
 function onKeyDown(event) {
-    // Enter has closed it already. A shortcut such as undo closes it too.
+    // Enter has closed it already. Shortcuts are for the project. Undo and redo close it with dropAddMenu().
     if (!menu || event.ctrlKey || event.metaKey) return;
     const { opener, from, el } = menu;
     event.stopPropagation(); // the keys of the board

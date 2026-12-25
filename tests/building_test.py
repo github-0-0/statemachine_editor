@@ -154,6 +154,41 @@ def from_left_panel():
     assert page.locator(".add-menu button", has_text="NOT block").count() == 0, "a NOT block is offered after an arrow"
 
 
+def assert_closed_by_undo(opener):
+    assert not menu(), "undo leaves the menu open with an outdated list"
+    assert page.get_attribute(opener, "aria-expanded") == "false", f"{opener} still says that its menu is open"
+    assert page.evaluate("'#' + document.activeElement.id") == opener, "undo loses the focus"
+
+
+def undo_a_removal():
+    """Undo puts a state back on the board and closes the menu that still offers it."""
+    start(project(("IDLE", "state", 100, 100)))
+    before = snapshot()
+    node("IDLE").locator(".node-label").click()
+    page.keyboard.press("Delete")
+    page.focus("#addStateBtn")
+    page.keyboard.press("Enter")
+    page.keyboard.type("typed")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("document.activeElement.textContent") == "IDLE", "IDLE is not offered"
+    page.keyboard.press("ControlOrMeta+z")
+    assert snapshot() == before, "undo does more than putting IDLE back"
+    assert_closed_by_undo("#addStateBtn")
+
+
+def undo_an_addition():
+    """Undo removes a trigger and closes the menu that still offers it. So does redo."""
+    start(project(("IDLE", "state", 100, 100)))
+    add_trigger("Decision", "want")
+    for key in ("z", "y"):
+        page.focus("#addTriggerBtn")
+        page.keyboard.press("Enter")
+        page.keyboard.press(f"ControlOrMeta+{key}")
+        assert node("WANT").count() == (key == "y"), f"Ctrl+{key} does not work in the menu"
+        assert_closed_by_undo("#addTriggerBtn")
+
+
 def panel_buttons():
     """A second click on + State or + Trigger closes its menu, and a click on the other one switches."""
     start(project(*[(f"S{i}", "state", 300 * (i % 5), 150 * (i // 5)) for i in range(20)]))
@@ -276,6 +311,8 @@ run([
     ("use again", use_again),
     ("closing", closing),
     ("from the left panel", from_left_panel),
+    ("undo of a removal", undo_a_removal),
+    ("undo of an addition", undo_an_addition),
     ("panel buttons", panel_buttons),
     ("to finish", to_finish),
     ("default state", default_state),
