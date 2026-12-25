@@ -1,4 +1,5 @@
 import { deselectAll } from "../graph/selection.js";
+import { frameBoard } from "../graph/viewport.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, readProjects, textOf, writeProjects } from "../core/saved-projects.js";
 import { KINDS, nameOrNext } from "../core/store.js";
@@ -60,6 +61,7 @@ function openProject(name, text, history) {
 async function newProject(history) {
     if (!(await canReplace("start a new project"))) return;
     openProject(nameOrNext(UNTITLED, [...readProjects().keys()]), EMPTY_PROJECT, history);
+    frameBoard();
     saved = { name: projectName(), graph: serializeGraph(), text: null };
     renderProjects(history);
     showBanner("Started a new project.", true);

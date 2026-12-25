@@ -1,6 +1,6 @@
 // The Organize button: tidies the board of the open state machine. src/layout/ works out where everything goes.
 import { changed } from "../core/changes.js";
-import { openMachine } from "../core/machines.js";
+import { isDefaultState } from "../core/default-state.js";
 import { planLayout } from "../layout/organize.js";
 import { showBanner } from "../ui/banner.js";
 import { Arrow } from "./arrow.js";
@@ -19,7 +19,7 @@ function describe(object) {
     if (object instanceof NotBlock) return { id: object.id, kind: "not", width: NOT_BLOCK_WIDTH, left: 2, right: 2 };
     const width = object.size[0] / scale;
     const reach = (side) => width / 2 + (object.notSide === side ? NOT_TAB_REACH : 0);
-    const label = object.entityId === openMachine().defaultStateId ? START_REACH : 0;
+    const label = isDefaultState(object.data) ? START_REACH : 0;
     return { id: object.id, kind: object.data.kind, width, left: reach("left") + label, right: reach("right") };
 }
 
@@ -29,7 +29,7 @@ export function organizeBoard() {
     const items = objects.filter((object) => !(object instanceof Arrow));
     if (!items.length) return;
 
-    const start = items.find((item) => item instanceof Node && item.entityId === openMachine().defaultStateId);
+    const start = items.find((item) => item instanceof Node && isDefaultState(item.data));
     const boardSize = getBoardSize().map((length) => Math.floor(length / scale));
     const plan = planLayout(items.map(describe),
         arrows.map(({ id, startNodeId, endNodeId }) => ({ id, from: startNodeId, to: endNodeId })), start?.id, boardSize);

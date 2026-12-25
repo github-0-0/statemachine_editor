@@ -12,7 +12,7 @@ from pages import *
 def empty_project():
     """Nothing deleted stays on screen when the project becomes empty."""
     def listed():
-        return page.locator("#statesList > *, #hwSubsystemsList > *, #hwDetailPane h3").count()
+        return page.locator("#statesList > *, #hwSubsystemsList > *, #hwDetailPane h3").count() - 1  # DEFAULT stays
 
     start()
     tab("hardware")
@@ -41,9 +41,9 @@ def missing_entity():
         const { Node } = await import('./src/graph/node.js');
         const { graphObjects } = await import('./src/graph/board.js');
         try { new Node({ id: 'gone', type: 'state', name: 'GONE' }); return 'no error'; } catch {}
-        return graphObjects.size + document.querySelectorAll('#board .node').length;
+        return graphObjects.size + document.querySelectorAll('#board .node').length; // DEFAULT, twice
     }""")
-    assert added == 0, f"a node without an entity was added to the board: {added}"
+    assert added == 2, f"a node without an entity was added to the board: {added}"
 
 
 def unfinished_text():
@@ -218,7 +218,7 @@ def right_click_rename():
     type_unfinished(field, "ready")
     page.evaluate("addEventListener('contextmenu', (event) => { window.menuEvent = event; }, true)")
     field.click(button="right")
-    assert page.locator("#board .node").count() == 2, "right-clicking the rename field removed the node"
+    assert node("IDLE").count() == 1, "right-clicking the rename field removed the node"
     assert page.evaluate("window.menuEvent.defaultPrevented") is False, "the text menu does not open"
     assert field.input_value() == "ready", "right-clicking ended the rename"
 
@@ -1192,7 +1192,7 @@ def enter_adds():
     before = snapshot()
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
-    assert item("READY") and len(on_board()) == 2, "the second name was not added"
+    assert item("READY") and len(on_board()) == 3, "the second name was not added"
     after = snapshot()
     page.click("#undoBtn")
     assert snapshot() == before, "adding is not one undo step"
@@ -1245,7 +1245,7 @@ def state_and_trigger_names():
     page.keyboard.type("four")
     page.keyboard.press("Enter")
     kinds = lambda: sorted((entry["name"], entry["kind"]) for entry in json.loads(snapshot())["items"] if entry["kind"] != "machine")
-    assert kinds() == [(name, kind) for name in ("FOUR", "THREE", "TWO") for kind in ("state", "trigger")], kinds()
+    assert kinds() == [("DEFAULT", "state")] + [(name, kind) for name in ("FOUR", "THREE", "TWO") for kind in ("state", "trigger")], kinds()
     page.locator("#board .state", has_text="FOUR").locator(".connect-handle").click()
     page.locator("#board .trigger", has_text="FOUR").click()
     page.keyboard.press("Escape")
@@ -1333,7 +1333,7 @@ def substates_table():
 
     start(project(items=[SUBSYSTEM, lift, state("IDLE"), state("SCORE", arm="s1", lift="gone"), state("OLD", gone="x", arm="s2")]))
     tab("assign")
-    assert page.locator("#assignArea tbody th").count() == 3, "a state that is not on the board is missing"
+    assert page.locator("#assignArea tbody th").count() == 4, "a state that is not on the board is missing"
     is_one_step(lambda: cell("ARM in IDLE").select_option(label="S3"), "IDLE", {"arm": "s3"})
     assert cell("LIFT in SCORE").locator("option:checked").text_content() == "⚠ Deleted substate", "a broken link is not shown"
     copy = cell("Copy to OLD from another state")
@@ -1346,7 +1346,7 @@ def substates_table():
     before = snapshot()
     copy.press("Enter")
     page.wait_for_selector("#choiceDialogue")
-    assert page.locator("#choiceList button").all_text_contents() == ["IDLE", "SCORE"], "it does not offer the other states"
+    assert page.locator("#choiceList button").all_text_contents() == ["DEFAULT", "IDLE", "SCORE"], "it does not offer the other states"
     page.keyboard.press("ControlOrMeta+s")
     page.keyboard.press("Escape")
     assert snapshot() == before and not page.is_visible("#choiceDialogue"), "Escape does not cancel"
@@ -1370,7 +1370,7 @@ def substates_table():
     start()
     tab("assign")
     hints = lambda: page.inner_text("#assignArea")
-    assert "Add a state" in hints() and "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
+    assert "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
 
 
 def large_substates_table():

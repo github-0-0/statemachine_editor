@@ -1,7 +1,7 @@
 // Shows which state machine is open, on every tab that shows its states, and opens another one.
 import * as store from "../core/store.js";
 import { offeredTo, openMachine, usersOf } from "../core/machines.js";
-import { showMachine } from "../core/project.js";
+import { addMachine, showMachine } from "../core/project.js";
 import { button, element, ignoreHeldKeys, named, select } from "../ui/controls.js";
 import { redraw } from "../ui/redraw.js";
 
@@ -19,9 +19,8 @@ export function openFromAbove(id) {
 }
 
 // `openSettings` gets the ID of the machine.
-function addMachine(openSettings) {
-    const { id } = store.add("machine", { name: store.freeName("MACHINE", store.list("machine").map(({ name }) => name)) });
-    openSettings(id);
+function addAndOpen(openSettings) {
+    openSettings(addMachine(store.freeName("MACHINE", store.list("machine").map(({ name }) => name))).id);
 }
 
 function bar(openSettings) {
@@ -39,7 +38,7 @@ function bar(openSettings) {
     const row = element("div", "", "machine-row");
     row.append(
         named("State machine", select(store.list("machine").map(({ id, name }) => [id, name]), open.id, openFromList)),
-        named("Add a state machine", ignoreHeldKeys(button("+", "Add a state machine", () => addMachine(openSettings)))),
+        named("Add a state machine", ignoreHeldKeys(button("+", "Add a state machine", () => addAndOpen(openSettings)))),
         named("Settings of this state machine", button("⚙", "Settings of this state machine", () => openSettings(openMachine().id))),
     );
     const below = element("div", "", "machine-path");

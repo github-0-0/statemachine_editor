@@ -184,10 +184,10 @@ Each step works by itself, and is tried by hand before the next one starts.
   - Adding a node, its arrow and its name is one undo step. Escape closes the menu and adds nothing.
 - [x] **2. Say what is missing.**
   - A second, orange list next to the red problems: "2 to finish". A click goes to the field, as for problems.
-  - It names: a trigger without its sensor, subsystem or state machine; a trigger that nothing leads to, or that leads nowhere; a state that cannot be reached from the default state, or has no way out; a state machine without a default state; a NOT block that is on no trigger.
+  - It names: a trigger without its sensor, subsystem or state machine; a trigger that nothing leads to, or that leads nowhere; a state that cannot be reached from the default state, or has no way out; a NOT block that is on no trigger.
   - An orange mark on the node and its row. Red stays for what contradicts itself.
   - The controller button is chosen from a list. A name in an old file that is not on it stays, and is named in the list.
-  - The default state has a START mark on the board and in the list. The first state of a new state machine becomes the default one. The inspector of a state has **Start here**.
+  - The default state has a START mark on the board and in the list. Every state machine has it from the start: it is called DEFAULT, is always on the board, and cannot be renamed or deleted.
   - One button in the header for both lists, on every tab. The bar on the Hardware tab goes away.
   - A trigger that is on no board is only kept for later, so it is not named. Neither is the only node on a board.
   - The mock robot (apart from its known problem) and the finished tutorial must have nothing to finish. Phase 6 needs the same checks before it writes code.
@@ -234,7 +234,7 @@ The editor works inside the robot code project, like PathPlanner, so the state m
   - one generated Java class that builds a `StateMachine`, in a `generated` package. It is never edited by hand, and says so at the top.
 - [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java file stays.
 - [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the two files instead.
-- [x] **Starting state:** the default state of each machine, for `setDefault`.
+- [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
 - [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
 - [ ] **Test:** the generated code of an example project compiles against the library.
 
@@ -280,9 +280,9 @@ In the editor:
 - [x] Opening a machine from the one above and going back, with the path shown.
 - [x] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
 - [x] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
-- [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one), and every state chosen from above can be reached along the lower machine's paths.
+- [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). A state chosen from above that the lower machine has no path to is no problem: the library then does nothing.
 - [x] The 3D preview shows a chosen state through all levels.
-- [x] A default state for each machine.
+- [x] A default state for each machine, always called DEFAULT.
 - [ ] Export writes the lower machines first.
 
 Settled in the library: a superstate knows its machine (`createSuperstate`), a machine runs the ones below it (`periodic`), and nothing moves before `start()`.

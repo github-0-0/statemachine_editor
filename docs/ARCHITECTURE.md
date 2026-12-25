@@ -9,7 +9,8 @@
 | `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities or unfit sensors |
 | `src/core/problems.js` | The one list of problems, and where to fix each |
 | `src/core/unfinished.js` | The one list of what is still missing, and where to add it |
-| `src/core/machines.js` | State machines: which is open, which is below which, the paths in them |
+| `src/core/machines.js` | State machines: which is open, which is below which |
+| `src/core/default-state.js` | The state DEFAULT that each state machine has |
 | `src/core/project.js` | Boards to JSON and back, opening and deleting a state machine |
 | `src/core/old-formats.js` | Converts older projects |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
@@ -114,7 +115,7 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 {
   "format": "monophonic-project",
   "version": 5,
-  "items": [{ "id": "main", "kind": "machine", "name": "MAIN" }, { "id": "…", "kind": "state", "name": "IDLE", "machineId": "main", "assignments": {} }],
+  "items": [{ "id": "main", "kind": "machine", "name": "MAIN" }, { "id": "…", "kind": "state", "name": "DEFAULT", "machineId": "main", "assignments": {} }],
   "nodes": [{ "id": "…", "itemId": "…", "position": [0, 0], "notSide": null }],
   "arrows": [{ "id": "…", "startNodeId": "…", "endNodeId": "…", "waypoints": [] }],
   "notBlocks": [{ "id": "…", "position": [0, 0], "machineId": "main" }]
@@ -123,7 +124,6 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 
 | Kind | Main fields besides `id`, `kind`, `name` |
 |---|---|
-| `machine` | `defaultStateId` |
 | `state` | `machineId`, `assignments`: subsystem ID to substate ID, or machine ID to state ID. `notAwaited`: IDs of those that need not be finished |
 | `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config`, `visualization` |
@@ -145,7 +145,9 @@ Triggers and substates have a `source`: `"template"` (with `templateId` and `par
 
 ### State machines
 
-`machines.js` answers what is open, what runs what, and which paths are missing. A machine is below another if a state of that one chooses one of its states.
+Each machine starts in its state DEFAULT, which is known by its name alone. `withDefaultStates()` in `default-state.js` adds it to every machine that has none on the board: for a new project, a new machine and a loaded file. Before, a machine chose any state with `defaultStateId`. Loading gives that state the name DEFAULT, unless another state already has it. What the user removes goes through `removeFromBoard()`, which keeps DEFAULT.
+
+`machines.js` answers what is open, and what runs what. A machine is below another if a state of that one chooses one of its states.
 
 - Each state, trigger and NOT block belongs to one machine. Nodes and arrows belong to the machine of their item. A project has at least one machine.
 - Only the open machine is on the board (`graphObjects`). `closedBoards` in `board.js` holds the others as plain data. `boardOf(machineId)` in `project.js` gives either. So `nodesOf()` finds only nodes of the open machine.

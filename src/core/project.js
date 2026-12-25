@@ -1,6 +1,7 @@
 // Converts the project to plain JSON and back. Only the open state machine is on the board. The boards of the others
 // are kept as plain data, the way they are in the file.
 import { FORMAT, VERSION, parseProject } from "./validate.js";
+import { isDefaultState, withDefaultStates } from "./default-state.js";
 import { MAIN_MACHINE, openMachine, setOpenMachine } from "./machines.js";
 import { changed } from "./changes.js";
 import { deselectAll, selection, setSelected } from "../graph/selection.js";
@@ -19,7 +20,7 @@ function position(el) {
 
 const emptyBoard = () => ({ nodes: [], arrows: [], notBlocks: [] });
 const emptyGraph = (items) => ({ format: FORMAT, version: VERSION, items, ...emptyBoard() });
-export const EMPTY_PROJECT = JSON.stringify(emptyGraph([MAIN_MACHINE]));
+export const EMPTY_PROJECT = JSON.stringify(withDefaultStates(emptyGraph([MAIN_MACHINE])));
 
 function readBoard() {
     const board = emptyBoard();
@@ -77,6 +78,15 @@ export function showMachine(id) {
     closedBoards.delete(id);
     frameBoard();
     changed(); // redraws; it is not an undo step
+}
+
+// Adds a state machine that has only its default state.
+export function addMachine(name) {
+    const machine = store.add("machine", { name });
+    const { items, nodes } = withDefaultStates({ items: [machine], ...emptyBoard() });
+    store.add("state", items.find(isDefaultState));
+    closedBoards.set(machine.id, { ...emptyBoard(), nodes });
+    return machine;
 }
 
 // Deletes a state machine with its states and triggers. The last one stays.

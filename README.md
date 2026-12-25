@@ -47,7 +47,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 | Undo / redo | Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z |
 | Zoom | Zoom buttons, or Ctrl/Cmd + mouse wheel |
 | See the whole graph | F, or press **Fit** next to the zoom buttons |
-| Tidy up the graph | O, or press **Organize** there. It goes from top to bottom, starting with the default state. Undo brings the old places back |
+| Tidy up the graph | O, or press **Organize** there. It goes from top to bottom, starting with the state DEFAULT. Undo brings the old places back |
 | Close an error | Escape, or press × in it |
 | Hide or show both side panels | H. For one of them, press « or » |
 
@@ -92,10 +92,11 @@ A project can hold several state machines, each with its own board. A state of o
 1. Press **+** next to the machine's name, at the top left of **FSM Editor**. A new machine opens. The dropdown goes from one to another.
 2. Add its states. In the inspector, choose the state of the machine below for each one. The buttons at the top left go down to it (↓) and back (›).
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
-4. Press **⚙** next to the name to rename or delete a machine, or to choose its **Default state**, which has a green **START** label. The first state gets it by itself, and **Start here** in the inspector of a state moves it. The inspector also shows these settings while nothing is selected.
+4. Press **⚙** next to the name to rename or delete a machine. The inspector also shows this while nothing is selected.
+5. Every machine starts in its state **DEFAULT**, which has a green **START** label. It is always on the board and cannot be renamed or deleted.
 
 A state is finished when all its subsystems are. Uncheck those that do not matter under **Must be finished** in the inspector.
-The problems list shows subsystems that several machines use at once, and states chosen from above that the machine below has no path to.
+The problems list shows subsystems that several machines use at once. If the machine below has no path to a state chosen from above, it stays where it is.
 Projects from before this have one machine, called MAIN.
 
 ## 3D preview

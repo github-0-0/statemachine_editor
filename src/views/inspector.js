@@ -12,6 +12,7 @@ import { assignmentFields } from "./assignments-view.js";
 import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
 import * as store from "../core/store.js";
 import { offeredTo, openMachine } from "../core/machines.js";
+import { isDefaultState } from "../core/default-state.js";
 import { BUTTONS, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { jointOf } from "../preview/pose.js";
 import { selectedEntity, selection } from "../graph/selection.js";
@@ -22,17 +23,9 @@ const byId = (id) => document.getElementById(id);
 function stateFields(state) {
     const rows = assignmentFields(state);
     return [
-        startField(state),
+        ...(isDefaultState(state) ? [element("p", "The state machine starts in this state.", "inspector-hint")] : []),
         ...(rows.length ? rows : [element("p", "Add a subsystem in Hardware & Subsystems first.", "inspector-hint")]),
     ];
-}
-
-// Says that this is the default state, or offers to make it that.
-function startField({ id, machineId }) {
-    const machine = store.get(machineId);
-    if (machine.defaultStateId === id) return element("p", `START: ${machine.name} begins in this state.`, "inspector-hint");
-    return keyed("start", buttonRow(button("Start here", "Make this the default state",
-        () => store.edit(machineId, () => ({ defaultStateId: id })))));
 }
 
 // A name from an old file that is no button stays, until another one is chosen.

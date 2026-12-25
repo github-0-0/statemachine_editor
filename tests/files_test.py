@@ -94,7 +94,7 @@ with sync_playwright() as playwright:
 
     def positions():
         graph = json.loads(snapshot())
-        return graph["nodes"][0]["position"], graph["arrows"][0]["waypoints"][0], graph["notBlocks"][0]["position"]
+        return next(n for n in graph["nodes"] if n["itemId"] != "main-default")["position"], graph["arrows"][0]["waypoints"][0], graph["notBlocks"][0]["position"]
 
     def check(label, action):
         seen = len(errors)
@@ -108,7 +108,7 @@ with sync_playwright() as playwright:
     def shows_everywhere(project):
         assert load(project) == 'Loaded "odd".', "it was not loaded"
         tab("fsm")
-        assert page.locator("#statesList > *").all_inner_texts()[0].startswith("IDLE"), "the sidebar is not up to date"
+        assert any(row.startswith("IDLE") for row in page.locator("#statesList > *").all_inner_texts()), "the sidebar is not up to date"
         for name in ("IDLE", "SEEN"):
             page.locator("#board .node", has_text=name).click()
         page.keyboard.press("Escape")
@@ -148,7 +148,7 @@ with sync_playwright() as playwright:
             page.click("#addStateBtn")
             assert page.locator("#board .node", has_text=name).count() == 1, f"{name} is not on the board"
         ids = [node["id"] for node in json.loads(snapshot())["nodes"]]
-        assert len(set(ids)) == 5 and HUGE_ID in ids, ids
+        assert len(set(ids)) == 6 and HUGE_ID in ids, ids
 
     def off_the_board():
         # The board is 3200 x 3900. A node is at least 40 x 60, a NOT block is 60 x 60.
@@ -182,7 +182,7 @@ with sync_playwright() as playwright:
         assert titles == ["Uses a deleted sensor"], titles
         saved = snapshot()
         items = [{key: value for key, value in item.items() if key not in ("type", "machineId")}
-                 for item in json.loads(saved)["items"] if item["kind"] != "machine"]
+                 for item in json.loads(saved)["items"] if item["kind"] != "machine" and item["name"] != "DEFAULT"]
         assert items == project["items"], "the items changed"
         load(saved)
         assert snapshot() == saved, "loading it again changed it"

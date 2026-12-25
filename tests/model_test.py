@@ -98,7 +98,7 @@ PROJECT = json.dumps({
     "format": "monophonic-project", "version": 3, "arrows": [], "notBlocks": [],
     "items": [subsystem("LIFT", 1, "m", substate("UP", 0.5), substate("FAR", 5)), subsystem("ARM", 2, "deg", substate("OUT", 90)),
               subsystem("SPARE", 3, "deg", substate("ON", 10)),
-              {"id": "s", "kind": "state", "name": "SCORE", "assignments": {"LIFT": "UP", "ARM": "OUT"}}],
+              {"id": "s", "kind": "state", "name": "DEFAULT", "assignments": {"LIFT": "UP", "ARM": "OUT"}}],  # the 3D tab shows it first
     "nodes": [{"id": "n", "itemId": "s", "position": [200, 200], "notSide": None}],
 })
 NO_WEBGL = """const original = HTMLCanvasElement.prototype.getContext;
@@ -373,7 +373,7 @@ with sync_playwright() as playwright:
 
     def other_places():
         editor.tab("fsm")
-        page.locator("#board .node", has_text="SCORE").click()
+        page.locator("#board .node", has_text="DEFAULT").click()
         page.wait_for_selector("#inspectorContent canvas")
         assert "LIFT: UP, 0.5 m" in editor.status("#inspectorContent"), "wrong status in the inspector"
         assert "SPARE: Not linked" in editor.status("#inspectorContent"), "the inspector ignores the model"
@@ -834,7 +834,7 @@ with sync_playwright() as playwright:
     def rest_warnings():
         """A joint drawn at the end of its travel says so, also without a substate."""
         lift = {**subsystem("LIFT", 1, "m"), "visualization": {"offset": 5}}
-        rest = Editor(browser, project=project({"S": {"LIFT": "gone"}}, lift))
+        rest = Editor(browser, project=project({"DEFAULT": {"LIFT": "gone"}}, lift))
         rest.tab("preview3d")
         assert "LIFT: Deleted substate, past the end" in rest.status(), rest.status()
         rest.tab("hardware")

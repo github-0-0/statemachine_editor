@@ -13,10 +13,10 @@ In this tutorial you build the state machine of a small robot. It picks up a gam
 
 ## Its states
 
-1. **IDLE:** everything is tucked in. The driver presses a button to start the intake.
+1. **DEFAULT:** everything is tucked in. The driver presses a button to start the intake.
 2. **INTAKE:** the arm is out and the rollers pull. When the sensor sees a piece, the robot goes on.
 3. **HOLD:** tucked in again, with the piece.
-4. **SCORE:** the lift goes up and the rollers push the piece out. After half a second, the robot goes back to IDLE.
+4. **SCORE:** the lift goes up and the rollers push the piece out. After half a second, the robot goes back to DEFAULT.
 
 ## Before you start
 

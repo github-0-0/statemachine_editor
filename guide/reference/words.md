@@ -10,7 +10,7 @@
 | Setpoint | The position, speed or power that a substate asks for |
 | Leader, follower | Two motors that do the same. The follower copies the leader |
 | Decision | Marks a path that is taken only on purpose. A trigger that is on when the way to the target leads through it |
-| Default state | Where a state machine starts, and where it goes when nothing else is chosen. It has a green START label |
+| DEFAULT | The state in which a state machine starts, and to which it goes when nothing else is chosen. Every machine has it, with a green START label |
 | NOT | Turns a trigger around: it waits until something is not true |
 | Waypoint | A point that an arrow passes through |
 | Copy | The same trigger in another place on the board |

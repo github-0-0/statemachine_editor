@@ -10,15 +10,15 @@ from pages import *
 
 
 def nested():
-    """TELEOP is on top of ROBOT, which runs the ARM: IDLE and SCORE with a path each way."""
-    state = lambda key, machine, **assignments: {"id": key, "kind": "state", "name": key.upper(), "machineId": machine, "assignments": assignments}
+    """TELEOP is on top of ROBOT, which runs the ARM: DEFAULT and SCORE with a path each way."""
+    state = lambda key, machine, **assignments: {"id": key, "kind": "state", "name": "DEFAULT" if key == "idle" else key.upper(), "machineId": machine, "assignments": assignments}
     trigger = lambda key, machine: {"id": key, "kind": "trigger", "name": key.upper(), "machineId": machine, "source": "custom"}
     place = lambda key, x, y: {"id": f"node-{key}", "itemId": key, "position": [x, y], "notSide": None}
     arrow = lambda start, end: {"id": f"{start}-{end}", "startNodeId": f"node-{start}", "endNodeId": f"node-{end}", "waypoints": []}
     return json.dumps({
         "format": "monophonic-project", "version": 5,
         "items": [
-            {"id": "robot", "kind": "machine", "name": "ROBOT", "defaultStateId": "idle"}, {"id": "teleop", "kind": "machine", "name": "TELEOP"},
+            {"id": "robot", "kind": "machine", "name": "ROBOT"}, {"id": "teleop", "kind": "machine", "name": "TELEOP"},
             SUBSYSTEM, {"id": "intake", "kind": "subsystem", "name": "INTAKE", "port": 2},
             state("idle", "robot", arm="s0"), state("score", "robot", arm="s1"), trigger("go", "robot"), trigger("done", "robot"),
             state("drive", "teleop", robot="idle"), state("place", "teleop", robot="score"),
@@ -47,7 +47,7 @@ def open_and_return():
     """Opening a machine changes nothing in the project, and shows all of its board."""
     start(nested())
     before = snapshot()
-    for name, nodes in (("TELEOP", ["DRIVE", "PLACE"]), ("ROBOT", ["DONE", "GO", "IDLE", "SCORE"])) * 2:
+    for name, nodes in (("TELEOP", ["DEFAULT", "DRIVE", "PLACE"]), ("ROBOT", ["DEFAULT", "DONE", "GO", "SCORE"])) * 2:
         switch(name)
         assert opened() == name and on_board() == nodes, f"{name} shows {on_board()}"
         view = page.locator("#viewport").bounding_box()
@@ -129,7 +129,7 @@ def build_one():
     start()
     add_state("idle")
     page.click("#leftSide button[title='Add a state machine']")
-    assert opened() == "MACHINE 1" and not on_board(), "the new machine is not open and empty"
+    assert opened() == "MACHINE 1" and on_board() == ["DEFAULT"], "the new machine is not open, or has more than its default state"
     add_state("idle")  # the name is free here
     assert not page.is_visible("#statusBanner"), "two machines cannot both have an IDLE"
     node("IDLE").click()
@@ -153,8 +153,6 @@ def build_one():
     inspector("name").locator("input").fill("machine 1")
     page.keyboard.press("Enter")
     banner('"MACHINE 1" already exists')
-    inspector("defaultStateId").locator("select").select_option(label="IDLE")
-    assert item("ROBOT")["defaultStateId"], "the default state is not stored"
     page.click("#toggleRightSide")
     tab("assign")
     page.click("#assignView button[title='Settings of this state machine']")
@@ -164,19 +162,19 @@ def build_one():
 def choices():
     """Only what is free is offered, and which subsystems must be finished is stored per state."""
     start(nested())
-    node("IDLE").click()
+    node("DEFAULT").click()
     assert page.locator("#inspectorContent .awaited label").all_inner_texts() == [" ARM"], "INTAKE does nothing in this state"
     before = snapshot()
     box = page.locator("#inspectorContent .awaited input")
     box.click()
-    assert item("IDLE")["notAwaited"] == ["arm"] and not box.is_checked(), item("IDLE")
+    assert item("DEFAULT")["notAwaited"] == ["arm"] and not box.is_checked(), item("DEFAULT")
     box.click()
     assert snapshot() == before, "waiting for everything is not the default"
     box.click()
     inspector("arm").locator("select").select_option(label="Unchanged")
-    assert "notAwaited" not in item("IDLE") and not box.count(), "it is remembered for a subsystem that is not used"
+    assert "notAwaited" not in item("DEFAULT") and not box.count(), "it is remembered for a subsystem that is not used"
     page.click("#undoBtn")
-    assert item("IDLE")["notAwaited"] == ["arm"], "one undo does not bring both back"
+    assert item("DEFAULT")["notAwaited"] == ["arm"], "one undo does not bring both back"
     switch("TELEOP")
     tab("assign")
     assert page.locator("#assignArea thead th").all_text_contents() == ["State", "Copy", "INTAKE", "ROBOT"], "wrong columns"
@@ -190,16 +188,16 @@ def choices():
 
 
 def problems_and_deleting():
-    """A problem in a closed machine opens it. Deleting a machine takes its states along, and undo brings all back."""
+    """Something unfinished in a closed machine opens it. Deleting a machine takes its states along, and undo brings all back."""
     start(nested())
     page.locator("#board .node", has_text="DONE").click(button="right")
     switch("TELEOP")
-    assert problems() == ["ROBOT has no path to IDLE from SCORE"], problems()
+    assert not problems(), problems()  # a path back is no must
     tab("hardware")
     page.click("#problemsBtn")
-    page.locator("#problemsList button").first.click()
-    assert page.is_visible("#board") and opened() == "ROBOT", "the problem does not open its machine"
-    assert page.locator("#board .node.selected").all_inner_texts() == ["IDLE"], "its state is not selected"
+    page.locator("#problemsList button", has_text="SCORE leads nowhere yet (ROBOT)").click()
+    assert page.is_visible("#board") and opened() == "ROBOT", "it does not open its machine"
+    assert page.locator("#board .node.selected").all_inner_texts() == ["SCORE"], "its state is not selected"
     before = snapshot()
     click_empty_board()
     delete = page.locator("#inspectorContent button", has_text="Delete")
@@ -209,7 +207,7 @@ def problems_and_deleting():
     assert opened() == "TELEOP" and delete.is_disabled(), "the last machine can be deleted"
     page.click("#undoBtn")
     assert snapshot() == before, "one undo does not bring it back"
-    assert on_board() == ["GO", "IDLE", "SCORE"], on_board()
+    assert on_board() == ["DEFAULT", "GO", "SCORE"], on_board()
 
 
 run([

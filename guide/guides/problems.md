@@ -22,7 +22,6 @@ States and triggers in the list also have a **!** on the board and in the list o
 | A state uses a deleted subsystem or substate | Choose another substate, or remove the assignment |
 | A trigger uses something deleted | Choose something else in its settings |
 | Several state machines use something at once | Let only one of them use it |
-| A machine has no path to a state | Add the missing arrows on its board |
 | A state machine contains itself | Choose "Unchanged" for one of them in a state |
 | A trigger uses a sensor of the wrong type | Choose a sensor that fits |
 
@@ -34,8 +33,7 @@ States and triggers in the list also have a **!** on the board and in the list o
 | A trigger uses a button that does not exist | Choose one from the list |
 | A state or trigger leads nowhere | Drag an arrow from its green dot |
 | A trigger or state has no way in | Lead an arrow to it, or delete it |
-| A state cannot be reached from the start | Add the missing arrows |
-| A machine has no default state | Select the state it starts in and press **Start here** |
+| A state cannot be reached from DEFAULT | Add the missing arrows |
 | A NOT block is not on a trigger | Drag it onto one, or delete it |
 
 {% hint style="warning" %}

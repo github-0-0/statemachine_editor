@@ -55,24 +55,3 @@ export function allAssignments(state, seen = new Set()) {
     return Object.assign({}, ...Object.entries(state.assignments ?? {}).map(([id, chosenId]) =>
         (store.get(id)?.kind === "machine" ? allAssignments(store.get(chosenId), seen) : { [id]: chosenId })));
 }
-
-// The IDs of the states that can be reached from this one along the arrows of the board.
-function reachableFrom(stateId, { nodes, arrows }) {
-    const reached = new Set(nodes.filter(({ itemId }) => itemId === stateId).map(({ id }) => id));
-    for (const nodeId of reached) { // also visits what is added on the way
-        for (const { startNodeId, endNodeId } of arrows) if (startNodeId === nodeId) reached.add(endNodeId);
-    }
-    return new Set(nodes.filter(({ id }) => reached.has(id)).map(({ itemId }) => itemId));
-}
-
-// The states of a machine that can be its target: those chosen from above, and its default state.
-// Returns each target with the other targets that have no path to it.
-export function missingPaths(machine, board) {
-    const chosen = store.list("state").map(({ assignments = {} }) => assignments[machine.id]);
-    if (chosen.every((id) => id === undefined)) return []; // nothing chooses its target yet
-    const targets = statesOf(machine.id).filter(({ id }) => chosen.includes(id) || id === machine.defaultStateId);
-    const reached = new Map(targets.map(({ id }) => [id, reachableFrom(id, board)]));
-    return targets
-        .map((target) => ({ target, from: targets.filter(({ id }) => id !== target.id && !reached.get(id).has(target.id)) }))
-        .filter(({ from }) => from.length);
-}

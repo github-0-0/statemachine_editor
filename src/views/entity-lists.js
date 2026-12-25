@@ -4,6 +4,7 @@ import { selectHardware, selectedHardware } from "./hardware-view.js";
 import { issueMark, startMark } from "./issues.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
+import { isDefaultState } from "../core/default-state.js";
 import { openMachine } from "../core/machines.js";
 import { changed } from "../core/changes.js";
 import { Node, nodesOf } from "../graph/node.js";
@@ -90,19 +91,17 @@ function row(entity) {
     el.append(name);
     // Two of different kinds can have the same name.
     const fullName = `${entity.kind} ${entity.name}`;
-    if (isForBoard && openMachine().defaultStateId === entity.id) el.append(startMark());
+    if (isDefaultState(entity)) el.append(startMark());
     const missing = missingMark(entity);
     el.append(...(missing.length || !isForBoard ? missing : [issueMark(entity.id)].filter(Boolean)));
     const selected = isForBoard ? selectedEntity()?.entity : selectedHardware();
     makeSelectable(el, named(fullName, name), selected?.id === entity.id,
         () => (isForBoard ? selectInInspector : selectHardware)(entity.id));
-    el.append(
+    if (!isDefaultState(entity)) el.append(
         named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
             store.get(entity.id)?.name, (value) => renameEntity(entity, value)))),
         named(`Delete ${fullName}`, button("×", "Delete", () => {
             for (const node of nodesOf(entity.id)) node.remove();
-            const machine = store.get(entity.machineId);
-            if (machine?.defaultStateId === entity.id) store.edit(machine.id, () => ({ defaultStateId: undefined }));
             store.remove(entity.id);
         })),
     );

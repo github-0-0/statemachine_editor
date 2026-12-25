@@ -156,7 +156,8 @@ def edit(name):
 
 
 def names():
-    return {item["name"] for item in json.loads(snapshot())["items"] if item["kind"] != "machine"}
+    """The names of everything that was added: not the state machines, nor the state DEFAULT that each of them has."""
+    return {item["name"] for item in json.loads(snapshot())["items"] if item["kind"] != "machine" and item["name"] != "DEFAULT"}
 
 
 def wait_until(condition, message):

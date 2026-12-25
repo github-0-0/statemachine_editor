@@ -6,11 +6,11 @@ Each row is a state and each column is a subsystem. Fill in these three rows:
 
 | State | LIFT | ARM | ROLLERS |
 |---|---|---|---|
-| IDLE | DOWN | IN | STOPPED |
+| DEFAULT | DOWN | IN | STOPPED |
 | INTAKE | DOWN | OUT | GRAB |
 | SCORE | UP | OUT | SPIT |
 
-HOLD does the same as IDLE, so copy it: press **Copy from…** in the row of HOLD and choose **IDLE**.
+HOLD does the same as DEFAULT, so copy it: press **Copy from…** in the row of HOLD and choose **DEFAULT**.
 
 ![The finished table](../pictures/substates.jpg)
 

@@ -159,15 +159,12 @@ picture("hardware-list", ".hw-sidebar")
 
 # --- Tutorial 2: build the path on the board ---
 tab("FSM Editor")
-page.mouse.dblclick(*window_place(200, 80))
-page.keyboard.type("IDLE")
-page.keyboard.press("Enter")
 PATH = [("Controller button", "INTAKE BTN"), (None, "INTAKE"), ("Beam break", "HAS PIECE"), (None, "HOLD"),
         ("Controller button", "SCORE BTN"), (None, "SCORE"), ("Timer elapsed", "SCORED")]
 for number, (preset, name) in enumerate(PATH, 1):  # four nodes in each column
-    x, y = window_place(200 + 320 * (number // 4), 80 + 150 * (number % 4))
+    x, y = window_place(160 + 320 * (number // 4), 20 + 150 * (number % 4))
     if number == 1:
-        drag(node("IDLE").locator(".connect-handle"), x, y)
+        drag(node("DEFAULT").locator(".connect-handle"), x, y)
         picture("menu")
     else:
         page.mouse.click(x, y)
@@ -175,13 +172,13 @@ for number, (preset, name) in enumerate(PATH, 1):  # four nodes in each column
         page.locator(".add-menu").get_by_role("button", name=preset, exact=True).click()
     page.keyboard.type(name)
     page.keyboard.press("Enter")
-node("IDLE").locator(".node-label").click()
+node("DEFAULT").locator(".node-label").click()
 page.keyboard.press("Escape")
 picture("connected")
 page.click("#organizeBtn")
 picture("loop")
-assert arrows() == sorted(["IDLE > INTAKE BTN", "INTAKE BTN > INTAKE", "INTAKE > HAS PIECE", "HAS PIECE > HOLD",
-                           "HOLD > SCORE BTN", "SCORE BTN > SCORE", "SCORE > SCORED", "SCORED > IDLE"]), arrows()
+assert arrows() == sorted(["DEFAULT > INTAKE BTN", "INTAKE BTN > INTAKE", "INTAKE > HAS PIECE", "HAS PIECE > HOLD",
+                           "HOLD > SCORE BTN", "SCORE BTN > SCORE", "SCORE > SCORED", "SCORED > DEFAULT"]), arrows()
 
 # --- Tutorial 3: set the triggers ---
 assert page.inner_text("#problemsBtn") == "1 to finish", page.inner_text("#problemsBtn")
@@ -198,11 +195,11 @@ field("Duration", "#inspectorContent").press("Enter")
 
 # --- Tutorial 4: what the robot does in each state ---
 tab("Substates")
-for state, lift, arm, rollers in (("IDLE", "DOWN", "IN", "STOPPED"), ("INTAKE", "DOWN", "OUT", "GRAB"), ("HOLD", None, None, None),
+for state, lift, arm, rollers in (("DEFAULT", "DOWN", "IN", "STOPPED"), ("INTAKE", "DOWN", "OUT", "GRAB"), ("HOLD", None, None, None),
                                   ("SCORE", "UP", "OUT", "SPIT")):
-    if lift is None:  # HOLD does the same as IDLE
+    if lift is None:  # HOLD does the same as DEFAULT
         page.click(f"[aria-label='Copy to {state} from another state']")
-        page.locator("#choiceList button", has_text="IDLE").click()
+        page.locator("#choiceList button", has_text="DEFAULT").click()
         continue
     for subsystem, substate in (("LIFT", lift), ("ARM", arm), ("ROLLERS", rollers)):
         page.select_option(f"select[aria-label='{subsystem} in {state}']", label=substate)

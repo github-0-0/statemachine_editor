@@ -7,6 +7,7 @@ import { clientToBoard, getBoardBox, getOffsetFromView, getVisibleBoardBox, zoom
 const COLUMN = 260;
 const ROW = 160;
 const TRIGGER_DROP = 80;
+const LEFT_MARGIN = 5; // squares, for the START label
 const NOT_STEP = 100;
 const GAP = 40; // free on all sides, which leaves room for a NOT tab
 
@@ -29,7 +30,7 @@ function takenBoxes(except) {
 function firstPlace(kind, [width, height]) {
     const view = getVisibleBoardBox();
     if (kind === "not") return snap([view.left + (view.width - width) / 2, view.top + (view.height - height) / 2]);
-    const [left, top] = [view.left, view.top].map((side) => (Math.ceil(side / scale) + 1) * scale);
+    const [left, top] = [[view.left, LEFT_MARGIN], [view.top, 1]].map(([side, margin]) => (Math.ceil(side / scale) + margin) * scale);
     return kind === "trigger" ? [left + COLUMN, top + TRIGGER_DROP] : [left, top];
 }
 

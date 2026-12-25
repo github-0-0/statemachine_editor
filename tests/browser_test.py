@@ -345,6 +345,7 @@ with sync_playwright() as playwright:
         page.keyboard.press("Escape")
         assert page.locator("canvas").count() == 0, "the preview stayed after deselecting"
 
+        node("READY").click()
         tab("preview3d")
         assert page.locator("#preview3dView canvas").count() == 1 and settled(1.5708), "no preview in its tab"
         picker = page.locator("#previewStatePicker select")

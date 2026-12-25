@@ -19,7 +19,7 @@ ROBOT does not jump to SCORE. It goes there along its own arrows, by the path wi
 
 ## Settings of a machine
 
-Press **⚙** next to the machine's name, or click the empty board. The inspector then shows the machine's name, its default state and **Delete**.
+Press **⚙** next to the machine's name, or click the empty board. The inspector then shows the machine's name and **Delete**.
 
 ## Go from one machine to another
 
@@ -35,16 +35,16 @@ A state is finished when all its subsystems have done what it asks for. If one o
 
 ## Default state
 
-The machine starts in this state. It has a green **START** label. The first state that you add gets it. To move it, select another state and press **Start here**, or choose the state in the settings of the machine.
+Every machine has a state called **DEFAULT**, with a green **START** label. The machine starts in it. You can move it on the board and choose what it does, but not rename or delete it.
 
 The machine also goes there when the robot changes from auto to teleop, for example.
 
 ## What the editor checks
 
 - A subsystem belongs to one machine. If ROBOT runs the arm, a machine above it cannot use the arm too.
-- The machine below needs a path between all the states that are chosen from above, and to and from its default state.
+- If there is no path to the state that is chosen from above, the machine below stays where it is. This is not an error. The editor only names states that cannot be reached from DEFAULT.
 
-If something is missing, it is in the [list of problems](problems.md).
+What is wrong or missing is in the [list at the top right](problems.md).
 
 {% hint style="info" %}
 The editor draws and checks the machines. It does not write robot code yet.

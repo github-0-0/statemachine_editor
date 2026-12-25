@@ -2,7 +2,7 @@ import { TRIGGER_TEMPLATES } from "./registry.js";
 
 // Links to deleted entities and substates, and to sensors that do not fit, are kept, so they can be
 // shown and fixed. Returns the text that describes each broken link, and the key of its field. `get` looks up an entity by ID.
-export function brokenLinks({ assignments = {}, params = {}, templateId, defaultStateId }, get) {
+export function brokenLinks({ assignments = {}, params = {}, templateId }, get) {
     const broken = [];
     const report = (key, text) => broken.push({ key, text });
     for (const [subsystemId, substateId] of Object.entries(assignments)) {
@@ -16,7 +16,6 @@ export function brokenLinks({ assignments = {}, params = {}, templateId, default
         const id = params[`${kind}Id`];
         if (id && get(id)?.kind !== kind) report(`${kind}Id`, `a deleted ${kind === "machine" ? "state machine" : kind}`);
     }
-    if (defaultStateId && get(defaultStateId)?.kind !== "state") report("defaultStateId", "a deleted state");
     const sensor = get(params.sensorId);
     // Only a trigger has a sensor. Other items can hold any templateId, which is not checked.
     const types = sensor?.kind === "sensor" && TRIGGER_TEMPLATES[templateId]?.params?.find(([key]) => key === "sensorId")?.[4];

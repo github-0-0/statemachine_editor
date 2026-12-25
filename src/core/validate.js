@@ -4,6 +4,7 @@ import { isPort } from "./devices.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
 import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.js";
 import { UNIT_BASES } from "../preview/pose.js";
+import { withDefaultStates } from "./default-state.js";
 import { OLD_KINDS, addMainMachine, convertDecisions } from "./old-formats.js";
 
 // Raise VERSION when the format changes in a way that older files need converting for.
@@ -163,7 +164,6 @@ export function parseProject(json) {
         if (e.kind === "subsystem" || e.kind === "sensor") checkHardware(e);
         if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
         if (e.kind === "state") checkState(e);
-        if (e.kind === "machine") check(e.defaultStateId === undefined || typeof e.defaultStateId === "string", `default state of ${e.name}`);
     }
 
     const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? [])]);
@@ -194,5 +194,5 @@ export function parseProject(json) {
     }
     check(unique(arrows.map((a) => `${a.startNodeId}>${a.endNodeId}`)), "duplicate arrow");
 
-    return { ...graph, items };
+    return withDefaultStates({ ...graph, items });
 }

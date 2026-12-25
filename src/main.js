@@ -16,7 +16,7 @@ import { cancelConnecting, chooseNextBelow, waitingNode } from "./graph/connect.
 import { findIssues } from "./views/issues.js";
 import { closeProblems, goToSettings, renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
-import { Node } from "./graph/node.js";
+import { Node, removeFromBoard } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
 import { organizeBoard } from "./graph/organize.js";
 import { clientToBoard, fitToScreen, frameIfWaiting, viewport } from "./graph/viewport.js";
@@ -159,7 +159,7 @@ document.addEventListener("keydown", (event) => {
     if (key === "f2" && selection.size === 1) {
         [...selection][0].rename?.();
     } else if (key === "delete" || key === "backspace") {
-        for (const object of [...selection]) object.remove();
+        removeFromBoard([...selection]);
     } else if (isCopy) {
         if (!event.repeat) copyTriggers();
     } else if (runBoardKey) {

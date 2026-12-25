@@ -1,4 +1,6 @@
 import * as store from "../core/store.js";
+import { DEFAULT_STAYS, isDefaultState } from "../core/default-state.js";
+import { showRefusal } from "../ui/banner.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { renameEntity } from "../views/entity-lists.js";
 import { changed } from "../core/changes.js";
@@ -14,6 +16,13 @@ const isRenaming = ({ el }) => Boolean(el.querySelector(".inline-rename-row"));
 
 // The places of an entity on the board: at most one for a state, any number for a trigger.
 export const nodesOf = (entityId) => [...graphObjects.values()].filter((o) => o instanceof Node && o.entityId === entityId);
+
+// Removes what the user chose, except for the default state.
+export function removeFromBoard(objects) {
+    const left = objects.filter((object) => !(object instanceof Node && isDefaultState(object.data)));
+    if (objects.length && !left.length) showRefusal(DEFAULT_STAYS);
+    for (const object of left) object.remove();
+}
 
 export class Node {
     // With a position, the caller must measure the node, together with any others it adds.
@@ -80,6 +89,7 @@ export class Node {
     }
 
     rename() {
+        if (isDefaultState(this.data)) return showRefusal(DEFAULT_STAYS);
         const label = this.el.querySelector(".node-label");
         startInlineRename(label, this.name, (value) => {
             renameEntity(this.data, value);
@@ -176,7 +186,7 @@ export class Node {
 
         this.el.addEventListener("contextmenu", (e) => {
             e.preventDefault();
-            this.remove();
+            removeFromBoard([this]);
         });
     }
 

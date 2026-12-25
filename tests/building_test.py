@@ -123,17 +123,12 @@ def to_finish():
     start(project(items=[beam]))
     texts = lambda: page.locator("#problemsList button").all_text_contents()
     marks = lambda name: node(name).locator(".issue-mark").count()
-    page.mouse.dblclick(660, 150)
-    type_name("idle")
-    assert node("IDLE").locator(".start-mark").is_visible() and not page.is_visible("#problems"), "the first state is not the start, or is unfinished"
-    page.click("#undoBtn")
-    assert "defaultStateId" not in snapshot() and is_new(), "the first state and the start are not one undo step"
-    page.click("#redoBtn")
-    pull_from("IDLE", 670, 300)
+    assert not page.is_visible("#problems"), "a new project is unfinished"
+    pull_from("DEFAULT", 500, 300)
     choose("Beam break")
     type_name("seen")
     page.keyboard.press("Escape")
-    assert texts() == ["SEEN: choose a sensor", "SEEN leads nowhere yet"] and marks("SEEN") == 1 and not marks("IDLE"), texts()
+    assert texts() == ["SEEN: choose a sensor", "SEEN leads nowhere yet"] and marks("SEEN") == 1 and not marks("DEFAULT"), texts()
     before = snapshot()
     page.click("#problemsBtn")
     page.locator("#problemsList button").first.click()
@@ -143,14 +138,35 @@ def to_finish():
     page.keyboard.press("n")
     type_name("run")
     assert texts() == ["RUN leads nowhere yet"], texts()
-    page.locator("#inspectorContent button", has_text="Start here").click()
-    assert node("RUN").locator(".start-mark").count() == 1 and page.locator("#board .start-mark").count() == 1, "the start does not move"
-    page.locator("#statesList [aria-label='Delete state RUN']").click()
-    assert "MAIN has no default state" in texts() and not page.locator("#problemsList .is-problem").count(), texts()
-    page.click("#undoBtn")
-    assert node("RUN").locator(".start-mark").count() == 1, "one undo does not bring back the state and the start"
     tab("hardware")
     assert page.is_visible("#problemsBtn") and not page.is_visible("#problemsList"), "the list stays open over another tab"
+
+
+def default_state():
+    """Every state machine has its state DEFAULT on the board. Nothing removes or renames it."""
+    start()
+    default = node("DEFAULT")
+    refused = lambda: page.is_visible("#statusBanner:has-text('DEFAULT stays as it is')")
+    assert default.locator(".start-mark").is_visible() and page.is_visible("#boardGuide"), "a new project does not start with DEFAULT and the guide"
+    assert page.locator("#statesList button[title=Delete], #statesList button[title=Rename]").count() == 0, "the list offers to change it"
+    before = snapshot()
+    for attempt in (lambda: page.keyboard.press("Delete"), lambda: page.keyboard.press("F2"),
+                    lambda: default.click(button="right"), lambda: default.locator(".node-label").dblclick()):
+        page.keyboard.press("Escape")
+        page.keyboard.press("Escape")  # closes the message
+        default.click()
+        attempt()
+        assert refused() and snapshot() == before and default.is_visible(), "DEFAULT can be changed, or the editor does not say why not"
+    add_state("default")
+    assert page.is_visible("#statusBanner:has-text('already exists')"), "there can be two"
+    page.fill("#stateName", "")
+    add_state("run")
+    assert not page.is_visible("#boardGuide"), "the guide stays"
+    page.keyboard.press("Escape")
+    default.click()
+    node("RUN").click(modifiers=["Shift"])
+    page.keyboard.press("Delete")
+    assert names() == {"RUN"} and page.locator("#board .node").count() == 1 and not page.is_visible("#statusBanner"), "the rest of a selection stays"
 
 
 def buttons():
@@ -174,5 +190,6 @@ run([
     ("use again", use_again),
     ("closing", closing),
     ("to finish", to_finish),
+    ("default state", default_state),
     ("buttons", buttons),
 ])

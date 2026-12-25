@@ -15,14 +15,14 @@ import { conflicts, nextPort, strayFollowers } from "../src/core/devices.js";
 import { allAssignments, offeredTo } from "../src/core/machines.js";
 import { findProblems } from "../src/core/problems.js";
 import { findUnfinished } from "../src/core/unfinished.js";
-import { addNamed, presetFields } from "../src/core/new-items.js";
+import { presetFields } from "../src/core/new-items.js";
 import { planLayout } from "../src/layout/organize.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.js";
 
 // An early draft, from before there were versions and several state machines.
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
-// Its items after loading, without the state machine that it gets.
-const itemsOf = (json) => parseProject(json).items.filter(({ kind }) => kind !== "machine").map(({ machineId, ...item }) => item);
+// Its items after loading, without the state machine and the default state that it gets.
+const itemsOf = (json) => parseProject(json).items.filter(({ id, kind }) => kind !== "machine" && id !== "main-default").map(({ machineId, ...item }) => item);
 const MAIN = { id: "main", kind: "machine", name: "MAIN" };
 const current = (items, others) => JSON.stringify({ format: "monophonic-project", version: 5, items, nodes: [], arrows: [], notBlocks: [], ...others });
 const sensor = { id: "s", kind: "sensor", name: "BEAM", port: 0, deviceType: "DIO_DIGITAL_INPUT" };
@@ -129,7 +129,7 @@ test("decisions, options and requests of older files become triggers", () => {
 });
 
 test("edits of sensors and triggers are undone and redone one at a time", () => {
-    store.replaceAll([MAIN]);
+    store.replaceAll(parseProject(current([MAIN])).items);
     const save = () => current(store.list());
     const history = createHistory({ serialize: save, restore: (json) => store.replaceAll(parseProject(json).items) });
     const steps = [
@@ -179,7 +179,7 @@ test("validation accepts a good project and rejects bad ones", () => {
     assert.throws(() => parseProject(project([{ ...sensor, port: -1 }])), /address/);
     assert.throws(() => parseProject(project([state], [node("1"), node("2")])), /two nodes/);
     const trigger = { id: "a", kind: "trigger", name: "SCORE", source: "custom" };
-    assert.equal(parseProject(project([trigger], [node("1"), node("2")])).nodes.length, 2, "a trigger can have several nodes");
+    assert.equal(parseProject(project([trigger], [node("1"), node("2")])).nodes.filter(({ itemId }) => itemId === "a").length, 2, "a trigger can have several nodes");
     assert.throws(() => parseProject("not json"));
 });
 
@@ -912,7 +912,7 @@ const goodProject = () => ({
     format: "monophonic-project", version: 5,
     items: [
         { id: "idle", kind: "state", name: "IDLE", machineId: "main", assignments: { arm: "up" } },
-        { id: "go", kind: "state", name: "GO", machineId: "main" },
+        { id: "go", kind: "state", name: "DEFAULT", machineId: "main" },
         { id: "wait", kind: "trigger", name: "WAIT", machineId: "main", source: "template", templateId: "timer_elapsed", params: { durationSec: 1 } },
         { id: "code", kind: "trigger", name: "CODE", machineId: "main", source: "custom", symbol: "isReady", description: "notes" },
         {
@@ -928,7 +928,7 @@ const goodProject = () => ({
     arrows: [{ id: "arrow-1", startNodeId: "node-0", endNodeId: "node-2", waypoints: [[40, 60]] }],
     notBlocks: [{ id: "not-1", position: [20, 20], machineId: "main" }],
 });
-const [IDLE, GO, WAIT, CODE, ARM, BEAM, CONFIRM, MACHINE] = [0, 1, 2, 3, 4, 5, 6, 7];
+const [IDLE, GO, WAIT, CODE, ARM, BEAM, CONFIRM, MACHINE] = [0, 1, 2, 3, 4, 5, 6, 7]; // GO is the default state
 const parseChanged = (change) => {
     const graph = goodProject();
     return parseProject(JSON.stringify(change(graph) ?? graph));
@@ -1003,9 +1003,8 @@ test("each small breakage of a good project is refused with its own message", ()
         ...[null, 5, ["beam"], trap, undefined].map((id) => ["Invalid project: parameter sensorId of CONFIRM",
             item(CONFIRM, { templateId: "beam_break", params: { sensorId: id, inverted: false } })]),
         ["Invalid project: no state machine", (p) => { p.items.pop(); }],
-        ["Invalid project: state machine of GO", item(GO, { machineId: "arm" })],
+        ["Invalid project: state machine of DEFAULT", item(GO, { machineId: "arm" })],
         ["Invalid project: state machine of WAIT", item(WAIT, { machineId: undefined })],
-        ["Invalid project: default state of MAIN", item(MACHINE, { defaultStateId: 5 })],
         ...[5, "arm", [5]].map((notAwaited) => ["Invalid project: what IDLE waits for", item(IDLE, { notAwaited })]),
         ["Invalid project: NOT block", (p) => { delete p.notBlocks[0].machineId; }],
         ["Invalid project: arrow between two state machines", (p) => {
@@ -1069,21 +1068,16 @@ test("absurdly deep nesting is refused with a clear message", () => {
     }
 });
 
-// AUTO and TELEOP are on top of ROBOT, which runs the ARM.
 const robotStates = ["idle", "ready", "score", "climb"];
-const nested = ({ arrows = [["idle", "ready"], ["ready", "score"], ["score", "idle"]], more = [] } = {}) => {
+const nested = ({ more = [] } = {}) => {
     const state = (id, machineId, assignments = {}) => ({ id, kind: "state", name: id.toUpperCase(), machineId, assignments });
     store.replaceAll([
-        ...["auto", "teleop", "robot"].map((id) => ({ id, kind: "machine", name: id.toUpperCase(), defaultStateId: id === "robot" ? "idle" : undefined })),
+        ...["auto", "teleop", "robot"].map((id) => ({ id, kind: "machine", name: id.toUpperCase() })),
         { id: "arm", kind: "subsystem", name: "ARM", port: 1, substates: [{ id: "up", name: "UP" }] },
-        ...robotStates.map((id) => state(id, "robot", { arm: "up" })),
+        ...["idle", "ready", "score"].map((id) => state(id, "robot", { arm: "up" })),
         state("place", "auto", { robot: "score" }), state("drive", "teleop", { robot: "idle" }), ...more,
     ]);
-    // Each arrow stands for a path through a trigger.
-    const nodes = [...robotStates, ...arrows.map((_, i) => `t${i}`)].map((itemId) => ({ id: `node-${itemId}`, itemId }));
-    const ends = arrows.flatMap(([from, to], i) => [[from, `t${i}`], [`t${i}`, to]]);
-    const board = { nodes, arrows: ends.map(([from, to]) => ({ startNodeId: `node-${from}`, endNodeId: `node-${to}` })) };
-    return { state, problems: () => findProblems((id) => (id === "robot" ? board : { nodes: [], arrows: [] })).map(({ text }) => text) };
+    return { state, problems: () => findProblems().map(({ text }) => text) };
 };
 
 test("older projects become the state machine MAIN", () => {
@@ -1114,17 +1108,31 @@ test("a state of a lower machine is chosen like a substate", () => {
     assert.deepEqual(offered("robot"), ["arm"], "nothing from above");
     store.remove("score");
     assert.deepEqual(problems(), ["state PLACE of AUTO uses a deleted state of ROBOT"]);
-    store.update("robot", { defaultStateId: "gone" });
-    assert.ok(problems().includes("state machine ROBOT uses a deleted state"));
 });
 
-test("a machine must have paths between the states chosen from above and its default state", () => {
-    assert.deepEqual(nested({ arrows: [["idle", "ready"], ["ready", "score"]] }).problems(), ["ROBOT has no path to IDLE from SCORE"]);
-    assert.deepEqual(nested({ arrows: [["ready", "score"], ["score", "idle"]] }).problems(), ["ROBOT has no path to SCORE from IDLE"]);
-    const { state, problems } = nested();
-    store.add("state", state("lift", "teleop", { robot: "climb" }));
-    assert.deepEqual(problems(), ["ROBOT has no path to IDLE from CLIMB", "ROBOT has no path to SCORE from CLIMB",
-        "ROBOT has no path to CLIMB from IDLE, SCORE"]);
+// The default state of a project with these states and nodes: [ID, name, position].
+function defaultStateOf(states, nodes, machine = {}) {
+    const items = [{ ...MAIN, ...machine }, ...states.map(([id, name]) => ({ id, kind: "state", name, machineId: "main" }))];
+    const text = current(items, { nodes: nodes.map(([itemId, x, y]) => ({ id: `node-${itemId}`, itemId, position: [x, y], notSide: null })) });
+    const project = parseProject(text);
+    assert.deepEqual(parseProject(JSON.stringify(project)).items, project.items, "loading it again changes nothing");
+    assert.ok(!("defaultStateId" in project.items.find(({ id }) => id === "main")));
+    const found = project.items.filter(({ name }) => name === "DEFAULT");
+    const places = project.nodes.filter(({ itemId }) => itemId === found[0].id);
+    assert.deepEqual([found.length, places.length], [1, 1]);
+    return [found[0].id, places[0].position, project.items.length];
+}
+
+test("each state machine has one state DEFAULT on its board", () => {
+    assert.deepEqual(defaultStateOf([], []), ["main-default", [100, 20], 2], "a new one");
+    assert.deepEqual(defaultStateOf([["a", "DEFAULT"], ["b", "OFF"]], [["a", 500, 500]], { defaultStateId: "b" }), ["a", [500, 500], 3], "by its name");
+    assert.deepEqual(defaultStateOf([["a", "IDLE"], ["b", "RUN"]], [["a", 500, 500]], { defaultStateId: "a" }), ["a", [500, 500], 3], "the chosen one gets the name");
+    assert.deepEqual(defaultStateOf([["a", "IDLE"]], [["a", 1e300, -1e300]])[0], "main-default", "a node far off the board");
+    for (const defaultStateId of ["gone", 5, null]) {
+        const [id, [x, y]] = defaultStateOf([["a", "IDLE"]], [["a", 1500, 1500]], { defaultStateId });
+        assert.equal(id, "main-default");
+        assert.ok(Math.hypot(x - 1500, y - 1500) < 300 && (Math.abs(x - 1500) >= 120 || Math.abs(y - 1500) >= 60), `at ${x}, ${y}`);
+    }
 });
 
 test("machines that run at the same time cannot share a subsystem", () => {
@@ -1194,8 +1202,8 @@ test("organizing stays on the board", () => {
 
 // The unfinished things of one state machine with these entities. A path is written as "A>x x>B", by name, and each
 // name is on the board once.
-function unfinished(states, triggers, path, { start = states[0], notBlocks = [] } = {}) {
-    store.replaceAll([{ ...MAIN, defaultStateId: start ?? undefined }]);
+function unfinished(states, triggers, path, notBlocks = []) {
+    store.replaceAll([MAIN]);
     for (const name of states) store.add("state", { id: name, name, machineId: "main" });
     for (const [name, fields] of Object.entries(triggers)) store.add("trigger", { id: name, name, machineId: "main", ...fields });
     const nodes = [...states, ...Object.keys(triggers)].map((name) => ({ id: `node ${name}`, itemId: name }));
@@ -1206,30 +1214,21 @@ function unfinished(states, triggers, path, { start = states[0], notBlocks = [] 
 const timer = presetFields("timer_elapsed");
 
 test("a finished loop has nothing left to do, and neither does a single state", () => {
-    assert.deepEqual(unfinished(["IDLE", "RUN"], { go: timer, done: timer }, "IDLE>go go>RUN RUN>done done>IDLE"), []);
-    assert.deepEqual(unfinished(["IDLE"], {}, ""), []);
+    assert.deepEqual(unfinished(["DEFAULT", "RUN"], { go: timer, done: timer }, "DEFAULT>go go>RUN RUN>done done>DEFAULT"), []);
+    assert.deepEqual(unfinished(["DEFAULT"], {}, ""), []);
 });
 
 test("missing settings are named", () => {
     const { params, ...button } = presetFields("button");
     const misspelt = { ...button, params: { ...params, buttonName: "leftBumpr" } };
-    const texts = unfinished(["IDLE"], { seen: presetFields("beam_break"), at: presetFields("at_setpoint"), go: { ...button, params }, bad: misspelt, own: { source: "custom", symbol: "" } },
-        "IDLE>seen seen>at at>go go>bad bad>own own>IDLE");
+    const texts = unfinished(["DEFAULT"], { seen: presetFields("beam_break"), at: presetFields("at_setpoint"), go: { ...button, params }, bad: misspelt, own: { source: "custom", symbol: "" } },
+        "DEFAULT>seen seen>at at>go go>bad bad>own own>DEFAULT");
     assert.deepEqual(texts, ["seen: choose a sensor", "at: choose a subsystem", 'bad: "leftBumpr" is not a button', "own: enter its symbol"]);
 });
 
 test("loose ends are named once, at the place where something is missing", () => {
-    assert.deepEqual(unfinished(["IDLE", "RUN"], { go: timer }, "IDLE>go"), ["RUN is not connected yet", "go leads nowhere yet"]);
-    assert.deepEqual(unfinished(["IDLE", "A", "B"], { go: timer, x: timer, y: timer }, "IDLE>go go>IDLE A>x x>B B>y y>IDLE"), ["A has no way in yet"]);
-    assert.deepEqual(unfinished(["IDLE", "A", "B"], { go: timer, x: timer, y: timer }, "IDLE>go go>IDLE A>x x>B B>y y>A"), ["A cannot be reached from IDLE"]);
-    assert.deepEqual(unfinished(["IDLE", "RUN"], { go: timer }, "IDLE>go go>RUN RUN>go", { start: null, notBlocks: [{ id: "not" }] }),
-        ["MAIN has no default state", "A NOT block is not on a trigger"]);
-});
-
-test("the first state of a state machine becomes its default one", () => {
-    store.replaceAll([MAIN]);
-    const { entity } = addNamed("state", "idle");
-    addNamed("state", "run");
-    assert.equal(store.get("main").defaultStateId, entity.id);
-    assert.deepEqual(addNamed("state", "IDLE"), { reason: '"IDLE" already exists.' });
+    assert.deepEqual(unfinished(["DEFAULT", "RUN"], { go: timer }, "DEFAULT>go"), ["RUN is not connected yet", "go leads nowhere yet"]);
+    assert.deepEqual(unfinished(["DEFAULT", "A", "B"], { go: timer, x: timer, y: timer }, "DEFAULT>go go>DEFAULT A>x x>B B>y y>DEFAULT"), ["A has no way in yet"]);
+    assert.deepEqual(unfinished(["DEFAULT", "A", "B"], { go: timer, x: timer, y: timer }, "DEFAULT>go go>DEFAULT A>x x>B B>y y>A"), ["A cannot be reached from DEFAULT"]);
+    assert.deepEqual(unfinished(["DEFAULT", "RUN"], { go: timer }, "DEFAULT>go go>RUN RUN>go", [{ id: "not" }]), ["A NOT block is not on a trigger"]);
 });

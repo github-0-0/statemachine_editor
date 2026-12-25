@@ -130,11 +130,7 @@ function assignmentTable() {
     const machine = openMachine();
     const states = statesOf(machine.id);
     const subsystems = offeredTo(machine);
-    const missing = [
-        ...(states.length ? [] : ["Add a state in FSM Editor first."]),
-        ...(subsystems.length ? [] : ["Add a subsystem and its substates in Hardware & Subsystems first."]),
-    ];
-    if (missing.length) return missing.map((text) => element("p", text, "inspector-hint"));
+    if (!subsystems.length) return [element("p", "Add a subsystem and its substates in Hardware & Subsystems first.", "inspector-hint")];
 
     const titles = element("tr");
     titles.append(headerCell("col", "State"), headerCell("col", "Copy"),

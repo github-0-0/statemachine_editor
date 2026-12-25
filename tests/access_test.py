@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 from pages import *
 
 LONG_NAME = "SCORE_CORAL_LEVEL_FOUR_LEFT_AA"
-LINKED = json.loads(project(("IDLE", "state", 100, 100), ("AT L4", "trigger", 100, 300), ("SCORE", "state", 100, 500), items=[
+LINKED = json.loads(project(("DEFAULT", "state", 100, 20), ("IDLE", "state", 100, 100), ("AT L4", "trigger", 100, 300), ("SCORE", "state", 100, 500), items=[
     {**SUBSYSTEM, "substates": [*SUBSYSTEM["substates"][:2], {"id": "own", "name": "OWN", "source": "custom", "symbol": "own"}],
      "followers": [{"id": "f", "name": "F1", "port": 1, "canBus": "rio", "motorAlignment": "Aligned"}]},  # a conflict
     {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 3, "deviceType": "DIO_DIGITAL_INPUT"},
@@ -19,8 +19,8 @@ LINKED = json.loads(project(("IDLE", "state", 100, 100), ("AT L4", "trigger", 10
     {"id": "want", "kind": "trigger", "name": "WANT", "source": "template", "templateId": "decision", "params": {}},
     {"id": "spare", "kind": "state", "name": "SPARE", "assignments": {"gone": "gone"}}]))
 # Before the state below it, because Tab reaches the nodes in the order of the project.
-LINKED["nodes"].insert(2, {"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
-LINKED["nodes"][1]["notSide"] = "left"
+LINKED["nodes"].insert(3, {"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
+LINKED["nodes"][2]["notSide"] = "left"
 LINKED["notBlocks"] = [{"id": "not", "position": [400, 100]}]
 LINKED = json.dumps(LINKED)
 

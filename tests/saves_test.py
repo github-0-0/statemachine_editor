@@ -127,7 +127,7 @@ def save_shortcut():
     node("IDLE").dblclick()
     page.keyboard.type("ready")
     page.keyboard.press("Control+s")
-    assert set(items()) == {"WAIT", "READY", "MAIN"}, "the new name was not saved"
+    assert set(items()) == {"WAIT", "READY", "DEFAULT", "MAIN"}, "the new name was not saved"
     page.fill("#stateName", "next")
     page.keyboard.press("Control+s")
     assert page.input_value("#stateName") == "next" and page.evaluate("document.activeElement.id") == "stateName", "the name for a new state is gone"
@@ -201,7 +201,7 @@ def new_project():
     wait_until(lambda: not names(), "the project is not empty")
     assert page.input_value("#projectName") == "Untitled Project 2", page.input_value("#projectName")
     assert not badge() and page.is_disabled("#undoBtn") and stored() == kept, "a new project is not a fresh start"
-    assert page.locator("#board .node, #statesList > *, #hwSubsystemsList > *").count() == 0, "something is left on screen"
+    assert page.locator("#board .node, #statesList > *, #hwSubsystemsList > *").count() == 2, "more than DEFAULT is on screen"
     assert page.locator(".save-project-card[aria-current]").count() == 0, "a project is still marked as open"
     page.click("#newProjectBtn")
     assert question() is None, "asked with nothing to lose"
@@ -470,7 +470,7 @@ def damaged_entries():
     tab("saves")
     assert page.locator(".save-project-card").count() == len(damaged) + 1, "cards are missing"
     assert page.locator(".save-project-card:has-text('Unreadable')").count() == len(damaged), "damaged entries are not marked"
-    assert "1 states · 1 triggers" in card("good").inner_text(), card("good").inner_text()
+    assert "2 states · 1 triggers" in card("good").inner_text(), card("good").inner_text()
     card("null").locator("text=Load").click()
     banner("could not be read")
     card("good").locator("text=Load").click()

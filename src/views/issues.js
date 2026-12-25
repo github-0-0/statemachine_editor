@@ -1,9 +1,9 @@
 // All problems and unfinished things, worked out once for each redraw. The header lists them, and nodes and rows are marked.
 // CSS writes the text of the marks, so that the text of a node or row is only its name.
+import { isDefaultState } from "../core/default-state.js";
 import { findProblems } from "../core/problems.js";
 import { boardOf } from "../core/project.js";
 import { findUnfinished } from "../core/unfinished.js";
-import { openMachine } from "../core/machines.js";
 import { graphObjects } from "../graph/board.js";
 import { Node } from "../graph/node.js";
 import { element } from "../ui/controls.js";
@@ -13,7 +13,7 @@ export const allIssues = () => issues;
 
 export function findIssues() {
     issues = [
-        ...findProblems(boardOf).map((problem) => ({ ...problem, isProblem: true })),
+        ...findProblems().map((problem) => ({ ...problem, isProblem: true })),
         ...findUnfinished(boardOf).map((item) => ({ ...item, isProblem: false })),
     ];
 }
@@ -36,10 +36,9 @@ export function startMark() {
 }
 
 export function markNodes() {
-    const { defaultStateId } = openMachine();
     for (const node of graphObjects.values()) {
         if (!(node instanceof Node)) continue;
         for (const old of node.el.querySelectorAll(".issue-mark, .start-mark")) old.remove();
-        node.el.append(...[node.entityId === defaultStateId && startMark(), issueMark(node.entityId, node.id)].filter(Boolean));
+        node.el.append(...[isDefaultState(node.data) && startMark(), issueMark(node.entityId, node.id)].filter(Boolean));
     }
 }
