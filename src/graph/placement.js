@@ -1,5 +1,5 @@
 // Finds a free place on the board for a new node or NOT block, so that nothing has to be moved after adding it.
-import { board, scale, snap } from "./board.js";
+import { board, keepOnBoard, scale, snap } from "./board.js";
 import { clientToBoard, getBoardBox, getOffsetFromView, getVisibleBoardBox, zoom } from "./viewport.js";
 
 // States use the first, third, ... column in view, and triggers the ones between, a little lower. So the arrows of a
@@ -10,9 +10,9 @@ const TRIGGER_DROP = 80;
 const NOT_STEP = 100;
 const GAP = 40; // free on all sides, which leaves room for a NOT tab
 
-const isTooClose = (a, b) =>
-    a.left < b.left + b.width + GAP && b.left < a.left + a.width + GAP &&
-    a.top < b.top + b.height + GAP && b.top < a.top + a.height + GAP;
+const isTooClose = (a, b, gap = GAP) =>
+    a.left < b.left + b.width + gap && b.left < a.left + a.width + gap &&
+    a.top < b.top + b.height + gap && b.top < a.top + a.height + gap;
 
 function takenBoxes(except) {
     const items = [...board.querySelectorAll(".node, .not-tile")].filter((el) => el !== except);
@@ -51,6 +51,20 @@ function listPlaces(kind, [width, height]) {
         return (left >= firstLeft ? left - firstLeft : board.offsetWidth + firstLeft - left) + (isOwnColumn ? 0 : 2 * board.offsetWidth);
     };
     return places.sort((a, b) => rank(a) - rank(b));
+}
+
+const NEAR = 15; // squares
+
+// The free place closest to a point, which is to be the middle of the top. If all is taken there, the point itself.
+export function placeNear([x, y], [width, height], except) {
+    const taken = takenBoxes(except);
+    const [left, top] = snap([x - width / 2, y]);
+    const steps = Array.from({ length: 2 * NEAR + 1 }, (_, i) => (i - NEAR) * scale);
+    const places = steps.flatMap((dx) => steps.map((dy) => ({ left: left + dx, top: top + dy, width, height, distance: Math.hypot(dx, dy) })))
+        .sort((a, b) => a.distance - b.distance);
+    const isOnBoard = (place) => keepOnBoard([place.left, place.top], [width, height]).every((value, i) => value === [place.left, place.top][i]);
+    const free = places.find((place) => isOnBoard(place) && !taken.some((box) => isTooClose(place, box, scale)));
+    return free ? [free.left, free.top] : keepOnBoard([left, top], [width, height]);
 }
 
 // A place for a "state", "trigger" or "not" of this size: in view if possible, otherwise close to it.

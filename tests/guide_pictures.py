@@ -157,17 +157,33 @@ page.fill("#hwNewSensorName", "PIECE SENSOR")
 page.press("#hwNewSensorName", "Enter")
 picture("hardware-list", ".hw-sidebar")
 
-# --- Tutorial 2: states and triggers ---
+# --- Tutorial 2: build the path on the board ---
 tab("FSM Editor")
-for state in ("IDLE", "INTAKE", "HOLD", "SCORE"):
-    add_state(state)
-add_trigger("Controller button", "INTAKE BTN")
-add_trigger("Beam break", "HAS PIECE")
-add_trigger("Controller button", "SCORE BTN")
-add_trigger("Timer elapsed", "SCORED")
-page.click("#fitBtn")
-picture("nodes")
+page.mouse.dblclick(*window_place(200, 80))
+page.keyboard.type("IDLE")
+page.keyboard.press("Enter")
+PATH = [("Controller button", "INTAKE BTN"), (None, "INTAKE"), ("Beam break", "HAS PIECE"), (None, "HOLD"),
+        ("Controller button", "SCORE BTN"), (None, "SCORE"), ("Timer elapsed", "SCORED")]
+for number, (preset, name) in enumerate(PATH, 1):  # four nodes in each column
+    x, y = window_place(200 + 320 * (number // 4), 80 + 150 * (number % 4))
+    if number == 1:
+        drag(node("IDLE").locator(".connect-handle"), x, y)
+        picture("menu")
+    else:
+        page.mouse.click(x, y)
+    if preset:
+        page.locator(".add-menu").get_by_role("button", name=preset, exact=True).click()
+    page.keyboard.type(name)
+    page.keyboard.press("Enter")
+node("IDLE").locator(".node-label").click()
+page.keyboard.press("Escape")
+picture("connected")
+page.click("#organizeBtn")
+picture("loop")
+assert arrows() == sorted(["IDLE > INTAKE BTN", "INTAKE BTN > INTAKE", "INTAKE > HAS PIECE", "HAS PIECE > HOLD",
+                           "HOLD > SCORE BTN", "SCORE BTN > SCORE", "SCORE > SCORED", "SCORED > IDLE"]), arrows()
 
+# --- Tutorial 3: set the triggers ---
 node("INTAKE BTN").locator(".node-label").click()
 field("Button", "#inspectorContent").fill("leftBumper")
 field("Button", "#inspectorContent").press("Enter")
@@ -180,14 +196,6 @@ field("Button", "#inspectorContent").press("Enter")
 node("SCORED").locator(".node-label").click()
 field("Duration", "#inspectorContent").fill("0.5")
 field("Duration", "#inspectorContent").press("Enter")
-
-# --- Tutorial 3: connect them ---
-connect("IDLE", "INTAKE BTN", "INTAKE", "HAS PIECE", "HOLD", "SCORE BTN", "SCORE", "SCORED", "IDLE")
-picture("connected")
-page.click("#organizeBtn")
-picture("loop")
-assert arrows() == sorted(["IDLE > INTAKE BTN", "INTAKE BTN > INTAKE", "INTAKE > HAS PIECE", "HAS PIECE > HOLD",
-                           "HOLD > SCORE BTN", "SCORE BTN > SCORE", "SCORE > SCORED", "SCORED > IDLE"]), arrows()
 
 # --- Tutorial 4: what the robot does in each state ---
 tab("Substates")

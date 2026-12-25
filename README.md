@@ -29,9 +29,10 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 | Action | How |
 |---|---|
-| Add | Type a name and press Enter, or press the button next to it |
+| Add on the board | Double-click it for a state. Drag from the dot of a node to an empty place, or select the node and press N, to choose what comes next |
+| Add from the sidebar | Type a name and press Enter, or press the button next to it |
 | Add a copy of a trigger | Press `==>` in its row, or select it on the board and press Ctrl/Cmd+D |
-| Connect a path | Click the dot of the first node, then each next node. Press Escape or click the empty board to stop |
+| Connect a path | Click the dot of the first node, then each next node, or the empty board to add one there. Press Escape to stop |
 | Connect two nodes | Drag from the dot of one to the other |
 | Connect with the keyboard | Tab to a dot and press Enter, then do the same on the next one |
 | Select several | Drag on empty board, or Shift-click or Ctrl-click (Cmd on Mac) |

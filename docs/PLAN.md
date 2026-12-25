@@ -2,7 +2,7 @@
 
 Merged from the original refactor plan, its amendments and the implementation review.
 
-`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/building_test.py` for building on the board, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
 
 ## Decisions
 
@@ -144,7 +144,7 @@ Asked for during this work:
 - [x] **State and trigger names:** a state and a trigger can have the same name.
 - [x] **Trigger copies:** presets number themselves, and one trigger can be on the board several times, so that parallel paths (L1, L2, L3, each through SCORE to its own state) share one trigger.
 
-## More intuitive (proposed, not approved yet)
+## More intuitive
 
 Goal: someone who has never seen the editor can build a working state machine without reading the guide, and nobody who knows it gets slower.
 
@@ -175,13 +175,13 @@ Found by using the editor like a newcomer, on an empty project and on the mock r
 
 Each step works by itself, and is tried by hand before the next one starts.
 
-- [ ] **1. Build on the board.**
+- [x] **1. Build on the board.** Clicks for the tutorial's path with all triggers opened: 24 before, 14 after. Also the N key, which adds what comes next without the mouse.
   - Drop an arrow on the empty board, or click there while one waits: a menu opens at that place. After a state it offers the trigger presets and the triggers that exist. After a trigger it offers a new state, the states that are not on the board, and another trigger.
-  - The chosen node appears there, connected, with its name ready to type. Enter keeps the name, and the arrow then waits at the new node. So a whole path needs no trip to the side panel.
+  - The menu then asks for the name. Enter adds the node there, connected, and the arrow then waits at it. So a whole path needs no trip to the side panel.
   - Drop a state on a state: the same menu, and the trigger goes between the two.
   - Double-click the empty board: a new state, ready to be named.
   - Something new is selected, so its settings are open. Typing several names in a row still works.
-  - Adding a node, its arrow and its first name is one undo step. Escape closes the menu and adds nothing.
+  - Adding a node, its arrow and its name is one undo step. Escape closes the menu and adds nothing.
 - [ ] **2. Say what is missing.**
   - A second, orange list next to the red problems: "2 to finish". A click goes to the field, as for problems.
   - It names: a trigger without its sensor, subsystem or state machine; a trigger that nothing leads to, or that leads nowhere; a state that cannot be reached from the default state, or has no way out; a state machine without a default state; a NOT block that is on no trigger.

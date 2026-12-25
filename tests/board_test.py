@@ -479,7 +479,7 @@ with sync_playwright() as playwright:
         assert ends() == ["TB"], "the chain does not go on after an existing arrow"
 
     def chain_ends():
-        for name, end in (("the empty board", lambda: click(on_board(330, 40))), ("its node", lambda: click("U")),
+        for name, end in (("its node", lambda: click("U")),
                           ("its handle", lambda: click(grip("U"))), ("an edge", lambda: click(on_edge(0.3))),
                           ("Escape", lambda: page.keyboard.press("Escape")), ("deleting its node", lambda: click("U", button="right")),
                           ("undo", lambda: page.keyboard.press("ControlOrMeta+z"))):
@@ -513,13 +513,9 @@ with sync_playwright() as playwright:
             click(grip("A"))
             connect()
             assert graph() == before and no_undo_step(), "two states were connected"
-            assert message() == "Put a trigger between two states.", f"the message is '{message()}'"
-        assert waiting() == [], "an arrow waits after a drag"
-        click(grip("A"))
-        click("B")
-        assert waiting() == ["A"], "the arrow does not keep waiting"
-        click("U")
-        assert ends() == ["AU"], "the arrow cannot be finished on another node"
+            assert page.is_visible(".add-menu"), "no menu offers the trigger between them"
+            page.keyboard.press("Escape")
+            assert waiting() == [] and not page.is_visible(".add-menu") and graph() == before, "Escape does not close the menu"
 
     def drag_connect():
         def pull(name, to):
@@ -535,7 +531,7 @@ with sync_playwright() as playwright:
         page.click("#undoBtn")
         assert ends() == [] and no_undo_step(), "the arrow is not one undo step"
         before = graph()
-        for name, to in (("the empty board", on_board(330, 40)), ("its own node", center("A")), ("a NOT block", center("not")),
+        for name, to in (("its own node", center("A")), ("a NOT block", center("not")),
                          ("a connected node", center("T"))):
             pull("A", to)
             assert marked() == [], f"{name} is marked"

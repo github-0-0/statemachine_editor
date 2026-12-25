@@ -176,8 +176,8 @@ def wheel_over_number():
 def selection_after_load():
     start(TWO_NODES)
     selected = page.locator("#board .node.selected")
-    node("WAIT").click()
     add_state("extra")
+    node("WAIT").click()
     page.click("#undoBtn")
     assert selected.count() == 1, "undo lost the selection"
     page.click("#redoBtn")

@@ -1331,6 +1331,41 @@ hr {
 }
 
 /* A long list scrolls between the title and the Cancel button, and a long name wraps. */
+/* Adds what comes next, at the place that was clicked on the board */
+.add-menu {
+    position: fixed;
+    z-index: 30;
+    box-sizing: border-box;
+    width: 230px;
+    max-height: min(420px, 100vh - 16px);
+    overflow-y: auto;
+    padding: 6px;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-radius: 12px;
+    background: #1e1f26;
+    color: #fff;
+    font-size: 13px;
+    text-transform: none;
+}
+.add-menu-heading {
+    margin: 6px 8px 4px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+.add-menu > button {
+    display: block;
+    width: 100%;
+    border-color: transparent;
+    border-radius: 8px;
+    color: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.add-menu-form { display: flex; gap: 6px; margin: 4px; }
+.add-menu-form input { flex: 1; min-width: 0; color: inherit; }
+.add-menu-form input::placeholder { color: rgba(255, 255, 255, 0.75); }
+.add-menu-form button { color: inherit; }
+
 .choice-panel { display: flex; flex-direction: column; }
 .choice-list {
     display: flex;

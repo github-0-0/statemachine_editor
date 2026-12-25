@@ -1,0 +1,49 @@
+# 2. Build the path
+
+Go to the **FSM Editor** tab. You build the whole path on the board, from the first state to the last.
+
+## Start with a state
+
+Double-click the empty board, type `IDLE` and press <kbd>Enter</kbd>.
+
+## Say what comes next
+
+1. Drag from the green dot under **IDLE** to an empty place below it. A menu opens there.
+2. Choose **Controller button**: the robot waits for the driver.
+3. Name it `INTAKE BTN` and press <kbd>Enter</kbd>.
+
+![The menu offers what can come next](../pictures/menu.jpg)
+
+A new arrow now waits at INTAKE BTN. Click an empty place below it, type `INTAKE` and press <kbd>Enter</kbd>. Go on like this. If there is no more room below, go on at the top, further to the right:
+
+| Next | Choose | Name |
+|---|---|---|
+| Trigger | Beam break | `HAS PIECE` |
+| State | | `HOLD` |
+| Trigger | Controller button | `SCORE BTN` |
+| State | | `SCORE` |
+| Trigger | Timer elapsed | `SCORED` |
+
+Now click **IDLE**, because the robot starts again from there. Then press <kbd>Escape</kbd> to stop.
+
+![Four states and four triggers in a loop](../pictures/connected.jpg)
+
+Read it from the top: in IDLE, the robot waits for INTAKE BTN. When the driver presses it, the robot goes to INTAKE, and so on.
+
+{% hint style="info" %}
+There is always a trigger between two states. If you connect a state to another state, the editor asks which trigger goes between them.
+{% endhint %}
+
+{% hint style="info" %}
+With the keyboard it is faster: <kbd>N</kbd> opens the menu for what comes next.
+{% endhint %}
+
+## Tidy up
+
+Press **Organize** at the bottom right, or the <kbd>O</kbd> key.
+
+![The organized graph](../pictures/loop.jpg)
+
+Now the path goes straight down from IDLE, and the arrow from SCORED leads around it back to IDLE. If you liked it better before, press **Undo**.
+
+You can also drag the nodes to other places. To lead an arrow another way, click it to select it, click it again to add a waypoint, and drag the waypoint. This changes only the drawing, not what the robot does.

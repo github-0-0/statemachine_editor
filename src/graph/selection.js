@@ -3,7 +3,7 @@ import { changed } from "../core/changes.js";
 import { board, graphObjects, keepOnBoard, snap } from "./board.js";
 import { IS_MAC, clamp, clientToBoard, getBoardBox, viewport } from "./viewport.js";
 import { makeDraggable } from "./drag.js";
-import { cancelConnecting, waitingNode } from "./connect.js";
+import { cancelConnecting, chooseNextAt, waitingNode } from "./connect.js";
 import { Arrow } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
 import { Node } from "./node.js";
@@ -54,6 +54,12 @@ export function deselectAll() {
 export function selectNodes(nodes) {
     deselectAll();
     for (const node of nodes) setSelected(node, true);
+}
+
+// Selects a new node, so that its settings are open. An arrow that waits goes on waiting.
+export function selectAdded(node) {
+    clearSelection();
+    setSelected(node, true);
 }
 
 // Selects a state or trigger that is not on the board.
@@ -208,9 +214,11 @@ export function makeItemDraggable(item, onClick = () => {}) {
 /* ---- Marquee: drag on empty board to select everything it touches ---- */
 function initializeMarqueeSelection() {
     let marquee = null;
+    let waiting = null; // the node where an arrow waited before the press
 
     const onStart = (e) => {
         const before = [...selection];
+        waiting = waitingNode();
         if (!isAdditiveEvent(e)) deselectAll();
 
         const box = document.createElement('div');
@@ -256,6 +264,9 @@ function initializeMarqueeSelection() {
         onStart,
         onMove,
         onEnd: () => marquee.box.remove(),
+        onClick(e) {
+            if (waiting && !isAdditiveEvent(e)) chooseNextAt(waiting, e);
+        },
         onCancel() {
             marquee.box.remove();
             restoreSelection(marquee.before);

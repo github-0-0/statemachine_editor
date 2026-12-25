@@ -1,9 +1,11 @@
 // Connecting nodes. An arrow follows a drag from a node's handle, or waits at the node after a click on it.
 // The next click on a node then finishes the arrow, and another one waits there, so a path takes one click per node.
+// On the empty board, or between two states, a menu offers what can come next.
 import { changed } from "../core/changes.js";
-import { clearError, showBanner } from "../ui/banner.js";
+import { clearError } from "../ui/banner.js";
 import { ignoreHeldKeys } from "../ui/controls.js";
-import { graphObjects } from "./board.js";
+import { besidePointer, closeAddMenu, isAddMenuOpen, openAddMenu } from "./add-menu.js";
+import { board, graphObjects, svg } from "./board.js";
 import { viewport, clientToBoard } from "./viewport.js";
 import { isAdditiveEvent } from "./selection.js";
 import { makeDraggable } from "./drag.js";
@@ -47,7 +49,13 @@ function drawLine() {
     line.setAttribute("d", `M${Arrow.getBottom(source)}L${clientToBoard(pointer.clientX, pointer.clientY)}`);
 }
 
-function waitAt(node, event) {
+const isOnEmptyBoard = ({ clientX, clientY }) => {
+    const el = document.elementFromPoint(clientX, clientY);
+    return el === board || svg.contains(el);
+};
+
+// The pointer event is left out if the keyboard was used.
+export function waitAt(node, event = null) {
     cancelConnecting();
     source = node;
     pointer = event;
@@ -57,6 +65,7 @@ function waitAt(node, event) {
 }
 
 export function cancelConnecting() {
+    closeAddMenu();
     if (!source) return;
     source.el.classList.remove("pulse");
     source.handle.removeAttribute("aria-pressed");
@@ -65,9 +74,35 @@ export function cancelConnecting() {
     line.removeAttribute("d");
 }
 
+const boxMiddle = ({ left, top, width, height }) => [left + width / 2, top + height / 2];
+
+// Opens the menu for a trigger between two states.
+function chooseBetween(from, to, event) {
+    waitAt(from, event);
+    const [a, b] = [boxMiddle(from.box), boxMiddle(to.box)];
+    const { right, bottom } = to.el.getBoundingClientRect();
+    const halfHeight = from.box.height / 2;
+    openAddMenu({ from, to, point: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - halfHeight], corner: event ? besidePointer(event) : [right, bottom] });
+}
+
+// Opens the menu for what comes after a node, at the pointer.
+export function chooseNextAt(from, event) {
+    waitAt(from, event);
+    openAddMenu({ from, point: clientToBoard(event.clientX, event.clientY), corner: besidePointer(event) });
+}
+
+const NEXT_GAP = 40; // px between a node and the next one below it
+
+// The same without a pointer. The new node goes below the other one.
+export function chooseNextBelow(from) {
+    waitAt(from);
+    const [x, y] = Arrow.getBottom(from);
+    const { right, top } = from.el.getBoundingClientRect();
+    openAddMenu({ from, point: [x, y + NEXT_GAP], corner: [right, top] });
+}
+
 // Returns the new arrow, or null if there is one already or the nodes do not fit.
 function connect(from, to) {
-    if (areStates(from, to)) showBanner("Put a trigger between two states.");
     if (!canConnect(from, to)) return null;
     const arrow = new Arrow(from.id, [], to.id);
     changed({ edit: arrow });
@@ -82,9 +117,11 @@ function startOrFinish(node, event = null) {
         cancelConnecting();
     } else if (!source) {
         waitAt(node, event);
+    } else if (areStates(source, node)) {
+        chooseBetween(source, node, event);
     } else {
         arrow = connect(source, node);
-        if (!areStates(source, node)) waitAt(node, event);
+        waitAt(node, event);
     }
     return arrow;
 }
@@ -116,7 +153,11 @@ export function setupHandle(node) {
             if (!wasMoved) return;
             cancelConnecting();
             const end = release && nodeAt(release);
-            if (end && end !== node) connect(node, end);
+            if (end === node || !release) return;
+            if (!end) {
+                if (isOnEmptyBoard(release)) chooseNextAt(node, release);
+            } else if (areStates(node, end)) chooseBetween(node, end, release);
+            else connect(node, end);
         },
         onClick: (e) => startOrFinish(node, e),
         onCancel: cancelConnecting,
@@ -130,7 +171,7 @@ export function setupHandle(node) {
 }
 
 document.addEventListener("pointermove", (e) => {
-    if (!source) return;
+    if (!source || isAddMenuOpen()) return; // the line then stays at the menu
     pointer = e;
     drawLine();
 });

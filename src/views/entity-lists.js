@@ -6,7 +6,7 @@ import * as store from "../core/store.js";
 import { openMachine } from "../core/machines.js";
 import { changed } from "../core/changes.js";
 import { Node, nodesOf } from "../graph/node.js";
-import { selectNodes, selectOffBoard, selectedEntity } from "../graph/selection.js";
+import { selectAdded, selectNodes, selectOffBoard, selectedEntity } from "../graph/selection.js";
 import { showOnBoard } from "../graph/viewport.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { afterPress } from "../ui/press.js";
@@ -106,7 +106,7 @@ function row(entity) {
         const add = button("==>", "Add to board", () => {
             const current = store.get(entity.id);
             if (!current || (current.kind === "state" && nodesOf(current.id).length)) return;
-            new Node(current);
+            selectAdded(new Node(current));
             changed();
             clearError();
         });

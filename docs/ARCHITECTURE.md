@@ -84,6 +84,8 @@ An Escape that does something else calls `preventDefault()` or stops there, so t
 
 `connect.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.
 
+- `add-menu.js` is the menu for what comes next. It is open only while an arrow waits, or after a double-click on the empty board, and `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
+- `placeNear()` in `placement.js` puts the new node at the place that was clicked, or at the free one closest to it.
 - The first click of a double-click can finish an arrow. `takeBackClicks()` removes it and calls `changed({ replaces: arrow })`. The new snapshot then takes the place of the one from `changed({ edit: arrow })`, so the double-click is one undo step. After any other edit in between, it is a normal undo step.
 - Double-clicks on a node count only if both presses were plain clicks (`isDoubleClick()`). The browser also reports them after a drag.
 - When A→B and B→A both exist, each arrow knows the other as `reverse`, and one of them is drawn around both nodes (`getLane()`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.

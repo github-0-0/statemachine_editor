@@ -1,4 +1,5 @@
-import { TRIGGER_TEMPLATES, defaultParams } from "./core/registry.js";
+import { TRIGGER_TEMPLATES } from "./core/registry.js";
+import { addNamed, freeTriggerName, presetFields } from "./core/new-items.js";
 import { renderAssignments } from "./views/assignments-view.js";
 import { renderDetails } from "./views/inspector.js";
 import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/preview-view.js";
@@ -9,14 +10,15 @@ import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.js";
 import { openMachine } from "./core/machines.js";
 import { renderMachineBars } from "./views/machine-bar.js";
-import { copySelectedTriggers, selection } from "./graph/selection.js";
-import { cancelConnecting } from "./graph/connect.js";
+import { copySelectedTriggers, selectAdded, selection } from "./graph/selection.js";
+import { openAddMenu } from "./graph/add-menu.js";
+import { cancelConnecting, chooseNextBelow, waitingNode } from "./graph/connect.js";
 import { goToSettings, renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { NotBlock } from "./graph/not-block.js";
 import { organizeBoard } from "./graph/organize.js";
-import { fitToScreen, frameIfWaiting } from "./graph/viewport.js";
+import { clientToBoard, fitToScreen, frameIfWaiting, viewport } from "./graph/viewport.js";
 import { clearError, closeError, hideBanner, showBanner } from "./ui/banner.js";
 import { addOnEnter, emptyField, ignoreHeldKeys } from "./ui/controls.js";
 import { isModalOpen } from "./ui/modal.js";
@@ -50,20 +52,14 @@ function toggleSides() {
 }
 document.getElementById("closeBannerBtn").addEventListener("click", hideBanner);
 
-function addNode(type, inputId, detailInputs = {}, fields = {}) {
+function addNode(type, inputId, detailInputs = {}, fields = {}, fallbackName = "") {
     const input = document.getElementById(inputId);
-    const name = input.value.trim().toUpperCase();
-    if (!name) return showBanner("Enter a name first.");
-    const machineId = openMachine().id;
-    if (store.isNameTaken({ kind: type, name, machineId })) return showBanner(`"${name}" already exists.`);
-    const details = { ...fields };
-    for (const [key, id] of Object.entries(detailInputs)) {
-        const field = document.getElementById(id);
-        details[key] = field.value.trim();
-        emptyField(field);
-    }
-    new Node(store.add(type, { ...details, name, machineId }));
-    emptyField(input);
+    const detailFields = Object.entries(detailInputs).map(([key, id]) => [key, document.getElementById(id)]);
+    const details = Object.fromEntries(detailFields.map(([key, field]) => [key, field.value.trim()]));
+    const { entity, reason } = addNamed(type, input.value.trim() || fallbackName, { ...fields, ...details });
+    if (reason) return showBanner(reason);
+    selectAdded(new Node(entity));
+    for (const field of [input, ...detailFields.map(([, el]) => el)]) emptyField(field);
     clearError();
 }
 document.getElementById("addStateBtn").addEventListener("click", () => addNode("state", "stateName"));
@@ -71,16 +67,8 @@ document.getElementById("addCustomTriggerBtn").addEventListener("click", () => a
 const templateSelect = document.getElementById("triggerTemplateSelect");
 templateSelect.append(...Object.entries(TRIGGER_TEMPLATES).map(([key, t]) => new Option(t.label, key)));
 document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () => {
-    const input = document.getElementById("triggerTemplateName");
-    const template = TRIGGER_TEMPLATES[templateSelect.value];
-    const machineId = openMachine().id;
-    const name = input.value.trim().toUpperCase() || store.nameOrNext(template.label.toUpperCase(), store.list("trigger").filter((t) => t.machineId === machineId).map((t) => t.name));
-    if (store.isNameTaken({ kind: "trigger", name, machineId })) return showBanner(`"${name}" already exists.`);
-    new Node(store.add("trigger", {
-        name, machineId, source: "template", templateId: templateSelect.value, params: defaultParams(template),
-    }));
-    emptyField(input);
-    clearError();
+    const templateId = templateSelect.value;
+    addNode("trigger", "triggerTemplateName", {}, presetFields(templateId), freeTriggerName(TRIGGER_TEMPLATES[templateId].label));
 });
 const enterAdds = (...ids) => addOnEnter(...ids.map((id) => document.getElementById(id)));
 enterAdds("addStateBtn", "stateName");
@@ -134,7 +122,17 @@ redoBtn.addEventListener("click", redo);
 setupSavesView(history);
 setupRobotModel();
 
-const boardKeys = { h: toggleSides, f: fitToScreen, o: organizeBoard };
+// Adds what comes after the waiting or selected node, or a state if there is none.
+function addNext() {
+    const [only] = selection;
+    const from = waitingNode() ?? (selection.size === 1 && only instanceof Node ? only : null);
+    if (from) return chooseNextBelow(from);
+    const { left, top, width, height } = viewport.getBoundingClientRect();
+    const middle = [left + width / 2, top + height / 2];
+    openAddMenu({ point: clientToBoard(...middle), corner: middle });
+}
+
+const boardKeys = { h: toggleSides, f: fitToScreen, o: organizeBoard, n: addNext };
 document.getElementById("organizeBtn").addEventListener("click", organizeBoard);
 
 document.addEventListener("keydown", (event) => {

@@ -15,6 +15,9 @@ On a Mac, use <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd>.
 
 | Keys or mouse | What they do |
 |---|---|
+| Double-click the empty board | Add a state there |
+| Drag from a green dot to an empty place | Choose what comes next, and add it there |
+| <kbd>N</kbd> | The same for the selected node: add what comes next below it |
 | <kbd>F</kbd> | Show the whole graph |
 | <kbd>O</kbd> | Organize the graph from top to bottom |
 | <kbd>H</kbd> | Hide or show both side panels |

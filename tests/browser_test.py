@@ -114,9 +114,13 @@ with sync_playwright() as playwright:
         def select_edge():
             click_edge()
 
+        def close_menu():
+            click_board()
+            page.keyboard.press("Escape")
+
         for style in ("flat", "original"):
             page.evaluate("style => { document.documentElement.dataset.style = style; }", style)
-            for deselect in (click_board, lambda: page.keyboard.press("Escape"), select_edge):
+            for deselect in (close_menu, lambda: page.keyboard.press("Escape"), select_edge):
                 for name in ("IDLE", "TIMER"):
                     click_board()
                     node(name).click()
