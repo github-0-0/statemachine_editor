@@ -1236,17 +1236,21 @@ hr {
     overflow-wrap: anywhere;
 }
 
-/* A success goes away by itself. It lies over the view, above the zoom buttons. */
+/* A success goes away by itself. It lies over the view, at the bottom and beside the zoom buttons. */
 .inline-banner.success {
     position: fixed;
     z-index: 40;
-    bottom: 66px;
+    bottom: 12px;
     left: 50%;
     translate: -50%;
     width: max-content;
-    max-width: calc(100% - 28px);
+    max-width: calc(100% - 1020px); /* the room between the zoom buttons and the same distance on the left */
     border-radius: 16px;
     background: rgba(15, 130, 50, 0.94);
+}
+/* Too narrow for both side by side: it goes above the zoom buttons. */
+@media (max-width: 1200px) {
+    .inline-banner.success { bottom: 66px; max-width: calc(100% - 28px); }
 }
 .inline-banner.visible { display: flex; }
 .inline-banner-close { flex: none; color: #fff; }
