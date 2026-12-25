@@ -363,6 +363,15 @@ h2 {
     width: var(--control-height);
 }
 
+/* Stays while the list below it scrolls */
+.add-bar {
+    flex: none;
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+}
+.add-bar button { flex: 1; }
+
 .side-content {
     min-height: 0;
     overflow-y: auto;
@@ -407,6 +416,7 @@ h2 {
 }
 
 .side.collapsed .side-header-title,
+.side.collapsed .add-bar,
 .side.collapsed .side-content {
     display: none;
 }
@@ -448,7 +458,6 @@ details[open]::details-content {
 
 .states { background: var(--states); }
 .triggers { background: var(--triggers); }
-.not-gate { background: var(--not-gate); }
 .saves { background: var(--saves); }
 
 .selection-body {
@@ -465,13 +474,11 @@ details[open]::details-content {
     gap: 10px;
 }
 
-.selection-body .form-card-mb { margin-bottom: 0; }
 #statesList:empty,
 #triggersList:empty { display: none; }
 
 .state,
 .trigger,
-.not-block,
 .subsystem,
 .sensor-block,
 .save {
@@ -495,13 +502,7 @@ details[open]::details-content {
     border-radius: 999px;
 }
 
-.not-block {
-    border-radius: 15px;
-    corner-shape: bevel;
-    background: var(--not-gate);
-}
-
-.left-side :is(.state, .trigger, .not-block) { padding: 10px 12px; }
+.left-side :is(.state, .trigger) { padding: 10px 12px; }
 
 .subsystem {
     border-radius: 8px;
@@ -532,9 +533,9 @@ details[open]::details-content {
     cursor: default;
 }
 
-.state:active:not(.no-active, :has(.connect-handle:active)),
-.trigger:active:not(.no-active, :has(.connect-handle:active)),
-.not-tile:active:not(.no-active) {
+.state:active:not(:has(.connect-handle:active)),
+.trigger:active:not(:has(.connect-handle:active)),
+.not-tile:active {
     transform: translateY(-2px);
     background: linear-gradient(
         rgba(255, 255, 255, 0.1) 0%,
@@ -1239,11 +1240,6 @@ h3 { overflow-wrap: anywhere; }
 .form-input-65 { width: 65%; }
 /* In the narrow side panels, a control takes the room that its label leaves. */
 .side .form-input-65 { flex: 1 0 115px; min-width: 0; }
-.form-card-mb { margin-bottom: 8px; }
-.form-row-mt { margin-top: 8px; }
-.tpl-creator-summary { font-size: 12px; cursor: pointer; font-weight: 600; }
-.tpl-creator-body { font-size: 11px; margin-top: 6px; }
-.tpl-creator-footer { display: flex; justify-content: flex-end; margin-top: 6px; }
 .is-renaming { display: none; }
 .inline-rename-row { display: inline-flex; align-items: center; gap: 3px; }
 .inline-rename-input { width: 105px; }
@@ -1380,7 +1376,7 @@ h3 { overflow-wrap: anywhere; }
 }
 
 /* A long list scrolls between the title and the Cancel button, and a long name wraps. */
-/* Adds what comes next, at the place that was clicked on the board */
+/* Adds to the board, where it was clicked or from the left panel */
 .add-menu {
     position: fixed;
     z-index: 30;
@@ -1468,9 +1464,9 @@ h3 { overflow-wrap: anywhere; }
 :root[data-style="flat"] .not-tab-gloss {
     display: none;
 }
-:root[data-style="flat"] .state:active:not(.no-active, :has(.connect-handle:active)),
-:root[data-style="flat"] .trigger:active:not(.no-active, :has(.connect-handle:active)),
-:root[data-style="flat"] .not-tile:active:not(.no-active) {
+:root[data-style="flat"] .state:active:not(:has(.connect-handle:active)),
+:root[data-style="flat"] .trigger:active:not(:has(.connect-handle:active)),
+:root[data-style="flat"] .not-tile:active {
     filter: brightness(1.12);
     background: inherit;
 }
@@ -1540,7 +1536,6 @@ h3 { overflow-wrap: anywhere; }
    ::before is the filled shape with its gloss, ::after is the border ring. */
 @supports not (corner-shape: bevel) {
     .trigger,
-    .not-block,
     .not-tile {
         --bevel: 15px;
         --ring: 2px;
@@ -1572,10 +1567,8 @@ h3 { overflow-wrap: anywhere; }
     }
 
     .trigger::before,
-    .not-block::before,
     .not-tile::before,
     .trigger::after,
-    .not-block::after,
     .not-tile::after {
         content: "";
         position: absolute;
@@ -1585,7 +1578,6 @@ h3 { overflow-wrap: anywhere; }
     }
 
     .trigger::before,
-    .not-block::before,
     .not-tile::before {
         z-index: -1;
         background:
@@ -1606,7 +1598,6 @@ h3 { overflow-wrap: anywhere; }
     }
 
     .trigger::after,
-    .not-block::after,
     .not-tile::after {
         background: var(--ring-color) !important;
         clip-path: polygon(evenodd,
@@ -1631,5 +1622,5 @@ h3 { overflow-wrap: anywhere; }
         );
     }
 
-    :root[data-style="flat"] :is(.trigger, .not-block, .not-tile)::before { background: var(--fill); }
+    :root[data-style="flat"] :is(.trigger, .not-tile)::before { background: var(--fill); }
 }

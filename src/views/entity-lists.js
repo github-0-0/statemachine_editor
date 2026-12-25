@@ -84,7 +84,7 @@ export function missingMark(entity) {
 function row(entity) {
     const el = document.createElement("div");
     const isForBoard = entity.kind === "state" || entity.kind === "trigger";
-    el.className = isForBoard ? `${entity.kind} ${entity.kind}s glass form-card-mb` : "hw-list-item";
+    el.className = isForBoard ? `${entity.kind} ${entity.kind}s glass` : "hw-list-item";
     const name = isForBoard ? scrollingName(entity.name) : document.createElement("span");
     name.textContent = entity.name;
     if (!isForBoard) name.className = "hw-item-name";

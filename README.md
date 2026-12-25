@@ -20,7 +20,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 ## Use
 
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates.
-2. In **FSM Editor**, add states and triggers: type a name and press Enter, then type the next one. A trigger without a name is called like its preset. Each lands in a free place, states in every other column and triggers in the ones between.
+2. In **FSM Editor**, add states and triggers with **+ State** and **+ Trigger** at the top left: type a name and press Enter, then press Enter again for the next one. For a trigger, choose a preset first. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
@@ -30,7 +30,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 | Action | How |
 |---|---|
 | Add on the board | Double-click it for a state. Drag from the dot of a node to an empty place, or select the node and press N, to choose what comes next |
-| Add from the sidebar | Type a name and press Enter, or press the button next to it |
+| Add from the sidebar | Press **+ State** or **+ Trigger**, type a name and press Enter. NOT blocks are under **+ Trigger** |
 | Add a copy of a trigger | Press `==>` in its row, or select it on the board and press Ctrl/Cmd+D |
 | Connect a path | Click the dot of the first node, then each next node, or the empty board to add one there. Press Escape to stop |
 | Connect two nodes | Drag from the dot of one to the other |

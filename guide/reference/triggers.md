@@ -1,6 +1,6 @@
 # Triggers
 
-Choose a preset when you add a trigger. Then select it on the board to change its settings.
+Press **+ Trigger** at the top left and choose a preset. Then select it on the board to change its settings.
 
 | Preset | True when | Settings |
 |---|---|---|
@@ -18,7 +18,7 @@ Choose a preset when you add a trigger. Then select it on the board to change it
 
 ## Your own code
 
-For anything else, open **+ Custom Code Trigger**. **Symbol** is the name it has in your robot code, such as `atSpeed`.
+For anything else, press **+ Trigger** and choose **Custom code**. Then set its **Symbol** in the inspector. That is the name it has in your robot code, such as `atSpeed`.
 
 ## NOT
 

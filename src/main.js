@@ -1,5 +1,3 @@
-import { TRIGGER_TEMPLATES } from "./core/registry.js";
-import { addNamed, freeTriggerName, presetFields } from "./core/new-items.js";
 import { renderAssignments } from "./views/assignments-view.js";
 import { renderDetails } from "./views/inspector.js";
 import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/preview-view.js";
@@ -8,20 +6,17 @@ import { createHistory } from "./core/history.js";
 import * as store from "./core/store.js";
 import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.js";
-import { openMachine } from "./core/machines.js";
 import { renderMachineBars } from "./views/machine-bar.js";
-import { copySelectedTriggers, selectAdded, selection } from "./graph/selection.js";
+import { copySelectedTriggers, selection } from "./graph/selection.js";
 import { openAddMenu } from "./graph/add-menu.js";
 import { cancelConnecting, chooseNextBelow, waitingNode } from "./graph/connect.js";
 import { findIssues } from "./views/issues.js";
 import { closeProblems, goToSettings, renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node, removeFromBoard } from "./graph/node.js";
-import { NotBlock } from "./graph/not-block.js";
 import { organizeBoard } from "./graph/organize.js";
 import { clientToBoard, fitToScreen, frameIfWaiting, viewport } from "./graph/viewport.js";
-import { clearError, closeError, hideBanner, showBanner } from "./ui/banner.js";
-import { addOnEnter, emptyField, ignoreHeldKeys } from "./ui/controls.js";
+import { closeError, hideBanner } from "./ui/banner.js";
 import { isModalOpen } from "./ui/modal.js";
 import { afterPress } from "./ui/press.js";
 import { setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
@@ -53,34 +48,6 @@ function toggleSides() {
     rightSide.set(isOneOpen);
 }
 document.getElementById("closeBannerBtn").addEventListener("click", hideBanner);
-
-function addNode(type, inputId, detailInputs = {}, fields = {}, fallbackName = "") {
-    const input = document.getElementById(inputId);
-    const detailFields = Object.entries(detailInputs).map(([key, id]) => [key, document.getElementById(id)]);
-    const details = Object.fromEntries(detailFields.map(([key, field]) => [key, field.value.trim()]));
-    const { entity, reason } = addNamed(type, input.value.trim() || fallbackName, { ...fields, ...details });
-    if (reason) return showBanner(reason);
-    selectAdded(new Node(entity));
-    for (const field of [input, ...detailFields.map(([, el]) => el)]) emptyField(field);
-    clearError();
-}
-document.getElementById("addStateBtn").addEventListener("click", () => addNode("state", "stateName"));
-document.getElementById("addCustomTriggerBtn").addEventListener("click", () => addNode("trigger", "customTriggerName", { symbol: "customTriggerSymbol", description: "customTriggerDesc" }, { source: "custom" }));
-const templateSelect = document.getElementById("triggerTemplateSelect");
-templateSelect.append(...Object.entries(TRIGGER_TEMPLATES).map(([key, t]) => new Option(t.label, key)));
-document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () => {
-    const templateId = templateSelect.value;
-    addNode("trigger", "triggerTemplateName", {}, presetFields(templateId), freeTriggerName(TRIGGER_TEMPLATES[templateId].label));
-});
-const enterAdds = (...ids) => addOnEnter(...ids.map((id) => document.getElementById(id)));
-enterAdds("addStateBtn", "stateName");
-enterAdds("spawnTriggerTemplateBtn", "triggerTemplateName");
-enterAdds("addCustomTriggerBtn", "customTriggerName", "customTriggerSymbol", "customTriggerDesc");
-document.getElementById("spawnNotBtn").addEventListener("click", () => {
-    NotBlock.spawn();
-    clearError();
-});
-ignoreHeldKeys(document.getElementById("spawnNotBtn"));
 
 const undoBtn = document.getElementById("undoBtn");
 const redoBtn = document.getElementById("redoBtn");

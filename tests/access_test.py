@@ -138,7 +138,10 @@ def readable():
     start_tall(None)
     measure("an empty board", "#boardGuide")
     start_tall()
-    page.fill("#stateName", "typed")
+    page.click("#addStateBtn")
+    page.keyboard.type("typed")
+    measure("the menu of + State", ".add-menu")
+    page.keyboard.press("Escape")
     list_buttons = page.locator("#statesList button")
     node("IDLE").click()
     measure("a selected state")
@@ -362,8 +365,14 @@ def names_of_controls():
     start_tall()
     node("IDLE").click()
     check("Connect state IDLE", "Connect trigger AT L4", "Rename state IDLE", "Delete state IDLE", "Rename trigger AT L4",
-          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "Add preset trigger", "Add NOT block",
-          "State name", "Trigger preset", "Trigger name", "Dark mode")
+          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "+ State", "+ Trigger", "Dark mode")
+    page.click("#addStateBtn")
+    check("Name of the new state", "Add state")
+    page.click("#addTriggerBtn")
+    check("Controller button", "Custom code", "NOT block")
+    choose("Custom code")
+    check("Name of the new trigger", "Add trigger")
+    page.keyboard.press("Escape")
     page.click("#statesList button[title=Rename]")
     check("New name for IDLE", "Save new name", "Cancel renaming")
     page.keyboard.type("ready")
@@ -384,8 +393,8 @@ def names_of_controls():
     rename_card("robot", "arm")
     check("Load arm", "Delete arm")
     tab("fsm")
-    page.locator("label:has(#stateName)").click(position={"x": 5, "y": 10})
-    assert page.evaluate("document.activeElement.id") == "stateName", "clicking the label does not open the field"
+    page.click("#addStateBtn")
+    assert page.get_by_role("dialog", name="Add to the board").locator("input:focus").count() == 1, "the menu does not start in its field"
 
 
 def headings():

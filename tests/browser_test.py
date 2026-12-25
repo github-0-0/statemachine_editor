@@ -84,17 +84,28 @@ with sync_playwright() as playwright:
             failures.append(f"{label}: {str(error).splitlines()[0]}")
 
     def add_state(name):
-        page.fill("#stateName", name)
         page.click("#addStateBtn")
+        page.fill(".add-menu input", name)
+        page.keyboard.press("Enter")
 
     step("add state", lambda: add_state("idle"))
     step("move node", lambda: drag(node("IDLE"), -250, -150))
 
-    def add_trigger():
-        page.select_option("#triggerTemplateSelect", "timer_elapsed")
-        page.click("#spawnTriggerTemplateBtn")
+    def choose(entry):
+        page.locator(".add-menu").get_by_role("button", name=entry, exact=True).click()
 
-    step("add template trigger", add_trigger)
+    def add_trigger(preset, name=None):
+        page.click("#addTriggerBtn")
+        choose(preset)
+        if name:
+            page.fill(".add-menu input", name)
+        page.keyboard.press("Enter")
+
+    def add_not_block():
+        page.click("#addTriggerBtn")
+        choose("NOT block")
+
+    step("add template trigger", lambda: add_trigger("Timer elapsed"))
     step("move trigger", lambda: drag(node("TIMER"), 200, 100))
 
     def connect():
@@ -163,7 +174,7 @@ with sync_playwright() as playwright:
         type_into("#inspectorContent input[type=number]", "7")
 
     step("trigger parameter", edit_parameter)
-    step("add NOT block", lambda: page.click("#spawnNotBtn"))
+    step("add NOT block", add_not_block)
 
     if any("/vendor/three" in url for url in requests):
         failures.append("Three.js was loaded before a preview was needed")
@@ -269,7 +280,7 @@ with sync_playwright() as playwright:
         size = page.evaluate("""() => [...document.querySelectorAll('#board .node')]
             .map((el) => [el.offsetWidth % 40, el.offsetHeight, parseFloat(el.style.left) % 20])""")
         assert size and all(entry == [0, 60, 0] for entry in size), f"nodes are not centered on the grid: {size}"
-        bevelled = page.evaluate("""() => CSS.supports('corner-shape', 'bevel') || ['.trigger', '.not-block', '.not-tile']
+        bevelled = page.evaluate("""() => CSS.supports('corner-shape', 'bevel') || ['.trigger', '.not-tile']
             .every((name) => getComputedStyle(document.querySelector(name), '::before').clipPath.startsWith('polygon'))""")
         assert bevelled, "triggers and NOT blocks have no bevel"
 
@@ -477,8 +488,7 @@ with sync_playwright() as playwright:
                       " for (const o of [...graphObjects.values()]) if (graphObjects.has(o.id)) o.remove(); }")
         add_state("a much longer name")
         drag(node("MUCH LONGER"), -200, -150)
-        page.fill("#triggerTemplateName", "long trigger name")
-        page.click("#spawnTriggerTemplateBtn")
+        add_trigger("Controller button", "long trigger name")
         drag(node("LONG TRIGGER"), 250, 200)
         page.keyboard.press("Escape")
         handle("MUCH LONGER").click()
@@ -509,9 +519,8 @@ with sync_playwright() as playwright:
     check("rename and delete saves", rename_and_delete)
     check("layout after loading", loaded_layout)
 
-    def add_and_inspect(template, name, params):
-        page.select_option("#triggerTemplateSelect", template)
-        page.click("#spawnTriggerTemplateBtn")
+    def add_and_inspect(preset, name, params):
+        add_trigger(preset)
         page.keyboard.press("Escape")
         node(name).click()
         assert page.inner_text("#inspectorContent h3") == name, "the inspector does not show it"
@@ -519,8 +528,8 @@ with sync_playwright() as playwright:
         assert shown == params, shown
 
     tab("fsm")
-    step("add decision trigger", lambda: add_and_inspect("decision", "DECISION", []))
-    step("add distance trigger", lambda: add_and_inspect("object_near", "OBJECT NEAR", ["sensorId", "maxDistM", "debounceSec"]))
+    step("add decision trigger", lambda: add_and_inspect("Decision", "DECISION", []))
+    step("add distance trigger", lambda: add_and_inspect("Object near", "OBJECT NEAR", ["sensorId", "maxDistM", "debounceSec"]))
 
     browser.close()
 server.shutdown()

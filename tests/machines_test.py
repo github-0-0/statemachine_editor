@@ -134,8 +134,7 @@ def build_one():
     assert not page.is_visible("#statusBanner"), "two machines cannot both have an IDLE"
     node("IDLE").click()
     inspector("main").locator("select").select_option(label="IDLE")
-    page.select_option("#triggerTemplateSelect", "arrived")
-    page.click("#spawnTriggerTemplateBtn")
+    add_trigger("Arrived")
     page.keyboard.press("Escape")
     node("ARRIVED").click()
     choice = page.locator("#inspectorContent select")

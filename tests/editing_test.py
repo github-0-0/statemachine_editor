@@ -201,7 +201,7 @@ def size_after_rename():
     node("IDLE").dblclick()
     page.fill("#board .inline-rename-input", "a much longer name")
     page.fill("#board .inline-rename-input", "IDLE")
-    box = page.locator("#stateName").bounding_box()
+    box = page.locator("#addStateBtn").bounding_box()
     page.mouse.move(box["x"] + 10, box["y"] + 10)
     page.mouse.down()
     page.wait_for_timeout(50)
@@ -1017,8 +1017,8 @@ def old_errors():
         page.keyboard.press("Enter")
 
     actions = {
-        "a state": ("fsm", lambda: add_state("new")), "a trigger": ("fsm", lambda: page.click("#spawnTriggerTemplateBtn")),
-        "a NOT block": ("fsm", lambda: page.click("#spawnNotBtn")), "a renamed state": ("fsm", rename("#statesList")),
+        "a state": ("fsm", lambda: add_state("new")), "a trigger": ("fsm", lambda: add_trigger("Decision")),
+        "a NOT block": ("fsm", add_not_block), "a renamed state": ("fsm", rename("#statesList")),
         "a subsystem": ("hardware", lambda: page.click("#hwAddSubsystemBtn")), "a follower": ("hardware", lambda: page.click("text=+ Add follower")),
         "a substate": ("hardware", lambda: page.click("text=+ Add substate")), "a renamed substate": ("hardware", rename_substate),
         "a renamed sensor": ("hardware", rename("#hwSensorsList")),
@@ -1050,12 +1050,11 @@ def old_errors():
     assert item("NEW") and message(), "adding a state closed the message that stays"
     page.click("#closeBannerBtn")
 
-    # One click refuses a name and adds a state: the refusal must be seen.
-    page.fill("#stateName", "other")
+    # One click refuses a name and adds a copy: the refusal must be seen.
     page.click("#statesList [data-key=item-IDLE] button[title=Rename]")
     page.keyboard.type("new")
-    page.click("#addStateBtn")
-    assert item("OTHER") and item("IDLE"), "the state was not added"
+    page.click("#triggersList .add-to-board")
+    assert node("WAIT").count() == 2 and item("IDLE"), "the copy was not added"
     banner("already exists")
 
 
@@ -1107,16 +1106,13 @@ def one_confirm_for_two_paths():
     add_state("ready")
     place("READY", 600, 150)
     paths = (("L3", 380), ("L4", 800))
-    page.select_option("#triggerTemplateSelect", "decision")
     for copy, (level, x) in enumerate(paths):
-        page.fill("#triggerTemplateName", f"want {level}")
-        one_step(lambda: page.click("#spawnTriggerTemplateBtn"))
+        one_step(lambda: add_trigger("Decision", f"want {level}"))
         place(f"WANT {level}", x, 300)
         if copy:
             page.get_by_label("Add another copy of trigger CONFIRM to the board").click()
         else:
-            page.fill("#triggerTemplateName", "confirm")
-            page.click("#spawnTriggerTemplateBtn")
+            add_trigger("Decision", "confirm")
         place("CONFIRM", x, 450, copy)
         add_state(f"score {level}")
         place(f"SCORE {level}", x, 600)
@@ -1178,18 +1174,19 @@ def kinds_of_hardware():
 
 
 def enter_adds():
-    """Enter in a name field adds, and the next name can be typed at once."""
+    """Enter in a name field adds, and the next name can be typed after another Enter, or at once on the Hardware tab."""
     def on_board():
         return [node["itemId"] for node in json.loads(snapshot())["nodes"]]
 
     start()
-    page.click("#stateName")
+    page.click("#addStateBtn")
     page.keyboard.type("idle")
     page.keyboard.down("Enter")
     page.keyboard.down("Enter")  # held down
     page.keyboard.up("Enter")
-    assert not page.is_visible("#statusBanner"), "holding Enter adds again"
+    assert len(on_board()) == 2 and not page.locator(".add-menu").count(), "holding Enter does more than adding"
     before = snapshot()
+    page.keyboard.press("Enter")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
     assert item("READY") and len(on_board()) == 3, "the second name was not added"
@@ -1198,29 +1195,27 @@ def enter_adds():
     assert snapshot() == before, "adding is not one undo step"
     page.click("#redoBtn")
     assert snapshot() == after, "redo moved the node"
-    page.click("#stateName")
+    page.focus("#addStateBtn")
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == before, "the shortcut does not undo what Enter added"
     page.keyboard.press("ControlOrMeta+y")
     assert snapshot() == after, "the shortcut does not redo it"
+    page.keyboard.press("Enter")
     page.keyboard.type("x")
     page.keyboard.press("Backspace")
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == after, "undo in a field with its own history changed the project"
-    type_unfinished(page.locator("#stateName"), "idle")
+    name = page.locator(".add-menu input")
+    type_unfinished(name, "idle")
     page.keyboard.press("Enter")
     banner("already exists")
-    assert page.input_value("#stateName") == "idle" and snapshot() == after, "an error lost the typed name"
+    assert name.input_value() == "idle" and snapshot() == after, "an error lost the typed name"
 
-    page.click(".tpl-creator-summary")
-    page.fill("#customTriggerName", "fast")
-    page.fill("#customTriggerSymbol", "isFast")
-    page.locator("#customTriggerDesc").dispatch_event("keydown", {"key": "Enter", "isComposing": True})
-    assert not item("FAST"), "Enter added while text was being composed"
-    page.press("#customTriggerDesc", "Enter")
-    assert item("FAST")["symbol"] == "isFast", "Enter in the notes does not add the trigger"
-    page.keyboard.type("slow")
-    assert page.input_value("#customTriggerName") == "slow", "the next name cannot be typed"
+    name.fill("fast")
+    name.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+    assert snapshot() == after, "Enter added while text was being composed"
+    name.press("Enter")
+    assert item("FAST"), "Enter does not add after composing"
 
     tab("hardware")
     for name, field in (("ARM", "#hwNewSubsystemName"), ("BEAM", "#hwNewSensorName")):
@@ -1233,11 +1228,11 @@ def enter_adds():
 def state_and_trigger_names():
     """A state and a trigger can have the same name, however they get it."""
     start()
-    page.click(".tpl-creator-summary")
-    for name, state_first, field in (("ONE", True, "#triggerTemplateName"), ("TWO", False, "#triggerTemplateName"), ("THREE", False, "#customTriggerName")):
-        for selector in ("#stateName", field) if state_first else (field, "#stateName"):
-            page.fill(selector, name)
-            page.press(selector, "Enter")
+    add_state("one")
+    add_trigger("Decision", "one")
+    for name, preset in (("two", "Decision"), ("three", "Custom code")):
+        add_trigger(preset, name)
+        add_state(name)
     page.locator("#statesList [data-key] button[title=Rename]").first.click()
     page.keyboard.type("four")
     page.keyboard.press("Enter")
@@ -1264,7 +1259,7 @@ def copies():
     start(project(*[(f"L{n}", "state", 40 + 240 * (n - 1), 20) for n in (1, 2, 3)],
                   *[(f"TO L{n}", "state", 40 + 240 * (n - 1), 500) for n in (1, 2, 3)]))
     for _ in range(3):
-        page.press("#triggerTemplateName", "Enter")
+        add_trigger("Controller button")
     names = [entry["name"] for entry in json.loads(snapshot())["items"] if entry["kind"] == "trigger"]
     assert names == ["CONTROLLER BUTTON", "CONTROLLER BUTTON 2", "CONTROLLER BUTTON 3"], names
     for name in names[1:]:
@@ -1404,7 +1399,7 @@ def scrolling_names():
         for button in row.locator("button").all():
             box = button.bounding_box()
             assert box["x"] >= name["x"] + name["width"] and box["y"] < name["y"] + name["height"], "a button is not beside the name"
-    page.focus("#spawnNotBtn")
+    page.focus("#triggers > summary")
     stops = []
     for _ in range(5):
         page.keyboard.press("Tab")
@@ -1425,7 +1420,7 @@ def guide():
     assert not shown(), "the guide covers a node"
     page.click("#undoBtn")
     assert shown(), "undo does not bring the guide back"
-    page.click("#spawnNotBtn")
+    add_not_block()
     assert not shown(), "the guide covers a NOT block"
     start(TWO_NODES)
     assert not shown(), "the guide covers a loaded project"
@@ -1457,9 +1452,9 @@ def hide_sides():
     page.keyboard.press("h")
     choose_file("start.mono.json", before)
     page.wait_for_selector("#statusBanner.visible:has-text('Loaded')")
-    page.click("#stateName")
+    page.click("#addStateBtn")
     page.keyboard.type("hf")
-    assert page.input_value("#stateName") == "hf" and width() < 900, "H in a field is not only typed"
+    assert page.input_value(".add-menu input") == "hf" and width() < 900, "H in a field is not only typed"
     page.focus("#statesList button")
     page.keyboard.press("Control+h")
     tab("saves")

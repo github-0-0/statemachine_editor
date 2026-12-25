@@ -328,8 +328,9 @@ with sync_playwright() as playwright:
         save()
         before = graph()
         assert places()["waypoints"] == off_board and not is_unsaved(), "the test did not start as planned"
-        page.fill("#stateName", "extra")
         page.click("#addStateBtn")
+        page.fill(".add-menu input", "extra")
+        page.keyboard.press("Enter")
         after = graph()
         for _ in range(2):
             page.click("#undoBtn")
@@ -960,8 +961,9 @@ with sync_playwright() as playwright:
     def drawings():
         is_drawn_right("after loading")
         first = drawing()
-        page.fill("#stateName", "extra")
         page.click("#addStateBtn")
+        page.fill(".add-menu input", "extra")
+        page.keyboard.press("Enter")
         is_drawn_right("after adding a node")
         page.evaluate("async () => (await import('./src/graph/board.js')).graphObjects.get('n1').rename()")
         page.fill(".inline-rename-input", "a much longer name than before")
@@ -1083,11 +1085,16 @@ with sync_playwright() as playwright:
         """Adds states and triggers by name, and a NOT block for "!"."""
         for name in what:
             if name == "!":
-                page.click("#spawnNotBtn")
+                page.click("#addTriggerBtn")
+                page.click(".add-menu >> text=NOT block")
                 continue
-            field = "#stateName" if name.startswith("S") else "#triggerTemplateName"
-            page.fill(field, name)
-            page.press(field, "Enter")
+            if name.startswith("S"):
+                page.click("#addStateBtn")
+            else:
+                page.click("#addTriggerBtn")
+                page.click(".add-menu >> text=Controller button")
+            page.fill(".add-menu input", name)
+            page.keyboard.press("Enter")
 
     def boxes_on_screen():
         return page.locator("#board .node, #board .not-tile").evaluate_all("""els => els.map((el) => {

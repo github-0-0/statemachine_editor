@@ -24,10 +24,6 @@ def type_name(name):
     page.keyboard.press("Enter")
 
 
-def choose(text):
-    page.locator(".add-menu").get_by_role("button", name=text, exact=True).click()
-
-
 def pull_from(name, x, y):
     """Drags an arrow from a node to a place in the window."""
     box = node(name).locator(".connect-handle").bounding_box()
@@ -117,6 +113,96 @@ def closing():
     assert not menu() and names() == {"IDLE"}, "undo does not work with the menu open"
 
 
+def from_left_panel():
+    """+ State and + Trigger add a loose node or NOT block. Each is one undo step, and the button has the focus again."""
+    spare = {"id": "spare", "kind": "state", "name": "SPARE"}
+    start(project(("IDLE", "state", 100, 100), items=[spare]))
+    focused = lambda: page.evaluate("document.activeElement.id")
+    title = lambda: page.inner_text("#inspectorContent h3")
+    page.focus("#addStateBtn")
+    before = snapshot()
+    for name in ("one", "two", "three"):
+        page.keyboard.press("Enter")
+        type_name(name)
+        assert title() == name.upper() and focused() == "addStateBtn", f"after adding {name}, {title()} is open and {focused()} has the focus"
+    for _ in range(3):
+        page.keyboard.press("ControlOrMeta+z")
+    assert snapshot() == before and is_new(), "three states are not three undo steps"
+
+    loose = lambda: len(json.loads(snapshot())["notBlocks"])
+    entries = (("#addTriggerBtn", "Timer elapsed", "wait", lambda: title() == "WAIT" and item("WAIT")["templateId"] == "timer_elapsed"),
+               ("#addTriggerBtn", "Custom code", "", lambda: title() == "CUSTOM" and item("CUSTOM")["source"] == "custom"),
+               ("#addTriggerBtn", "NOT block", None, lambda: loose() == 1 and page.locator(".not-tile.selected").count() == 1),
+               ("#addTriggerBtn", "WAIT", None, lambda: title() == "WAIT" and node("WAIT").count() == 2),
+               ("#addStateBtn", "SPARE", None, lambda: title() == "SPARE" and node("SPARE").count() == 1))
+    for opener, entry, name, is_added in entries:
+        before = snapshot()
+        node("IDLE").locator(".connect-handle").click()
+        page.click(opener)
+        assert page.locator(".pulse").count() == 0, "an arrow still waits behind the menu"
+        choose(entry)
+        if name is not None:
+            type_name(name)
+        assert is_added() and arrows() == [], f"{entry} is not added, selected and loose"
+        assert not menu() and "#" + focused() == opener, f"after {entry}, {focused()} has the focus"
+        after = snapshot()
+        page.click("#undoBtn")
+        assert snapshot() == before, f"{entry} is not one undo step"
+        page.click("#redoBtn")
+        assert snapshot() == after, f"redo does not restore {entry}"
+    pull_from("IDLE", 380, 700)
+    assert page.locator(".add-menu button", has_text="NOT block").count() == 0, "a NOT block is offered after an arrow"
+
+
+def panel_buttons():
+    """A second click on + State or + Trigger closes its menu, and a click on the other one switches."""
+    start(project(*[(f"S{i}", "state", 300 * (i % 5), 150 * (i // 5)) for i in range(20)]))
+    focused = lambda: page.evaluate("document.activeElement.id")
+    expanded = lambda: [page.get_attribute(button, "aria-expanded") for button in ("#addStateBtn", "#addTriggerBtn")]
+    is_open = lambda heading: page.locator(".add-menu-heading").first.text_content() == heading
+    place = page.locator("#addStateBtn").bounding_box()
+    page.locator("#leftSide .side-content").evaluate("el => el.scrollTo(0, 400)")
+    assert page.locator("#leftSide .side-content").evaluate("el => el.scrollTop") == 400, "the list does not scroll"
+    assert page.locator("#addStateBtn").bounding_box() == place, "the buttons scroll with the list"
+    assert expanded() == ["false", "false"], expanded()
+    page.click("#addStateBtn")
+    assert is_open("New state") and expanded() == ["true", "false"], expanded()
+    page.click("#addTriggerBtn")
+    assert is_open("New trigger") and expanded() == ["false", "true"], expanded()
+    page.set_viewport_size({"width": 1024, "height": 600})
+    wait_until(lambda: not menu(), "the menu stays where its button was")
+    assert expanded() == ["false", "false"], expanded()
+    page.click("#addTriggerBtn")
+    box, button = page.locator(".add-menu").bounding_box(), page.locator("#addTriggerBtn").bounding_box()
+    assert button["y"] + button["height"] <= box["y"] and box["y"] + box["height"] <= 600, f"the menu is at {box}"
+    page.click("#addTriggerBtn")
+    assert not menu() and expanded() == ["false", "false"], "a second click does not close it"
+    page.click("#addTriggerBtn")
+    page.keyboard.press("Escape")
+    assert not menu() and focused() == "addTriggerBtn" and expanded() == ["false", "false"], f"Escape leaves the focus at {focused()}"
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")  # held down
+    page.keyboard.up("Enter")
+    assert is_open("New trigger"), "holding Enter chooses something"
+    tab("hardware")
+    assert not menu() and expanded() == ["false", "false"], "the menu stays open over another tab"
+    tab("fsm")
+    assert is_new(), "opening and closing the menus changes the project"
+
+    for name, press in (("one", lambda: page.click("#addStateBtn")), ("two", lambda: page.click("#addTriggerBtn")),
+                        ("three", lambda: page.locator("#statesList .scrolling-name").first.click())):
+        page.click("#addStateBtn")
+        page.keyboard.type(name)
+        press()
+        assert item(name.upper()), f"the typed name {name} is lost"
+        assert menu() == (name == "two"), f"after {name}, the menu is {'open' if menu() else 'closed'}"
+        if menu():
+            page.keyboard.press("Escape")
+    assert page.inner_text("#inspectorContent h3") == "DEFAULT" and focused() != "addStateBtn", "adding takes the click from the row"
+    page.click("#toggleLeftSide")
+    assert not page.is_visible("#addStateBtn"), "the collapsed panel shows the buttons"
+
+
 def to_finish():
     """What is missing is listed and marked, a click goes there, and each thing disappears when it is done."""
     beam = {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 0, "deviceType": "DIO_DIGITAL_INPUT"}
@@ -159,7 +245,7 @@ def default_state():
         assert refused() and snapshot() == before and default.is_visible(), "DEFAULT can be changed, or the editor does not say why not"
     add_state("default")
     assert page.is_visible("#statusBanner:has-text('already exists')"), "there can be two"
-    page.fill("#stateName", "")
+    page.keyboard.press("Escape")
     add_state("run")
     assert not page.is_visible("#boardGuide"), "the guide stays"
     page.keyboard.press("Escape")
@@ -189,6 +275,8 @@ run([
     ("between states", between_states),
     ("use again", use_again),
     ("closing", closing),
+    ("from the left panel", from_left_panel),
+    ("panel buttons", panel_buttons),
     ("to finish", to_finish),
     ("default state", default_state),
     ("buttons", buttons),

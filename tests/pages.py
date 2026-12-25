@@ -70,9 +70,29 @@ def drag(locator, dx, dy):
     page.mouse.up()
 
 
+def choose(text):
+    """Presses this entry in the open menu."""
+    page.locator(".add-menu").get_by_role("button", name=text, exact=True).click()
+
+
 def add_state(name):
-    page.fill("#stateName", name)
     page.click("#addStateBtn")
+    page.fill(".add-menu input", name)
+    page.keyboard.press("Enter")
+
+
+def add_trigger(preset, name=None):
+    """Without a name, it gets the one that the menu suggests."""
+    page.click("#addTriggerBtn")
+    choose(preset)
+    if name:
+        page.fill(".add-menu input", name)
+    page.keyboard.press("Enter")
+
+
+def add_not_block():
+    page.click("#addTriggerBtn")
+    choose("NOT block")
 
 
 def project(*nodes, items=()):

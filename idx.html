@@ -63,15 +63,15 @@
                     <button type="button" class="side-collapse-btn" id="toggleLeftSide" title="Collapse left panel" aria-label="Collapse left panel">&laquo;</button>
                 </div>
                 <button type="button" class="side-collapsed-tab" id="expandLeftTab" title="Expand States &amp; Triggers panel">STATES &amp; TRIGGERS</button>
+                <div class="add-bar">
+                    <button type="button" id="addStateBtn" aria-haspopup="dialog" aria-expanded="false">+ State</button>
+                    <button type="button" id="addTriggerBtn" aria-haspopup="dialog" aria-expanded="false">+ Trigger</button>
+                </div>
                 <div class="side-content">
                     <div class="machine-bar"></div>
                     <details class="selection states" id="states" open>
                         <summary class="selection-summary glass">states</summary>
                         <div class="selection-body">
-                            <div id="addState" class="state states glass no-active">
-                                <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn" aria-label="Add state">==&gt;</button></div>
-                                <label class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name" aria-label="State name"></label>
-                            </div>
                             <div id="statesList"></div>
                         </div>
                     </details>
@@ -79,30 +79,6 @@
                     <details class="selection triggers" id="triggers" open>
                         <summary class="selection-summary glass">triggers &amp; logic</summary>
                         <div class="selection-body">
-                            <div id="triggerTemplateBlock" class="trigger triggers glass form-card-mb no-active">
-                                <div class="leftright">Preset Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn" aria-label="Add preset trigger">==&gt;</button></div>
-                                <div class="leftright form-row-mt"><select id="triggerTemplateSelect" class="form-input-65" aria-label="Trigger preset"></select></div>
-                                <label class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN" aria-label="Trigger name"></label>
-                            </div>
-
-                            <details class="trigger triggers glass form-card-mb no-active">
-                                <summary class="tpl-creator-summary">+ Custom Code Trigger</summary>
-                                <div class="tpl-creator-body">
-                                    <label class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT SPEED" aria-label="Custom trigger name"></label>
-                                    <label class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atSpeed"></label>
-                                    <label class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="optional"></label>
-                                    <div class="tpl-creator-footer">
-                                        <button type="button" id="addCustomTriggerBtn">Add Trigger</button>
-                                    </div>
-                                </div>
-                            </details>
-
-                            <div class="not-block not-gate glass no-active">
-                                <div class="leftright">
-                                    <span>NOT (!)</span>
-                                    <button type="button" class="form-btn" id="spawnNotBtn" aria-label="Add NOT block">==&gt;</button>
-                                </div>
-                            </div>
                             <div id="triggersList"></div>
                         </div>
                     </details>

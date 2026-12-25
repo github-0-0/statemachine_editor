@@ -15,10 +15,6 @@ export class NotBlock {
     static REACH_X = 70;  // how far (px) from a trigger's ends a drop still docks
     static REACH_Y = 30;  // how far (px) above/below a trigger a drop still docks
 
-    static spawn() {
-        return new NotBlock();
-    }
-
     static ensureGlossDef() {
         if (document.getElementById("notTabGlossDefs")) return;
         const defs = Arrow.createSvgEl("svg", {

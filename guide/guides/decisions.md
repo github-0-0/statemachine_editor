@@ -7,7 +7,7 @@ A decision is a trigger that is on or off. The state machine turns it on when th
 ## Example: two levels
 
 1. In **FSM Editor**, add the states `READY`, `SCORE L3` and `SCORE L4`.
-2. Under **Preset Trigger**, choose **Decision**. Type `WANT L3` and press <kbd>Enter</kbd>, then do the same for `WANT L4`.
+2. Press **+ Trigger** and choose **Decision**. Type `WANT L3` and press <kbd>Enter</kbd>, then do the same for `WANT L4`.
 3. Connect **READY** → **WANT L3** → **SCORE L3**.
 4. Connect **READY** → **WANT L4** → **SCORE L4**.
 
