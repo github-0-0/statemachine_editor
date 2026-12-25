@@ -231,6 +231,8 @@ h2 {
 .board-guide ol { margin: 0; padding-left: 20px; }
 .board-guide p { margin: 8px 0 0; }
 .workspace:has(.node, .not-tile) .board-guide { display: none; }
+.board-guide a,
+.guide-link { color: inherit; font-weight: 600; }
 
 .zoom-controls {
     z-index: 4;

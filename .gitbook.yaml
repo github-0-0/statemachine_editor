@@ -1,0 +1,5 @@
+# For gitbook.com: where the guide is, if this repository is connected to a GitBook space.
+root: ./guide/
+structure:
+  readme: README.md
+  summary: SUMMARY.md

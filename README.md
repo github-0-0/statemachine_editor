@@ -13,6 +13,10 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000/idx.html.
 
+## Guide
+
+The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/index.html, or press **Guide** at the bottom left of **FSM Editor**. Its pages are Markdown files in [guide/](guide/README.md), so you can also read them on GitHub.
+
 ## Use
 
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates. Add [decisions and requests](#decisions-and-requests) here too.
@@ -108,6 +112,7 @@ On Windows, use `py` instead of `python3`.
 
 ```
 npm test                        # store, validation, history (Node)
+python3 tests/guide_pictures.py # follows the tutorial and renews the guide's pictures (needs Playwright and Chromium)
 python3 tests/browser_test.py   # undo and the main features (needs Playwright and Chromium)
 python3 tests/editing_test.py   # fields, clicks and shortcuts (needs the same)
 python3 tests/saves_test.py     # saves, files and other tabs (needs the same)

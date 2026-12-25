@@ -1,0 +1,256 @@
+"""Follows the tutorial in guide/ step by step, checks its result, and takes the guide's pictures.
+
+Run from the project root: python3 tests/guide_pictures.py  (needs Playwright and Chromium)
+Run it again when the editor looks different, then look at the changed pictures in guide/pictures.
+"""
+import functools
+import http.server
+import pathlib
+import threading
+
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PICTURES = ROOT / "guide" / "pictures"
+WINDOW = {"width": 1400, "height": 800}
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+playwright = sync_playwright().start()
+browser = playwright.chromium.launch()
+
+
+def open_editor():
+    context = browser.new_context(viewport=WINDOW, device_scale_factor=2, color_scheme="light", reduced_motion="reduce")
+    editor = context.new_page()
+    editor.goto(f"http://localhost:{server.server_port}/idx.html")
+    return editor
+
+
+page = open_editor()
+
+
+def picture(name, area=None):
+    """Takes a picture of the window, or of the elements that match `area`, with some room around them."""
+    page.evaluate("document.activeElement.blur()")  # no focus ring
+    page.wait_for_timeout(300)
+    clip = None
+    if area:
+        boxes = [found.bounding_box() for found in page.locator(area).all() if found.is_visible()]
+        left, top = (max(0, min(box[side] for box in boxes) - 10) for side in ("x", "y"))
+        right = min(WINDOW["width"], max(box["x"] + box["width"] for box in boxes) + 10)
+        bottom = min(WINDOW["height"], max(box["y"] + box["height"] for box in boxes) + 10)
+        clip = {"x": left, "y": top, "width": right - left, "height": bottom - top}
+    page.screenshot(path=PICTURES / f"{name}.jpg", type="jpeg", quality=82, clip=clip)
+
+
+def tab(name):
+    page.locator(".nav-tab", has_text=name).click()
+
+
+def close_message():
+    if page.locator("#closeBannerBtn").is_visible():
+        page.click("#closeBannerBtn")
+
+
+def field(label, inside="#hwDetailPane"):
+    """The control in the row with this label."""
+    return page.locator(f"{inside} label, {inside} .leftright").filter(has_text=label).locator("input, select").first
+
+
+def add_subsystem(name, unit, template, substates):
+    page.fill("#hwNewSubsystemName", name)
+    page.press("#hwNewSubsystemName", "Enter")
+    field("Unit basis").select_option(unit)
+    for number, (substate, setpoint) in enumerate(substates):
+        page.click("text=+ Add substate")
+        box = page.locator(".substate-editor-row:has(select[aria-label^='Template of'])").nth(number)
+        box.locator(".hw-name-input").fill(substate)
+        box.locator(".hw-name-input").press("Enter")
+        if setpoint is None:
+            continue
+        box.locator("select").first.select_option(label=template)
+        box.locator("[data-param=setpoint] input").fill(setpoint)
+        box.locator("[data-param=setpoint] input").press("Enter")
+
+
+def add_state(name):
+    page.fill("#stateName", name)
+    page.press("#stateName", "Enter")
+
+
+def add_trigger(preset, name):
+    page.select_option("#triggerTemplateSelect", label=preset)
+    page.fill("#triggerTemplateName", name)
+    page.press("#triggerTemplateName", "Enter")
+
+
+def node(name, copy=0):
+    return page.locator("#board .node").filter(has=page.get_by_text(name, exact=True)).nth(copy)
+
+
+def connect(*steps):
+    """Clicks the dot of the first node, then the others. A step is a name, or a name and the number of its copy."""
+    first, *others = [node(*step) if isinstance(step, tuple) else node(step) for step in steps]
+    first.locator(".connect-handle").click()
+    for other in others:
+        other.locator(".node-label").click()
+    page.keyboard.press("Escape")
+
+
+def drag(target, x, y):
+    """Drags something on the board to a place in the window."""
+    box = target.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(x, y, steps=8)
+    page.mouse.up()
+
+
+def window_place(x, y):
+    """Where a place on the board is in the window."""
+    return page.evaluate("""([x, y]) => {
+        const place = new DOMPoint(x, y).matrixTransform(document.getElementById('edges').getScreenCTM());
+        return [place.x, place.y];
+    }""", [x, y])
+
+
+def problems():
+    return page.evaluate("async () => (await import('./src/core/problems.js')).findProblems().map(({ text }) => text)")
+
+
+def arrows():
+    """Every arrow on the board, as 'FROM > TO'."""
+    return page.evaluate("""async () => {
+        const project = JSON.parse((await import('./src/core/project.js')).serializeGraph());
+        const nameOf = (nodeId) => {
+            const { itemId } = project.nodes.find(({ id }) => id === nodeId);
+            return project.items.find(({ id }) => id === itemId).name;
+        };
+        return project.arrows.map(({ startNodeId, endNodeId }) => `${nameOf(startNodeId)} > ${nameOf(endNodeId)}`).sort();
+    }""")
+
+
+# --- Tutorial 1: the robot's parts ---
+picture("start")
+tab("Hardware")
+POSITION = "Position (Motion Magic)"
+add_subsystem("LIFT", "m", POSITION, [("DOWN", "0"), ("UP", "1.2")])
+picture("subsystem")
+add_subsystem("ARM", "deg", POSITION, [("IN", "80"), ("OUT", "0")])
+add_subsystem("ROLLERS", "rot", "Duty cycle", [("STOPPED", None), ("GRAB", "0.6"), ("SPIT", "-0.6")])
+page.select_option("#hwSensorTypeSelect", "DIO_DIGITAL_INPUT")
+page.fill("#hwNewSensorName", "PIECE SENSOR")
+page.press("#hwNewSensorName", "Enter")
+picture("hardware-list", ".hw-sidebar")
+
+# --- Tutorial 2: states and triggers ---
+tab("FSM Editor")
+for state in ("IDLE", "INTAKE", "HOLD", "SCORE"):
+    add_state(state)
+add_trigger("Controller button", "INTAKE BTN")
+add_trigger("Beam break", "HAS PIECE")
+add_trigger("Controller button", "SCORE BTN")
+add_trigger("Timer elapsed", "SCORED")
+page.click("#fitBtn")
+picture("nodes")
+
+node("INTAKE BTN").locator(".node-label").click()
+field("Button", "#inspectorContent").fill("leftBumper")
+field("Button", "#inspectorContent").press("Enter")
+picture("trigger-settings", "#inspectorContent > *")
+node("HAS PIECE").locator(".node-label").click()
+field("Sensor", "#inspectorContent").select_option(label="PIECE SENSOR")
+node("SCORE BTN").locator(".node-label").click()
+field("Button", "#inspectorContent").fill("rightBumper")
+field("Button", "#inspectorContent").press("Enter")
+node("SCORED").locator(".node-label").click()
+field("Duration", "#inspectorContent").fill("0.5")
+field("Duration", "#inspectorContent").press("Enter")
+
+# --- Tutorial 3: connect them ---
+connect("IDLE", "INTAKE BTN", "INTAKE", "HAS PIECE", "HOLD", "SCORE BTN", "SCORE", "SCORED", "IDLE")
+picture("connected")
+# The arrow back to IDLE runs behind the triggers. Two waypoints take it around them.
+for number, (start, end) in enumerate((((200, 140), (440, 640)), ((440, 500), (440, 20)))):
+    page.mouse.click(*window_place(700, 500))
+    page.mouse.click(*window_place(*start))  # selects the arrow
+    page.mouse.click(*window_place(*start))  # adds a waypoint there
+    drag(page.locator(".waypoint").nth(number), *window_place(*end))
+assert page.locator(".waypoint").count() == 2
+page.mouse.click(*window_place(700, 500))
+picture("loop")
+assert arrows() == sorted(["IDLE > INTAKE BTN", "INTAKE BTN > INTAKE", "INTAKE > HAS PIECE", "HAS PIECE > HOLD",
+                           "HOLD > SCORE BTN", "SCORE BTN > SCORE", "SCORE > SCORED", "SCORED > IDLE"]), arrows()
+
+# --- Tutorial 4: what the robot does in each state ---
+tab("Substates")
+for state, lift, arm, rollers in (("IDLE", "DOWN", "IN", "STOPPED"), ("INTAKE", "DOWN", "OUT", "GRAB"), ("HOLD", None, None, None),
+                                  ("SCORE", "UP", "OUT", "SPIT")):
+    if lift is None:  # HOLD does the same as IDLE
+        page.click(f"[aria-label='Copy to {state} from another state']")
+        page.locator("#choiceList button", has_text="IDLE").click()
+        continue
+    for subsystem, substate in (("LIFT", lift), ("ARM", arm), ("ROLLERS", rollers)):
+        page.select_option(f"select[aria-label='{subsystem} in {state}']", label=substate)
+picture("substates", ".nav, #assignView table")
+
+# --- Tutorial 5: look at it, check it, save it ---
+tab("3D Preview")
+page.select_option("#previewStatePicker select", label="SCORE")
+page.wait_for_timeout(1500)
+picture("preview")
+assert problems() == [], problems()
+page.fill("#projectName", "My First Robot")
+page.press("#projectName", "Enter")
+page.wait_for_selector("text=Project saved")
+picture("saved", "#nav")
+close_message()
+
+# --- Guides ---
+tab("Hardware")
+page.locator(".hw-list-item", has_text="ARM").first.click()
+field("Leader CAN ID").fill("0")
+field("Leader CAN ID").press("Enter")
+tab("FSM Editor")
+page.click("#problemsBtn")
+picture("problems", "#problems, #board .node")
+assert problems() == ["Duplicate CAN ID 0 on rio: LIFT, ARM"], problems()
+
+page = open_editor()
+for state in ("L1", "L2", "L3", "SCORE L1", "SCORE L2", "SCORE L3"):
+    add_state(state)
+add_trigger("Controller button", "SCORE")
+for _ in range(2):
+    page.locator("#triggersList [aria-label*='SCORE']").filter(has_text="==>").click()
+for level in range(3):
+    connect(f"L{level + 1}", ("SCORE", level), f"SCORE L{level + 1}")
+for level in range(3):
+    drag(node(f"SCORE L{level + 1}").locator(".node-label"), *window_place(620, 80 + 160 * level))
+page.click("#fitBtn")
+page.mouse.click(*window_place(700, 500))
+picture("trigger-copies")
+
+page = open_editor()
+tab("Hardware")
+page.select_option("#hwInputTypeSelect", "request")
+page.fill("#hwNewInputName", "CONFIRM SCORE")
+page.press("#hwNewInputName", "Enter")
+page.select_option("#hwInputTypeSelect", "decision")
+page.fill("#hwNewInputName", "TARGET LEVEL")
+page.press("#hwNewInputName", "Enter")
+for number, option in enumerate(("L3", "L4")):
+    page.click("text=+ Add option")
+    page.locator("#hwDetailPane .hw-name-input").nth(number).fill(option)
+    page.locator("#hwDetailPane .hw-name-input").nth(number).press("Enter")
+picture("decision", ".hw-sidebar .input-block, #hwDetailPane .input-block")
+
+browser.close()
+playwright.stop()
+print(f"The tutorial works. {len(list(PICTURES.glob('*.jpg')))} pictures are in {PICTURES.relative_to(ROOT)}.")

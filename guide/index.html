@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Monophonic guide</title>
+        <!-- The theme is set before anything is drawn. The editor uses the same setting. -->
+        <script>
+            (function () {
+                var theme;
+                try { theme = localStorage.getItem('theme'); } catch (e) {}
+                var isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+                document.documentElement.dataset.theme = theme || (isDark ? 'dark' : 'light');
+            })();
+        </script>
+        <link rel="stylesheet" href="guide.css">
+    </head>
+    <body>
+        <header>
+            <button type="button" id="menuBtn" aria-label="Contents">☰</button>
+            <a class="brand" href="index.html">Monophonic <span>guide</span></a>
+            <div class="search" id="searchArea" role="search">
+                <input type="search" id="search" placeholder="Search (Ctrl+K)" aria-label="Search the guide" autocomplete="off">
+                <div id="results" hidden></div>
+            </div>
+            <button type="button" id="themeBtn" aria-label="Light or dark" title="Light or dark">◐</button>
+            <a class="open-editor" href="../idx.html">Open the editor</a>
+        </header>
+        <div class="layout">
+            <nav id="contents" aria-label="Contents"></nav>
+            <main>
+                <article id="page"></article>
+                <nav id="neighbors" aria-label="Previous and next page"></nav>
+            </main>
+            <aside id="onThisPage" hidden>
+                <h2>On this page</h2>
+                <nav id="headings" aria-label="On this page"></nav>
+            </aside>
+        </div>
+        <noscript>This page needs JavaScript. You can also read the guide as files, starting with README.md.</noscript>
+        <script type="module" src="guide.js"></script>
+    </body>
+</html>
