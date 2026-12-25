@@ -43,20 +43,21 @@ def show_message(text, *options):
 # Visible texts below a root, with their declared color: where, what, color and minimum contrast.
 TEXTS = """(root) => {
     const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    const opacityOf = (el) => (el ? getComputedStyle(el).opacity * opacityOf(el.parentElement) : 1);
     const colorOf = (css, el) => {
         pixel.clearRect(0, 0, 1, 1);
         pixel.fillStyle = css;
         pixel.fillRect(0, 0, 1, 1);
         const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
         let alpha = a / 255;
-        for (let up = el; up; up = up.parentElement) alpha *= getComputedStyle(up).opacity;
-        return [r, g, b, alpha];
+        return [r, g, b, alpha * opacityOf(el)];
     };
     const found = [];
     const add = (el, text, { left, top, right, bottom }, css) => {
         const [x, y] = [(left + right) / 2, (top + bottom) / 2];
         const hit = document.elementFromPoint(x, y);
         const isBoardText = getComputedStyle(el).pointerEvents === 'none';
+        if (!opacityOf(el)) return; // nobody sees it, like the buttons of a row that is not pointed at
         if (right - left < 2 || el.closest(':disabled, .look-switch') || !(isBoardText || hit === el || el.contains(hit) || hit?.contains(el))) return;
         const { fontSize, fontWeight } = getComputedStyle(el);
         const isLarge = parseFloat(fontSize) >= 24 || (parseFloat(fontSize) >= 18.66 && fontWeight >= 700);
@@ -142,14 +143,22 @@ def readable():
     page.keyboard.type("typed")
     measure("the menu of + State", ".add-menu")
     page.keyboard.press("Escape")
-    list_buttons = page.locator("#statesList button")
     node("IDLE").click()
     measure("a selected state")
     for name, root in (("tab", ".nav-tab:not(.active)"), ("active tab", ".nav-tab.active"), ("sidebar title", "#states > summary"),
                        ("list button", "#statesList button"), ("add button", "#addStateBtn"), ("collapse button", "#toggleRightSide")):
         page.locator(root).first.hover()
         measure(f"{name} under the pointer", root)
-    list_buttons.first.click()
+    for name in ("AT L4", "SPARE"):  # on the board, and not
+        row = f"#leftSide .board-row:has([title='{name}'])"
+        for part in ("button", ".add-to-board"):
+            page.locator(f"{row} {part}").first.focus()
+            measure(f"the row of {name} with its buttons", row)
+        page.click(f"{row} .scrolling-name")
+        measure(f"the selected row of {name}", row)
+    row_button("#statesList > *", "Rename").click()
+    page.keyboard.press("End")  # selected text has other colors
+    measure("the row of a state that is renamed", "#statesList")
     page.keyboard.press("Escape")
     click_empty_board()
     node("AT L4").click()
@@ -373,7 +382,7 @@ def names_of_controls():
     choose("Custom code")
     check("Name of the new trigger", "Add trigger")
     page.keyboard.press("Escape")
-    page.click("#statesList button[title=Rename]")
+    row_button("#statesList > *", "Rename").click()
     check("New name for IDLE", "Save new name", "Cancel renaming")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")

@@ -31,7 +31,7 @@ On a Mac, use <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd>.
 | Double-click a trigger | Turn NOT on or off |
 | Click a selected arrow | Add a waypoint |
 
-Taking a node off the board does not delete it. It stays in the list on the left: `==>` puts it back, and × deletes it.
+Taking a node off the board does not delete it. It stays in the list on the left, in a faded row. Point at the row: **Place** puts it back, and **×** deletes it.
 
 ## With the keyboard only
 

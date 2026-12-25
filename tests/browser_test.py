@@ -285,11 +285,13 @@ with sync_playwright() as playwright:
         assert bevelled, "triggers and NOT blocks have no bevel"
 
     def add_button():
-        gap = page.evaluate("""() => { document.querySelector('#triggers').open = true;
-            const add = document.querySelector('#triggersList .add-to-board');
-            const right = (el) => el.getBoundingClientRect().right;
-            return right(add.parentElement) - right(add); }""")
-        assert 0 < gap <= 17, f"the add button is {gap}px from the right edge"
+        page.evaluate("() => { document.querySelector('#triggers').open = true; }")
+        page.locator("#triggersList > *").first.hover()
+        gaps = page.evaluate("""() => { const row = document.querySelector('#triggersList > *');
+            const add = row.querySelector('.add-to-board');
+            const boxes = [...row.children].slice([...row.children].indexOf(add)).map((el) => el.getBoundingClientRect());
+            return [...boxes.slice(1).map(({ left }, i) => left - boxes[i].right), row.getBoundingClientRect().right - boxes.at(-1).right]; }""")
+        assert len(gaps) >= 3 and all(0 < gap <= 17 for gap in gaps), f"the buttons are not side by side at the right edge: {gaps}"
 
     def arrow_head():
         scales = page.evaluate("() => document.querySelector('#arrow').markerUnits.baseVal !== SVGMarkerElement.SVG_MARKERUNITS_USERSPACEONUSE")

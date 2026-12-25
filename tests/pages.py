@@ -95,6 +95,14 @@ def add_not_block():
     choose("NOT block")
 
 
+def row_button(row, title):
+    """This button of the first such row in the left panel that has it. A row shows its buttons when it is pointed at."""
+    button = f"button[title='{title}']"
+    row = page.locator(row, has=page.locator(button)).first
+    row.hover()
+    return row.locator(button)
+
+
 def project(*nodes, items=()):
     """A project with these (name, kind, x, y) nodes. The first node is always node-1."""
     kinds = {"state": {}, "trigger": {"source": "template", "templateId": "timer_elapsed", "params": {"durationSec": 1}}}

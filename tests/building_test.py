@@ -191,7 +191,7 @@ def undo_an_addition():
 
 def panel_buttons():
     """A second click on + State or + Trigger closes its menu, and a click on the other one switches."""
-    start(project(*[(f"S{i}", "state", 300 * (i % 5), 150 * (i // 5)) for i in range(20)]))
+    start(project(*[(f"S{i}", "state", 300 * (i % 5), 150 * (i // 5)) for i in range(40)]))
     focused = lambda: page.evaluate("document.activeElement.id")
     expanded = lambda: [page.get_attribute(button, "aria-expanded") for button in ("#addStateBtn", "#addTriggerBtn")]
     is_open = lambda heading: page.locator(".add-menu-heading").first.text_content() == heading

@@ -4,6 +4,17 @@ import { STORE_TYPING } from "./redraw.js";
 
 let removeRow = () => {}; // of the last rename
 
+// The field and the button that opens it can take each other's place. So the second press of a double-click is dropped.
+function dropSecondPress() {
+    for (const type of ["mousedown", "click"]) {
+        document.addEventListener(type, (event) => {
+            if (event.detail < 2) return;
+            event.preventDefault();
+            event.stopPropagation();
+        }, { capture: true, once: true });
+    }
+}
+
 export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => {}) {
     if (!labelEl || labelEl.dataset.renaming) return;
     removeRow();
@@ -41,8 +52,10 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
     row.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (event.target.closest(".inline-rename-ok")) finish(true);
-        if (event.target.closest(".inline-rename-cancel")) finish(false);
+        const button = event.target.closest("button");
+        if (!button) return;
+        finish(button.matches(".inline-rename-ok"));
+        dropSecondPress();
     });
     input.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== "Escape") return;
@@ -66,4 +79,5 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
     labelEl.after(row);
     input.focus();
     input.select();
+    dropSecondPress();
 }

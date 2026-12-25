@@ -191,14 +191,14 @@ Each step works by itself, and is tried by hand before the next one starts.
   - One button in the header for both lists, on every tab. The bar on the Hardware tab goes away.
   - A trigger that is on no board is only kept for later, so it is not named. Neither is the only node on a board.
   - The mock robot (apart from its known problem) and the finished tutorial must have nothing to finish. Phase 6 needs the same checks before it writes code.
-- [ ] **3. A short left panel.**
+- [x] **3. A short left panel.**
   - **+ State** and **+ Trigger** stay at the top while the list scrolls. A trigger is chosen from the same menu as in step 1, which also has custom code and NOT.
-  - One slim row for each state and trigger. Rename, delete and "Put on board" or "Add a copy" appear on the row that is pointed at, focused or selected.
+  - One slim row for each state and trigger. Its buttons appear on the row that is pointed at, focused or selected: **Place** (put on the board) or **Copy** (add a copy of a trigger), ✎ and ×. What is not on the board has a faded row.
   - The guide, dark mode and flat style move to the header.
   - Opening and organizing never zoom below 60%, and then start at the default state. **Fit** still shows everything.
 - [ ] **4. Plain words.**
   - Tabs in the order of the work: Hardware, State Machine, Substates, 3D Preview, Projects. The editor still opens on State Machine.
-  - `==>` becomes words, and Edge becomes Arrow. DIO_DIGITAL_INPUT becomes "Digital input (beam break, switch)", and so on. The dropdown with one kind of subsystem goes away. What the user must type into code stays as it is there.
+  - Edge becomes Arrow. DIO_DIGITAL_INPUT becomes "Digital input (beam break, switch)", and so on. The dropdown with one kind of subsystem goes away. What the user must type into code stays as it is there.
   - A short explanation on settings that need one: debounce, tolerance, gain slot, FOC, feedforward, "must be finished", "unchanged".
   - Each empty tab says what it is for, and has a button that goes to the missing part.
 - [ ] **5. Fewer trips between tabs.**

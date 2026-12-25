@@ -81,54 +81,73 @@ export function missingMark(entity) {
     return [warning];
 }
 
-function row(entity) {
-    const el = document.createElement("div");
-    const isForBoard = entity.kind === "state" || entity.kind === "trigger";
-    el.className = isForBoard ? `${entity.kind} ${entity.kind}s glass` : "hw-list-item";
-    const name = isForBoard ? scrollingName(entity.name) : document.createElement("span");
-    name.textContent = entity.name;
-    if (!isForBoard) name.className = "hw-item-name";
-    el.append(name);
-    // Two of different kinds can have the same name.
-    const fullName = `${entity.kind} ${entity.name}`;
-    if (isDefaultState(entity)) el.append(startMark());
-    const missing = missingMark(entity);
-    el.append(...(missing.length || !isForBoard ? missing : [issueMark(entity.id)].filter(Boolean)));
-    const selected = isForBoard ? selectedEntity()?.entity : selectedHardware();
-    makeSelectable(el, named(fullName, name), selected?.id === entity.id,
-        () => (isForBoard ? selectInInspector : selectHardware)(entity.id));
-    if (!isDefaultState(entity)) el.append(
-        named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
-            store.get(entity.id)?.name, (value) => renameEntity(entity, value)))),
-        named(`Delete ${fullName}`, button("×", "Delete", () => {
-            for (const node of nodesOf(entity.id)) node.remove();
-            store.remove(entity.id);
-        })),
-    );
+// Puts a state on the board, or one more copy of a trigger.
+function placeButton(entity, fullName, isOnBoard) {
+    const place = button(isOnBoard ? "Copy" : "Place", isOnBoard ? "Add a copy to the board" : "Put on the board", () => {
+        const current = store.get(entity.id);
+        if (!current || (current.kind === "state" && nodesOf(current.id).length)) return;
+        selectAdded(new Node(current));
+        changed();
+        clearError();
+    });
+    place.classList.add("add-to-board");
+    named(isOnBoard ? `Add another copy of ${fullName} to the board` : `Add ${fullName} to board`, place);
+    return keyed("place", ignoreHeldKeys(place)); // the same key for both, so it keeps focus
+}
+
+function renameButton(entity, fullName) {
+    return named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
+        store.get(entity.id)?.name, (value) => renameEntity(entity, value))));
+}
+
+function deleteButton(entity, fullName) {
+    return named(`Delete ${fullName}`, button("×", "Delete", () => {
+        for (const node of nodesOf(entity.id)) node.remove();
+        store.remove(entity.id);
+    }));
+}
+
+// A state or trigger in the left panel. CSS shows its buttons only while they are needed.
+function boardRow(entity) {
     const isOnBoard = nodesOf(entity.id).length > 0;
-    if (entity.kind === "trigger" || (entity.kind === "state" && !isOnBoard)) {
-        const add = button("==>", "Add to board", () => {
-            const current = store.get(entity.id);
-            if (!current || (current.kind === "state" && nodesOf(current.id).length)) return;
-            selectAdded(new Node(current));
-            changed();
-            clearError();
-        });
-        named(isOnBoard ? `Add another copy of ${fullName} to the board` : `Add ${fullName} to board`, add);
-        if (isOnBoard) add.title = "Add another copy to the board"; // still keyed as the same button, so it keeps focus
-        add.classList.add("add-to-board");
-        ignoreHeldKeys(add);
-        el.append(add);
-    }
+    const isDefault = isDefaultState(entity);
+    const fullName = `${entity.kind} ${entity.name}`; // a state and a trigger can have the same name
+    const el = document.createElement("div");
+    el.className = `board-row ${entity.kind} ${entity.kind}s glass`;
+    el.classList.toggle("off-board", !isOnBoard);
+    const name = named(fullName, scrollingName(entity.name));
+    const buttons = [
+        entity.kind === "trigger" || !isOnBoard ? placeButton(entity, fullName, isOnBoard) : null,
+        ...(isDefault ? [] : [renameButton(entity, fullName), deleteButton(entity, fullName)]),
+    ];
+    const missing = missingMark(entity);
+    // Last, so that they stay in their place when the buttons appear.
+    const marks = [isDefault ? startMark() : null, ...(missing.length ? missing : [issueMark(entity.id)])];
+    el.append(...[name, ...buttons, ...marks].filter(Boolean));
+    makeSelectable(el, name, selectedEntity()?.entity.id === entity.id, () => selectInInspector(entity.id));
+    return keyed(entity.id, el);
+}
+
+// A subsystem or sensor on the Hardware tab.
+function hardwareRow(entity) {
+    const fullName = `${entity.kind} ${entity.name}`;
+    const el = document.createElement("div");
+    el.className = "hw-list-item";
+    const name = document.createElement("span");
+    name.className = "hw-item-name";
+    name.textContent = entity.name;
+    el.append(named(fullName, name), ...missingMark(entity), renameButton(entity, fullName), deleteButton(entity, fullName));
+    makeSelectable(el, name, selectedHardware()?.id === entity.id, () => selectHardware(entity.id));
     return keyed(entity.id, el);
 }
 
 export function renderLists() {
-    const containers = {
-        statesList: ["state"], triggersList: ["trigger"], hwSubsystemsList: ["subsystem"], hwSensorsList: ["sensor"],
+    const lists = {
+        statesList: ["state", boardRow], triggersList: ["trigger", boardRow],
+        hwSubsystemsList: ["subsystem", hardwareRow], hwSensorsList: ["sensor", hardwareRow],
     };
     const isInView = ({ machineId }) => !machineId || machineId === openMachine().id;
-    for (const [id, kinds] of Object.entries(containers)) redraw(byId(id), "", () => store.list(...kinds).filter(isInView).map(row));
+    for (const [id, [kind, row]] of Object.entries(lists)) redraw(byId(id), "", () => store.list(kind).filter(isInView).map(row));
 }
 
 export function setupHardwareAdders() {

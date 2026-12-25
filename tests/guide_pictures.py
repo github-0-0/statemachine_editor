@@ -234,7 +234,8 @@ for state in ("L1", "L2", "L3", "SCORE L1", "SCORE L2", "SCORE L3"):
     add_state(state)
 add_trigger("Controller button", "SCORE")
 for _ in range(2):
-    page.locator("#triggersList [aria-label*='SCORE']").filter(has_text="==>").click()
+    page.hover("#triggersList > :has([title=SCORE])")
+    page.click("#triggersList > :has([title=SCORE]) .add-to-board")
 for level in range(3):
     connect(f"L{level + 1}", ("SCORE", level), f"SCORE L{level + 1}")
 for level in range(3):

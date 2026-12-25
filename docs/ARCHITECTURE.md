@@ -107,7 +107,7 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 
 `redraw(area, subject, draw)` compares what `draw` returns with what is on the page, and changes only the differences. Controls that stay keep focus, scroll position and clicks. It first saves text still being typed, which Firefox would drop.
 
-- Mark each element in a list that can change with `keyed(key, element)`. Buttons are keyed by their title.
+- Mark each element in a list that can change with `keyed(key, element)`. Buttons are keyed by their title, except Place and Copy in the left panel: they share a key, so the button keeps the focus when it changes from one to the other.
 - Add handlers with `on()`, and use `event.currentTarget` in them: a kept control gets the new handlers.
 - A control can outlive what it shows. Write with `store.edit()` or `store.editItem()`, which build the change from the entity as it is now, and skip one that is gone.
 - Anything that can move controls goes through `afterPress()`, or the click on a control that moved is lost.

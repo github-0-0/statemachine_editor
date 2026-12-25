@@ -31,13 +31,13 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 |---|---|
 | Add on the board | Double-click it for a state. Drag from the dot of a node to an empty place, or select the node and press N, to choose what comes next |
 | Add from the sidebar | Press **+ State** or **+ Trigger**, type a name and press Enter. NOT blocks are under **+ Trigger** |
-| Add a copy of a trigger | Press `==>` in its row, or select it on the board and press Ctrl/Cmd+D |
+| Add a copy of a trigger | Point at its row in the sidebar and press **Copy**, or select it on the board and press Ctrl/Cmd+D |
 | Connect a path | Click the dot of the first node, then each next node, or the empty board to add one there. Press Escape to stop |
 | Connect two nodes | Drag from the dot of one to the other |
 | Connect with the keyboard | Tab to a dot and press Enter, then do the same on the next one |
 | Select several | Drag on empty board, or Shift-click or Ctrl-click (Cmd on Mac) |
 | Show in the inspector | Click a node on the board, or a state or trigger in the sidebar |
-| Rename | Double-click a state, or select a state or trigger and press F2 |
+| Rename | Double-click a state, select a state or trigger and press F2, or press ✎ in its row |
 | Toggle NOT | Double-click a trigger, or drag a NOT block onto it |
 | Remove NOT | Double-click or right-click the NOT tab |
 | Add a waypoint | Click an edge to select it, then click it again |
@@ -53,9 +53,9 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 When two nodes are connected both ways, one of the arrows is drawn around them, so both can be seen. If you give that arrow a waypoint, it keeps its route and gets the corners as waypoints too.
 
-A name that is too long for its row scrolls sideways. Rest the pointer on it to see all of it.
+A row in the sidebar shows its buttons when you point at it, select it or reach it with Tab. A name that is too long for its row scrolls sideways. Rest the pointer on it to see all of it.
 
-Removing a node keeps the state or trigger in the sidebar. Use `==>` to put it back, or `×` to delete it, with all its copies.
+Removing a node keeps the state or trigger in the sidebar, where its row is faded. Press **Place** in the row to put it back, or **×** to delete it. Deleting a trigger also deletes all its copies.
 A state and a trigger can have the same name. Two states of one state machine cannot, and neither can two of its triggers.
 
 ## Problems and unfinished things
@@ -68,7 +68,7 @@ An error message, such as for a name that is already taken, stays at the bottom 
 
 Say the states L1, L2 and L3 all wait for the same SCORE trigger, and each goes on to its own state. With one SCORE node, any way in could take any way out. So give each path its own copy:
 
-1. Add the trigger SCORE, then press `==>` in its row twice. It is now on the board three times.
+1. Add the trigger SCORE, then point at its row in the sidebar and press **Copy**, twice. It is now on the board three times.
 2. Connect L1 → SCORE → SCORE L1, L2 → SCORE → SCORE L2 and L3 → SCORE → SCORE L3, each through its own copy.
 
 The copies are one trigger: a new name or setting applies to all of them. Arrows and NOT belong to each copy. A state is on the board only once.

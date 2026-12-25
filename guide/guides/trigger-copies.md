@@ -6,7 +6,7 @@ Say the states L1, L2 and L3 all wait for the same SCORE button, and each goes o
 
 1. Add the states `L1`, `L2`, `L3`, `SCORE L1`, `SCORE L2` and `SCORE L3`.
 2. Add a trigger called `SCORE`.
-3. Press `==>` in the row of SCORE on the left, twice. It is now on the board three times.
+3. Point at SCORE on the left and press **Copy**, twice. It is now on the board three times.
 4. Drag the three SCORE L states to the right, one beside each copy.
 5. Connect each path through its own copy: **L1** → **SCORE** → **SCORE L1**, and the same for L2 and L3.
 

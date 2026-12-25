@@ -29,7 +29,7 @@ def empty_project():
     tab("fsm")
     add_state("gone")
     node("GONE").click(button="right")
-    page.click("#statesList button[title=Delete]")
+    row_button("#statesList > *", "Delete").click()
     page.click("#undoBtn")
     page.click("#redoBtn")
     assert listed() == 0, "redo left the state on screen"
@@ -70,12 +70,12 @@ def unfinished_text():
 def unfinished_rename():
     start(TWO_NODES)
     field = page.locator("#statesList .inline-rename-input")
-    page.click("#statesList button[title=Rename]")
+    row_button("#statesList > *", "Rename").click()
     type_unfinished(field, "ready")
     click_empty_board()
     assert item("READY"), "clicking the board dropped the new name"
     before = snapshot()
-    page.click("#statesList button[title=Rename]")
+    row_button("#statesList > *", "Rename").click()
     type_unfinished(field, "other")
     page.keyboard.press("Escape")
     click_empty_board()
@@ -271,7 +271,7 @@ def leader(label="Leader CAN ID"):
 
 
 def list_button(name, title):
-    return page.locator(f"#fsmView [data-key='item-{name}'] button[title='{title}']")
+    return row_button(f"#fsmView [data-key='item-{name}']", title)
 
 
 def focused():
@@ -389,7 +389,10 @@ def click_after_rename():
         start(ROBOT)
         list_button(renamed, "Rename").click()
         page.keyboard.type("ready")
-        list_button("BUSY", title).click()
+        if renamed == "BUSY":  # its buttons are hidden during the rename, but the keyboard reaches them
+            page.locator("#statesList [data-key=item-BUSY]").get_by_title(title, exact=True).press("Enter")
+        else:
+            list_button("BUSY", title).click()
         wait_until(is_done, f"{name}: the click or the name was lost")
         if title == "Rename":
             page.keyboard.type("later")
@@ -915,7 +918,10 @@ def rename_twice():
             start(json.dumps(robot))
             first()
             page.keyboard.type("score")
-            list_button("IDLE", "Rename").click()
+            if first == first_in_list:  # its buttons are hidden during the rename, but the keyboard reaches them
+                page.locator("#statesList [data-key=item-IDLE] button[title=Rename]").press("Enter")
+            else:
+                list_button("IDLE", "Rename").click()
             assert field().count() == 1 and field().input_value() == "SCORE", "the second rename does not start with the new name"
             page.keyboard.press(key)
             assert field().count() == 0 and item("SCORE"), f"{key} did not end the rename"
@@ -957,8 +963,8 @@ def list_and_board():
     assert renamed.count() == 0, "the deleted state is still on the board"
     node("BUSY").click(button="right")
     before = snapshot()
-    list_button("BUSY", "Add to board").click()
-    assert node("BUSY").count() == 1 and list_button("BUSY", "Add to board").count() == 0, "it was not added to the board"
+    list_button("BUSY", "Put on the board").click()
+    assert node("BUSY").count() == 1 and page.locator("#statesList .add-to-board").count() == 0, "it was not added to the board"
     after = snapshot()
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == before and node("BUSY").count() == 0, "adding to the board is not an undo step"
@@ -1007,7 +1013,7 @@ def old_errors():
     """An error goes when a later add or rename succeeds, except one that stays until it is closed."""
     def rename(row):
         def action():
-            page.click(f"{row} button[title=Rename]")
+            row_button(f"{row} > *", "Rename").click()
             page.keyboard.type("renamed")
             page.keyboard.press("Enter")
         return action
@@ -1024,7 +1030,7 @@ def old_errors():
         "a renamed sensor": ("hardware", rename("#hwSensorsList")),
         "a renamed project": ("saves", lambda: rename_card("robot", "renamed")),
         "a duplicated project": ("saves", lambda: card("robot").locator("text=Duplicate").click()),
-        "a state put back on the board": ("fsm", lambda: page.click("#statesList button[title='Add to board']")),
+        "a state put back on the board": ("fsm", lambda: row_button("#statesList > *", "Put on the board").click()),
     }
     message = lambda: page.is_visible("#statusBanner")
     for name, (view, action) in actions.items():
@@ -1051,9 +1057,9 @@ def old_errors():
     page.click("#closeBannerBtn")
 
     # One click refuses a name and adds a copy: the refusal must be seen.
-    page.click("#statesList [data-key=item-IDLE] button[title=Rename]")
+    list_button("IDLE", "Rename").click()
     page.keyboard.type("new")
-    page.click("#triggersList .add-to-board")
+    list_button("WAIT", "Add a copy to the board").click()
     assert node("WAIT").count() == 2 and item("IDLE"), "the copy was not added"
     banner("already exists")
 
@@ -1110,7 +1116,7 @@ def one_confirm_for_two_paths():
         one_step(lambda: add_trigger("Decision", f"want {level}"))
         place(f"WANT {level}", x, 300)
         if copy:
-            page.get_by_label("Add another copy of trigger CONFIRM to the board").click()
+            row_button("#triggersList > :has([title=CONFIRM])", "Add a copy to the board").click()
         else:
             add_trigger("Decision", "confirm")
         place("CONFIRM", x, 450, copy)
@@ -1233,10 +1239,10 @@ def state_and_trigger_names():
     for name, preset in (("two", "Decision"), ("three", "Custom code")):
         add_trigger(preset, name)
         add_state(name)
-    page.locator("#statesList [data-key] button[title=Rename]").first.click()
+    row_button("#statesList > *", "Rename").click()
     page.keyboard.type("four")
     page.keyboard.press("Enter")
-    page.locator("#triggersList [data-key] button[title=Rename]").first.click()
+    row_button("#triggersList > *", "Rename").click()
     page.keyboard.type("four")
     page.keyboard.press("Enter")
     kinds = lambda: sorted((entry["name"], entry["kind"]) for entry in json.loads(snapshot())["items"] if entry["kind"] != "machine")
@@ -1263,12 +1269,11 @@ def copies():
     names = [entry["name"] for entry in json.loads(snapshot())["items"] if entry["kind"] == "trigger"]
     assert names == ["CONTROLLER BUTTON", "CONTROLLER BUTTON 2", "CONTROLLER BUTTON 3"], names
     for name in names[1:]:
-        page.get_by_role("button", name=f"Delete trigger {name}", exact=True).click()
+        row_button(f"#triggersList > :has([title='{name}'])", "Delete").click()
 
     nodes = lambda: [n for n in json.loads(snapshot())["nodes"] if n["itemId"] == item("CONTROLLER BUTTON")["id"]]
-    add = page.locator("#triggersList .add-to-board")
     before = snapshot()
-    add.click()
+    row_button("#triggersList > *", "Add a copy to the board").click()
     assert len(nodes()) == 2, "the button does not add a copy"
     after = snapshot()
     page.click("#undoBtn")
@@ -1293,7 +1298,7 @@ def copies():
     node("CONTROLLER").first.dblclick()
     assert [n["notSide"] for n in nodes()] == ["left", None, None], "NOT is shared"
     page.click("#undoBtn")
-    page.locator("#triggersList button[title=Rename]").click()
+    row_button("#triggersList > *", "Rename").click()
     page.keyboard.type("score")
     page.keyboard.press("Enter")
     assert page.locator("#board .trigger .node-label").all_text_contents() == ["SCORE"] * 3, "a copy shows another name"
@@ -1301,7 +1306,7 @@ def copies():
     node("CONTROLLER").first.click(button="right")
     assert len(nodes()) == 2, "removing a copy removes others"
     page.click("#undoBtn")
-    page.locator("#triggersList button[title=Delete]").click()
+    row_button("#triggersList > *", "Delete").click()
     assert node("CONTROLLER").count() == 0, "deleting the trigger leaves copies"
     page.click("#undoBtn")
     assert snapshot() == before, "deleting the trigger is not one undo step"
@@ -1356,7 +1361,7 @@ def substates_table():
     assert assignments("OLD") == {"gone": "x", "arm": "s2"}, "copying the same again is an undo step"
     is_one_step(cell("Remove the deleted subsystem from OLD").click, "OLD", {"arm": "s2"})
     tab("fsm")
-    page.click("#statesList [data-key=item-IDLE] .add-to-board")
+    list_button("IDLE", "Put on the board").click()
     node("IDLE").click()
     page.locator("#inspectorContent select").first.select_option(label="S4")
     tab("assign")
@@ -1395,6 +1400,7 @@ def scrolling_names():
     start(project((long, "trigger", 100, 100), ("SEEN", "trigger", 100, 300)))
     rows = page.locator("#triggersList > *")
     for row in rows.all():
+        row.hover()
         name = row.locator(".scrolling-name").bounding_box()
         for button in row.locator("button").all():
             box = button.bounding_box()
@@ -1404,11 +1410,111 @@ def scrolling_names():
     for _ in range(5):
         page.keyboard.press("Tab")
         stops.append(page.evaluate("document.activeElement.title"))
-    assert stops == [long, "Rename", "Delete", "Add another copy to the board", "SEEN"], stops
+    assert stops == [long, "Add a copy to the board", "Rename", "Delete", "SEEN"], stops
     name = rows.first.locator(".scrolling-name")
     name.focus()
     page.keyboard.press("ArrowRight")
     page.wait_for_function("document.activeElement.scrollLeft > 0")
+
+
+def slim_rows():
+    """A row shows its buttons while it is pointed at, holds the focus or is selected. That moves nothing."""
+    start(project(("DEFAULT", "state", 100, 20), ("IDLE", "state", 100, 100), ("WAIT", "trigger", 100, 300), items=[
+        {"id": "item-SPARE", "kind": "state", "name": "SPARE"}, {"id": "item-LATER", "kind": "trigger", "name": "LATER", "source": "custom"}]))
+    buttons = {"DEFAULT": [], "IDLE": ["✎", "×"], "SPARE": ["Place", "✎", "×"], "WAIT": ["Copy", "✎", "×"], "LATER": ["Place", "✎", "×"]}
+    rows = {name: page.locator(f".board-row:has([title={name}])") for name in buttons}
+    places = lambda: page.evaluate("""() => [...document.querySelectorAll('.board-row, .board-row .issue-mark, .board-row .start-mark')]
+        .map((el) => el.getBoundingClientRect().toJSON())""")
+
+    def shown():
+        """The buttons that are seen. The others must not take a click either."""
+        found = page.evaluate("""() => [...document.querySelectorAll('.board-row button')].map((el) => {
+            const { left, top, width, height } = el.getBoundingClientRect();
+            const { opacity } = getComputedStyle(el);
+            const takesClicks = document.elementFromPoint(left + width / 2, top + height / 2) === el;
+            return { text: el.textContent, isSeen: opacity === '1', isRight: takesClicks === (opacity === '1') };
+        })""")
+        assert all(button["isRight"] for button in found), f"a button is seen but takes no clicks, or the other way round: {found}"
+        return [button["text"] for button in found if button["isSeen"]]
+
+    page.mouse.move(700, 850)
+    before = places()
+    assert len(before) > len(rows) and shown() == [], f"without a reason, these buttons are shown: {shown()}"
+    heights = [row.bounding_box()["height"] for row in rows.values()]
+    assert max(heights) <= 32, f"the rows are not slim: {heights}"
+    for name, row in rows.items():
+        row.hover()
+        assert shown() == buttons[name], f"pointing at {name} shows {shown()}"
+        assert places() == before, f"pointing at {name} moves something"
+
+    page.mouse.move(700, 850)
+    stops = []
+    page.focus("#states > summary")
+    while (stop := focused()) != "item-LATER Delete" and len(stops) < 30:
+        stops.append(stop)
+        page.keyboard.press("Tab")
+        name = page.evaluate("document.activeElement.closest('.board-row')?.firstElementChild.title")
+        assert shown() == buttons.get(name, []), f"with the focus on {focused()}, these buttons are shown: {shown()}"
+        assert places() == before, f"the focus on {focused()} moves something"
+    assert sum(stop.startswith("item-") for stop in stops) == 15, f"Tab does not reach every name and button: {stops}"
+    for stop in reversed(stops):
+        page.keyboard.press("Shift+Tab")
+        assert focused() == stop, f"Shift+Tab reaches {focused()}, not {stop}"
+
+    for name, row in rows.items():
+        row.locator(".scrolling-name").click()
+        page.evaluate("document.activeElement.blur()")
+        page.mouse.move(700, 850)
+        assert shown() == buttons[name], f"with {name} selected, these buttons are shown: {shown()}"
+        assert places() == before, f"selecting {name} moves something"
+
+
+def slim_rename():
+    """The field for a new name fits in the row. A double-click presses only the button that was there first."""
+    long = "SCORE CORAL ON LEVEL FOUR OF THE LEFT SIDE"
+    start(project((long, "trigger", 100, 100), ("NEXT", "trigger", 100, 300)))
+    row = page.locator("#triggersList > *").first
+    before = row.bounding_box()
+    row_button("#triggersList > *", "Rename").dblclick()
+    field = page.locator(".board-row .inline-rename-input")
+    assert field.count() == 1 and field.input_value() == long, "a double-click on ✎ does not leave the field open"
+    assert row.bounding_box() == before, "the field changes the size of the row"
+    boxes = [row.locator(part).bounding_box() for part in (".inline-rename-input", ".inline-rename-ok", ".inline-rename-cancel")]
+    assert boxes[0]["width"] >= 100, f"the field is too narrow: {boxes[0]}"
+    for box, end in zip(boxes, [*(box["x"] for box in boxes[1:]), before["x"] + before["width"]]):
+        assert box["x"] + box["width"] <= end and before["y"] <= box["y"] and box["y"] + box["height"] <= before["y"] + before["height"], boxes
+    saved = snapshot()
+    row.locator(".inline-rename-cancel").dblclick()
+    assert snapshot() == saved and field.count() == 0, "a double-click on Cancel does more than cancel"
+    row_button("#triggersList > *", "Rename").click()
+    page.keyboard.type("short")
+    row.locator(".inline-rename-ok").dblclick()
+    assert item("SHORT") and field.count() == 0, "a double-click on OK does more than save the name"
+
+
+def place_and_copy():
+    """What is not on the board has a faded row and the button Place. For a trigger it becomes Copy, and keeps the focus."""
+    start(project(("SEEN", "state", 100, 100), ("WAIT", "trigger", 100, 300), items=[
+        {"id": "item-SPARE", "kind": "state", "name": "SPARE"}, {"id": "item-LATER", "kind": "trigger", "name": "LATER", "source": "custom"}]))
+    page.mouse.move(700, 850)
+    # Firefox draws a trigger with ::before.
+    look = lambda name: page.locator(f".board-row:has([title={name}])").evaluate(
+        "(el) => [getComputedStyle(el).background, getComputedStyle(el, '::before').background]")
+    place = lambda name: page.locator(f"[data-key=item-{name}] .add-to-board")
+    for name, on_board in (("SPARE", "SEEN"), ("LATER", "WAIT")):
+        assert look(name) != look(on_board), f"the row of {name} is not faded"
+        before = snapshot()
+        place(name).press("Enter")
+        assert node(name).count() == 1, f"Place does not put {name} on the board"
+        page.click("#undoBtn")
+        assert snapshot() == before, "Place is not one undo step"
+        place(name).press("Enter")
+        page.evaluate("async () => (await import('./src/graph/selection.js')).deselectAll()")
+        assert look(name) == look(on_board), f"the row of {name} is still faded"
+    assert place("SPARE").count() == 0, "a state can be placed twice"
+    assert place("LATER").text_content() == "Copy" and focused() == "item-LATER Add a copy to the board", f"the focus is on {focused()}"
+    page.keyboard.press("Enter")
+    assert node("LATER").count() == 2, "Copy does not add a copy"
 
 
 def guide():
@@ -1582,6 +1688,9 @@ run([
     ("substates table", substates_table),
     ("large substates table", large_substates_table),
     ("scrolling names", scrolling_names),
+    ("slim rows", slim_rows),
+    ("rename in a slim row", slim_rename),
+    ("Place and Copy", place_and_copy),
     ("go to problems", go_to_problems),
     ("errors stay", errors_stay),
 ])
