@@ -13,8 +13,8 @@ import * as store from "../core/store.js";
 import { offeredTo, openMachine } from "../core/machines.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { jointOf } from "../preview/pose.js";
-import { selection } from "../graph/selection.js";
-import { Node, nodesOf } from "../graph/node.js";
+import { selectedEntity, selection } from "../graph/selection.js";
+import { nodesOf } from "../graph/node.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -70,7 +70,7 @@ function substateLabel(subsystem, [, label]) {
     return label.replace("(position)", `(${unit})`).replace("(velocity)", `(${velocityUnit})`);
 }
 
-// Without a node, when several copies are selected: only what they share.
+// Without a node, when several copies are selected or it is not on the board: only what they share.
 function triggerFields(trigger, node) {
     const invert = (inverted) => graphObjects.get(node.id)?.setNot(inverted ? "left" : null);
     const { length: copies } = nodesOf(trigger.id);
@@ -106,16 +106,14 @@ function renderInspector() {
     const area = byId("inspectorContent");
     const [only] = selection;
     if (selection.size === 1 && only instanceof Arrow) return redraw(area, only.id, () => edgeFields(only));
-    // One node, or copies of one trigger.
-    if (!(only instanceof Node) || [...selection].some(({ entityId }) => entityId !== only.entityId)) {
-        return redraw(area, "", () => [element("p", "Select one state or trigger.", "inspector-hint")]);
-    }
-    const node = selection.size === 1 ? only : null;
-    redraw(area, `${node?.id} ${only.entityId}`, () => {
-        const entity = only.data;
+    const selected = selectedEntity();
+    if (!selected) return redraw(area, "", () => [element("p", "Select one state or trigger.", "inspector-hint")]);
+    const { entity, node } = selected;
+    redraw(area, `${node?.id} ${entity.id}`, () => {
         const fields = entity.kind === "state" ? stateFields(entity) : triggerFields(entity, node);
         const preview = entity.kind === "state" && store.list("subsystem").length ? [previewPanel()] : [];
-        return [element("h3", entity.name), ...preview, ...fields];
+        const place = nodesOf(entity.id).length ? [] : [element("p", "Not on the board.", "inspector-hint")];
+        return [element("h3", entity.name), ...place, ...preview, ...fields];
     });
 }
 

@@ -35,6 +35,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 | Connect two nodes | Drag from the dot of one to the other |
 | Connect with the keyboard | Tab to a dot and press Enter, then do the same on the next one |
 | Select several | Drag on empty board, or Shift-click or Ctrl-click (Cmd on Mac) |
+| Show in the inspector | Click a node on the board, or a state or trigger in the sidebar |
 | Rename | Double-click a state, or select a state or trigger and press F2 |
 | Toggle NOT | Double-click a trigger, or drag a NOT block onto it |
 | Remove NOT | Double-click or right-click the NOT tab |
@@ -88,7 +89,7 @@ A [state machine on top](#several-state-machines) chooses the target, or robot c
 A project can hold several state machines, each with its own board. A state of one can choose a state of another, the way it chooses a substate of a motor. So TELEOP, and a machine for each auto routine, can all tell ROBOT where to go. ROBOT gets there along its own paths.
 
 1. Press **+** next to the machine's name, at the top left of **FSM Editor**. A new machine opens. The dropdown goes from one to another.
-2. Add its states. In the inspector, choose the state of the machine below for each one. **Open** goes down to it, and a button at the top left brings you back.
+2. Add its states. In the inspector, choose the state of the machine below for each one. The buttons at the top left go down to it (↓) and back (›).
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
 4. In **Hardware & Subsystems**, rename machines and choose their **Default state**.
 

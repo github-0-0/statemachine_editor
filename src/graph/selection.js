@@ -1,3 +1,4 @@
+import * as store from "../core/store.js";
 import { changed } from "../core/changes.js";
 import { board, graphObjects, keepOnBoard, snap } from "./board.js";
 import { IS_MAC, clamp, clientToBoard, getBoardBox, viewport } from "./viewport.js";
@@ -9,6 +10,7 @@ import { Node } from "./node.js";
 import { isModalOpen } from "../ui/modal.js";
 
 export const selection = new Set();
+let offBoardId = null; // the state or trigger chosen in the sidebar that has no node to select
 
 export function isSelectable(object) {
     return object instanceof Node || object instanceof NotBlock;
@@ -21,6 +23,7 @@ export function isAdditiveEvent(e) {
 
 export function setSelected(item, selected) {
     changed();
+    offBoardId = null;
     if (selected) selection.add(item);
     else selection.delete(item);
     item.el.classList.toggle('selected', selected);
@@ -28,6 +31,7 @@ export function setSelected(item, selected) {
 
 function clearSelection() {
     changed();
+    offBoardId = null;
     for (const item of [...selection]) {
         setSelected(item, false);
     }
@@ -50,6 +54,21 @@ export function deselectAll() {
 export function selectNodes(nodes) {
     deselectAll();
     for (const node of nodes) setSelected(node, true);
+}
+
+// Selects a state or trigger that is not on the board.
+export function selectOffBoard(id) {
+    deselectAll();
+    offBoardId = id;
+}
+
+// The one selected state or trigger, or null. `node` is its place on the board, or null if it has none or if
+// several copies are selected.
+export function selectedEntity() {
+    const [first] = selection;
+    if (!first) return store.get(offBoardId) ? { entity: store.get(offBoardId), node: null } : null;
+    if (!(first instanceof Node) || [...selection].some(({ entityId }) => entityId !== first.entityId)) return null;
+    return { entity: first.data, node: selection.size === 1 ? first : null };
 }
 
 // Puts each selected trigger on the board once more, and selects these copies.

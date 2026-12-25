@@ -22,7 +22,8 @@ To rename or delete a machine, or to add one with a name, use **State Machines**
 ## Go from one machine to another
 
 - The dropdown at the top left opens any machine. **Substates** and **3D Preview** have it too.
-- **Open** in the inspector goes down to the machine that a state uses. A button with the name of the machine above brings you back.
+- Under the dropdown, a button with **↓** goes down to a machine below. A button with **›** brings you back.
+- When a state is selected, **Open** in the inspector goes to the machine it uses.
 
 ## Wait until the machine below is there
 

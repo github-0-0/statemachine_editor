@@ -68,6 +68,33 @@ def open_and_return():
     assert snapshot() == before and not problems(), problems()
 
 
+def select_in_sidebar():
+    """A click in the sidebar shows a state or trigger in the inspector, on the board or not."""
+    start(nested())
+    before = snapshot()
+    title = lambda: page.locator("#inspectorContent h3").all_text_contents()
+    row = lambda key: page.locator(f"#leftSide .selection [data-key={key}]")
+    row("go").locator(".scrolling-name").click()
+    assert title() == ["GO"] and page.locator("#board .node.selected").all_inner_texts() == ["GO"], title()
+    row("score").locator(".scrolling-name").press("Enter")
+    assert title() == ["SCORE"] and page.locator("#leftSide .selection .active").count() == 1, "Enter does not select"
+    switch("TELEOP")
+    row("place").click(position={"x": 12, "y": 25})
+    inspector("robot").locator("button").click()
+    assert opened() == "ROBOT" and not title(), "Open cannot be reached from the sidebar"
+    switch("TELEOP")
+    bar().locator("button", has_text="ROBOT").click()
+    assert opened() == "ROBOT" and bar().locator("button", has_text="TELEOP").count() == 1, "the bar does not go down"
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "selecting changed the project"
+    node("SCORE").click(button="right")
+    row("score").locator(".scrolling-name").click()
+    assert title() == ["SCORE"] and "Not on the board" in page.text_content("#inspectorContent"), title()
+    inspector("arm").locator("select").select_option(label="S5")
+    assert item("SCORE")["assignments"] == {"arm": "s5"} and title() == ["SCORE"], "it cannot be edited off the board"
+    click_empty_board()
+    assert not title(), "it stays selected"
+
+
 def undo_shows_the_edit():
     """Undo and redo go to the machine that they change."""
     start(nested())
@@ -176,6 +203,7 @@ def problems_and_deleting():
 
 run([
     ("open and return", open_and_return),
+    ("select in the sidebar", select_in_sidebar),
     ("undo shows the edit", undo_shows_the_edit),
     ("build one", build_one),
     ("choices", choices),

@@ -28,7 +28,7 @@ Under **Triggers & Logic**, choose a preset, type the name and press <kbd>Enter<
 
 ## Set the triggers
 
-Click a trigger on the board. Its settings appear in the inspector on the right.
+Click a trigger on the board or in the list on the left. Its settings appear in the inspector on the right.
 
 | Trigger | Setting |
 |---|---|

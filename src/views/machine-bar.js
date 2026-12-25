@@ -1,6 +1,6 @@
 // Shows which state machine is open, on every tab that shows its states, and opens another one.
 import * as store from "../core/store.js";
-import { openMachine } from "../core/machines.js";
+import { offeredTo, openMachine, usersOf } from "../core/machines.js";
 import { showMachine } from "../core/project.js";
 import { button, element, ignoreHeldKeys, named, select } from "../ui/controls.js";
 import { redraw } from "../ui/redraw.js";
@@ -40,7 +40,11 @@ function bar() {
         named("State machine", select(store.list("machine").map(({ id, name }) => [id, name]), open.id, openFromList)),
         named("Add a state machine", ignoreHeldKeys(button("+", "Add a state machine", addMachine))),
     );
-    return above.length ? [path, row] : [row];
+    const below = element("div", "", "machine-path");
+    const lower = offeredTo(open).filter(({ id, kind }) => kind === "machine" && usersOf(id).includes(open));
+    below.append(...lower.map(({ id, name }) => named(`Go down to ${name}`,
+        button(`↓ ${name}`, `Go down to ${name}`, () => openFromAbove(id)))));
+    return [...(above.length ? [path] : []), row, ...(lower.length ? [below] : [])];
 }
 
 export function renderMachineBars() {

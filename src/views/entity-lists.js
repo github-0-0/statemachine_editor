@@ -7,6 +7,8 @@ import { openMachine } from "../core/machines.js";
 import { removeMachine } from "../core/project.js";
 import { changed } from "../core/changes.js";
 import { Node, nodesOf } from "../graph/node.js";
+import { selectNodes, selectOffBoard, selectedEntity } from "../graph/selection.js";
+import { showOnBoard } from "../graph/viewport.js";
 import { startInlineRename } from "../ui/inline-rename.js";
 import { afterPress } from "../ui/press.js";
 import { keyed, on, redraw } from "../ui/redraw.js";
@@ -34,21 +36,27 @@ function button(label, title, onClick) {
     return keyed(title, el);
 }
 
-// Clicking a row on the Hardware tab, or pressing Enter on its name, opens it in the editor.
-function makeSelectable(el, name, entity) {
-    const selected = selectedHardware()?.id === entity.id;
-    el.classList.toggle("active", selected);
-    name.className = "hw-item-name";
+// Shows a state or trigger in the inspector, and all its places on the board.
+function selectInInspector(id) {
+    const nodes = nodesOf(id);
+    if (!nodes.length) return selectOffBoard(id);
+    selectNodes(nodes);
+    showOnBoard(nodes.map(({ el }) => el));
+}
+
+// Clicking a row, or pressing Enter on its name, opens it: in the inspector, or in the editor of the Hardware tab.
+function makeSelectable(el, name, isSelected, open) {
+    el.classList.toggle("active", isSelected);
     name.tabIndex = 0;
     name.setAttribute("role", "button");
-    name.setAttribute("aria-pressed", String(selected));
+    name.setAttribute("aria-pressed", String(isSelected));
     on(el, "click", (event) => {
-        if (!event.target.closest("button, .inline-rename-row")) selectHardware(entity.id);
+        if (!event.target.closest("button, .inline-rename-row")) open();
     });
     on(name, "keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        selectHardware(entity.id);
+        if (!event.repeat) open();
     });
 }
 
@@ -78,11 +86,14 @@ function row(entity) {
     el.className = isForBoard ? `${entity.kind} ${entity.kind}s glass form-card-mb` : "hw-list-item";
     const name = isForBoard ? scrollingName(entity.name) : document.createElement("span");
     name.textContent = entity.name;
+    if (!isForBoard) name.className = "hw-item-name";
     el.append(name);
     // Two of different kinds can have the same name.
     const fullName = `${entity.kind} ${entity.name}`;
     el.append(...missingMark(entity));
-    if (!isForBoard) makeSelectable(el, named(fullName, name), entity);
+    const selected = isForBoard ? selectedEntity()?.entity : selectedHardware();
+    makeSelectable(el, named(fullName, name), selected?.id === entity.id,
+        () => (isForBoard ? selectInInspector : selectHardware)(entity.id));
     el.append(
         named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
             store.get(entity.id)?.name, (value) => renameEntity(entity, value)))),

@@ -6,8 +6,7 @@ import { inRange } from "../core/registry.js";
 import { jointOf, poseOf, statePoses } from "../preview/pose.js";
 import { parseRobotModel } from "../preview/robot-model.js";
 import { readStoredModel, writeStoredModel } from "../preview/model-storage.js";
-import { selection } from "../graph/selection.js";
-import { Node } from "../graph/node.js";
+import { selectedEntity } from "../graph/selection.js";
 import { selectedHardware } from "./hardware-view.js";
 import { clearError, showBanner } from "../ui/banner.js";
 import { afterPress } from "../ui/press.js";
@@ -67,9 +66,8 @@ export function followSubstate(box, substate) {
 
 function chosenState() {
     const states = statesOf(openMachine().id);
-    const [onBoard] = selection;
     return states.find((s) => s.id === stateId)
-        ?? (stateId === "" ? undefined : states.find((s) => onBoard instanceof Node && s.id === onBoard.entityId) ?? states[0]);
+        ?? (stateId === "" ? undefined : states.find((s) => s.id === selectedEntity()?.entity.id) ?? states[0]);
 }
 
 function currentView(setpoint) {
@@ -77,9 +75,9 @@ function currentView(setpoint) {
     const view = document.querySelector(".view-panel.active").dataset.viewPanel;
     if (!subsystems.length && !(robot && view === "preview3d")) return null;
     if (view === "fsm") {
-        const [node] = selection;
-        if (selection.size !== 1 || !(node instanceof Node) || node.data.kind !== "state") return null;
-        return { parent: byId("inspectorContent"), joints: statePoses(subsystems, allAssignments(node.data), robot) };
+        const state = selectedEntity()?.entity;
+        if (state?.kind !== "state") return null;
+        return { parent: byId("inspectorContent"), joints: statePoses(subsystems, allAssignments(state), robot) };
     }
     if (view === "hardware") {
         const subsystem = selectedHardware();

@@ -1448,7 +1448,7 @@ def large_substates_table():
 
 
 def scrolling_names():
-    """A long name scrolls in its row, beside the buttons, and only such a name is a stop for Tab."""
+    """A long name scrolls in its row, beside the buttons. Every name is a stop for Tab, because Enter on it selects."""
     long = "SCORE CORAL ON LEVEL FOUR OF THE LEFT SIDE"
     start(project((long, "trigger", 100, 100), ("SEEN", "trigger", 100, 300)))
     rows = page.locator("#triggersList > *")
@@ -1462,7 +1462,7 @@ def scrolling_names():
     for _ in range(5):
         page.keyboard.press("Tab")
         stops.append(page.evaluate("document.activeElement.title"))
-    assert stops == [long, "Rename", "Delete", "Add another copy to the board", "Rename"], stops
+    assert stops == [long, "Rename", "Delete", "Add another copy to the board", "SEEN"], stops
     name = rows.first.locator(".scrolling-name")
     name.focus()
     page.keyboard.press("ArrowRight")
