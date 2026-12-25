@@ -8,7 +8,7 @@ import { readStoredModel, writeStoredModel } from "../preview/model-storage.js";
 import { selection } from "../graph/selection.js";
 import { Node } from "../graph/node.js";
 import { selectedHardware } from "./hardware-view.js";
-import { showBanner } from "../ui/banner.js";
+import { clearError, showBanner } from "../ui/banner.js";
 import { afterPress } from "../ui/press.js";
 import { element, field, numberInput, select } from "../ui/controls.js";
 import { keyed, on, redraw } from "../ui/redraw.js";
@@ -212,7 +212,7 @@ function loadRobotFiles(files) {
 function removeRobot() {
     queueRobotWork(async () => {
         await setRobot(null, "");
-        if (await writeStoredModel(null)) return;
+        if (await writeStoredModel(null)) return clearError();
         showBanner("The robot model could not be removed from browser storage. It may come back.");
     });
 }

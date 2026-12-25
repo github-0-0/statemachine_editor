@@ -2,6 +2,7 @@
 
 Run from the project root: python3 tests/model_test.py [firefox] [--shots FOLDER]  (needs Playwright)
 """
+import base64
 import functools
 import http.server
 import json
@@ -218,6 +219,18 @@ class Editor:
             }
             return [filled / 10000, edge];
         }""", place)
+
+    def looks_like(self, *pictures):
+        """Whether two screenshots are the same, except that edges can be smoothed a little differently."""
+        return self.page.evaluate("""async (pictures) => {
+            const [one, two] = await Promise.all(pictures.map(async (picture) => {
+                const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob());
+                const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+                context.drawImage(image, 0, 0);
+                return context.getImageData(0, 0, image.width, image.height).data;
+            }));
+            return one.length === two.length && one.every((value, i) => Math.abs(value - two[i]) <= 8);
+        }""", [base64.b64encode(picture).decode() for picture in pictures])
 
     def in_view(self, joint):
         """Whether all of a joint's part is inside the 3D view."""
@@ -835,6 +848,7 @@ with sync_playwright() as playwright:
         lost.tab("preview3d")
         lost.values()
         lost.page.wait_for_timeout(1200)
+        lost.page.evaluate("async () => (await import('./src/ui/banner.js')).hideBanner()")  # it lies over the picture
         view = lost.page.locator("#preview3dView canvas")
         before = view.screenshot()
         lost.page.evaluate("""() => new Promise((done) => {
@@ -844,7 +858,7 @@ with sync_playwright() as playwright:
             canvas.addEventListener('webglcontextrestored', () => done(), { once: true });
             context.loseContext();
         })""")
-        until(lambda: view.screenshot() == before, "the picture did not come back")
+        until(lambda: lost.looks_like(view.screenshot(), before), "the picture did not come back")
 
     check("restored context", restored_context)
 

@@ -7,18 +7,19 @@
 | `src/main.js` | Startup and event wiring |
 | `src/core/store.js` | Entities by ID, the source of truth |
 | `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities or unfit sensors |
+| `src/core/problems.js` | The one list of problems, and where to fix each |
 | `src/core/project.js` | Board to JSON and back |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/saved-projects.js` | Projects saved in this browser, and backups of unreadable ones |
-| `src/graph/` | Nodes, arrows, NOT blocks, dragging, selection, viewport |
+| `src/graph/` | Nodes, arrows, connecting, NOT blocks, free places for new nodes, dragging, selection, viewport |
 | `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
 | `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.js` | Reads a `.glb` and moves its parts, works without WebGL |
 | `src/preview/model-storage.js` | Keeps the robot model in IndexedDB |
 | `src/preview/scene.js` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
-| `src/views/` | Sidebar lists, inspector, hardware editor, saves, preview placement |
+| `src/views/` | Sidebar lists, inspector, table of substates, hardware editor, problems, saves, preview placement |
 | `src/ui/redraw.js` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.js` | Holds drawing back while the mouse button is down |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
@@ -32,6 +33,45 @@
 
 Entities are frozen. Change them with `store.update(id, fields)`. A node keeps only an entity ID.
 Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
+
+### Copies of a trigger
+
+Arrows into and out of one node combine freely: any way in can take any way out. So parallel paths that wait for the same trigger each go through their own copy of it.
+`nodesOf(entityId)` lists the places of an entity on the board. Never assume that there is only one.
+
+### Adding nodes
+
+`findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: every other column for states, the ones between for triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, with the other kind's columns last, or else the one that needs the least scrolling. It keeps off the zoom buttons and the problems button with its list. The same board and view always give the same place.
+A node or NOT block made without a position uses it, and is then scrolled into view. Loading, undo and redo always give a position.
+The guide on an empty board is shown by CSS alone (`.board-guide`).
+
+### The view
+
+Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`.
+`fitToScreen()` in `viewport.js` measures what is drawn, so it includes NOT tabs, lanes and waypoints. It ends the slide of a side panel first, because it needs the final width.
+
+### Problems and messages
+
+`findProblems()` in `problems.js` is the only list of problems. Each one names the entity to open and the `path` to its field: the `data-key` of the field in the inspector or hardware editor. So a field that can have a problem needs a key.
+`problems-view.js` draws the list over the board and on the Hardware tab, and goes to a problem. This selects and scrolls, but changes no project data.
+When copies of one trigger are selected together, the inspector shows the settings they share.
+
+An error stays until it is closed, replaced, or `clearError()` is called because the next try worked. So call that when something succeeds without a message of its own. An error takes room below the view and covers nothing. A success lies over the view for 3.5 seconds.
+An Escape that does something else calls `preventDefault()` or stops there, so that it does not also close an error.
+
+### Connecting nodes
+
+`connect.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.
+
+- The first click of a double-click can finish an arrow. `takeBackClicks()` removes it and calls `changed({ replaces: arrow })`. The new snapshot then takes the place of the one from `changed({ edit: arrow })`, so the double-click is one undo step. After any other edit in between, it is a normal undo step.
+- Double-clicks on a node count only if both presses were plain clicks (`isDoubleClick()`). The browser also reports them after a drag.
+- When A→B and B→A both exist, each arrow knows the other as `reverse`, and one of them is drawn around both nodes (`getLane()`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
+
+### Assigning substates
+
+`assignments-view.js` draws the Substates tab, and also the assignments in the inspector, so both edit in the same way.
+The table can be large, so it is drawn only while its tab is open, and when the tab is opened.
+`copiedAssignments()` in `references.js` leaves out broken links, and gives no change if both states already do the same. Otherwise another order of the same assignments would be an undo step.
 
 ### Redrawing
 
@@ -73,12 +113,15 @@ Raise `VERSION` in `validate.js` when old files need converting.
 A project is validated in full before the board is replaced. Links to deleted entities, and to sensors that do not fit the trigger, are kept and shown as warnings.
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.
 Files with more than 100 nested levels are refused, because copying them would overflow the stack.
+Each kind has its own set of names, so a state and a trigger can both be SCORE. Anything that names an item outside its own list or node also says its kind.
+Several `nodes` can have the same `itemId` if it is a trigger. Each is a copy with its own position, arrows and `notSide`, and shares everything else. A state has at most one node.
+Older copies of the editor refuse files with such names or copies. `VERSION` is the same, because nothing needs converting.
 Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).
 
 ### Decisions and requests
 
 A decision is a choice between options, such as TARGET LEVEL with L3 and L4. A request is a one-time signal, such as CONFIRM SCORE.
-Neither has a board node, and each kind has its own set of names. Triggers use them through the templates `decision_is` (`decisionId`, `optionId`) and `requested` (`requestId`), so several triggers can share one.
+Neither has a board node. Triggers use them through the templates `decision_is` (`decisionId`, `optionId`) and `requested` (`requestId`), so several triggers can share one.
 The editor only stores and documents them. The robot code follows these rules:
 
 - A decision keeps its value until it is set again. It starts at its starting option, or unset.
@@ -97,6 +140,8 @@ One graph then serves both auto and teleop, because it says only which decision 
 
 `localStorage` holds one object under `monophonic_graph_projects`: project name to `{ json, savedAt }`. The oldest entries are only the text.
 
+- Every way of saving or exporting starts with `finishedProject()` in `saves-view.js`. It stores text still being typed (`storeTyping()`), and returns the name, the JSON, and why that text was refused, if it was. The field keeps the text as typed until it is left.
+- The open project is the one this tab last saved or loaded. The name field in the header can already hold another name for the next save.
 - Other tabs can change it, so read it again before each use. Saving asks if the open project's copy was changed elsewhere.
 - A damaged entry is shown as "Unreadable" and kept as it is.
 - If all of it is unreadable, it is copied to `monophonic_graph_projects_backup` (then `_backup_2`, and so on) before the first write.

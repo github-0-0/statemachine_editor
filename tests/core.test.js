@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import * as store from "../src/core/store.js";
 import { parseProject } from "../src/core/validate.js";
 import { createHistory } from "../src/core/history.js";
-import { missingReferences } from "../src/core/references.js";
+import { changed, onGraphChange } from "../src/core/changes.js";
+import { copiedAssignments, missingReferences } from "../src/core/references.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "../src/core/registry.js";
 import { MAX_SPIN, UNIT_BASES, jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.js";
 import { parseRobotModel } from "../src/preview/robot-model.js";
@@ -11,6 +12,7 @@ import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.js";
 import { conflicts, nextPort, strayFollowers } from "../src/core/devices.js";
+import { findProblems } from "../src/core/problems.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.js";
 
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -20,7 +22,7 @@ test("store rejects invalid mutations", () => {
     store.replaceAll([]);
     store.add("state", { id: "a", name: "IDLE" });
     assert.throws(() => store.add("state", { id: "a", name: "OTHER" }), /Duplicate ID/);
-    assert.throws(() => store.add("trigger", { name: "IDLE" }), /Name taken/);
+    assert.throws(() => store.add("state", { name: "IDLE" }), /Name taken/);
     assert.throws(() => store.add("robot", { name: "X" }), /Unknown kind/);
     assert.throws(() => store.update("missing", {}), /No entity/);
     assert.throws(() => { store.get("a").name = "HACKED"; }, TypeError);
@@ -45,6 +47,20 @@ test("links to deleted hardware are kept and reported", () => {
     assert.deepEqual(missing("st"), ["a deleted subsystem"]);
     assert.deepEqual(missing("t"), ["a deleted sensor"]);
     assert.equal(store.get("t").params.sensorId, "s");
+});
+
+test("copying assignments leaves out broken links", () => {
+    store.replaceAll([
+        { id: "arm", kind: "subsystem", name: "ARM", port: 0, substates: [{ id: "up", name: "UP" }] },
+        { id: "lift", kind: "subsystem", name: "LIFT", port: 1, substates: [{ id: "high", name: "HIGH" }] },
+    ]);
+    const copy = (old, assignments) => copiedAssignments({ assignments: old }, { assignments }, store.get);
+    const both = { arm: "up", lift: "high" };
+    assert.deepEqual(copy({ arm: "gone", gone: "x" }, both), { assignments: both }, "all it had is replaced");
+    assert.deepEqual(copy(undefined, { arm: "gone", gone: "x", lift: "high" }), { assignments: { lift: "high" } });
+    assert.deepEqual(copy({ arm: "up" }, undefined), { assignments: {} });
+    assert.deepEqual(copy({ lift: "high", arm: "up" }, both), {}, "the order does not matter");
+    assert.deepEqual(copy(undefined, { gone: "x" }), {});
 });
 
 test("links to deleted decisions, options and requests are kept and reported", () => {
@@ -82,15 +98,16 @@ test("links to deleted decisions, options and requests are kept and reported", (
     assert.deepEqual(store.get("good").params, { decisionId: "level", optionId: "l4" });
 });
 
-test("decisions and requests each have their own names", () => {
+test("each kind has its own names", () => {
     store.replaceAll([]);
-    for (const kind of ["state", "subsystem", "sensor", "decision", "request"]) store.add(kind, { id: kind, name: "SCORE" });
-    for (const kind of ["decision", "request"]) {
+    for (const kind of store.KINDS) store.add(kind, { id: kind, name: "SCORE" });
+    for (const kind of store.KINDS) {
         assert.ok(store.isNameTaken(kind, "SCORE"));
         assert.ok(!store.isNameTaken(kind, "SCORE", kind));
         assert.throws(() => store.add(kind, { name: "SCORE" }), /Name taken/);
     }
     parseProject(project([{ id: "d", kind: "decision", name: "SCORE" }, { id: "r", kind: "request", name: "SCORE" }]));
+    parseProject(project([{ id: "s", kind: "state", name: "SCORE" }, { id: "t", kind: "trigger", name: "SCORE" }]));
 });
 
 test("a request remembers early presses unless told otherwise", () => {
@@ -161,6 +178,8 @@ test("validation accepts a good project and rejects bad ones", () => {
     assert.throws(() => parseProject(project([sensor, sensor])), /duplicate item ID/);
     assert.throws(() => parseProject(project([{ ...sensor, port: -1 }])), /address/);
     assert.throws(() => parseProject(project([state], [node("1"), node("2")])), /two nodes/);
+    const trigger = { id: "a", kind: "trigger", name: "SCORE", source: "custom" };
+    assert.equal(parseProject(project([trigger], [node("1"), node("2")])).nodes.length, 2, "a trigger can have several nodes");
     assert.throws(() => parseProject("not json"));
 });
 
@@ -176,6 +195,65 @@ test("history undoes and redoes, ignoring unchanged commits", () => {
     assert.equal(value, "2");
 });
 
+test("a commit can take the place of the one before it", () => {
+    let value = "1";
+    let state;
+    const history = createHistory({ serialize: () => value, restore: (next) => { value = next; }, onChange: (next) => { state = next; } });
+    const commit = (next, options) => { value = next; history.commit(options); };
+    const undo = () => { history.undo(); return value; };
+    const redo = () => { history.redo(); return value; };
+    const [edit, other] = [{}, {}];
+    commit("2");
+    commit("3", { edit });
+    history.commit(); // nothing changed, so "3" is still the newest
+    commit("4", { replaces: edit });
+    assert.equal(undo(), "2", "the replaced snapshot can be undone to");
+    assert.equal(redo(), "4");
+
+    // Back to what was there before: no step is left, and what could be redone still can.
+    undo();
+    commit("other", { edit });
+    commit("2", { replaces: edit });
+    assert.deepEqual(state, { canUndo: true, canRedo: true });
+    assert.equal(redo(), "4");
+    undo();
+    assert.equal(undo(), "1");
+    assert.equal(state.canUndo, false);
+
+    // The newest snapshot is of something else, so nothing is replaced.
+    commit("5", { replaces: edit });
+    assert.equal(undo(), "1", "there was nothing to replace");
+    commit("6", { edit });
+    commit("7");
+    commit("8", { replaces: edit });
+    assert.equal(undo(), "7", "another edit was replaced");
+    undo();
+    commit("9", { edit: other });
+    commit("10", { replaces: edit });
+    assert.equal(undo(), "9", "an edit with another name was replaced");
+    undo();
+    redo();
+    commit("11", { replaces: other });
+    assert.equal(undo(), "9", "an edit was replaced after undo and redo");
+});
+
+test("the names of edits survive merging", async () => {
+    const calls = [];
+    const arrow = {};
+    onGraphChange((options) => calls.push(options));
+    changed();
+    changed({ replaces: arrow });
+    changed();
+    await null;
+    changed({ edit: arrow });
+    changed();
+    await null;
+    changed();
+    await null;
+    onGraphChange(() => {});
+    assert.deepEqual(calls, [{ replaces: arrow }, { edit: arrow }, {}]);
+});
+
 test("validation checks nested IDs, config values and trigger parameters", () => {
     const motor = { id: "m", kind: "subsystem", name: "ARM", port: 0 };
     const follower = { id: "m", name: "F", port: 1, motorAlignment: "Aligned" };
@@ -187,6 +265,8 @@ test("validation checks nested IDs, config values and trigger parameters", () =>
 
 const follower = (id, port, canBus) => ({ id, name: id.toUpperCase(), port, canBus, motorAlignment: "Aligned" });
 const device = (id, deviceType, port, canBus) => ({ id, kind: "sensor", name: id.toUpperCase(), deviceType, port, canBus });
+
+const textsOf = (problems) => problems.map(({ text }) => text);
 
 test("conflicts cover leaders, followers, CAN sensors and DIO ports", () => {
     store.replaceAll([
@@ -201,16 +281,16 @@ test("conflicts cover leaders, followers, CAN sensors and DIO ports", () => {
         device("free", "DIO_DIGITAL_INPUT", 1),
         device("camera", "VISION", 1),
     ]);
-    assert.deepEqual(conflicts().sort(), [
-        "CAN ID 1 on rio: ARM, LIFT",
-        "CAN ID 2 on rio: CODER, CODER2",
-        "DIO port 2: BEAM, LIMIT",
+    assert.deepEqual(textsOf(conflicts()).sort(), [
+        "Duplicate CAN ID 1 on rio: ARM, LIFT",
+        "Duplicate CAN ID 2 on rio: CODER, CODER2",
+        "Duplicate DIO port 2: BEAM, LIMIT",
     ]);
     store.update("lift", { port: 2 });
-    assert.deepEqual(conflicts().sort(), [
-        "CAN ID 2 on rio: CODER, CODER2",
-        "CAN ID 2 on rio: F, LIFT",
-        "DIO port 2: BEAM, LIMIT",
+    assert.deepEqual(textsOf(conflicts()).sort(), [
+        "Duplicate CAN ID 2 on rio: CODER, CODER2",
+        "Duplicate CAN ID 2 on rio: F, LIFT",
+        "Duplicate DIO port 2: BEAM, LIMIT",
     ]);
 });
 
@@ -218,7 +298,7 @@ test("bus names are compared without spaces, and rio without case", () => {
     const motor = (id, canBus) => ({ id, kind: "subsystem", name: id.toUpperCase(), port: 0, canBus });
     store.replaceAll([motor("a", " RIO "), motor("b", "rio"), motor("c"), motor("d", " "),
         motor("e", "canivore"), motor("f", "canivore "), motor("g", "Canivore"), motor("h", "*")]);
-    assert.deepEqual(conflicts(), ["CAN ID 0 on rio: A, B, C, D", "CAN ID 0 on canivore: E, F"]);
+    assert.deepEqual(textsOf(conflicts()), ["Duplicate CAN ID 0 on rio: A, B, C, D", "Duplicate CAN ID 0 on canivore: E, F"]);
     assert.equal(nextPort("Rio", false), 1);
     assert.equal(nextPort(" canivore", false), 1);
     assert.equal(store.get("a").canBus, " RIO ", "the stored name is kept");
@@ -231,7 +311,7 @@ test("followers on another bus than their leader are reported", () => {
         { id: "bare", kind: "subsystem", name: "BARE", port: 5 },
         { id: "empty", kind: "subsystem", name: "EMPTY", port: 6, followers: null },
     ]);
-    assert.deepEqual(strayFollowers(), [
+    assert.deepEqual(textsOf(strayFollowers()), [
         "G is on canivore, but its leader ARM is on rio",
         "J is on rio, but its leader LIFT is on canivore",
     ]);
@@ -242,10 +322,32 @@ test("followers on another bus than their leader are reported", () => {
         motor("one", "canivore", follower("i", 2, "*")),
         motor("home", undefined, follower("j", 2, "*")),
     ]);
-    assert.deepEqual(strayFollowers(), [
+    assert.deepEqual(textsOf(strayFollowers()), [
         "H is on rio, but its leader ANY is on *",
         "J is on *, but its leader HOME is on rio",
     ]);
+});
+
+test("each problem says which field of which entity to open", () => {
+    store.replaceAll([
+        { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "rio"), follower("g", 3, "canivore")] },
+        { id: "lift", kind: "subsystem", name: "LIFT", port: 2 },
+        device("beam", "DIO_DIGITAL_INPUT", 4), device("limit", "DIO_DIGITAL_INPUT", 4),
+        { id: "score", kind: "state", name: "SCORE", assignments: { arm: "gone", old: "x" } },
+        { id: "seen", kind: "trigger", name: "SCORE", templateId: "beam_break", params: { sensorId: "gone" } },
+        { id: "level", kind: "decision", name: "LEVEL", defaultOptionId: "gone" },
+    ]);
+    assert.deepEqual(findProblems().map(({ text, entityId, path }) => [text, entityId, ...path]), [
+        ["Duplicate CAN ID 2 on rio: F, LIFT", "arm", "f", "port"],
+        ["Duplicate DIO port 4: BEAM, LIMIT", "beam", "port"],
+        ["G is on canivore, but its leader ARM is on rio", "arm", "g", "canBus"],
+        ["state SCORE uses a deleted substate of ARM", "score", "arm"],
+        ["state SCORE uses a deleted subsystem", "score", "old"],
+        ["trigger SCORE uses a deleted sensor", "seen", "sensorId"],
+        ["decision LEVEL uses a deleted starting option", "level", "defaultOptionId"],
+    ]);
+    store.replaceAll([]);
+    assert.deepEqual(findProblems(), []);
 });
 
 test("default names use the first free number", () => {
@@ -861,7 +963,7 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: duplicate item ID", substate({ id: "f" })],
         ["Invalid project: duplicate object ID", (p) => { p.notBlocks[0].id = "node-0"; }],
         ["Invalid project: duplicate name", item(GO, { name: "IDLE" })],
-        ["Invalid project: duplicate name", item(WAIT, { name: "IDLE" })],
+        ["Invalid project: duplicate name", item(WAIT, { name: "CODE" })],
         ["Invalid project: two nodes for one item", (p) => { p.nodes[1].itemId = "idle"; }],
         ["Invalid project: node", (p) => { p.nodes[1].itemId = "arm"; }],
         ["Invalid project: node", (p) => { p.nodes[1].itemId = "missing"; }],

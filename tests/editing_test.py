@@ -48,8 +48,13 @@ def missing_entity():
 
 def unfinished_text():
     """Text still being typed survives a redraw."""
-    # Clicking a second node also connects it, which is another undo step.
-    for name, click, steps in (("the board", click_empty_board, 1), ("another node", lambda: node("IDLE").click(), 2)):
+    def connect_and_finish():
+        """The press on the handle saves the text, and the next click connects."""
+        node("WAIT").locator(".connect-handle").click()
+        node("IDLE").click()
+
+    for name, click, steps in (("the board", click_empty_board, 1), ("another node", lambda: node("IDLE").click(), 1),
+                               ("a handle and another node", connect_and_finish, 2)):
         start(TWO_NODES)
         node("WAIT").click()
         before = snapshot()
@@ -345,7 +350,10 @@ def click_after_typing():
         "undo": (edited, leader, "12", lambda: True, lambda: page.locator("#undoBtn"),
                  lambda: arm()["port"] == 5 and leader().input_value() == "5" and page.is_enabled("#redoBtn"), 1),
         "a board node": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
-                         lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE"), lambda: selected() == ["IDLE"], 2),
+                         lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE"), lambda: selected() == ["IDLE"], 1),
+        "a connect handle": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
+                             lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE").locator(".connect-handle"),
+                             lambda: page.locator("#board .pulse").all_text_contents() == ["IDLE"], 1),
         "a list button on the board tab": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
                                            lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: list_button("BUSY", "Delete"),
                                            lambda: item("BUSY") is None and node("BUSY").count() == 0, 2),
@@ -754,9 +762,9 @@ def refused_values():
     banner('"IDLE" already exists')
     page.click("#closeBannerBtn")
     list_button("BUSY", "Rename").click()
-    page.keyboard.type("wait")
+    page.keyboard.type("idle")
     page.keyboard.press("Enter")
-    banner('"WAIT" already exists')
+    banner('"IDLE" already exists')
     assert snapshot() == before, "a taken name was accepted"
 
 
@@ -846,7 +854,7 @@ def gain_limits():
     ratio = pane("label:has-text('SensorToMechanismRatio') input")
     type_unfinished(ratio, "0")
     page.keyboard.press("Enter")
-    banner("cannot be 0")
+    banner("SensorToMechanismRatio must be a number from -1000 to 1000, but not 0.")
     assert snapshot() == before and ratio.input_value() == "1", "a ratio of 0 was accepted"
     kp = pane("label:text-matches('^kP') input")
     type_unfinished(kp, "1e39")
@@ -1058,7 +1066,7 @@ def old_errors():
     # One click refuses a name and adds a state: the refusal must be seen.
     page.fill("#stateName", "other")
     page.click("#statesList [data-key=item-IDLE] button[title=Rename]")
-    page.keyboard.type("wait")
+    page.keyboard.type("new")
     page.click("#addStateBtn")
     assert item("OTHER") and item("IDLE"), "the state was not added"
     banner("already exists")
@@ -1161,10 +1169,10 @@ def one_confirm_for_two_paths():
         assert offered(param("requestId")) == ["Choose…", "CONFIRM SCORE"], offered(param("requestId"))
         one_step(lambda: param("requestId").select_option(label="CONFIRM SCORE"))
         chain = ("READY", f"WANT {level}", f"CONFIRM {level}", f"SCORE {level}")
-        for first, second in zip(chain, chain[1:]):
-            page.keyboard.press("Escape")
-            node(first).click()
-            node(second).click()
+        node(chain[0]).locator(".connect-handle").click()
+        for name in chain[1:]:
+            one_step(lambda: node(name).click()) if name == chain[-1] else node(name).click()
+        page.keyboard.press("Escape")
 
     def check_all():
         stored = json.loads(snapshot())
@@ -1257,7 +1265,7 @@ def deleted_inputs():
     def warnings(area):
         return page.locator(f"{area} .missing-link").evaluate_all("list => list.map((el) => el.title)")
 
-    problems = lambda: page.text_content("#hwConflictBar")
+    problems = lambda: page.locator("#hwConflictBar button").all_text_contents()
     start(INPUTS)
     tab("hardware")
     open_hardware("LEVEL")
@@ -1265,14 +1273,14 @@ def deleted_inputs():
         one_step(lambda: row(key, "button").click())
     assert shown(starting()) == "⚠ Deleted option" and item("LEVEL")["defaultOptionId"] == "l3", "the starting option was changed"
     assert warnings("#hwInputsList") == ["Uses a deleted starting option"], warnings("#hwInputsList")
-    assert problems() == "AT uses a deleted option of LEVEL · LEVEL uses a deleted starting option", problems()
+    assert problems() == ["trigger AT uses a deleted option of LEVEL", "decision LEVEL uses a deleted starting option"], problems()
     tab("fsm")
     node("AT").click()
     assert (shown(param("decisionId")), shown(param("optionId"))) == ("LEVEL", "⚠ Deleted option"), "the deleted option is not shown"
     tab("hardware")
     for key in ("level", "score"):
         one_step(lambda: page.click(f"[data-key={key}] button[title=Delete]"))
-    assert problems() == "AT uses a deleted decision · ASK uses a deleted request", problems()
+    assert problems() == ["trigger AT uses a deleted decision", "trigger ASK uses a deleted request"], problems()
     assert warnings("#triggersList") == ["Uses a deleted decision", "Uses a deleted request"], warnings("#triggersList")
     tab("fsm")
     assert (shown(param("decisionId")), shown(param("optionId"))) == ("⚠ Deleted decision", "⚠ Deleted option"), "the deleted decision is not shown"
@@ -1327,6 +1335,368 @@ def focus_while_adding_options():
     assert page.evaluate("document.activeElement.ariaLabel") == "Delete OPTION 2", "a delete lost the focus"
 
 
+def enter_adds():
+    """Enter in a name field adds, and the next name can be typed at once."""
+    def on_board():
+        return [node["itemId"] for node in json.loads(snapshot())["nodes"]]
+
+    start()
+    page.click("#stateName")
+    page.keyboard.type("idle")
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")  # held down
+    page.keyboard.up("Enter")
+    assert not page.is_visible("#statusBanner"), "holding Enter adds again"
+    before = snapshot()
+    page.keyboard.type("ready")
+    page.keyboard.press("Enter")
+    assert item("READY") and len(on_board()) == 2, "the second name was not added"
+    after = snapshot()
+    page.click("#undoBtn")
+    assert snapshot() == before, "adding is not one undo step"
+    page.click("#redoBtn")
+    assert snapshot() == after, "redo moved the node"
+    page.click("#stateName")
+    page.keyboard.press("ControlOrMeta+z")
+    assert snapshot() == before, "the shortcut does not undo what Enter added"
+    page.keyboard.press("ControlOrMeta+y")
+    assert snapshot() == after, "the shortcut does not redo it"
+    page.keyboard.type("x")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("ControlOrMeta+z")
+    assert snapshot() == after, "undo in a field with its own history changed the project"
+    type_unfinished(page.locator("#stateName"), "idle")
+    page.keyboard.press("Enter")
+    banner("already exists")
+    assert page.input_value("#stateName") == "idle" and snapshot() == after, "an error lost the typed name"
+
+    page.click(".tpl-creator-summary")
+    page.fill("#customTriggerName", "fast")
+    page.fill("#customTriggerSymbol", "isFast")
+    page.locator("#customTriggerDesc").dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+    assert not item("FAST"), "Enter added while text was being composed"
+    page.press("#customTriggerDesc", "Enter")
+    assert item("FAST")["symbol"] == "isFast", "Enter in the notes does not add the trigger"
+    page.keyboard.type("slow")
+    assert page.input_value("#customTriggerName") == "slow", "the next name cannot be typed"
+
+    tab("hardware")
+    for name, field in (("ARM", "#hwNewSubsystemName"), ("BEAM", "#hwNewSensorName"), ("LEVEL", "#hwNewInputName")):
+        page.fill(field, name)
+        page.press(field, "Enter")
+        assert item(name) and page.input_value(field) == "", f"Enter does not add {name}"
+        assert page.evaluate("'#' + document.activeElement.id") == field, f"adding {name} moved the focus"
+
+
+def state_and_trigger_names():
+    """A state and a trigger can have the same name, however they get it."""
+    start()
+    page.click(".tpl-creator-summary")
+    for name, state_first, field in (("ONE", True, "#triggerTemplateName"), ("TWO", False, "#triggerTemplateName"), ("THREE", False, "#customTriggerName")):
+        for selector in ("#stateName", field) if state_first else (field, "#stateName"):
+            page.fill(selector, name)
+            page.press(selector, "Enter")
+    page.locator("#statesList [data-key] button[title=Rename]").first.click()
+    page.keyboard.type("four")
+    page.keyboard.press("Enter")
+    page.locator("#triggersList [data-key] button[title=Rename]").first.click()
+    page.keyboard.type("four")
+    page.keyboard.press("Enter")
+    kinds = lambda: sorted((entry["name"], entry["kind"]) for entry in json.loads(snapshot())["items"])
+    assert kinds() == [(name, kind) for name in ("FOUR", "THREE", "TWO") for kind in ("state", "trigger")], kinds()
+    page.locator("#board .state", has_text="FOUR").locator(".connect-handle").click()
+    page.locator("#board .trigger", has_text="FOUR").click()
+    page.keyboard.press("Escape")
+    page.evaluate("""async () => { const { graphObjects } = await import('./src/graph/board.js');
+        const { setSelected } = await import('./src/graph/selection.js');
+        setSelected([...graphObjects.values()].find((o) => o.points), true); }""")
+    assert "From state FOUR to trigger FOUR" in page.text_content("#inspectorContent"), page.text_content("#inspectorContent")
+    after = snapshot()
+    save_as("names")
+    page.click(".save-project-card >> text=Load")
+    assert snapshot() == after, "it does not load as it was"
+
+
+def copies():
+    """One trigger can be on the board several times, and the copies share its name and settings."""
+    start(project(*[(f"L{n}", "state", 40 + 240 * (n - 1), 20) for n in (1, 2, 3)],
+                  *[(f"TO L{n}", "state", 40 + 240 * (n - 1), 500) for n in (1, 2, 3)]))
+    for _ in range(3):
+        page.press("#triggerTemplateName", "Enter")
+    names = [entry["name"] for entry in json.loads(snapshot())["items"] if entry["kind"] == "trigger"]
+    assert names == ["CONTROLLER BUTTON", "CONTROLLER BUTTON 2", "CONTROLLER BUTTON 3"], names
+    for name in names[1:]:
+        page.get_by_role("button", name=f"Delete trigger {name}", exact=True).click()
+
+    nodes = lambda: [n for n in json.loads(snapshot())["nodes"] if n["itemId"] == item("CONTROLLER BUTTON")["id"]]
+    add = page.locator("#triggersList .add-to-board")
+    before = snapshot()
+    add.click()
+    assert len(nodes()) == 2, "the button does not add a copy"
+    after = snapshot()
+    page.click("#undoBtn")
+    assert snapshot() == before, "adding a copy is not one undo step"
+    page.click("#redoBtn")
+    assert snapshot() == after, "redo does not add it again"
+    node("CONTROLLER").last.click()
+    page.keyboard.press("ControlOrMeta+d")
+    assert len(nodes()) == 3 and page.locator("#board .node.selected").count() == 1, "the shortcut does not add and select a copy"
+    assert "On the board 3 times" in page.text_content("#inspectorContent"), "the inspector does not mention the copies"
+    page.get_by_role("button", name="Connect trigger CONTROLLER BUTTON, copy 3 of 3", exact=True).wait_for()
+
+    # Each path runs through its own copy.
+    for n in (1, 2, 3):
+        page.locator("#board .node", has=page.locator(f".node-label:text-is('L{n}')")).locator(".connect-handle").click()
+        node("CONTROLLER").nth(n - 1).click()
+        node(f"TO L{n}").click()
+        page.keyboard.press("Escape")
+    assert len(json.loads(snapshot())["arrows"]) == 6, "the paths are not connected"
+
+    before = snapshot()
+    node("CONTROLLER").first.dblclick()
+    assert [n["notSide"] for n in nodes()] == ["left", None, None], "NOT is shared"
+    page.click("#undoBtn")
+    page.locator("#triggersList button[title=Rename]").click()
+    page.keyboard.type("score")
+    page.keyboard.press("Enter")
+    assert page.locator("#board .trigger .node-label").all_text_contents() == ["SCORE"] * 3, "a copy shows another name"
+    page.click("#undoBtn")
+    node("CONTROLLER").first.click(button="right")
+    assert len(nodes()) == 2, "removing a copy removes others"
+    page.click("#undoBtn")
+    page.locator("#triggersList button[title=Delete]").click()
+    assert node("CONTROLLER").count() == 0, "deleting the trigger leaves copies"
+    page.click("#undoBtn")
+    assert snapshot() == before, "deleting the trigger is not one undo step"
+    save_as("copies")
+    page.click(".save-project-card >> text=Load")
+    assert snapshot() == before, "it does not load as it was"
+
+
+def substates_table():
+    """The Substates tab edits, copies and repairs the assignments of every state."""
+    state = lambda name, **assignments: {"id": f"item-{name}", "kind": "state", "name": name, "assignments": assignments}
+    lift = {**SUBSYSTEM, "id": "lift", "name": "LIFT", "port": 2, "substates": [{**SUBSYSTEM["substates"][0], "id": "high", "name": "HIGH"}]}
+    cell = lambda name: page.get_by_label(name, exact=True)
+    assignments = lambda name: item(name).get("assignments", {})
+
+    def is_one_step(action, name, expected):
+        before = snapshot()
+        action()
+        assert assignments(name) == expected, f"{name} has {assignments(name)}, not {expected}"
+        page.click("#undoBtn")
+        assert snapshot() == before, "it is not one undo step"
+        page.click("#redoBtn")
+        assert assignments(name) == expected, "redo does not bring it back"
+
+    start(project(items=[SUBSYSTEM, lift, state("IDLE"), state("SCORE", arm="s1", lift="gone"), state("OLD", gone="x", arm="s2")]))
+    tab("assign")
+    assert page.locator("#assignArea tbody th").count() == 3, "a state that is not on the board is missing"
+    is_one_step(lambda: cell("ARM in IDLE").select_option(label="S3"), "IDLE", {"arm": "s3"})
+    assert cell("LIFT in SCORE").locator("option:checked").text_content() == "⚠ Deleted substate", "a broken link is not shown"
+    copy = cell("Copy to OLD from another state")
+
+    def copy_from(name):
+        copy.click()
+        page.locator("#choiceDialogue").get_by_role("button", name=name, exact=True).click()
+        page.wait_for_selector("#choiceDialogue", state="hidden")
+
+    before = snapshot()
+    copy.press("Enter")
+    page.wait_for_selector("#choiceDialogue")
+    assert page.locator("#choiceList button").all_text_contents() == ["IDLE", "SCORE"], "it does not offer the other states"
+    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("Escape")
+    assert snapshot() == before and not page.is_visible("#choiceDialogue"), "Escape does not cancel"
+    assert copy.evaluate("el => el === document.activeElement"), "closing the dialog loses the focus"
+    assert page.evaluate("localStorage.getItem('monophonic_graph_projects')") is None, "Ctrl+S works behind the dialog"
+    is_one_step(lambda: copy_from("SCORE"), "OLD", {"arm": "s1"})
+    assert cell("ARM in OLD").input_value() == "s1", "the row does not show the copy"
+    before = snapshot()
+    copy_from("SCORE")
+    assert snapshot() == before, "copying the same again changes the order"
+    page.click("#undoBtn")
+    assert assignments("OLD") == {"gone": "x", "arm": "s2"}, "copying the same again is an undo step"
+    is_one_step(cell("Remove the deleted subsystem from OLD").click, "OLD", {"arm": "s2"})
+    tab("fsm")
+    page.click("#statesList [data-key=item-IDLE] .add-to-board")
+    node("IDLE").click()
+    page.locator("#inspectorContent select").first.select_option(label="S4")
+    tab("assign")
+    assert cell("ARM in IDLE").input_value() == "s4", "the table and the inspector differ"
+
+    start()
+    tab("assign")
+    hints = lambda: page.inner_text("#assignArea")
+    assert "Add a state" in hints() and "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
+
+
+def large_substates_table():
+    """In a table larger than the screen, an edit keeps scroll position and focus, and the names stay in view."""
+    start(project(items=[*({**SUBSYSTEM, "id": f"sub{n}", "name": f"SUB{n}", "port": n,
+                             "substates": [{**SUBSYSTEM["substates"][0], "id": f"high{n}"}]} for n in range(12)),
+                         *({"id": f"state{n}", "kind": "state", "name": f"STATE{n}"} for n in range(30))]))
+    tab("assign")
+    choice = page.get_by_label("SUB8 in STATE25", exact=True)
+    choice.focus()
+    scrolled = lambda: page.locator("#assignArea").evaluate("el => [el.scrollLeft, el.scrollTop]")
+    before = scrolled()
+    assert min(before) > 0, f"the table is not scrolled: {before}"
+    page.keyboard.press("s")  # chooses the first substate
+    wait_until(lambda: item("STATE25").get("assignments") == {"sub8": "high8"}, "the keyboard does not choose a substate")
+    assert scrolled() == before, "an edit scrolls the table"
+    assert page.evaluate("document.activeElement.ariaLabel") == "SUB8 in STATE25", "an edit moves the focus"
+    corner, title, name = (page.locator(f"#assignArea {cell}").bounding_box() for cell in
+                           ("thead th >> nth=0", "thead th:text-is('SUB8')", "tbody th:has-text('STATE25')"))
+    assert title["y"] == corner["y"] and name["x"] == corner["x"], "the names scroll out of view"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the page scrolls sideways"
+
+
+def scrolling_names():
+    """A long name scrolls in its row, beside the buttons, and only such a name is a stop for Tab."""
+    long = "SCORE CORAL ON LEVEL FOUR OF THE LEFT SIDE"
+    start(project((long, "trigger", 100, 100), ("SEEN", "trigger", 100, 300)))
+    rows = page.locator("#triggersList > *")
+    for row in rows.all():
+        name = row.locator(".scrolling-name").bounding_box()
+        for button in row.locator("button").all():
+            box = button.bounding_box()
+            assert box["x"] >= name["x"] + name["width"] and box["y"] < name["y"] + name["height"], "a button is not beside the name"
+    page.focus("#spawnNotBtn")
+    stops = []
+    for _ in range(5):
+        page.keyboard.press("Tab")
+        stops.append(page.evaluate("document.activeElement.title"))
+    assert stops == [long, "Rename", "Delete", "Add another copy to the board", "Rename"], stops
+    name = rows.first.locator(".scrolling-name")
+    name.focus()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("document.activeElement.scrollLeft > 0")
+
+
+def guide():
+    """An empty board says how to start, also after an undo or a load."""
+    shown = lambda: page.is_visible("#boardGuide")
+    start()
+    assert shown(), "an empty board shows no guide"
+    add_state("idle")
+    assert not shown(), "the guide covers a node"
+    page.click("#undoBtn")
+    assert shown(), "undo does not bring the guide back"
+    page.click("#spawnNotBtn")
+    assert not shown(), "the guide covers a NOT block"
+    start(TWO_NODES)
+    assert not shown(), "the guide covers a loaded project"
+
+
+def hide_sides():
+    """H hides both side panels, or shows them again, unless it is typed."""
+    def width():
+        page.wait_for_function("() => [...document.querySelectorAll('.side')].every((side) => !side.getAnimations().length)")
+        return page.locator(".workspace").bounding_box()["width"]
+
+    start(TWO_NODES)
+    page.set_viewport_size({"width": 1366, "height": 768})
+    assert width() >= 846, f"the board has {width()} px with both panels"
+    before = snapshot()
+    page.focus("#statesList button")
+    page.keyboard.press("h")
+    assert width() >= 1290, f"the board has {width()} px without the panels"
+    assert page.evaluate("document.activeElement.id") == "toggleLeftSide", "hiding the panel lost focus"
+    page.reload()
+    page.wait_for_selector("#inspectorContent p", state="attached")
+    assert width() >= 1290, "the panels came back after a reload"
+    page.keyboard.press("h")
+    assert width() < 900, "H does not show the panels"
+    page.click("#toggleRightSide")
+    page.keyboard.press("h")
+    assert width() >= 1290, "H does not hide the other panel"
+
+    page.keyboard.press("h")
+    choose_file("start.mono.json", before)
+    page.wait_for_selector("#statusBanner.visible:has-text('Loaded')")
+    page.click("#stateName")
+    page.keyboard.type("hf")
+    assert page.input_value("#stateName") == "hf" and width() < 900, "H in a field is not only typed"
+    page.focus("#statesList button")
+    page.keyboard.press("Control+h")
+    tab("saves")
+    page.keyboard.press("h")
+    tab("fsm")
+    assert width() < 900, "H works with Ctrl or on another tab"
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "H changed the project"
+
+
+def go_to_problems():
+    """A click on a problem opens the field that has it, and changes nothing."""
+    trigger = lambda key, name, sensor_id: {"id": key, "kind": "trigger", "name": name, "source": "template", "templateId": "beam_break",
+                                            "params": {"sensorId": sensor_id, "inverted": False}}
+    robot = json.loads(project(("IDLE", "state", 100, 100), ("SCORE", "state", 2600, 3000), items=[
+        {**SUBSYSTEM, "followers": [{"id": "f", "name": "F1", "port": 1, "canBus": "canivore", "motorAlignment": "Aligned"}]},
+        {"id": "level", "kind": "decision", "name": "LEVEL", "options": [], "defaultOptionId": "gone"},
+        trigger("seen", "SCORE", "gone"), trigger("spare", "SPARE", "gone")]))
+    robot["items"][1]["assignments"] = {"arm": "s1", "old": "x"}
+    robot["nodes"] += [{"id": f"copy-{x}", "itemId": "seen", "position": [x, 1500], "notSide": None} for x in (100, 2000)]
+    start(json.dumps(robot))
+    before = snapshot()
+    opener = page.get_by_role("button", name="⚠ 5 problems")
+    focused = lambda: page.evaluate("document.activeElement.closest('[data-key]:not(button)')?.dataset.key ?? document.activeElement.id")
+    is_open = lambda: opener.get_attribute("aria-expanded") == "true" and page.is_visible("#problemsList")
+    selected = lambda: page.locator("#board .node.selected")
+
+    def go(text, where="#problemsList"):
+        page.locator(f"{where} button", has_text=text).click()
+
+    def all_in_view():
+        view = page.locator("#viewport").bounding_box()
+        boxes = [el.bounding_box() for el in selected().all()]
+        return all(box["x"] >= view["x"] and box["y"] >= view["y"] and box["x"] + box["width"] <= view["x"] + view["width"]
+                   and box["y"] + box["height"] <= view["y"] + view["height"] for box in boxes)
+
+    assert not is_open(), "the list is open at first"
+    page.keyboard.press("h")
+    opener.focus()
+    page.keyboard.press("Enter")
+    page.locator("#problemsList button", has_text="state SCORE uses a deleted subsystem").focus()
+    for _ in range(2):  # held down, so the key repeats
+        page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    assert snapshot() == before, "holding Enter also presses the button it goes to"
+    assert focused() == "old" and selected().count() == 1 and all_in_view(), f"a state out of view: focus on {focused()}"
+    assert is_open(), "a redraw closed the list"
+    go("trigger SCORE")
+    assert focused() == "sensorId" and selected().count() == 2 and all_in_view(), f"a trigger with copies: focus on {focused()}"
+    page.evaluate("document.getElementById('triggers').open = false")
+    go("trigger SPARE")
+    assert focused() == "spare" and page.locator("#triggersList [data-key=spare]").is_visible(), f"a trigger off the board: focus on {focused()}"
+    go("F1 is on canivore")
+    assert focused() == "canBus" and page.is_visible("#hwDetailPane"), f"a follower: focus on {focused()}"
+    go("decision LEVEL", "#hwConflictBar")
+    assert focused() == "defaultOptionId", f"a decision: focus on {focused()}"
+    go("trigger SCORE", "#hwConflictBar")
+    assert focused() == "sensorId" and page.is_visible("#board"), f"from the Hardware tab: focus on {focused()}"
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "going to a problem changed the project"
+    page.locator("#problemsList button").first.focus()
+    page.keyboard.press("Escape")
+    assert not is_open() and focused() == "problemsBtn" and selected().count() == 2, "Escape does not only close the list"
+
+
+def errors_stay():
+    """An error stays until Escape, unless that Escape is for something else, and covers nothing."""
+    start(TWO_NODES)
+    message = lambda: page.is_visible("#statusBanner")
+    add_state("idle")
+    page.wait_for_timeout(4000)  # a success is gone after 3.5 s
+    assert page.get_by_role("alert").inner_text().startswith('"IDLE" already exists'), "the error is gone, or is no alert"
+    for selector in ("#toggleRightSide", "#fitBtn", "#zoomLabel"):
+        page.click(selector, trial=True)
+    node("WAIT").click()
+    page.keyboard.press("Escape")
+    assert message() and not page.locator(".node.selected").count(), "the Escape that deselects closed the error"
+    page.keyboard.press("Escape")
+    assert not message(), "Escape does not close the error"
+
+
 run([
     ("empty project", empty_project),
     ("missing entity", missing_entity),
@@ -1372,4 +1742,14 @@ run([
     ("deleted decisions and requests", deleted_inputs),
     ("four kinds of hardware", four_kinds_of_hardware),
     ("focus while adding options", focus_while_adding_options),
+    ("Enter adds", enter_adds),
+    ("guide on an empty board", guide),
+    ("a state and a trigger with one name", state_and_trigger_names),
+    ("copies of a trigger", copies),
+    ("hide the side panels", hide_sides),
+    ("substates table", substates_table),
+    ("large substates table", large_substates_table),
+    ("scrolling names", scrolling_names),
+    ("go to problems", go_to_problems),
+    ("errors stay", errors_stay),
 ])

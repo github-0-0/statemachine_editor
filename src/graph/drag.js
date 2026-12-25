@@ -12,6 +12,7 @@ const blockMenu = (e) => {
 const allowMenu = () => document.removeEventListener("contextmenu", blockMenu, true);
 document.addEventListener("pointerdown", allowMenu, true);
 
+// onEnd gets whether the press moved, and the event of the release, or null if the browser ended the drag.
 // onClick runs after onEnd when the press did not move. onCancel (Escape) replaces both.
 export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd, onClick, onCancel } = {}) {
     let drag = null; // the press being followed
@@ -60,7 +61,7 @@ export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd
 
     function finish(e, isRelease) {
         const stopped = stop();
-        if (stopped) onEnd?.(stopped.moved);
+        if (stopped) onEnd?.(stopped.moved, isRelease ? e : null);
         if (stopped && isRelease && !stopped.moved) onClick?.(e);
         changed();
     }

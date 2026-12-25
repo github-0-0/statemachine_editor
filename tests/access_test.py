@@ -21,7 +21,8 @@ LINKED = json.loads(project(("IDLE", "state", 100, 100), ("AT L4", "trigger", 10
     {"id": "want", "kind": "trigger", "name": "WANT", "source": "template", "templateId": "decision_is",
      "params": {"decisionId": "level", "optionId": "l3"}},
     {"id": "spare", "kind": "state", "name": "SPARE", "assignments": {"gone": "gone"}}]))
-LINKED["nodes"].append({"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
+# Before the state below it, because Tab reaches the nodes in the order of the project.
+LINKED["nodes"].insert(2, {"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
 LINKED["nodes"][1]["notSide"] = "left"
 LINKED["notBlocks"] = [{"id": "not", "position": [400, 100]}]
 LINKED = json.dumps(LINKED)
@@ -83,7 +84,9 @@ TEXTS = """(root) => {
     }
     return found;
 }"""
-HIDE_TEXT = "*, ::placeholder { -webkit-text-fill-color: transparent !important; } svg text { fill: transparent !important; }"
+# Firefox still draws the underline of transparent text.
+HIDE_TEXT = ("*, ::placeholder { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; }"
+             " svg text { fill: transparent !important; }")
 PIXELS = """const pixelsOf = async (image) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${image}`)).blob());
     const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true });
@@ -135,6 +138,8 @@ def measure(scene, root="body"):
 def readable():
     """Every text has the contrast that WCAG AA asks for: its declared color against what is drawn behind it."""
     unreadable.clear()
+    start_tall(None)
+    measure("an empty board", "#boardGuide")
     start_tall()
     page.fill("#stateName", "typed")
     list_buttons = page.locator("#statesList button")
@@ -152,10 +157,21 @@ def readable():
     click_empty_board()
     node("WANT").click()
     measure("a trigger with a decision", "#rightSide")
+    page.click("#problemsBtn")
+    page.hover("#problemsList button")
+    measure("the problems", "#problems")
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     measure("a collapsed side", "#leftSide")
     measure("a collapsed side", "#rightSide")
+    tab("assign")
+    page.get_by_label("ARM in SCORE").select_option(label="S1")
+    measure("the substates table", "#assignView")
+    page.hover("#assignArea button")
+    measure("the table's button under the pointer", "#assignArea button")
+    page.click("#assignArea td button")
+    measure("a choice", "#choiceDialogue")
+    page.keyboard.press("Escape")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     measure("hardware")
@@ -203,7 +219,8 @@ def readable():
 FOCUSED = """() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
-    const areas = '.nav, #leftSide, .workspace, #rightSide, .hw-sidebar, .hw-column, .saves-shell, .preview-main, .preview-side';
+    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .hw-conflict-bar, .hw-sidebar, .hw-column, .saves-shell, .preview-main, '
+        + '.preview-side, .inline-banner';
     const { left, top, right, bottom } = (el.nextElementSibling?.matches('.slider') ? el.nextElementSibling : el).getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
         area: [...document.querySelectorAll(areas)].indexOf(el.closest(areas)), box: [left, top, right, bottom] };
@@ -262,18 +279,57 @@ def keyboard():
     node("IDLE").click()
     names = walk("fsm")
     assert "theme-toggle" in names and "style-toggle" in names, "Tab does not reach the switches"
+    assert {f"Connect {name}" for name in ("state IDLE", "trigger AT L4", "trigger WANT", "state SCORE")} <= {*names}, "Tab does not reach every handle"
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     assert "expandLeftTab" in walk("collapsed"), "Tab does not reach a collapsed side"
-    for view in ("hardware", "preview3d", "saves"):
+    for view in ("assign", "hardware", "preview3d", "saves"):
         if view == "saves":
             save_as("robot")
+            banner("Project saved")
+            show_message("A message", True, True)  # stays, so that the walk always reaches its button
         tab(view)
         assert len(walk(view)) > 8, f"only a few stops in {view}"
         for key, last in (("level", "⚠ Deleted option"), ("score", "Remember early press")) if view == "hardware" else ():
             page.click(f"[data-key={key}] .hw-item-name")
             assert last in " ".join(walk(key)), f"Tab does not reach '{last}'"
     assert not problems, "; ".join(problems[:6])
+
+
+def connect_by_keyboard():
+    """Enter and Space start an arrow, finish it and go on, without a pointer."""
+    start(project(("IDLE", "state", 100, 100), ("SEEN", "trigger", 100, 300), ("DONE", "state", 100, 500)))
+    kinds = {"IDLE": "state", "SEEN": "trigger", "DONE": "state"}
+    handle = lambda name: page.get_by_role("button", name=f"Connect {kinds[name]} {name}", exact=True)
+    waiting = lambda: page.locator("#board .pulse").all_text_contents()
+    ends = lambda: [(a["startNodeId"], a["endNodeId"]) for a in json.loads(snapshot())["arrows"]]
+    handle("IDLE").focus()
+    before = snapshot()
+    page.keyboard.press("Enter")
+    assert waiting() == ["IDLE"] and handle("IDLE").get_attribute("aria-pressed") == "true", "Enter does not start an arrow"
+    assert not page.locator("#waitingEdge").get_attribute("d"), "a line runs to a pointer that was not used"
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    assert ends() == [("node-1", "node-2")] and waiting() == ["SEEN"], f"Enter does not finish it: {ends()}, {waiting()}"
+    page.keyboard.press("Tab")
+    page.keyboard.press("Space")
+    assert ends() == [("node-1", "node-2"), ("node-2", "node-3")] and waiting() == ["DONE"], f"Space does not finish it: {ends()}, {waiting()}"
+    page.keyboard.press("Space")
+    assert not waiting() and handle("DONE").get_attribute("aria-pressed") is None, "the node it waits at does not end it"
+    page.keyboard.press("Enter")
+    page.keyboard.press("Escape")
+    assert not waiting() and len(ends()) == 2, "Escape does not end it"
+    for key in ("Enter", "Space"):
+        for expected in (["DONE"], []):
+            for _ in range(4):  # held down, so the key repeats
+                page.keyboard.down(key)
+            page.keyboard.up(key)
+            assert waiting() == expected, f"holding {key} gives {waiting()}, not {expected}"
+    for left in (1, 0):
+        page.keyboard.press("ControlOrMeta+z")
+        assert len(ends()) == left, "each arrow is not one undo step"
+        assert page.evaluate("document.activeElement.ariaLabel") == "Connect state DONE", "undo moved the focus"
+    assert snapshot() == before, "something is left after undo"
 
 
 def switches():
@@ -312,16 +368,19 @@ def names_of_controls():
 
     start_tall()
     node("IDLE").click()
-    check("Rename IDLE", "Delete IDLE", "Rename AT L4", "Add SPARE to board", "Add state", "Add template trigger", "Add NOT block",
+    check("Connect state IDLE", "Connect trigger AT L4", "Rename state IDLE", "Delete state IDLE", "Rename trigger AT L4",
+          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "Add preset trigger", "Add NOT block",
           "State name", "Trigger preset", "Trigger name", "Toggle dark mode")
     page.click("#statesList button[title=Rename]")
     check("New name for IDLE", "Save new name", "Cancel renaming")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
-    check("Rename READY", "Delete READY")
+    check("Rename state READY", "Delete state READY", "Connect state READY")
+    tab("assign")
+    check("ARM in READY", "Copy to READY from another state", "Remove the deleted subsystem from SPARE")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
-    check("Rename ARM", "Delete BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
+    check("Rename subsystem ARM", "Delete sensor BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
           "Name of S1", "Template of S1", "Delete S1", "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0",
           "Decision or request", "New decision or request name", "Rename decision LEVEL", "Delete request SCORE")
     page.click("[data-key=level] .hw-item-name")
@@ -333,7 +392,7 @@ def names_of_controls():
     assert page.locator("#preview3dView").get_by_role("img", name="3D preview").count() == 1, "the 3D view has no role"
     save_as("robot")
     save_as("robot two")
-    check("Load robot", "Rename robot two", "Duplicate robot", "Delete robot two", "Active Project")
+    check("Load robot", "Rename robot two", "Duplicate robot", "Delete robot two", "Project name", "NEW PROJECT")
     rename_card("robot", "arm")
     check("Load arm", "Delete arm")
     tab("fsm")
@@ -344,7 +403,7 @@ def names_of_controls():
 def headings():
     """Every section has a heading, and the page title shows the project and unsaved changes."""
     start()
-    for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("saves", {"Saved in This Browser"}),
+    for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("assign", {"Substate of each subsystem in each state"}), ("saves", {"Saved in This Browser"}),
                            ("hardware", {"SUBSYSTEMS (TalonFxSubsystem)", "SENSORS (NON-SUBSYSTEM)", "Driver & Auto Inputs"}), ("preview3d", {"Robot model"})):
         tab(view)
         found = {text.strip().lower() for text in page.locator("h1:visible, h2:visible").all_text_contents()}
@@ -365,7 +424,7 @@ def headings():
 # --- Layout ---
 
 def message_place():
-    """A message leaves the header free, however narrow the window is."""
+    """A message leaves the header free, however narrow the window is, and a success also the zoom buttons."""
     start()
     for text in ("Short.", "A long message about a file that could not be read. " * 4):
         show_message(text, False, True)
@@ -377,13 +436,18 @@ def message_place():
             for button in page.locator("#nav > :not(#statusBanner) button").all():
                 box = button.bounding_box()
                 assert box["y"] + box["height"] <= message["y"], f"it covers a header button at {width}px"
+        show_message(text, True, True)
+        for width in (600, 1100, 1200, 1201, 1366, 1920):
+            page.set_viewport_size({"width": width, "height": 768})
+            message, zoom = (page.locator(selector).bounding_box() for selector in ("#statusBanner", "#zoomControls"))
+            assert message["x"] + message["width"] < zoom["x"] or message["y"] + message["height"] < zoom["y"], f"it covers the zoom buttons at {width}px"
 
 
 def reduced_motion():
     start(TWO_NODES)
     page.emulate_media(reduced_motion="reduce")
     before = node("IDLE").evaluate("el => getComputedStyle(el).filter")
-    node("IDLE").click()
+    node("IDLE").locator(".connect-handle").click()
     style = node("IDLE").evaluate("el => { const { animationName, filter } = getComputedStyle(el); return [animationName, filter]; }")
     assert style[0] == "none", "a waiting node still pulses"
     assert style[1] != before, "a waiting node does not look different"
@@ -443,6 +507,7 @@ def narrow_hardware():
 run([
     ("readable text", readable),
     ("keyboard", keyboard),
+    ("connecting by keyboard", connect_by_keyboard),
     ("switches", switches),
     ("names of controls", names_of_controls),
     ("headings and title", headings),

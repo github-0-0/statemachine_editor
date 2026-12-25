@@ -4,8 +4,8 @@ import { changed } from "../core/changes.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.js";
 import { maxPort, nextPort } from "../core/devices.js";
 import { UNIT_BASES } from "../preview/pose.js";
-import { element, field, textInput, numberInput, select, checkbox, button, named } from "../ui/controls.js";
-import { clearError, showBanner } from "../ui/banner.js";
+import { element, field, textInput, numberInput, select, checkbox, button, ignoreHeldKeys, named } from "../ui/controls.js";
+import { clearError } from "../ui/banner.js";
 import { keyed, on } from "../ui/redraw.js";
 
 const openGroups = new Set(); // stays open across re-renders
@@ -27,13 +27,11 @@ export function selectHardware(id) {
 export function nameInput(entityId, list, { id, name: value }) {
     const input = textInput(value, (text) => {
         const name = text.toUpperCase();
-        if (!name) return false;
+        if (!name) return "A name cannot be empty.";
         if (store.get(entityId)?.[list]?.some((item) => item.id !== id && item.name === name)) {
-            showBanner(`"${name}" already exists.`);
-            return false;
+            return `"${name}" already exists.`;
         }
         store.editItem(entityId, list, id, (item) => ({ ...item, name }));
-        clearError();
     });
     input.classList.add("hw-name-input");
     return named(`Name of ${value}`, input);
@@ -69,8 +67,8 @@ function followerRows(subsystem) {
             named(`Delete ${follower.name}`, button("×", "Delete follower",
                 () => store.editItem(subsystem.id, "followers", follower.id, () => null))),
         ], [
-            field("CAN ID", numberInput(follower.port, { min: 0, max: maxPort(), integer: true }, (port) => edit({ port }))),
-            field("Bus", textInput(follower.canBus, (canBus) => edit({ canBus }))),
+            keyed("port", field("CAN ID", numberInput(follower.port, { min: 0, max: maxPort(), integer: true }, (port) => edit({ port })))),
+            keyed("canBus", field("Bus", textInput(follower.canBus, (canBus) => edit({ canBus })))),
             field("Direction", select([["Aligned", "Aligned"], ["Opposed", "Opposed"]], follower.motorAlignment,
                 (motorAlignment) => edit({ motorAlignment }))),
         ]));
@@ -87,7 +85,7 @@ function followerRows(subsystem) {
         });
         clearError();
     });
-    return [...rows, buttonRow(add)];
+    return [...rows, buttonRow(ignoreHeldKeys(add))];
 }
 
 function configGroups(subsystem) {
@@ -123,7 +121,7 @@ export function motorCard(subsystem) {
     const set = (changes) => store.edit(subsystem.id, () => changes);
     card.append(
         element("h3", `${subsystem.name} motors`),
-        field("Leader CAN ID", numberInput(subsystem.port, { min: 0, max: maxPort(), integer: true }, (port) => set({ port }))),
+        keyed("port", field("Leader CAN ID", numberInput(subsystem.port, { min: 0, max: maxPort(), integer: true }, (port) => set({ port })))),
         field("Leader CAN bus", textInput(subsystem.canBus ?? "rio", (canBus) => set({ canBus }))),
         field("Unit basis", select(UNIT_BASES.map((u) => [u, u]), subsystem.unitBasis ?? "rot",
             (unitBasis) => set({ unitBasis }))),
@@ -157,8 +155,8 @@ export function sensorCard(sensor) {
         card.append(element("p", "Cameras have no settings yet.", "inspector-hint"));
         return card;
     }
-    card.append(field(isDio ? "DIO port" : "CAN ID", numberInput(sensor.port,
-        { min: 0, max: maxPort(sensor.deviceType), integer: true }, (port) => set({ port }))));
+    card.append(keyed("port", field(isDio ? "DIO port" : "CAN ID", numberInput(sensor.port,
+        { min: 0, max: maxPort(sensor.deviceType), integer: true }, (port) => set({ port })))));
     if (isDio) {
         card.append(field("Inverted", checkbox(sensor.inverted, (inverted) => set({ inverted }))));
     } else {
@@ -193,8 +191,8 @@ export function decisionCard(decision) {
         clearError();
     });
     const starting = withLinked([["", "None"], ...options.map(({ id, name }) => [id, name])], decision.defaultOptionId, "option");
-    return inputCard(decision, ...rows, buttonRow(add), field("Starting option", select(starting, decision.defaultOptionId,
-        (id) => store.edit(decision.id, () => ({ defaultOptionId: id || undefined })))));
+    return inputCard(decision, ...rows, buttonRow(ignoreHeldKeys(add)), keyed("defaultOptionId", field("Starting option", select(starting, decision.defaultOptionId,
+        (id) => store.edit(decision.id, () => ({ defaultOptionId: id || undefined }))))));
 }
 
 export function requestCard(request) {

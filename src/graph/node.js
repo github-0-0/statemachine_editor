@@ -3,21 +3,19 @@ import { startInlineRename } from "../ui/inline-rename.js";
 import { renameEntity } from "../views/entity-lists.js";
 import { changed } from "../core/changes.js";
 import { scale, board, graphObjects, registerGraphObject, cloneTemplate, snap } from "./board.js";
-import { SPAWN_JITTER, clamp, getVisibleBoardBox } from "./viewport.js";
+import { findPlace } from "./placement.js";
+import { scrollIntoView } from "./viewport.js";
 import { selection, makeItemDraggable } from "./selection.js";
 import { Arrow, updateArrowsForNodes } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
+import { cancelConnecting, clickNode, isDoubleClick, setupHandle, takeBackClicks, waitingNode } from "./connect.js";
 
 const isRenaming = ({ el }) => Boolean(el.querySelector(".inline-rename-row"));
 
+// The places of an entity on the board: at most one for a state, any number for a trigger.
+export const nodesOf = (entityId) => [...graphObjects.values()].filter((o) => o instanceof Node && o.entityId === entityId);
+
 export class Node {
-    static draftNodeId = null; // the pulsing node, waiting for the other end of an arrow
-
-    static cancelDraft() {
-        graphObjects.get(Node.draftNodeId)?.el.classList.remove("pulse");
-        Node.draftNodeId = null;
-    }
-
     // With a position, the caller must measure the node, together with any others it adds.
     constructor(data, position = null, id = null) {
         this.entityId = data.id;
@@ -53,11 +51,8 @@ export class Node {
         this.notSide = side || null;
         if (!this.notSide) return;
 
+        // The node handles a double-click on its tab, which toggles NOT like one on the node itself.
         const tab = NotBlock.createTab(this.notSide);
-        tab.addEventListener("dblclick", (e) => {
-            e.stopPropagation();
-            this.setNot(null);
-        });
         tab.addEventListener("contextmenu", (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -120,16 +115,31 @@ export class Node {
         updateArrowsForNodes(new Set(nodes.map(({ id }) => id)));
     }
 
+    // Copies of a trigger get a number, which changes when one is added or removed.
+    static nameHandles() {
+        const copies = new Map();
+        for (const object of graphObjects.values()) {
+            if (object instanceof Node) copies.set(object.data, [...(copies.get(object.data) ?? []), object]);
+        }
+        for (const [{ kind, name }, nodes] of copies) {
+            nodes.forEach(({ handle }, index) => {
+                const number = nodes.length > 1 ? `, copy ${index + 1} of ${nodes.length}` : "";
+                handle.setAttribute("aria-label", `Connect ${kind} ${name}${number}`);
+            });
+        }
+    }
+
     // The node's box on the board, from its remembered size, so arrows can be drawn without a layout.
     get box() {
         const [width, height] = this.size;
         return { left: parseFloat(this.el.style.left), top: parseFloat(this.el.style.top), width, height };
     }
 
-    // Appears in the part of the board that is currently scrolled into view
+    // Appears in a free place, in the part of the board that is in view if there is one
     spawn() {
         this.refreshLabel();
-        this.moveToBoardPos(...Node.spawnPosition(...this.size));
+        this.moveToBoardPos(...findPlace(this.data.type, this.size, this.el));
+        scrollIntoView(this.el);
     }
 
     moveToBoardPos(targetLeft, targetTop) {
@@ -137,17 +147,6 @@ export class Node {
 
         this.el.style.left = `${x}px`;
         this.el.style.top = `${y}px`;
-    }
-
-    static canConnect(sourceNode, targetNode) {
-        if (sourceNode.id === targetNode.id) return false;
-        const srcType = sourceNode.data.type;
-        const dstType = targetNode.data.type;
-
-        if (srcType === "state" && dstType === "state") return false;
-        return ![...graphObjects.values()].some((object) =>
-            object instanceof Arrow &&
-            object.startNodeId === sourceNode.id && object.endNodeId === targetNode.id);
     }
 
     createElement(className) {
@@ -159,23 +158,15 @@ export class Node {
 
         board.appendChild(this.el);
 
-        // Without a modifier, a click starts or finishes an edge
-        makeItemDraggable(this, () => {
-            const source = graphObjects.get(Node.draftNodeId);
-            Node.cancelDraft();
-            if (!source) {
-                Node.draftNodeId = this.id;
-                this.el.classList.add("pulse");
-            } else if (Node.canConnect(source, this)) {
-                const arrow = new Arrow(source.id, [], this.id);
-                changed();
-                arrow.drawArrow();
-            }
-        });
+        this.handle = this.el.querySelector(".connect-handle");
+        setupHandle(this);
+        makeItemDraggable(this, (e) => clickNode(this, e));
 
         // Double-click a Trigger node on the board to toggle its NOT tab
         this.el.addEventListener("dblclick", (e) => {
             e.stopPropagation();
+            if (!isDoubleClick(this)) return;
+            takeBackClicks();
             if (this.data.type === "trigger") {
                 this.setNot(this.isInverted ? null : "left");
             } else {
@@ -191,7 +182,7 @@ export class Node {
 
     remove() {
         changed();
-        if (Node.draftNodeId === this.id) Node.cancelDraft();
+        if (waitingNode() === this) cancelConnecting();
         selection.delete(this);
 
         for (const object of [...graphObjects.values()]) {
@@ -206,23 +197,6 @@ export class Node {
         this.el.remove();
         graphObjects.delete(this.id);
 
-    }
-
-    // Near the center of whatever part of the board is scrolled into view, with a
-    // little jitter so several spawns in a row do not sit exactly on top of each other.
-    static spawnPosition(width = 0, height = 0) {
-        const view = getVisibleBoardBox();
-        const jitter = () => (Math.random() * 2 - 1) * SPAWN_JITTER;
-
-        const minX = view.left + scale;
-        const minY = view.top + scale;
-        const maxX = Math.max(minX, view.left + view.width - width - scale);
-        const maxY = Math.max(minY, view.top + view.height - height - scale);
-
-        return snap([
-            clamp(view.left + (view.width - width) / 2 + jitter(), minX, maxX),
-            clamp(view.top + (view.height - height) / 2 + jitter(), minY, maxY)
-        ]);
     }
 }
 

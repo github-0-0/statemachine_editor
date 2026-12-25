@@ -81,6 +81,159 @@ def leaving_while_typing():
     assert item("WAIT")["params"]["durationSec"] == 7, "staying lost the typed text"
 
 
+def save_shortcut():
+    """Ctrl+S saves from any tab, with the text being typed, and typing goes on where it was."""
+    start(TWO_NODES)
+    page.evaluate("""() => { window.prevented = [];
+        addEventListener("keydown", (event) => { if (event.key === "s" && event.ctrlKey && !event.shiftKey) prevented.push(event.defaultPrevented); }); }""")
+    page.fill("#projectName", "robot")
+    page.press("#projectName", "Enter")
+    banner("Project saved")
+    assert list(projects()) == ["robot"] and not badge(), "Enter in the name field does not save"
+
+    node("WAIT").click()
+    before = snapshot()
+    items = lambda: {entry["name"]: entry for entry in json.loads(projects()["robot"]["json"])["items"]}
+    duration = lambda: items()["WAIT"]["params"]["durationSec"]
+    seconds = page.locator("#inspectorContent input[type=number]")
+    type_unfinished(seconds, "25")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Control+Shift+s")
+    assert duration() == 1, "Ctrl+Shift+S saves"
+    page.keyboard.press("Control+s")
+    assert duration() == 25 and not badge(), f"the text being typed was not saved: {duration()}"
+    page.keyboard.type("7")
+    page.keyboard.press("Control+s")
+    assert duration() == 275, f"the focus or the caret moved: {duration()}"
+    for _ in range(2):
+        page.click("#undoBtn")
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "each typed text is not one undo step"
+    page.click("#redoBtn")
+    type_unfinished(seconds, "2.0")
+    page.keyboard.press("Control+s")
+    page.keyboard.type("5")
+    page.keyboard.press("Control+s")
+    assert duration() == 2.05 and seconds.input_value() == "2.05", f"2.0, saved and followed by 5, became {duration()}"
+    page.keyboard.type("0")
+    page.keyboard.press("Control+s")
+    assert seconds.input_value() == "2.050", "saving changed the typed text"
+    seconds.blur()
+    assert seconds.input_value() == "2.05", "a field that was left does not show what is stored"
+    type_unfinished(seconds, "-3")
+    page.keyboard.press("Control+s")
+    banner("Project saved. Duration (s) must be a number, 0 or more.")
+    assert duration() == 2.05 and seconds.input_value() == "2.05", "the refused number did not go back"
+
+    node("IDLE").dblclick()
+    page.keyboard.type("ready")
+    page.keyboard.press("Control+s")
+    assert set(items()) == {"WAIT", "READY"}, "the new name was not saved"
+    page.fill("#stateName", "next")
+    page.keyboard.press("Control+s")
+    assert page.input_value("#stateName") == "next" and page.evaluate("document.activeElement.id") == "stateName", "the name for a new state is gone"
+    page.click("#addStateBtn")
+    node("READY").dblclick()
+    page.keyboard.type("next")
+    page.keyboard.press("Control+s")
+    banner("Project saved. \"NEXT\" already exists.")
+
+    tab("hardware")
+    page.click("#hwAddSubsystemBtn")
+    assert badge(), "no mark on the other tabs"
+    page.keyboard.press("Control+s")
+    assert not badge() and projects()["robot"]["json"] == snapshot(), "it does not save from another tab"
+    page.click("text=+ Add substate")
+    name = page.locator("#hwDetailPane .hw-name-input").last
+    type_unfinished(name, "grab ")
+    page.keyboard.press("Control+s")
+    page.keyboard.type("it")
+    page.keyboard.press("Control+s")
+    assert name.input_value() == "grab it" and items()["SUBSYSTEM 1"]["substates"][-1]["name"] == "GRAB IT", "typing did not go on after the space"
+    port = page.locator("#hwDetailPane label:has-text('Leader CAN ID') input")
+    type_unfinished(port, "63")
+    page.click("#saveProjectBtn")
+    banner("Project saved. Leader CAN ID must be a whole number from 0 to 62.")
+
+    type_unfinished(port, "99")
+    port.blur()
+    tab("fsm")
+    node("READY").click()
+    page.keyboard.press("Control+s")
+    assert page.inner_text("#statusBannerText") == "Project saved.", "it repeats a refusal from before"
+    add_state("late")
+    kept = stored()
+    box = node("LATE").bounding_box()
+    page.mouse.move(box["x"] + 10, box["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 60, box["y"] + 10, steps=4)
+    page.keyboard.press("Control+s")
+    assert stored() == kept and page.locator("#board .is-dragging").count() == 1, "it saves during a drag"
+    page.mouse.up()
+    store({**projects(), "other": {"json": project(), "savedAt": 1}})
+    kept = stored()
+    page.fill("#projectName", "other")
+    page.keyboard.press("Control+s")
+    assert question() == 'Replace the saved project "other"?', f"no question before replacing a project: {question()}"
+    page.keyboard.press("Control+s")
+    assert question() and stored() == kept, "it saves while a question is open"
+    page.click("#confirmCancelBtn")
+    assert stored() == kept, "cancelling saved"
+    pressed = page.evaluate("prevented")
+    assert len(pressed) == 16 and all(pressed), f"the browser's own save dialog opens: {pressed}"
+
+
+def new_project():
+    start()
+    save_as("Untitled Project")
+    edit("one")
+    tab("hardware")
+    page.click("#hwAddSubsystemBtn")
+    tab("fsm")
+    node("ONE").locator(".connect-handle").click()
+    tab("saves")
+    before, kept = snapshot(), stored()
+    page.click("#newProjectBtn")
+    assert "Discard them and start a new project" in (question() or ""), f"unsaved work was dropped without a question: {question()}"
+    page.click("#confirmCancelBtn")
+    assert snapshot() == before, "cancelling changed the project"
+    page.click("#newProjectBtn")
+    page.click("#confirmOkBtn")
+    wait_until(lambda: not names(), "the project is not empty")
+    assert page.input_value("#projectName") == "Untitled Project 2", page.input_value("#projectName")
+    assert not badge() and page.is_disabled("#undoBtn") and stored() == kept, "a new project is not a fresh start"
+    assert page.locator("#board .node, #statesList > *, #hwSubsystemsList > *").count() == 0, "something is left on screen"
+    assert page.locator(".save-project-card[aria-current]").count() == 0, "a project is still marked as open"
+    page.click("#newProjectBtn")
+    assert question() is None, "asked with nothing to lose"
+    edit("two")
+    page.keyboard.press("Control+s")
+    assert question() is None and set(projects()) == {"Untitled Project", "Untitled Project 2"}, "the new project replaced another one"
+
+
+def open_project_mark():
+    """The card of the project that this tab saved or loaded last says so."""
+    marked = lambda: page.locator(".save-project-card[aria-current=true]:has-text('Open') strong").all_inner_texts()
+    start()
+    save_as("A")
+    save_as("B")
+    assert marked() == ["B"], f"after saving: {marked()}"
+    page.fill("#projectName", "typed")
+    assert marked() == ["B"], f"after typing a name: {marked()}"
+    card("A").locator("text=Load").click()
+    page.click("#confirmOkBtn")
+    banner("Loaded")
+    assert marked() == ["A"], f"after loading: {marked()}"
+    rename_card("A", "C")
+    assert marked() == ["C"], f"after renaming: {marked()}"
+    first = page.current
+    open_tab()
+    tab("saves")
+    assert marked() == [], "a project is marked in a tab that opened none"
+    rename_card("C", "D")
+    open_tab(first)
+    wait_until(lambda: marked() == [], "the mark stays after another tab renamed the project")
+
+
 def leaving_after_export():
     start()
     edit("one")
@@ -608,6 +761,9 @@ def old_config_values():
 run([
     ("leaving the page", leaving_the_page),
     ("leaving while typing", leaving_while_typing),
+    ("save shortcut", save_shortcut),
+    ("new project", new_project),
+    ("open project mark", open_project_mark),
     ("leaving after export", leaving_after_export),
     ("leaving after import", leaving_after_import),
     ("changed elsewhere", changed_elsewhere),

@@ -3,12 +3,22 @@ import { changed } from "../core/changes.js";
 import { scale, svg, SVG_NS, graphObjects, keepOnBoard, registerGraphObject, snap } from "./board.js";
 import { clientToBoard } from "./viewport.js";
 import { makeDraggable } from "./drag.js";
+import { waitingNode } from "./connect.js";
+
+const LANE_GAP = 40; // px between a lane and its nodes, more than a NOT tab sticks out
+const arrowsByEnds = new Map();
+const endsKey = (startNodeId, endNodeId) => JSON.stringify([startNodeId, endNodeId]);
 
 export class Arrow {
+    static between(startNodeId, endNodeId) {
+        return arrowsByEnds.get(endsKey(startNodeId, endNodeId)) ?? null;
+    }
+
     constructor(startNodeId, waypoints = [], endNodeId, id = null) {
         this.id = registerGraphObject(this, "arrow", id);
         this.startNodeId = startNodeId;
         this.endNodeId = endNodeId;
+        this.reverse = Arrow.between(endNodeId, startNodeId); // the arrow the other way
         this.waypoints = [];
         this.dragElements = [];
         this.group = null;
@@ -19,6 +29,8 @@ export class Arrow {
         }
         this.compilePoints();
         this.drawArrow();
+        arrowsByEnds.set(endsKey(startNodeId, endNodeId), this);
+        this.reverse?.setReverse(this);
     }
 
     static getTop({ box }) {
@@ -81,6 +93,31 @@ export class Arrow {
         return this.group;
     }
 
+    setReverse(arrow) {
+        this.reverse = arrow;
+        this.compilePoints();
+        this.drawArrow();
+    }
+
+    // The corners of the route around both nodes that keeps a two-way pair apart. One of the two takes it: the one
+    // from the lower node, or from the right one at the same height. It is only drawn, never saved.
+    getLane() {
+        if (!this.reverse || this.waypoints.length) return [];
+        const start = graphObjects.get(this.startNodeId).box;
+        const end = graphObjects.get(this.endNodeId).box;
+        const isLevel = start.top === end.top;
+        if (isLevel ? start.left <= end.left : start.top < end.top) return [];
+
+        const left = Math.min(start.left, end.left) - LANE_GAP;
+        const right = Math.max(start.left + start.width, end.left + end.width) + LANE_GAP;
+        const isRight = start.left + start.width / 2 >= end.left + end.width / 2;
+        const fits = (side) => keepOnBoard([side, 0])[0] === side;
+        const x = (isRight ? [right, left] : [left, right]).find(fits) ?? 0;
+        const bottom = start.top + start.height + scale;
+        const top = end.top - scale * (isLevel ? 2 : 1); // at the same height, the other arrow comes down here too
+        return [bottom, top].map((y) => keepOnBoard(snap([x, y])));
+    }
+
     getCompiledWaypoints() {
         const startNode = graphObjects.get(this.startNodeId);
         const endNode = graphObjects.get(this.endNodeId);
@@ -89,7 +126,7 @@ export class Arrow {
         const afterInitial = [initial[0], initial[1] + scale];
         const final = snap(Arrow.getTop(endNode));
         const beforeFinal = [final[0], final[1] - scale];
-        return [initial, afterInitial, ...this.waypoints, beforeFinal, final];
+        return [initial, afterInitial, ...this.getLane(), ...this.waypoints, beforeFinal, final];
     }
 
     compilePoints() {
@@ -151,11 +188,12 @@ export class Arrow {
             for (const handle of this.dragElements) svg.appendChild(handle);
             this.hitPath.addEventListener("click", (e) => {
                 if (isAdditiveEvent(e)) return setSelected(this, !selection.has(this));
-                if (!selection.has(this)) {
+                if (!selection.has(this) || waitingNode()) { // this also cancels the waiting arrow
                     deselectAll();
                     setSelected(this, true);
                     return;
                 }
+                for (const corner of this.getLane()) this.addWaypoint(corner); // keeps the route on screen
                 const rawPoint = clientToBoard(e.clientX, e.clientY);
                 const snapped = snap(rawPoint);
                 const insertIndex = this.findInsertIndex(rawPoint);
@@ -234,6 +272,9 @@ export class Arrow {
         }
         this.dragElements = [];
         graphObjects.delete(this.id);
+        arrowsByEnds.delete(endsKey(this.startNodeId, this.endNodeId));
+        this.reverse?.setReverse(null);
+        this.reverse = null;
     }
 
     getDragElement(waypoint) {

@@ -47,6 +47,10 @@ with sync_playwright() as playwright:
     def node(name):
         return page.locator("#board .node", has_text=name)
 
+    def handle(name):
+        """The dot on a node where its arrows start."""
+        return node(name).locator(".connect-handle")
+
     def drag(locator, dx, dy):
         box = locator.bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -94,7 +98,7 @@ with sync_playwright() as playwright:
     step("move trigger", lambda: drag(node("TIMER"), 200, 100))
 
     def connect():
-        node("IDLE").click()
+        handle("IDLE").click()
         node("TIMER").click()
 
     step("connect nodes", connect)
@@ -103,7 +107,7 @@ with sync_playwright() as playwright:
         return node(name).evaluate("el => getComputedStyle(el).animationName === 'color-pulse'")
 
     def pulse():
-        """A selected node pulses while it waits for the other end of an arrow."""
+        """A node pulses while an arrow waits there for its other end."""
         def click_board():
             page.mouse.click(400, 850)
 
@@ -115,11 +119,13 @@ with sync_playwright() as playwright:
             for deselect in (click_board, lambda: page.keyboard.press("Escape"), select_edge):
                 for name in ("IDLE", "TIMER"):
                     click_board()
+                    node(name).click()
+                    assert not pulses(name), f"a click on {name} starts an arrow ({style})"
                     for _ in range(2):  # the second round starts from a deselected node
-                        node(name).click()
-                        assert pulses(name), f"{name} does not pulse when clicked ({style})"
+                        handle(name).click()
+                        assert pulses(name), f"{name} does not pulse when its handle is clicked ({style})"
                         deselect()
-                        assert not pulses(name), f"{name} still pulses after it was deselected"
+                        assert not pulses(name), f"{name} still pulses after the arrow was cancelled"
         click_board()
 
     def click_edge():
@@ -280,7 +286,7 @@ with sync_playwright() as playwright:
             page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
             page.wait_for_timeout(300)  # sections animate open
             heights = page.evaluate("""() => [...document.querySelectorAll(
-                'button:not(.side-collapsed-tab), select, input:not([type=checkbox], [type=file])')]
+                'button:not(.side-collapsed-tab, .connect-handle), select, input:not([type=checkbox], [type=file])')]
                 .filter((el) => el.offsetParent).map((el) => [el.offsetHeight, el.id || el.title || el.textContent])""")
             odd = [entry for entry in heights if entry[0] != 28]
             assert heights and not odd, f"controls in {name} are not 28px high: {odd[:5]}"
@@ -461,7 +467,7 @@ with sync_playwright() as playwright:
         drawn = """() => [...document.querySelectorAll('#board .node, #board .edge')]
             .map((el) => el.getAttribute('d') ?? [el.textContent, el.offsetWidth])"""
         tab("fsm")
-        # Start empty: new nodes appear at a random spot, where something could cover them.
+        # Start empty, so that nothing covers the new nodes.
         page.evaluate("async () => { const { graphObjects } = await import('./src/graph/board.js');"
                       " for (const o of [...graphObjects.values()]) if (graphObjects.has(o.id)) o.remove(); }")
         add_state("a much longer name")
@@ -470,7 +476,7 @@ with sync_playwright() as playwright:
         page.click("#spawnTriggerTemplateBtn")
         drag(node("LONG TRIGGER"), 250, 200)
         page.keyboard.press("Escape")
-        node("MUCH LONGER").click()
+        handle("MUCH LONGER").click()
         node("LONG TRIGGER").click()
         tab("saves")
         page.fill("#projectName", "layout")

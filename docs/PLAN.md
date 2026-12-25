@@ -7,8 +7,9 @@ Merged from the original refactor plan, its amendments and the implementation re
 ## Decisions
 
 - Zero build: native ES modules, no bundler and no TypeScript.
-- **Code generation is out of scope.** No `exportJava()`, Code JSON preview or `export.js`. `.mono.json` project import/export stays.
-- Trigger-to-trigger chaining stays. How chains compile to code is decided when export is designed again.
+- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library's `SmBuilder`. `.mono.json` project import/export stays.
+- Trigger-to-trigger chaining stays. A chain means that all of its triggers must be true.
+- **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
 - The right sidebar is an inspector for the selected state, trigger or edge.
 - TalonFX configuration covers only the subset listed under Phase 2.
 - Per-follower overrides are deferred. Remote sensor selection is out of scope unless the schema grows.
@@ -131,14 +132,18 @@ One graph for auto and teleop: the graph waits for a decision or a request, and 
 
 The aim is ergonomics: fewer clicks, less travel, and nothing changed by accident. The numbers were measured before the work.
 
-- [ ] **1. Connecting nodes:** a click only selects. Arrows start from a small handle and can be chained from node to node. Two-way arrows are drawn apart, which changes how existing drawings look. Double-clicking a trigger while an arrow waits must not create an arrow. Before: 4 clicks per transition, and clicking two nodes just to look at them connected them.
-- [ ] **2. Adding nodes:** Enter adds, new nodes land in free space, and an empty board shows how to start. Before: 40 clicks and 10 drags for a five-state graph.
-- [ ] **3. Saving:** Ctrl+S anywhere, the project name and an unsaved mark in the header, "New project", and the open project marked in the list. Before: 3 clicks and 2 tab changes.
-- [ ] **4. Room to work:** narrower side panels, one key that hides both, and "fit to screen". Before: the board had 731 of 1366 px.
-- [ ] **5. Assigning substates:** one table of states against subsystems, with copying from another state. Before: 55 clicks for 5 states and 5 subsystems.
-- [ ] **6. Finding problems:** warnings on the FSM tab, a click goes to the problem, and errors stay until closed.
+- [x] **1. Connecting nodes:** a click only selects. Arrows start from a small handle and can be chained from node to node. Two-way arrows are drawn apart, which changes how existing drawings look. Double-clicking a trigger while an arrow waits must not create an arrow. Before: 4 clicks per transition, and clicking two nodes just to look at them connected them. After: 3 clicks, or 2 per transition in a longer path, or 2 drags.
+- [x] **2. Adding nodes:** Enter adds, new nodes land in free space, and an empty board shows how to start. Before: 40 clicks and 10 drags for a five-state graph. After: 13 clicks and no drags.
+- [x] **3. Saving:** Ctrl+S anywhere, the project name and an unsaved mark in the header, "New project", and the open project marked in the list. Before: 3 clicks and 2 tab changes. After: no clicks with Ctrl+S, or 1 with the button.
+- [x] **4. Room to work:** narrower side panels, one key that hides both, and "fit to screen". Before: the board had 731 of 1366 px. After: 846 px, or 1290 px with both panels hidden.
+- [x] **5. Assigning substates:** one table of states against subsystems, with copying from another state. Before: 55 clicks for 5 states and 5 subsystems. After: 51 clicks, or 25 if the states are similar.
+- [x] **6. Finding problems:** warnings on the FSM tab, a click goes to the problem, and errors stay until closed.
 
-If time runs short, drop step 6 first, then step 5. Not included: Java export, simulation, automatic layout, touch support.
+If time runs short, drop step 6 first, then step 5. Not included: Java export (Phase 6), simulation, automatic layout, touch support.
+
+Asked for during this work:
+- [x] **State and trigger names:** a state and a trigger can have the same name.
+- [x] **Trigger copies:** presets number themselves, and one trigger can be on the board several times, so that parallel paths (L1, L2, L3, each through SCORE to its own state) share one trigger.
 
 ## Phase 5: versioning
 
@@ -146,6 +151,63 @@ If time runs short, drop step 6 first, then step 5. Not included: Java export, s
 - [x] Files from a newer version are refused with a clear message
 
 The editor was never released before this rewrite, so there are no old saves to convert.
+
+## Phase 6: robot project and code export
+
+Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Written against commit `6147d55`; the library is still changing, so check it again before starting.
+
+The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
+
+- [ ] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
+- [ ] **Save writes both files**, with Ctrl+S or the save button:
+  - the project, as `monophonic/<name>.mono.json` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
+  - one generated Java class that builds a `StateMachine` with `SmBuilder`, in a `generated` package. It is never edited by hand, and says so at the top.
+- [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java file stays.
+- [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the two files instead.
+- [ ] **Starting state:** the editor has none yet, and `setDefault` needs one.
+- [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
+- [ ] **Test:** the generated code of an example project compiles against the library.
+
+How the project maps to the builder:
+
+| Editor | Java |
+|---|---|
+| Subsystem | `TalonFxSubsystem`, with its motor, followers and changed TalonFX settings |
+| Substate from a template | `getControlModeState(mode, value)`. The 14 templates match the 14 `ControlMode` values |
+| Custom substate or trigger | The symbol, which robot code must provide |
+| Subsystem and all its substates | `registerSubsystem(subsystem, Set.of(...))` |
+| State | `Substates.of(...).getSuperstate()`, then `registerSuperstate` |
+| Path from state to state | `registerTransition(from, trigger, to)`, one for each path |
+| Triggers in a row, NOT | `a.and(b)`, `a.negate()` |
+
+To settle, because the editor and the library differ today:
+- **"Unchanged" subsystems:** the library needs a substate for every subsystem in every superstate. Either the library learns to leave one alone, or the export refuses.
+- **Gain slot, FOC and feedforward:** substates have them, `getControlModeState` does not take them.
+- **Linear subsystems:** setpoints in meters, but positions in the library are angles. A drum or sprocket size is needed.
+- **Equal substates:** two substates of a subsystem with the same mode and value are equal records, and `Set.of` refuses them.
+- **Order:** the first true trigger wins, in the order of registration. The editor does not show or set an order.
+- **Triggers with a memory** (timer, debounce, edges): the library reads a trigger only while its state is active, so an old value can be left over from the last visit. They need a reset when the state is entered.
+
+## Phase 7: nested state machines
+
+The library's owner makes a state machine a kind of subsystem, and a superstate a kind of state. A state of the upper machine then chooses a superstate of the lower one, the way it chooses a substate of a motor.
+
+- **Auto:** an auto machine on top steps through the routine and tells the machine below which state to go to. Auto and teleop share the lower machine.
+- **Sub-state machines:** an "armlevator" combines arm and elevator, with its own states and safe paths between them. The machine above sees one subsystem.
+
+In the editor:
+- [ ] A project holds several state machines, each with its own board. Files with one machine still open (`VERSION` goes up, and old files are converted).
+- [ ] A state machine is listed with the subsystems, and its states are offered as its substates, also in the substates table.
+- [ ] Opening a machine from the one above and going back, with the path shown.
+- [ ] Checks: no machine contains itself, and each subsystem belongs to one machine.
+- [ ] The 3D preview shows a chosen state through all levels.
+- [ ] Export writes the lower machines first.
+
+To settle with the library:
+- **Choosing a state of a lower machine:** does it jump there at once, or is it a goal that the machine reaches along its own paths? The second keeps an armlevator from colliding, but then the upper machine needs a trigger for "arrived".
+- **Building order:** a superstate has to know its machine, but the builder creates the machine last.
+- **Running:** `Subsystem` has only `getKey()` and `log()`, so nothing runs a lower machine yet. A `StateMachine` also enters its default state as soon as it is built.
+- **Decisions and requests:** they were made so that one graph serves auto and teleop. Once an auto machine sets the state below, are they still needed for the driver, or do they go? They stay until this is decided.
 
 ## Work order
 
@@ -158,3 +220,5 @@ The editor was never released before this rewrite, so there are no old saves to 
 7. Phase 4
 8. Decisions and requests
 9. Quality of life
+10. Phase 6 (robot project and code export)
+11. Phase 7 (nested state machines)

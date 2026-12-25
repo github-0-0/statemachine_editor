@@ -7,12 +7,13 @@ const boardSizer = document.getElementById('boardSizer');
 const zoomLabel = document.getElementById('zoomLabel');
 const zoomInBtn = document.getElementById('zoomInBtn');
 const zoomOutBtn = document.getElementById('zoomOutBtn');
+const fitBtn = document.getElementById('fitBtn');
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3;
 const ZOOM_LEVELS = [0.25, 0.4, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const WHEEL_ZOOM_SPEED = 0.0015;
-export const SPAWN_JITTER = 60;       // how far (px) a new node may land from the viewport center
+const FIT_MARGIN = 40;                // screen px around the graph
 export const DRAG_THRESHOLD = 3;      // screen px a press must travel before it counts as a drag
 export const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
@@ -52,6 +53,23 @@ export function getVisibleBoardBox() {
     };
 }
 
+// How far the board must scroll to show a box with a small margin, in board space. [0, 0] if it is in view.
+// A box larger than the view is shown from its left or top edge.
+export function getOffsetFromView({ left, top, width, height }) {
+    const view = getVisibleBoardBox();
+    const offset = (start, end, viewStart, viewEnd) =>
+        start < viewStart ? start - viewStart : clamp(end - viewEnd, 0, start - viewStart);
+    return [
+        offset(left, left + width, view.left + scale, view.left + view.width - scale),
+        offset(top, top + height, view.top + scale, view.top + view.height - scale),
+    ];
+}
+
+export function scrollIntoView(el) {
+    const [x, y] = getOffsetFromView(getBoardBox(el));
+    if (x || y) viewport.scrollBy(x * zoom, y * zoom);
+}
+
 function applyZoom() {
     board.style.transform = `scale(${zoom})`;
     board.classList.toggle("is-zoomed-out", zoom <= 0.5);
@@ -78,6 +96,7 @@ function setZoom(next, anchorX = null, anchorY = null) {
     applyZoom();
     viewport.scrollLeft = boardX * zoom - offsetX;
     viewport.scrollTop = boardY * zoom - offsetY;
+    viewport.dispatchEvent(new Event("boardzoom"));
 }
 
 function stepZoom(direction) {
@@ -86,6 +105,48 @@ function stepZoom(direction) {
         ? ZOOM_LEVELS.find(level => level > zoom + epsilon)
         : [...ZOOM_LEVELS].reverse().find(level => level < zoom - epsilon);
     if (next !== undefined) setZoom(next);
+}
+
+// A side or a section in it can still be sliding. This jumps to its final size.
+export function finishSlides() {
+    for (const side of document.querySelectorAll(".side")) {
+        for (const slide of side.getAnimations({ subtree: true })) slide.finish();
+    }
+}
+
+// Puts these in the middle, at this zoom or smaller. If they do not fit at the smallest zoom, shows their top left part.
+function fit(elements, largestZoom) {
+    const boxes = elements.map((el) => el.getBoundingClientRect());
+    const [left, top] = clientToBoard(Math.min(...boxes.map((box) => box.left)), Math.min(...boxes.map((box) => box.top)));
+    const [right, bottom] = clientToBoard(Math.max(...boxes.map((box) => box.right)), Math.max(...boxes.map((box) => box.bottom)));
+
+    // Measured with the scrollbars, which can come and go with the zoom.
+    const fits = (viewSize, size) => (viewSize - 2 * FIT_MARGIN) / size;
+    setZoom(Math.min(largestZoom, fits(viewport.offsetWidth, right - left), fits(viewport.offsetHeight, bottom - top)));
+    const scrollTo = (viewSize, start, end) => {
+        const free = viewSize - (end - start) * zoom;
+        return start * zoom - (free > FIT_MARGIN ? free / 2 : FIT_MARGIN);
+    };
+    viewport.scrollTo(scrollTo(viewport.clientWidth, left, right), scrollTo(viewport.clientHeight, top, bottom));
+}
+
+// Shows everything on the board, at 100% or smaller.
+export function fitToScreen() {
+    finishSlides();
+    const elements = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge")];
+    if (elements.length) fit(elements, 1);
+    else setZoom(1);
+}
+
+// Moves the view only if one of these is out of it, or under something that lies over the board.
+export function showOnBoard(elements) {
+    finishSlides();
+    const isShown = (el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return getOffsetFromView(getBoardBox(el)).every((offset) => offset === 0)
+            && el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    };
+    if (!elements.every(isShown)) fit(elements, zoom);
 }
 
 viewport.addEventListener('wheel', (e) => {
@@ -103,4 +164,5 @@ viewport.addEventListener('wheel', (e) => {
 zoomInBtn.addEventListener('click', () => stepZoom(1));
 zoomOutBtn.addEventListener('click', () => stepZoom(-1));
 zoomLabel.addEventListener('click', () => setZoom(1));
+fitBtn.addEventListener('click', fitToScreen);
 applyZoom();

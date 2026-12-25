@@ -166,10 +166,11 @@ export function parseProject(json) {
     const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? []), ...(e.options ?? [])]);
     check(unique([...items, ...nested].map((e) => e.id)), "duplicate item ID");
     check(unique(all.map((object) => object.id)), "duplicate object ID");
-    check(unique(items.map((e) => `${e.kind === "trigger" ? "state" : e.kind}:${e.name}`)), "duplicate name");
+    check(unique(items.map((e) => `${e.kind}:${e.name}`)), "duplicate name");
 
     const byItemId = new Map(items.map((e) => [e.id, e]));
-    check(unique(nodes.map((n) => n.itemId)), "two nodes for one item");
+    // Only a trigger can be on the board several times.
+    check(unique(nodes.map((n) => n.itemId).filter((id) => byItemId.get(id)?.kind !== "trigger")), "two nodes for one item");
     for (const node of nodes) {
         node.type = byItemId.get(node.itemId)?.kind;
         check(["state", "trigger"].includes(node.type) && isPoint(node.position), "node");

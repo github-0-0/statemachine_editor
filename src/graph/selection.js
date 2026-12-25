@@ -1,7 +1,8 @@
 import { changed } from "../core/changes.js";
 import { board, graphObjects, keepOnBoard, snap } from "./board.js";
-import { IS_MAC, clamp, clientToBoard, getBoardBox } from "./viewport.js";
+import { IS_MAC, clamp, clientToBoard, getBoardBox, viewport } from "./viewport.js";
 import { makeDraggable } from "./drag.js";
+import { cancelConnecting, waitingNode } from "./connect.js";
 import { Arrow } from "./arrow.js";
 import { NotBlock } from "./not-block.js";
 import { Node } from "./node.js";
@@ -38,11 +39,24 @@ function restoreSelection(items) {
     for (const { id } of items) if (graphObjects.has(id)) setSelected(graphObjects.get(id), true);
 }
 
-// Also cancels an arrow waiting for its second node. Clicking another node must not
+// Also cancels an arrow waiting for its next node. Clicking another node must not
 // use this, because that click finishes the arrow.
 export function deselectAll() {
-    Node.cancelDraft();
+    cancelConnecting();
     clearSelection();
+}
+
+// Selects these nodes and nothing else.
+export function selectNodes(nodes) {
+    deselectAll();
+    for (const node of nodes) setSelected(node, true);
+}
+
+// Puts each selected trigger on the board once more, and selects these copies.
+export function copySelectedTriggers() {
+    const triggers = [...selection].filter((item) => item instanceof Node && item.data.kind === "trigger");
+    if (!triggers.length) return;
+    selectNodes(triggers.map(({ data }) => new Node(data)));
 }
 
 /* ---- Group drag ---- */
@@ -163,7 +177,7 @@ export function makeItemDraggable(item, onClick = () => {}) {
             else if (deselectOnRelease) setSelected(item, false);
         },
         onClick(e) {
-            if (!isAdditiveEvent(e)) onClick();
+            if (!isAdditiveEvent(e)) onClick(e);
         },
         onCancel() {
             cancelGroupDrag(drag);
@@ -232,6 +246,8 @@ function initializeMarqueeSelection() {
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape' || isModalOpen()) return;
         if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+        // Then this Escape does not also close a message.
+        if ((selection.size || waitingNode()) && viewport.checkVisibility()) e.preventDefault();
         deselectAll();
     });
 }

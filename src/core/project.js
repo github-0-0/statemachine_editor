@@ -13,8 +13,11 @@ function position(el) {
     return [parseFloat(el.style.left) + dx, parseFloat(el.style.top) + dy];
 }
 
+const emptyGraph = () => ({ format: FORMAT, version: VERSION, items: [], nodes: [], arrows: [], notBlocks: [] });
+export const EMPTY_PROJECT = JSON.stringify(emptyGraph());
+
 export function serializeGraph() {
-    const graph = { format: FORMAT, version: VERSION, items: store.list(), nodes: [], arrows: [], notBlocks: [] };
+    const graph = { ...emptyGraph(), items: store.list() };
     for (const object of graphObjects.values()) {
         const { id } = object;
         if (object instanceof Node) {
@@ -44,6 +47,7 @@ export function restoreGraph(json, { exact = false } = {}) {
     }
 
     const selected = [...selection].map((object) => object.id);
+    const focused = [...graphObjects.values()].find(({ handle }) => handle && handle === document.activeElement);
     for (const object of [...graphObjects.values()]) {
         if (graphObjects.has(object.id)) object.remove();
     }
@@ -57,4 +61,5 @@ export function restoreGraph(json, { exact = false } = {}) {
     for (const id of selected) {
         if (graphObjects.has(id)) setSelected(graphObjects.get(id), true);
     }
+    graphObjects.get(focused?.id)?.handle?.focus({ preventScroll: true });
 }

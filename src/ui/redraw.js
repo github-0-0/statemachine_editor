@@ -22,6 +22,24 @@ export function commitFocusedField(area) {
     if (field?.matches("input, select, textarea, .inline-rename-row *") && area.contains(field) && field.isTyping !== false) field.blur();
 }
 
+// Stores text still being typed, without leaving its field, so that typing can go on. Fields in which text is stored
+// only when it is finished listen to this event: those of controls.js and inline-rename.js.
+export const STORE_TYPING = "storetyping";
+
+export function storeTyping() {
+    document.activeElement?.dispatchEvent(new Event(STORE_TYPING, { bubbles: true }));
+}
+
+// After that, the field keeps the text exactly as typed, although the stored one can be different, such as 2 for "2.0".
+// The next drawing says what was stored (`keptFor` is null until then). Any later value replaces the text.
+function keepsText(field, stored) {
+    if (field.keptFor === undefined) return false;
+    field.keptFor ??= stored;
+    if (field.keptFor === stored) return true;
+    field.keptFor = undefined;
+    return false;
+}
+
 const isSame = (a, b) => a.nodeName === b.nodeName && a.type === b.type && a.dataset?.key === b.dataset?.key;
 
 function update(old, next) {
@@ -39,7 +57,7 @@ function update(old, next) {
     old.handlers = next.handlers;
     const { selectedIndex } = next; // changes when an option moves from `next` to `old`
     if (!("keep" in old.dataset)) updateChildren(old, next);
-    if (old.matches("input") && old.value !== next.value) old.value = next.value;
+    if (old.matches("input") && !keepsText(old, next.value) && old.value !== next.value) old.value = next.value;
     if (old.checked !== next.checked) old.checked = next.checked;
     if (old.matches("select") && old.selectedIndex !== selectedIndex) old.selectedIndex = selectedIndex;
 }

@@ -23,10 +23,17 @@
     </head>
     <body>
         <header class="nav" id="nav">
-            <h1 class="nav-brand" aria-label="Monophonic">M O N O P H O N I C</h1>
+            <h1 class="nav-brand" aria-label="Monophonic">MONOPHONIC</h1>
+
+            <div class="nav-project">
+                <input id="projectName" type="text" autocomplete="off" value="Untitled Project" maxlength="80" placeholder="Project name" aria-label="Project name">
+                <span id="projectDirtyBadge" class="dirty-badge">Unsaved</span>
+                <button type="button" id="saveProjectBtn" title="Save in this browser (Ctrl/Cmd+S)">SAVE</button>
+            </div>
 
             <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
                 <button type="button" class="nav-tab active" data-view-tab="fsm" role="tab" aria-selected="true">FSM Editor</button>
+                <button type="button" class="nav-tab" data-view-tab="assign" role="tab" aria-selected="false">Substates</button>
                 <button type="button" class="nav-tab" data-view-tab="hardware" role="tab" aria-selected="false">Hardware &amp; Subsystems</button>
                 <button type="button" class="nav-tab" data-view-tab="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
                 <button type="button" class="nav-tab" data-view-tab="preview3d" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
@@ -35,11 +42,6 @@
             <div class="nav-actions">
                 <button type="button" id="undoBtn" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
                 <button type="button" id="redoBtn" title="Redo (Ctrl/Cmd+Y or Cmd+Shift+Z)" disabled>&#8631; REDO</button>
-            </div>
-
-            <div id="statusBanner" class="inline-banner" role="status" aria-live="polite">
-                <span id="statusBannerText"></span>
-                <button type="button" class="icon-btn inline-banner-close" id="closeBannerBtn" aria-label="Dismiss message">&times;</button>
             </div>
         </header>
 
@@ -67,17 +69,17 @@
                         <summary class="selection-summary glass">triggers &amp; logic</summary>
                         <div class="selection-body">
                             <div id="triggerTemplateBlock" class="trigger triggers glass form-card-mb no-active">
-                                <div class="leftright">Template Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn" aria-label="Add template trigger">==&gt;</button></div>
-                                <label class="leftright">Preset: <select id="triggerTemplateSelect" class="form-input-65" aria-label="Trigger preset"></select></label>
+                                <div class="leftright">Preset Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn" aria-label="Add preset trigger">==&gt;</button></div>
+                                <div class="leftright form-row-mt"><select id="triggerTemplateSelect" class="form-input-65" aria-label="Trigger preset"></select></div>
                                 <label class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN" aria-label="Trigger name"></label>
                             </div>
 
                             <details class="trigger triggers glass form-card-mb no-active">
                                 <summary class="tpl-creator-summary">+ Custom Code Trigger</summary>
                                 <div class="tpl-creator-body">
-                                    <label class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT FULL SPEED" aria-label="Custom trigger name"></label>
-                                    <label class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atFullSpeed"></label>
-                                    <label class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="Java BooleanSupplier"></label>
+                                    <label class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT SPEED" aria-label="Custom trigger name"></label>
+                                    <label class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atSpeed"></label>
+                                    <label class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="optional"></label>
                                     <div class="tpl-creator-footer">
                                         <button type="button" id="addCustomTriggerBtn">Add Trigger</button>
                                     </div>
@@ -117,7 +119,11 @@
             </div>
 
             <div class="workspace">
-                <div class="container" id="viewport">
+                <div class="problems" id="problems" hidden>
+                    <button type="button" id="problemsBtn" aria-expanded="false" aria-controls="problemsList"></button>
+                    <div id="problemsList" hidden></div>
+                </div>
+                <div class="container" id="viewport" tabindex="-1">
                     <div class="board-sizer" id="boardSizer">
                         <div class="board workspace-board" id="board">
                             <svg id="edges">
@@ -126,14 +132,25 @@
                                         <path d="M0 0L10 5L0 10z"/>
                                     </marker>
                                 </defs>
+                                <path id="waitingEdge"/>
                             </svg>
                         </div>
                     </div>
+                </div>
+                <!-- Shown while the board is empty -->
+                <div class="board-guide" id="boardGuide">
+                    <ol>
+                        <li>Type a state name on the left and press Enter.</li>
+                        <li>Add a trigger the same way.</li>
+                        <li>Drag from the dot under a node to the next node.</li>
+                    </ol>
+                    <p>Or open a project in Saves &amp; Export.</p>
                 </div>
                 <div class="zoom-controls" id="zoomControls">
                     <button type="button" id="zoomOutBtn" title="Zoom out (Ctrl + Scroll)" aria-label="Zoom out">&minus;</button>
                     <button type="button" id="zoomLabel" title="Reset zoom to 100%">100%</button>
                     <button type="button" id="zoomInBtn" title="Zoom in (Ctrl + Scroll)" aria-label="Zoom in">+</button>
+                    <button type="button" id="fitBtn" title="Fit to screen (F)">Fit</button>
                 </div>
             </div>
 
@@ -148,7 +165,13 @@
             </div>
         </main>
 
-        <!-- =================== VIEW 2: HARDWARE & SUBSYSTEMS =================== -->
+        <!-- ======================= VIEW 2: SUBSTATES ======================== -->
+        <section class="view-panel assign-view" data-view-panel="assign" id="assignView">
+            <h2 class="hw-section-title" id="assignTitle">Substate of each subsystem in each state</h2>
+            <div class="assign-area" id="assignArea"></div>
+        </section>
+
+        <!-- =================== VIEW 3: HARDWARE & SUBSYSTEMS =================== -->
         <section class="view-panel hw-view" data-view-panel="hardware" id="hardwareView">
             <div class="hw-conflict-bar" id="hwConflictBar" role="alert"></div>
             <div class="hw-layout">
@@ -190,17 +213,12 @@
             </div>
         </section>
 
-        <!-- ===================== VIEW 3: SAVES & EXPORT ====================== -->
+        <!-- ===================== VIEW 4: SAVES & EXPORT ====================== -->
         <section class="view-panel saves-view" data-view-panel="saves" id="savesView">
             <div class="saves-shell">
                 <div class="saves-toolbar save saves glass">
-                    <div class="saves-title-row">
-                        <label for="projectName">Active Project</label>
-                        <input id="projectName" type="text" autocomplete="off" value="Untitled Project" maxlength="80" placeholder="Project name">
-                        <span id="projectDirtyBadge" class="dirty-badge">Unsaved changes</span>
-                    </div>
                     <div class="project-actions">
-                        <button type="button" id="saveProjectBtn">SAVE PROJECT</button>
+                        <button type="button" id="newProjectBtn">NEW PROJECT</button>
                         <button type="button" id="exportFileBtn">EXPORT .MONO.JSON</button>
                         <button type="button" id="importFileBtn">IMPORT FILE</button>
                         <input id="projectImportFile" type="file" accept=".json,.mono.json,application/json" hidden>
@@ -213,7 +231,7 @@
             </div>
         </section>
 
-        <!-- ======================== VIEW 4: 3D PREVIEW ======================= -->
+        <!-- ======================== VIEW 5: 3D PREVIEW ======================= -->
         <section class="view-panel preview3d-view" data-view-panel="preview3d" id="preview3dView">
             <div class="preview-layout">
                 <div class="preview-main" id="previewMain">
@@ -236,6 +254,13 @@
             </div>
         </section>
 
+        <!-- ======================== MESSAGES ======================== -->
+        <!-- An error takes room below the view, so that it covers nothing -->
+        <div id="statusBanner" class="inline-banner" role="status">
+            <span id="statusBannerText"></span>
+            <button type="button" class="icon-btn inline-banner-close" id="closeBannerBtn" aria-label="Dismiss message">&times;</button>
+        </div>
+
         <!-- ========================= MODALS ========================= -->
         <dialog class="dialogue" id="confirmDialogue" aria-labelledby="confirmTitle">
             <div class="dialogue-panel confirm-panel">
@@ -247,9 +272,18 @@
                 </div>
             </div>
         </dialog>
+        <dialog class="dialogue" id="choiceDialogue" aria-labelledby="choiceTitle">
+            <div class="dialogue-panel confirm-panel choice-panel">
+                <div class="confirm-title" id="choiceTitle"></div>
+                <div class="choice-list" id="choiceList"></div>
+                <div class="confirm-actions">
+                    <button type="button" id="choiceCancelBtn">Cancel</button>
+                </div>
+            </div>
+        </dialog>
 
         <template id="tpl-node">
-            <div class="node board-node-base"><span class="node-label"></span></div>
+            <div class="node board-node-base"><span class="node-label"></span><button type="button" class="connect-handle" title="Drag to another node to connect it. Or click, then click the next nodes one by one."></button></div>
         </template>
 
         <template id="tpl-inline-rename">
