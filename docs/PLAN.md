@@ -215,6 +215,27 @@ Each step works by itself, and is tried by hand before the next one starts.
 
 Not included: saving by itself (Phase 6 changes how saving works), touch support, simulation.
 
+## Look back, then try a framework
+
+After step 6 of "More intuitive", and before Phase 6. First answer the questions with numbers, then port one view as a trial, then decide. No feature is added meanwhile.
+
+- [ ] **Was working without a build step the right choice?** Count what we wrote ourselves that a framework brings along: redrawing without losing focus or typed text, forms, dialogs. Look up which bugs came from it.
+- [ ] **Did the system get too complicated for the coder?** Compare what each task cost: tokens, time, files touched, rounds of review. Find the files that nearly every task changes, and the rules that a coder has to know before an edit.
+- [ ] **Is testing in a virtual browser the right choice?** For each browser check, ask whether it needs a real browser (drawing, focus, drags, Firefox) or only the logic. Count which checks ever caught a bug.
+- [ ] **Trial port of one view** that is mostly forms: the inspector or the Substates table. The same browser tests must pass. Compare lines of code, speed, and the work for a small change afterwards.
+- [ ] **Decide:** port everything, only the panels and tabs, or nothing.
+
+Measured after step 3, as a start:
+
+| | |
+|---|---|
+| Source | 6335 lines of JavaScript, 1638 of CSS. The core and the layout are 1450 of them, and hardly touch the page |
+| Own replacement for a framework | 372 lines in `src/ui` (redrawing, presses, controls, renaming), and its rules are used in 15 files |
+| Tests | 8847 lines, more than the source |
+| Full test run | 8 minutes, with three browsers at once. The logic alone takes 6 seconds |
+
+A framework must keep: the project format, undo as whole snapshots, the shortcuts, the look, and opening the editor without an account or a server of its own.
+
 ## Phase 5: versioning
 
 - [x] Every project has a format name and version (`monophonic-project`, version 5 since decisions are triggers; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
