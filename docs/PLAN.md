@@ -194,17 +194,22 @@ The library's owner makes a state machine a kind of subsystem, and a superstate 
 
 - **Auto:** an auto machine on top steps through the routine and tells the machine below which state to go to. Auto and teleop share the lower machine.
 - **Sub-state machines:** an "armlevator" combines arm and elevator, with its own states and safe paths between them. The machine above sees one subsystem.
+- **Choosing a state of a lower machine sets a goal.** The lower machine never jumps: it goes there along its own paths, so an armlevator does not collide. The upper machine can wait for it with an "arrived" trigger.
+- **The path to a goal is the one with the fewest states.** If two are equally short, the state names decide for now: at the first state where the paths differ, the one that comes first in the alphabet wins.
+- **A state is finished when its chosen subsystems have reached their substates.** The user chooses them for each state. By default, all of them count.
+- **If the goal changes on the way,** the lower machine first finishes the state it is in, then takes the path to the new goal.
 
 In the editor:
 - [ ] A project holds several state machines, each with its own board. Files with one machine still open (`VERSION` goes up, and old files are converted).
 - [ ] A state machine is listed with the subsystems, and its states are offered as its substates, also in the substates table.
 - [ ] Opening a machine from the one above and going back, with the path shown.
-- [ ] Checks: no machine contains itself, and each subsystem belongs to one machine.
+- [ ] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
+- [ ] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
+- [ ] Checks: no machine contains itself, each subsystem belongs to one machine, and every state chosen from above can be reached along the lower machine's paths.
 - [ ] The 3D preview shows a chosen state through all levels.
 - [ ] Export writes the lower machines first.
 
 To settle with the library:
-- **Choosing a state of a lower machine:** does it jump there at once, or is it a goal that the machine reaches along its own paths? The second keeps an armlevator from colliding, but then the upper machine needs a trigger for "arrived".
 - **Building order:** a superstate has to know its machine, but the builder creates the machine last.
 - **Running:** `Subsystem` has only `getKey()` and `log()`, so nothing runs a lower machine yet. A `StateMachine` also enters its default state as soon as it is built.
 - **Decisions and requests:** they were made so that one graph serves auto and teleop. Once an auto machine sets the state below, are they still needed for the driver, or do they go? They stay until this is decided.
