@@ -217,24 +217,39 @@ Not included: saving by itself (Phase 6 changes how saving works), touch support
 
 ## Look back, then try a framework
 
-After step 6 of "More intuitive", and before Phase 6. First answer the questions with numbers, then port one view as a trial, then decide. No feature is added meanwhile.
+Done after step 3 of "More intuitive". Steps 4 to 6 wait until the trial below is decided.
 
-- [ ] **Was working without a build step the right choice?** Count what we wrote ourselves that a framework brings along: redrawing without losing focus or typed text, forms, dialogs. Look up which bugs came from it.
-- [ ] **Did the system get too complicated for the coder?** Compare what each task cost: tokens, time, files touched, rounds of review. Find the files that nearly every task changes, and the rules that a coder has to know before an edit.
-- [ ] **Is testing in a virtual browser the right choice?** For each browser check, ask whether it needs a real browser (drawing, focus, drags, Firefox) or only the logic. Count which checks ever caught a bug.
-- [ ] **Trial port of one view** that is mostly forms: the inspector or the Substates table. The same browser tests must pass. Compare lines of code, speed, and the work for a small change afterwards.
-- [ ] **Decide:** port everything, only the panels and tabs, or nothing.
+### Answers
 
-Measured after step 3, as a start:
+**Was working without a build step the right choice?** Yes at the start, not any more. The code can be bundled as it is, in 0.2 seconds, so nothing about it has to be undone.
 
-| | |
-|---|---|
-| Source | 6335 lines of JavaScript, 1638 of CSS. The core and the layout are 1450 of them, and hardly touch the page |
-| Own replacement for a framework | 372 lines in `src/ui` (redrawing, presses, controls, renaming), and its rules are used in 15 files |
-| Tests | 8847 lines, more than the source |
-| Full test run | 8 minutes, with three browsers at once. The logic alone takes 6 seconds |
+| | Now | Bundled |
+|---|---|---|
+| Files loaded at the start | 55 | 5 |
+| Time to start, on the same computer (Chromium, Firefox) | 0.49 s, 0.56 s | 0.14 s, 0.20 s |
 
-A framework must keep: the project format, undo as whole snapshots, the shortcuts, the look, and opening the editor without an account or a server of its own.
+What it cost was not speed, but code of our own: 372 lines in `src/ui` for redrawing, presses, controls and renaming, with rules that 15 files follow. There are also no types, so a wrong name is only found by running the page.
+
+**Did the system get too complicated for the coder?** In one place. 9 of the 54 modules import each other in a circle: the project file, the menu, the board and the lists. The reason is that the board has no data of its own. The place of a node is read back from the style of its element on the page. So saving, undo and Organize all need a page, and a change to the board often touches many files (21 for the state DEFAULT, 20 for nested state machines). A framework alone does not solve this.
+
+The coders were not the largest cost. Of all tokens, 61% went into the long main chat, 27% into coders and 12% into reviewers. A new chat for each step saves more than any change to the code.
+
+**Is testing in a virtual browser the right choice?** Yes, but not for everything, and not all of it each time.
+- It found what nothing else would, such as a focus ring missing only in Firefox.
+- Firefox takes 58% of the time of a full run. Chromium alone would need about 3 minutes instead of 8.
+- 19 of 114 measured checks take 55% of their time.
+- Much of what is checked is logic, such as undo, copies and free places. It runs in a browser only because the board has no data of its own.
+- Which checks ever caught a real bug cannot be told from the logs: they also hold checks that had to fail first, and runs without a screen for 3D.
+
+### Steps
+
+- [ ] **A. Give the board its own data.** Nodes, arrows, NOT blocks and their places live in plain data like states and triggers. The page only shows them. The circle of imports goes, and checks of logic move from the browser to Node. Needed with or without a framework.
+- [ ] **B. A shorter test run.** While working: Node, and Chromium for what changed. Before a push: everything in Chromium. Firefox and 3D: once at the end of a step. The 19 slow checks are made faster or split.
+- [ ] **C. A build step with types:** Vite and TypeScript, file by file, with no change to what the editor does.
+- [ ] **D. Trial: the Substates table in React.** First the same table with the same tests. Then step 5 of "More intuitive" is built on it, which shows how much work a change is. Nothing is done twice.
+- [ ] **E. Decide** with the numbers of D: port all panels and tabs, or stop there. The board comes last, if at all: React Flow could replace part of its 1866 lines, but NOT blocks, waypoints and two-way arrows are our own.
+
+React, because most people and coding agents know it, and because React Flow exists for the board. The project format, undo as whole snapshots, the shortcuts and the look stay.
 
 ## Phase 5: versioning
 
