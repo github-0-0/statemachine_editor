@@ -144,6 +144,76 @@ Asked for during this work:
 - [x] **State and trigger names:** a state and a trigger can have the same name.
 - [x] **Trigger copies:** presets number themselves, and one trigger can be on the board several times, so that parallel paths (L1, L2, L3, each through SCORE to its own state) share one trigger.
 
+## More intuitive (proposed, not approved yet)
+
+Goal: someone who has never seen the editor can build a working state machine without reading the guide, and nobody who knows it gets slower.
+
+### What is wrong today
+
+Found by using the editor like a newcomer, on an empty project and on the mock robot (11 states), in a window of 1366 x 768.
+
+| # | What happens | Why it matters |
+|---|---|---|
+| 1 | A trigger without a sensor, a misspelt button, an arrow that leads nowhere and a missing default state: the editor reports none of them | A project can look done and not work |
+| 2 | An arrow dropped on the empty board disappears. A state dropped on a state gives an error. A double-click on the empty board does nothing | These are the first things people try |
+| 3 | The settings of a new trigger do not open, so each one takes another click to find | Easy to forget, and see 1 |
+| 4 | With 11 states, the form that adds a trigger is 1012 px down and the link to the guide 1724 px | Both are out of sight when they are needed |
+| 5 | Nothing on the board or in the list shows which state is the default one | You cannot see where the robot starts |
+| 6 | Words from the code: `==>`, FSM, TalonFxSubsystem, DIO_DIGITAL_INPUT, "non-subsystem", "Edge" | They have to be explained |
+| 7 | The tabs are not in the order of the work: the tutorial starts with the third one. Empty tabs say what to add elsewhere, without a way there | It is unclear what comes next |
+| 8 | The Substates table cannot add a substate or show its value, and 6 subsystems do not fit into the window | Many trips to the Hardware tab |
+| 9 | The Hardware tab lists problems of state machines too | It should hold only hardware |
+| 10 | After Organize, the mock robot is shown at 32%, with letters 4.5 px high | It cannot be read |
+
+### Ways to do it
+
+1. **Polish:** better words, hints and links. Little work, but it leaves 1 to 4, which cost the most.
+2. **Build on the board, and say what is missing** (recommended): the board is where things are made, the left panel becomes a short list, and the editor names what is unfinished. It keeps the look, the tabs and the shortcuts.
+3. **A guided mode** that asks one question after another. Good for the first ten minutes, then in the way, and a second interface to maintain.
+
+### Steps
+
+Each step works by itself, and is tried by hand before the next one starts.
+
+- [ ] **1. Build on the board.**
+  - Drop an arrow on the empty board, or click there while one waits: a menu opens at that place. After a state it offers the trigger presets and the triggers that exist. After a trigger it offers a new state, the states that are not on the board, and another trigger.
+  - The chosen node appears there, connected, with its name ready to type. Enter keeps the name, and the arrow then waits at the new node. So a whole path needs no trip to the side panel.
+  - Drop a state on a state: the same menu, and the trigger goes between the two.
+  - Double-click the empty board: a new state, ready to be named.
+  - Something new is selected, so its settings are open. Typing several names in a row still works.
+  - Adding a node, its arrow and its first name is one undo step. Escape closes the menu and adds nothing.
+- [ ] **2. Say what is missing.**
+  - A second, orange list next to the red problems: "2 to finish". A click goes to the field, as for problems.
+  - It names: a trigger without its sensor, subsystem or state machine; a trigger that nothing leads to, or that leads nowhere; a state that cannot be reached from the default state, or has no way out; a state machine without a default state; a NOT block that is on no trigger.
+  - An orange mark on the node and its row. Red stays for what contradicts itself.
+  - The controller button is chosen from a list. A name in an old file that is not on it stays, and is named in the list.
+  - The default state has a START mark on the board and in the list. The first state of a new state machine becomes the default one. The inspector of a state has "Make this the start".
+  - One button in the header for both lists, on every tab. The bar on the Hardware tab goes away.
+  - The mock robot (apart from its known problem) and the finished tutorial must have nothing to finish. Phase 6 needs the same checks before it writes code.
+- [ ] **3. A short left panel.**
+  - **+ State** and **+ Trigger** stay at the top while the list scrolls. A trigger is chosen from the same menu as in step 1, which also has custom code and NOT.
+  - One slim row for each state and trigger. Rename, delete and "Put on board" or "Add a copy" appear on the row that is pointed at, focused or selected.
+  - The guide, dark mode and flat style move to the header.
+  - Opening and organizing never zoom below 60%, and then start at the default state. **Fit** still shows everything.
+- [ ] **4. Plain words.**
+  - Tabs in the order of the work: Hardware, State Machine, Substates, 3D Preview, Projects. The editor still opens on State Machine.
+  - `==>` becomes words, and Edge becomes Arrow. DIO_DIGITAL_INPUT becomes "Digital input (beam break, switch)", and so on. The dropdown with one kind of subsystem goes away. What the user must type into code stays as it is there.
+  - A short explanation on settings that need one: debounce, tolerance, gain slot, FOC, feedforward, "must be finished", "unchanged".
+  - Each empty tab says what it is for, and has a button that goes to the missing part.
+- [ ] **5. Fewer trips between tabs.**
+  - The Substates table shows values, such as "HOME (0 deg)", and each dropdown ends with "New substate…".
+  - The name of a state goes to it on the board, and the name of a subsystem to its settings.
+  - Narrower columns, so that 6 subsystems fit into 1366 px.
+- [ ] **6. Start from an example.** The empty board offers the finished robot of the tutorial, to look at and take apart.
+
+### Rules
+
+- The file format, the shortcuts and the look stay. No new dependencies.
+- One edit is one undo step. Everything works with the keyboard and has a name for screen readers.
+- The tutorial and its pictures change with each step. Clicks for the tutorial's robot are counted before step 1 and after each step, and must never go up.
+
+Not included: saving by itself (Phase 6 changes how saving works), touch support, simulation.
+
 ## Phase 5: versioning
 
 - [x] Every project has a format name and version (`monophonic-project`, version 5 since decisions are triggers; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
