@@ -72,7 +72,7 @@ A path that is too long for the board goes on at the top, further to the right. 
 
 Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`.
 `fitToScreen()` in `viewport.js` measures what is drawn, so it includes NOT tabs, lanes and waypoints. It ends the slide of a side panel first, because it needs the final width.
-`frameBoard()` does the same after opening and organizing, but never goes below 60%. What does not fit then is left out, and the view starts at the default state.
+`frameBoard()` does the same after opening and organizing, but never goes below 60%. What does not fit then is left out, and the view starts at the default state. It still shows no empty space past the edge of the graph, so a default state at the bottom is not at the top of the view.
 
 ### Problems and messages
 

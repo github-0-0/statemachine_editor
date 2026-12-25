@@ -196,7 +196,7 @@ h2 {
 
 /* Keeps the header on one line in the window of a small laptop. */
 @media (max-width: 1560px) {
-    .nav { column-gap: 8px; }
+    .nav { column-gap: 8px; padding-inline: 10px; }
     .nav-brand { letter-spacing: 2px; }
     .nav-project input { width: 120px; }
     .nav-tabs { gap: 4px; }
@@ -1247,7 +1247,6 @@ h3 { overflow-wrap: anywhere; }
 .is-renaming { display: none; }
 .inline-rename-row { display: inline-flex; align-items: center; gap: 3px; }
 .inline-rename-input { width: 105px; }
-
 
 .glass {
     box-shadow: 2px 2px 2px 2px #00000020;
