@@ -47,6 +47,12 @@
                 <button type="button" id="undoBtn" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
                 <button type="button" id="redoBtn" title="Redo (Ctrl/Cmd+Y or Cmd+Shift+Z)" disabled>&#8631; REDO</button>
             </div>
+
+            <div class="nav-look">
+                <a class="guide-link" href="guide/index.html" target="_blank">Guide</a>
+                <label class="look-switch" title="Dark mode"><input type="checkbox" id="theme-toggle" aria-label="Dark mode"><span>🌙</span></label>
+                <label class="look-switch" title="Flat style"><input type="checkbox" id="style-toggle" aria-label="Flat style"><span>⬜</span></label>
+            </div>
         </header>
 
         <!-- ======================= VIEW 1: FSM EDITOR ======================= -->
@@ -100,27 +106,6 @@
                             <div id="triggersList"></div>
                         </div>
                     </details>
-
-                    <div class="theme-section">
-                        <hr />
-                        <div class="switch-row">
-                            <label class="theme-switch" title="Toggle dark mode">
-                                <input type="checkbox" id="theme-toggle" aria-label="Toggle dark mode">
-                                <span class="slider">
-                                    <span>☀️</span>
-                                    <span>🌙</span>
-                                </span>
-                            </label>
-                            <label class="style-switch" title="Toggle flat style (unchecked = glass, checked = flat)">
-                                <input type="checkbox" id="style-toggle" aria-label="Toggle flat style">
-                                <span class="slider">
-                                    <span>🫧</span>
-                                    <span>⬜</span>
-                                </span>
-                            </label>
-                            <a class="guide-link" href="guide/index.html" target="_blank">Guide</a>
-                        </div>
-                    </div>
                 </div>
             </div>
 

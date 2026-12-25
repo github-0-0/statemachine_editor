@@ -57,7 +57,7 @@ TEXTS = """(root) => {
         const [x, y] = [(left + right) / 2, (top + bottom) / 2];
         const hit = document.elementFromPoint(x, y);
         const isBoardText = getComputedStyle(el).pointerEvents === 'none';
-        if (right - left < 2 || el.closest(':disabled, .slider') || !(isBoardText || hit === el || el.contains(hit) || hit?.contains(el))) return;
+        if (right - left < 2 || el.closest(':disabled, .look-switch') || !(isBoardText || hit === el || el.contains(hit) || hit?.contains(el))) return;
         const { fontSize, fontWeight } = getComputedStyle(el);
         const isLarge = parseFloat(fontSize) >= 24 || (parseFloat(fontSize) >= 18.66 && fontWeight >= 700);
         found.push({ text: text.trim().slice(0, 30), box: [left, top, right, bottom], color: colorOf(css, el), least: isLarge ? 3 : 4.5 });
@@ -213,7 +213,7 @@ FOCUSED = """() => {
     if (!el || el === document.body) return null;
     const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .hw-conflict-bar, .hw-sidebar, .hw-column, .saves-shell, .preview-main, '
         + '.preview-side, .inline-banner';
-    const { left, top, right, bottom } = (el.nextElementSibling?.matches('.slider') ? el.nextElementSibling : el).getBoundingClientRect();
+    const { left, top, right, bottom } = el.getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
         area: [...document.querySelectorAll(areas)].indexOf(el.closest(areas)), box: [left, top, right, bottom] };
 }"""
@@ -323,6 +323,10 @@ def connect_by_keyboard():
 
 def switches():
     start()
+    page.set_viewport_size({"width": 1366, "height": 768})
+    assert page.locator("#nav").bounding_box()["height"] < 50, "the header takes two lines on a small laptop"
+    tab("hardware")  # they are in the header, so they work on every tab
+    assert page.is_visible(".guide-link"), "the guide cannot be reached from the Hardware tab"
     for switch, read in (("#theme-toggle", "theme"), ("#style-toggle", "style")):
         look = lambda: page.evaluate("(name) => document.documentElement.dataset[name]", read)
         page.focus(switch)
@@ -359,7 +363,7 @@ def names_of_controls():
     node("IDLE").click()
     check("Connect state IDLE", "Connect trigger AT L4", "Rename state IDLE", "Delete state IDLE", "Rename trigger AT L4",
           "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "Add preset trigger", "Add NOT block",
-          "State name", "Trigger preset", "Trigger name", "Toggle dark mode")
+          "State name", "Trigger preset", "Trigger name", "Dark mode")
     page.click("#statesList button[title=Rename]")
     check("New name for IDLE", "Save new name", "Cancel renaming")
     page.keyboard.type("ready")
@@ -435,10 +439,8 @@ def reduced_motion():
     style = node("IDLE").evaluate("el => { const { animationName, filter } = getComputedStyle(el); return [animationName, filter]; }")
     assert style[0] == "none", "a waiting node still pulses"
     assert style[1] != before, "a waiting node does not look different"
-    for selector in (".side", ".slider"):
-        seconds = page.locator(selector).first.evaluate(
-            "(el, pseudo) => getComputedStyle(el, pseudo).transitionDuration", "::before" if selector == ".slider" else None)
-        assert seconds == "0s", f"{selector} still slides"
+    seconds = page.locator(".side").first.evaluate("el => getComputedStyle(el).transitionDuration")
+    assert seconds == "0s", "the side panels still slide"
 
 
 def long_names():

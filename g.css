@@ -157,6 +157,52 @@ h2 {
     font-size: 11px;
 }
 
+.nav-look {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    font-size: 11px;
+}
+
+/* Dark mode and flat style: a round button that is filled while it is on */
+.look-switch {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: var(--control-height);
+    height: var(--control-height);
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 50%;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+}
+.look-switch:hover { background: var(--hover); }
+.look-switch:has(:checked) { background: var(--select); border-color: rgba(255, 255, 255, 0.8); }
+.look-switch:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
+/* Lies over all of the button. It is hidden, but Tab still reaches it. */
+.look-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* Keeps the header on one line in the window of a small laptop. */
+@media (max-width: 1560px) {
+    .nav { column-gap: 8px; }
+    .nav-brand { letter-spacing: 2px; }
+    .nav-project input { width: 120px; }
+    .nav-tabs { gap: 4px; }
+    .nav-tab { padding: 0 8px; letter-spacing: 0.5px; }
+}
+
 /* ==========================================================================
    VIEW PANELS
    ========================================================================== */
@@ -1198,16 +1244,10 @@ h3 { overflow-wrap: anywhere; }
 .tpl-creator-summary { font-size: 12px; cursor: pointer; font-weight: 600; }
 .tpl-creator-body { font-size: 11px; margin-top: 6px; }
 .tpl-creator-footer { display: flex; justify-content: flex-end; margin-top: 6px; }
-.theme-section { padding: 10px; }
 .is-renaming { display: none; }
 .inline-rename-row { display: inline-flex; align-items: center; gap: 3px; }
 .inline-rename-input { width: 105px; }
 
-hr {
-    border: none;
-    border-top: 2px solid rgba(255, 255, 255, 0.22);
-    margin: 6px 0;
-}
 
 .glass {
     box-shadow: 2px 2px 2px 2px #00000020;
@@ -1397,56 +1437,9 @@ hr {
     overflow-wrap: anywhere;
 }
 
-
-/* Theme & Style Switches */
-.switch-row {
-    gap: 12px;
-    align-items: center;
-    display: flex;
-}
-
-/* Hidden, but Tab still reaches them. */
-.theme-switch,
-.style-switch { position: relative; }
-.theme-switch input,
-.style-switch input {
-    position: absolute;
-    opacity: 0;
-}
 /* The side would cut off an outline around these. */
 .selection-summary:focus-visible,
 .side-collapsed-tab:focus-visible { outline-offset: -4px; }
-.switch-row input:focus-visible + .slider { outline: 3px solid var(--text); outline-offset: 2px; }
-
-.slider {
-    user-select: none;
-    font-size: 16px;
-    height: 26px;
-    width: 58px;
-    position: relative;
-    padding: 4px 8px;
-    justify-content: space-between;
-    align-items: center;
-    display: flex;
-    cursor: pointer;
-    border-radius: 34px;
-    background-color: rgba(0, 0, 0, 0.25);
-}
-
-.slider::before {
-    transition: transform 0.25s;
-    border-radius: 50%;
-    background-color: #fff;
-    left: 5px;
-    width: 24px;
-    height: 24px;
-    position: absolute;
-    content: "";
-}
-
-input:checked + .slider::before {
-    transform: translateX(38px);
-}
 
 /* ==========================================================================
    FLAT STYLE  (html[data-style="flat"])
