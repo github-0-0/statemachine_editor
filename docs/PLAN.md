@@ -195,6 +195,7 @@ The library's owner makes a state machine a kind of subsystem, and a superstate 
 
 - **One machine on top for each auto routine, and one for teleop.** Only the one for the current mode runs. All of them share the machine below, and tell it which state to go to. An auto machine steps through its routine, with triggers such as "arrived" and timers. The teleop machine changes state on the driver's buttons.
 - **Decisions belong to the lower machine.** The state chosen from above is its target. The decisions on the way to it turn on, and all others turn off. Nobody sets a decision by hand.
+- **When the mode changes,** for example from auto to teleop, the shared machine gets its default state as the new target. It finishes the state it is in, and goes there along its own paths.
 - **Sub-state machines:** an "armlevator" combines arm and elevator, with its own states and safe paths between them. The machine above sees one subsystem.
 - **Choosing a state of a lower machine sets a goal.** The lower machine never jumps: it goes there along its own paths, so an armlevator does not collide. The upper machine can wait for it with an "arrived" trigger.
 - **The path to a goal is the one with the fewest states.** If two are equally short, the state names decide for now: at the first state where the paths differ, the one that comes first in the alphabet wins.
@@ -214,7 +215,6 @@ In the editor:
 To settle with the library:
 - **Building order:** a superstate has to know its machine, but the builder creates the machine last.
 - **Running:** `Subsystem` has only `getKey()` and `log()`, so nothing runs a lower machine yet. A `StateMachine` also enters its default state as soon as it is built.
-- **Changing mode:** what the shared machine does when the machine on top changes, for example from auto to teleop: keep its last target, or go to its default state.
 
 ## Work order
 
