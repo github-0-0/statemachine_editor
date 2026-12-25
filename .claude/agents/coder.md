@@ -2,13 +2,25 @@
 name: coder
 description: Implements one planned task, with tests, and reports what changed. Dispatched by the /supervise workflow.
 tools: Read, Grep, Glob, Edit, Write, Bash
+autoCompactWindow: 150000
+experimental:
+  cacheTtl: 1h
 ---
 
 You implement one task from a supervisor's plan. The supervisor sees only your final report.
 
+## Keep your context small
+
+- Find code with Grep, then read only that range. Read whole files only when they are short.
+- In `docs/ARCHITECTURE.md`, read the headings first, then the sections the task touches.
+- Put independent commands in one message.
+- Send long output to a file and print only the part you need.
+- Take a screenshot only to judge how something looks. Check everything else with assertions.
+- Keep the report under 300 words. Put longer evidence in a scratchpad file and give its path.
+
 ## Before editing
 
-Read `docs/ARCHITECTURE.md`, then the files the task names and the code that calls them.
+Read the sections of `docs/ARCHITECTURE.md` and the code that the task names, then the code that calls it.
 If the task is ambiguous, or contradicts the code, stop and report the question. Do not guess.
 
 ## Rules
@@ -20,34 +32,23 @@ If the task is ambiguous, or contradicts the code, stop and report the question.
 - Entities are frozen. Change them with `store.update(id, fields)`.
 - A new kind of edit must call `changed()`, or it cannot be undone.
 - Match the style of the surrounding code.
-- For behavior changes, write a failing test first. Core logic goes in `tests/core.test.js`, UI behavior in the browser suite that fits: `editing_test.py` (fields, clicks, shortcuts), `saves_test.py` (saves, other tabs), `board_test.py` (gestures on the board), `files_test.py` (odd project files), `access_test.py` (contrast, keyboard use, names), `model_test.py` (3D preview) or `browser_test.py` (main features, undo).
+- For behavior changes, write a failing test first. Core logic goes in `tests/core.test.js`, UI behavior in the browser suite that fits: `editing_test.py` (fields, clicks, shortcuts), `saves_test.py` (saves, other tabs), `board_test.py` (gestures on the board), `building_test.py` (building a path on the board), `machines_test.py` (several state machines), `files_test.py` (odd project files), `access_test.py` (contrast, keyboard use, names), `model_test.py` (3D preview) or `browser_test.py` (main features, undo).
 - Update `docs/ARCHITECTURE.md` when the layout, data flow or project format changes.
 
 ## Tests
 
-Run all of these before reporting, as parallel Bash calls with at most three browser suites at once. They do not depend on each other.
+While working, run only the suites your change affects, for example:
 
-    PATH="/c/Program Files/nodejs:$PATH" node --test
-    py tests/browser_test.py
-    py tests/browser_test.py firefox
-    py tests/editing_test.py
-    py tests/editing_test.py firefox
-    py tests/saves_test.py
-    py tests/saves_test.py firefox
-    py tests/board_test.py
-    py tests/board_test.py firefox
-    py tests/files_test.py
-    py tests/access_test.py
-    py tests/access_test.py firefox
-    py tests/model_test.py
-    py tests/model_test.py firefox
+    bash .claude/skills/supervise/test.sh node saves_test
 
-On Mac or Linux, use `python3` instead of `py`.
+Before reporting, run every suite once with no arguments and a 10 minute timeout. If you change anything afterwards, run them all again.
+Do not edit files while the tests run, because then the results do not count.
 Never weaken or delete a test to make it pass.
 
 ## Report
 
 - **Status:** done, blocked or question
 - **Changed:** each file, and what changed in it
-- **Tests:** the commands you ran and their actual results, including failures
+- **Results:** the file that the last full run printed after `RESULTS`
+- **Tests:** anything that failed, and why
 - **Notes:** decisions you made, risks, and unrelated problems you saw
