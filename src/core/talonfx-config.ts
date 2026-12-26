@@ -1,14 +1,16 @@
-// The TalonFXConfiguration subset from the plan. Each field is [name, default, enum options or limits].
+// The TalonFXConfiguration subset from the plan. Each field is [name, default, allowed values or limits].
 // Limits are the documented ones for Phoenix 6 26.3.1.
-import type { Limits } from "./registry.ts";
-import type { MotorConfig } from "./types.ts";
+import { inRange, type Limits } from "./registry.ts";
+import type { ConfigValue, MotorConfig } from "./types.ts";
 
-export type ConfigField = readonly [name: string, fallback: string | number, allowed: Limits | readonly string[]];
+export type ConfigField = readonly [name: string, fallback: ConfigValue, allowed: Limits | readonly ConfigValue[]];
 // New settings, keyed like "Slot0.kP". An undefined one goes back to its default.
-export type ConfigChanges = Readonly<Record<string, string | number | undefined>>;
+export type ConfigChanges = Readonly<Record<string, ConfigValue | undefined>>;
 
 const GAIN = { min: 0, max: 3.4e38 };
 const SIGNED_GAIN = { min: -128, max: 127 };
+const ON_OFF = [true, false];
+const CURRENT = { min: 0, max: 800 };
 const MOTION = { min: 0, max: 9999 };
 
 export const TALON_FX_CONFIG_SCHEMA: Readonly<Record<string, readonly ConfigField[]>> = {
@@ -29,7 +31,15 @@ export const TALON_FX_CONFIG_SCHEMA: Readonly<Record<string, readonly ConfigFiel
         ["GravityArmPositionOffset", 0, { min: -0.25, max: 0.25 }],
         ["GainSchedBehavior", "Inactive", ["Inactive", "ZeroOutput", "UseSlot0", "UseSlot1", "UseSlot2"]],
     ],
+    CurrentLimits: [
+        ["StatorCurrentLimit", 120, CURRENT], ["StatorCurrentLimitEnable", true, ON_OFF],
+        ["SupplyCurrentLimit", 70, CURRENT], ["SupplyCurrentLimitEnable", true, ON_OFF],
+    ],
 };
+
+export const isChoice = (allowed: ConfigField[2]): allowed is readonly ConfigValue[] => Array.isArray(allowed);
+export const fits = (allowed: ConfigField[2], value: unknown): value is ConfigValue =>
+    (isChoice(allowed) ? allowed.includes(value as ConfigValue) : inRange(value, allowed));
 
 const DEFAULTS = Object.fromEntries(Object.entries(TALON_FX_CONFIG_SCHEMA)
     .flatMap(([group, fields]) => fields.map(([name, fallback]) => [`${group}.${name}`, fallback])));

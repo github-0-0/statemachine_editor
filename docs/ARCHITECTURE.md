@@ -202,7 +202,7 @@ A subsystem with `swerve` is a swerve drive. Ask with `isSwerve()`, not with `cl
 
 - `swerve` has `gyroId`, `params` (`SWERVE_SETTINGS`), and `modules`: for each of the four corners `driveMotorId`, `steerMotorId`, `encoderId` and `params` (`MODULE_SETTINGS`). An ID that is `""` is still to be chosen. Lengths are in inches, like in Tuner X.
 - `slotsOf()` lists its 13 devices with the path to each field. Checks, dropdowns and loading all use that list.
-- Gains and directions of motors are in the `config` of each motor, as for other subsystems.
+- Gains, directions and current limits of motors are in the `config` of each motor, as for other subsystems. Phoenix replaces the stator limit of drive motors with the slip current, so the file's own is not read.
 - `templatesFor(subsystem)` gives the substate templates that fit. A project with others is refused.
 - It has no joint, so the 3D preview leaves it out (`movingSubsystems()`), and triggers that measure a motor do not offer it.
 - `parseTunerConstants()` finds the constants by name, whatever the class is called. `java-numbers.ts` works out calculations with the file's own constants and WPILib's units, such as `kV_sysid * Constants.TAU * kWheelRadius.in(Meters) / kDriveGearRatio`. A gain or setting that it cannot work out is in `skipped`, is named to the user, and keeps its value. A CAN ID, bus or direction that is not clear refuses the file, and nothing is changed.

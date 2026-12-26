@@ -964,6 +964,20 @@ def motor_cards():
 TUNER_FILE = (pathlib.Path(__file__).parent / "TunerConstants.java").read_text()
 
 
+def current_limits():
+    """A motor's current limits are numbers and checkboxes on its card."""
+    start()
+    tab("hardware")
+    page.click("#addMotorBtn")
+    page.click("#motorCards summary:text-is('CurrentLimits')")
+    config = lambda: motor("MOTOR 1").get("config")
+    one_step(lambda: enter(page.get_by_label("CurrentLimits StatorCurrentLimit", exact=True), "60"))
+    one_step(lambda: page.get_by_label("CurrentLimits StatorCurrentLimitEnable", exact=True).uncheck())
+    assert config() == {"CurrentLimits.StatorCurrentLimit": 60, "CurrentLimits.StatorCurrentLimitEnable": False}, config()
+    one_step(lambda: page.click("[aria-label='Reset group CurrentLimits']"))
+    assert config() is None and page.get_by_label("CurrentLimits StatorCurrentLimitEnable", exact=True).is_checked(), config()
+
+
 def swerve_drive():
     """A drive gets its devices from a file of Tuner X, and a machine on top tells it what to do."""
     start()
@@ -1002,6 +1016,9 @@ def swerve_drive():
     assert item("DRIVETRAIN")["substates"][1]["params"] == {"pathName": "Left to Reef", "mirrorForRed": True}
     assert not page.locator("#subsystemPane .preview-panel").count(), "a drive has no preview"
 
+    page.click("#subsystemPane [aria-label='Edit the front left drive motor']")
+    assert "slip current of the swerve drive" in page.locator("#motorCards .device-card").first.inner_text(), "the card does not say what limits the stator current"
+    tab("subsystems")
     page.click("#subsystemPane [aria-label='Edit the back right encoder']")
     page.locator("#sensorCards .device-card", has=page.locator("[value='BR ENCODER']")).get_by_text("Back right encoder of DRIVETRAIN").click()
     assert page.is_visible("#subsystemsView")
@@ -1578,6 +1595,7 @@ run([
     ("old errors", old_errors),
     ("one confirm for two paths", one_confirm_for_two_paths),
     ("motor cards", motor_cards),
+    ("current limits", current_limits),
     ("swerve drive", swerve_drive),
     ("swerve drive by hand", drive_by_hand),
     ("one subsystem open", one_subsystem_open),

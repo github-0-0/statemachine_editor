@@ -3,10 +3,10 @@ import { KINDS, machineIdOf } from "./store.ts";
 import { isPort } from "./devices.ts";
 import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
 import {
-    SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, templatesFor, type Param, type Template,
+    SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, isParamValue, templatesFor, type Param, type Template,
 } from "./registry.ts";
 import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
-import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.ts";
+import { TALON_FX_CONFIG_SCHEMA, fits, upgradeConfig } from "./talonfx-config.ts";
 import { UNIT_BASES } from "../preview/pose.ts";
 import { withDefaultStates } from "./default-state.ts";
 import { OLD_KINDS, addMainMachine, convertDecisions, separateMotors } from "./old-formats.ts";
@@ -121,11 +121,9 @@ function checkDevice(device: Unchecked) {
     check(color === undefined || MOTOR_COLORS.includes(color), `color of ${device.name}`);
     for (const [key, value] of Object.entries(device.config ?? {})) {
         const allowed = Object.hasOwn(fields, key) && fields[key];
-        check(allowed && (isChoice(allowed) ? allowed.includes(value as string) : inRange(value, allowed)),
-            `config ${key} of ${device.name}`);
+        check(allowed && fits(allowed, value), `config ${key} of ${device.name}`);
     }
 }
-const isChoice = (allowed: object): allowed is readonly string[] => Array.isArray(allowed);
 
 // "" is a motor that is still to be chosen.
 function checkSubsystem(subsystem: Unchecked) {

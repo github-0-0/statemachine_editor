@@ -9,7 +9,7 @@ The **Hardware** tab has a card for each motor.
 | Model | Kraken X60 or X44. It changes the picture. A new motor gets the model of the last one |
 | CAN ID | From 0 to 62 |
 | CAN bus | `rio`, or the name of your CANivore. A new motor gets the bus of the last one |
-| Settings | Gains, limits of Motion Magic, gear ratio and motor direction |
+| Settings | Gains, limits of Motion Magic, gear ratio, motor direction and current limits. The stator limit is for the current in the motor, the supply limit for the current from the battery |
 
 ↺ sets one setting back to its default. **Copy config** and **Paste config** take all settings to another motor.
 Each motor has a color. The **Subsystems** tab shows the motor in the same color. After eight motors, the colors repeat.

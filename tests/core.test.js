@@ -1369,6 +1369,30 @@ test("gains and settings that a team calculates are worked out", () => {
     assert.deepEqual(skipped, []);
 });
 
+test("current limits of a file are read", () => {
+    const limitsIn = (from, to) => {
+        assert.ok(TUNER_FILE.includes(from), from);
+        const { modules: { frontLeft: { driveConfig, steerConfig } }, skipped } = parseTunerConstants(TUNER_FILE.replace(from, to));
+        const limits = (config) => Object.fromEntries(Object.entries(config).filter(([key]) => key.startsWith("Current")).map(([key, value]) => [key.split(".")[1], value]));
+        return { drive: limits(driveConfig), steer: limits(steerConfig), skipped };
+    };
+    const steer = { StatorCurrentLimit: 60, StatorCurrentLimitEnable: true, SupplyCurrentLimit: 70, SupplyCurrentLimitEnable: true };
+    const expected = { drive: { SupplyCurrentLimit: 50, SupplyCurrentLimitEnable: true }, steer, skipped: [] };
+    assert.deepEqual(limitsIn("Amps.of(50)", "Amps.of(50)"), expected);
+    assert.deepEqual(limitsIn("Amps.of(50)", "(20 + 5) * 2"), expected, "plain numbers are amperes");
+    assert.deepEqual(limitsIn(".withStatorCurrentLimitEnable(true)", ".withStatorCurrentLimitEnable(false)").steer, { ...steer, StatorCurrentLimitEnable: false });
+    assert.deepEqual(limitsIn("Amps.of(50)", "Limits.supply()"), { ...expected, drive: { SupplyCurrentLimitEnable: true }, skipped: ["SupplyCurrentLimit of driveInitialConfigs"] });
+    assert.deepEqual(limitsIn("steerInitialConfigs", "otherConfigs").skipped, ["the current limits of steerInitialConfigs"]);
+});
+
+test("current limits of a motor are checked", () => {
+    const load = (config) => parseProject(current([MAIN, { id: "m", kind: "motor", name: "ARM", port: 0, config }]));
+    load({ "CurrentLimits.StatorCurrentLimit": 60, "CurrentLimits.StatorCurrentLimitEnable": false });
+    assert.throws(() => load({ "CurrentLimits.StatorCurrentLimit": 801 }), /config CurrentLimits.StatorCurrentLimit of ARM/);
+    assert.throws(() => load({ "CurrentLimits.StatorCurrentLimitEnable": "false" }), /config CurrentLimits.StatorCurrentLimitEnable of ARM/);
+    assert.deepEqual(changeConfig({ "CurrentLimits.StatorCurrentLimitEnable": false }, { "CurrentLimits.StatorCurrentLimitEnable": true }), { config: undefined });
+});
+
 test("what cannot be worked out is left out and named, and keeps its value", () => {
     const unclear = TUNER_FILE.replace("withKP(0.1)", "withKP(Gains.drive())").replace("Inches.of(2.167)", "Amps.of(2.167)")
         .replace("kDriveGearRatio = 7.363636363636365", "kDriveGearRatio = LOOP; static final double LOOP = kDriveGearRatio")
@@ -1395,7 +1419,7 @@ test("loading a TunerConstants.java makes the devices of a drive, and loading it
     assert.deepEqual([store.list("motor").length, store.list("sensor").length], [9, 5]);
     const [first, second] = driveSlots();
     assert.equal(first.id, "old", "an unused motor with this address is used");
-    assert.deepEqual(store.get("old").config, { "MotionMagic.MotionMagicJerk": 7, "Slot0.kP": 0.1, "Slot0.kV": 0.124, "MotorOutput.NeutralMode": "Brake" });
+    assert.deepEqual(store.get("old").config, { "MotionMagic.MotionMagicJerk": 7, "Slot0.kP": 0.1, "Slot0.kV": 0.124, "CurrentLimits.SupplyCurrentLimit": 50, "MotorOutput.NeutralMode": "Brake" });
     assert.notEqual(second.id, "arm-motor", "the motor of the arm was taken");
     assert.deepEqual(findProblems().map(({ text }) => text), ["Duplicate CAN ID 2 on canivore: ARM, FL STEER"]);
     assert.deepEqual(missingSettings(store.get("d").swerve), []);

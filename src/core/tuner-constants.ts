@@ -4,9 +4,9 @@
 // not clear refuses the file.
 import { isPort } from "./devices.ts";
 import { numberIn } from "./java-numbers.ts";
-import { inRange, isParamValue, type Limits, type Param } from "./registry.ts";
+import { isParamValue, type Param } from "./registry.ts";
 import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
-import { TALON_FX_CONFIG_SCHEMA } from "./talonfx-config.ts";
+import { TALON_FX_CONFIG_SCHEMA, fits, isChoice, type ConfigField } from "./talonfx-config.ts";
 import type { Corner, MotorConfig, Params, ParamValue } from "./types.ts";
 
 export interface TunerModule {
@@ -65,33 +65,72 @@ function readerOf(java: string) {
         if (bus === undefined) throw notUnderstood(name);
         return bus || "rio";
     }
-    const calculate = (code: string) => numberIn(code, (name) => constants.get(name));
-    return { has: (name: string) => constants.has(name), textOf, number, boolean, port, choice, canBus, calculate };
+    const calculate = (code: string, unit?: string) => numberIn(code, (name) => constants.get(name), unit);
+    // The code itself, or that of the constant that it names.
+    const resolve = (code: string) => (constants.has(code) ? textOf(code) : code);
+    return { has: (name: string) => constants.has(name), textOf, number, boolean, port, choice, canBus, calculate, resolve };
 }
 type Reader = ReturnType<typeof readerOf>;
 
-// new Slot0Configs().withKP(100).withStaticFeedforwardSign(StaticFeedforwardSignValue.UseClosedLoopSign)
-// Gains that the file does not mention have their default.
-function readGains({ has, textOf, calculate }: Reader, name: string, skipped: string[]): MotorConfig {
-    const code = has(name) ? textOf(name) : "";
-    if (!code.startsWith("new Slot0Configs()")) {
-        skipped.push(name);
-        return {};
+// The calls in new Slot0Configs().withKP(100).withKV(kV * (1 + 0.1)): the name of each setting, in lower case, and its code.
+function callsIn(code: string) {
+    const calls = new Map<string, string>();
+    const call = /\.with(\w+)\(/g;
+    for (let match = call.exec(code); match; match = call.exec(code)) {
+        const start = call.lastIndex;
+        let end = start;
+        for (let depth = 1; end < code.length; end++) {
+            if (code[end] === "(") depth++;
+            else if (code[end] === ")" && --depth === 0) break;
+        }
+        calls.set(match[1].toLowerCase(), code.slice(start, end).trim());
+        call.lastIndex = end; // calls inside this one do not count
     }
-    const calls = new Map([...code.matchAll(/\.with(\w+)\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, setting, value]) => [setting.toLowerCase(), value.trim()]));
-    return Object.fromEntries(TALON_FX_CONFIG_SCHEMA.Slot0.flatMap(([setting, fallback, allowed]) => {
+    return calls;
+}
+
+// Reads one group of TalonFX settings. Those that the file does not mention have their default.
+function readGroup({ calculate, resolve }: Reader, group: string, code: string, source: string, skipped: string[]): MotorConfig {
+    const calls = callsIn(code);
+    function valueOf(text: string, [, fallback, allowed]: ConfigField) {
+        if (typeof fallback === "boolean") return { true: true, false: false }[resolve(text)];
+        return isChoice(allowed) ? text.split(".").at(-1) : calculate(text) ?? calculate(text, "Amps");
+    }
+    return Object.fromEntries(TALON_FX_CONFIG_SCHEMA[group].flatMap((configField) => {
+        const [setting, fallback, allowed] = configField;
         const text = calls.get(setting.toLowerCase());
-        const value = text === undefined ? fallback : Array.isArray(allowed) ? text.split(".").at(-1)! : calculate(text);
-        const isAllowed = Array.isArray(allowed) ? allowed.includes(value) : inRange(value, allowed as Limits);
-        if (isAllowed) return [[`Slot0.${setting}`, value!]];
-        skipped.push(`${setting} of ${name}`);
+        const value = text === undefined ? fallback : valueOf(text, configField);
+        if (fits(allowed, value)) return [[`${group}.${setting}`, value]];
+        skipped.push(`${setting} of ${source}`);
         return [];
     }));
 }
 
+function readGains(reader: Reader, name: string, skipped: string[]): MotorConfig {
+    const code = reader.resolve(name);
+    if (code.startsWith("new Slot0Configs()")) return readGroup(reader, "Slot0", code, name, skipped);
+    skipped.push(name);
+    return {};
+}
+
+// new TalonFXConfiguration().withCurrentLimits(new CurrentLimitsConfigs().withStatorCurrentLimit(Amps.of(60)))
+function readCurrentLimits(reader: Reader, name: string, skipped: string[]): MotorConfig {
+    const code = reader.resolve(name);
+    const limits = reader.resolve(callsIn(code).get("currentlimits") ?? "new CurrentLimitsConfigs()");
+    if (code.startsWith("new TalonFXConfiguration()") && limits.startsWith("new CurrentLimitsConfigs()")) {
+        return readGroup(reader, "CurrentLimits", limits, name, skipped);
+    }
+    skipped.push(`the current limits of ${name}`);
+    return {};
+}
+
+// Phoenix limits the stator current of drive motors to the slip current, whatever the file says.
+const withoutStatorLimit = (config: MotorConfig) =>
+    Object.fromEntries(Object.entries(config).filter(([key]) => !key.startsWith("CurrentLimits.Stator")));
+
 // Phoenix always lets the motors of a swerve drive brake.
-const motorConfig = (gains: MotorConfig, isInverted: boolean): MotorConfig => ({
-    ...gains, "MotorOutput.NeutralMode": "Brake", "MotorOutput.Inverted": isInverted ? "Clockwise_Positive" : "CounterClockwise_Positive",
+const motorConfig = (config: MotorConfig, isInverted: boolean): MotorConfig => ({
+    ...config, "MotorOutput.NeutralMode": "Brake", "MotorOutput.Inverted": isInverted ? "Clockwise_Positive" : "CounterClockwise_Positive",
 });
 
 // Reads the settings of `schema` that can be worked out.
@@ -147,15 +186,17 @@ export function parseTunerConstants(java: string): TunerConstants {
     checkFile(java, reader);
     const { boolean, port, canBus } = reader;
     const skipped: string[] = [];
-    const driveGains = readGains(reader, "driveGains", skipped);
-    const steerGains = readGains(reader, "steerGains", skipped);
+    const settingsOf = (kind: "drive" | "steer") =>
+        ({ ...readGains(reader, `${kind}Gains`, skipped), ...readCurrentLimits(reader, `${kind}InitialConfigs`, skipped) });
+    const driveSettings = withoutStatorLimit(settingsOf("drive"));
+    const steerSettings = settingsOf("steer");
 
     const moduleAt = (name: string, isLeft: boolean): TunerModule => ({
         driveMotorPort: port(`k${name}DriveMotorId`),
         steerMotorPort: port(`k${name}SteerMotorId`),
         encoderPort: port(`k${name}EncoderId`),
-        driveConfig: motorConfig(driveGains, boolean(isLeft ? "kInvertLeftSide" : "kInvertRightSide")),
-        steerConfig: motorConfig(steerGains, boolean(`k${name}SteerMotorInverted`)),
+        driveConfig: motorConfig(driveSettings, boolean(isLeft ? "kInvertLeftSide" : "kInvertRightSide")),
+        steerConfig: motorConfig(steerSettings, boolean(`k${name}SteerMotorInverted`)),
         params: readModuleSettings(reader, name, skipped),
     });
     const modules = CORNERS.map(({ corner, left }) => [corner, moduleAt(corner[0].toUpperCase() + corner.slice(1), left === 1)]);
