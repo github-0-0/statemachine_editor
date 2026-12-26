@@ -160,7 +160,7 @@ h2 {
 .nav-tab[data-view-tab="assign"] { --tab-color: light-dark(#c77df0, #56247a); }
 .nav-tab[data-view-tab="hardware"] { --tab-color: light-dark(#2bb5a8, #0a4540); }
 .nav-tab[data-view-tab="subsystems"] { --tab-color: light-dark(#f4775c, #7d2313); }
-.nav-tab[data-view-tab="saves"] { --tab-color: light-dark(#4fd068, #124822); }
+.nav-tab[data-view-tab="saves"] { --tab-color: light-dark(#4fd068, #10401e); }
 .nav-tab[data-view-tab="preview3d"] { --tab-color: light-dark(#f0b92e, #574108); }
 .nav-tab[data-view-tab="problems"] { --tab-color: light-dark(#aab1c2, #353a48); }
 
