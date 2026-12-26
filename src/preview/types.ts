@@ -17,12 +17,13 @@ export interface Loop {
     readonly lockedTurns: readonly Vector[]; // the axes about which they cannot turn
 }
 
-// Parts that can only move together. See linkages.ts.
+// Parts of which one moves the others. See linkages.ts, and continuous.ts for elevators.
 export interface Linkage {
     readonly parts: ReadonlyMap<string, Part>; // by name. Any of them can drive it.
     // Where all of them are if one is at a value.
     readonly pose: (driver: string, value: number) => ReadonlyMap<string, number>;
     readonly limitsOf: (driver: string) => readonly [min: number, max: number] | null;
+    readonly liftedBy?: (driver: string) => readonly string[]; // only in an elevator: the stages below that one
 }
 
 // How a part of a robot model moves. In the model's coordinates, with every joint at rest.
@@ -33,6 +34,7 @@ export interface RobotJoint {
     readonly isStage?: boolean; // whether it slides out together with its parent
     readonly follows?: Follow | null; // only from a mates.json
     readonly linkedWith?: readonly string[]; // the other parts of its linkage, once the model is loaded
+    readonly lifts?: readonly string[]; // only in a continuous elevator: the stages that it lifts at its hardstop
     readonly motion: Motion | null; // this and `axis` are null if there is no joint in the CAD
     readonly axis: Vector | null; // of length 1
     readonly pivot: Vector | null; // null if nobody knows it

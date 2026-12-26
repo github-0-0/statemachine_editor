@@ -110,7 +110,7 @@ The **3D Preview** tab shows every subsystem in the pose of the chosen state, an
 
 To use your own robot:
 
-1. Export it from Onshape with FRCShaper, which gives a `.zip`. If it has a `mates.json`, elevator stages and linkages, such as a 4-bar, move as in the CAD. Any other AdvantageScope robot folder works too.
+1. Export it from Onshape with FRCShaper, which gives a `.zip`. If it has a `mates.json`, elevator stages (cascade and continuous) and linkages, such as a 4-bar, move as in the CAD. Any other AdvantageScope robot folder works too.
 2. In the **3D Preview** tab, press **Load robot** and choose the `.zip`.
 3. Under **What each subsystem moves**, choose a part for each subsystem. While you use its settings, its part is red.
 4. If a part stays behind when another one moves, choose what it is attached to under **What each part sits on**.
