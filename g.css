@@ -144,26 +144,21 @@ h2 {
     padding: 0 14px;
     border: none;
     border-radius: 0;
-    --tab-strength: 45%;
+    background: var(--tab-color);
 }
-.nav-tab,
-.nav-tab:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--tab-color) var(--tab-strength), light-dark(#d5d5d8, #26262a));
-}
-.nav-tab:hover { --tab-strength: 75%; }
+.nav-tab:hover:not(:disabled) { background: color-mix(in srgb, var(--shade) 15%, var(--tab-color)); }
 .nav-tab.glass { box-shadow: none; } /* it would fall on the header's edge */
-.nav-tab.active {
-    --tab-strength: 100%;
-    box-shadow: inset 0 -4px var(--text);
-}
+.nav-tab.glass::after { opacity: 0.5; }
+.nav-tab.active { box-shadow: inset 0 -5px var(--text); }
 .nav-tab:focus-visible { outline-offset: -4px; } /* the next tab would cover it */
 
-.nav-tab[data-view-tab="fsm"] { --tab-color: light-dark(#6f95f5, #1c3780); }
-.nav-tab[data-view-tab="assign"] { --tab-color: light-dark(#c77df0, #56247a); }
-.nav-tab[data-view-tab="hardware"] { --tab-color: light-dark(#2bb5a8, #0a4540); }
-.nav-tab[data-view-tab="subsystems"] { --tab-color: light-dark(#f4775c, #7d2313); }
-.nav-tab[data-view-tab="saves"] { --tab-color: light-dark(#4fd068, #10401e); }
-.nav-tab[data-view-tab="preview3d"] { --tab-color: light-dark(#f0b92e, #574108); }
+/* The colors of what each tab is about, as in the rest of the editor */
+.nav-tab[data-view-tab="fsm"] { --tab-color: var(--states); }
+.nav-tab[data-view-tab="assign"] { --tab-color: var(--not-gate); }
+.nav-tab[data-view-tab="hardware"] { --tab-color: var(--sensors); }
+.nav-tab[data-view-tab="subsystems"] { --tab-color: var(--subsystems); }
+.nav-tab[data-view-tab="saves"] { --tab-color: var(--saves); }
+.nav-tab[data-view-tab="preview3d"] { --tab-color: var(--triggers); }
 .nav-tab[data-view-tab="problems"] { --tab-color: light-dark(#aab1c2, #353a48); }
 
 .nav-actions {
