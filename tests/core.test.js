@@ -13,7 +13,7 @@ import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js"
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.ts";
 import { MOTOR_COLORS, newMotorLook } from "../src/core/motors.ts";
 import { conflicts, nextPort, sharedMotors, strayFollowers } from "../src/core/devices.ts";
-import { allAssignments, offeredTo } from "../src/core/machines.ts";
+import { allAssignments, machineTree, offeredTo, pathToOpen, setOpenMachine } from "../src/core/machines.ts";
 import { findProblems } from "../src/core/problems.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { presetFields } from "../src/core/new-items.ts";
@@ -1112,6 +1112,44 @@ test("a state of a lower machine is chosen like a substate", () => {
     assert.deepEqual(offered("robot"), ["arm"], "nothing from above");
     store.remove("score");
     assert.deepEqual(problems(), ["state PLACE of AUTO uses a deleted state of ROBOT"]);
+});
+
+test("the machine tree has each machine under those that run it", () => {
+    const { state } = nested();
+    // Such as "AUTO(ROBOT[ARM])". A * marks a place that leaves out what is below.
+    const textOf = ({ machine, subsystems, below, isRepeated }) => {
+        const [runs, lower] = [subsystems.map(({ name }) => name), below.map(textOf)];
+        return `${machine.name}${isRepeated ? "*" : ""}${runs.length ? `[${runs}]` : ""}${lower.length ? `(${lower})` : ""}`;
+    };
+    const tree = () => machineTree().map(textOf);
+    assert.deepEqual(tree(), ["AUTO(ROBOT[ARM])", "TELEOP(ROBOT[ARM])"]);
+    store.add("machine", { id: "lift", name: "LIFT" });
+    assert.deepEqual(tree().at(-1), "LIFT", "a new machine is on top");
+    store.add("state", state("high", "lift"));
+    store.update("ready", { assignments: { lift: "high" } });
+    assert.deepEqual(tree(), ["AUTO(ROBOT[ARM](LIFT))", "TELEOP(ROBOT*[ARM])"], "what is below a shared machine is shown once");
+    store.update("high", { assignments: { robot: "idle" } });
+    store.update("place", { assignments: {} });
+    store.update("drive", { assignments: {} });
+    assert.deepEqual(tree(), ["AUTO", "TELEOP", "ROBOT[ARM](LIFT(ROBOT*[ARM]))"], "machines in a circle are left out, or never end");
+});
+
+test("the path to the open machine goes through the one that the user came from", () => {
+    const { state } = nested();
+    store.add("machine", { id: "lift", name: "LIFT" });
+    store.add("state", state("high", "lift"));
+    store.update("ready", { assignments: { lift: "high" } });
+    const pathAfter = (...opened) => {
+        setOpenMachine(...opened);
+        return pathToOpen().map(({ name }) => name).join(" > ");
+    };
+    assert.equal(pathAfter("lift"), "AUTO > ROBOT > LIFT", "the first one, if none was open");
+    assert.equal(pathAfter("teleop"), "TELEOP");
+    assert.equal(pathAfter("lift"), "TELEOP > ROBOT > LIFT");
+    assert.equal(pathAfter("robot", ["auto"]), "AUTO > ROBOT");
+    store.update("high", { assignments: { robot: "idle" } });
+    assert.equal(pathAfter("robot").split(" > ").at(-1), "ROBOT", "machines in a circle never end");
+    setOpenMachine(null);
 });
 
 // The default state of a project with these states and nodes: [ID, name, position].
