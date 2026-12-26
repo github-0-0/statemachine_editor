@@ -54,7 +54,7 @@ export function finishedProject() {
 
 // A project name from a file name or a rename.
 function cleanName(text: string) {
-    const name = text.trim().replace(/(\.mono)?\.json$/i, "").trim();
+    const name = text.trim().replace(/(\.mono)?(\.json)?$/i, "").trim();
     return name.slice(0, 80).replace(/[\uD800-\uDBFF]$/, "").trim() || UNTITLED; // not half an emoji
 }
 
@@ -277,7 +277,7 @@ export function setupSavesView(history: History) {
     byId("exportFileBtn").addEventListener("click", () => {
         const { name, graph } = finishedProject();
         inFile = graph;
-        download(`${name}.mono.json`, inFile, "application/json");
+        download(`${name}.mono`, inFile, "application/octet-stream");
     });
 
     const fileInput = byId<HTMLInputElement>("projectImportFile");

@@ -29,7 +29,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. If a substate is missing, press **+** next to the subsystem's name, which goes to the Subsystems tab to add it. Type a name in the last row to add a state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. The 3D preview beside the table shows the state whose row you used last. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
-6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
+6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono` file. Older files that end in `.mono.json` still open.
 7. In **3D Preview**, choose a state to see how the robot stands in it.
 
 | Action | How |

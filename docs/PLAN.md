@@ -7,7 +7,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 ## Decisions
 
 - **Vite and TypeScript** serve, check and bundle the editor. They are needed only for development: the finished editor is static files, and still has no runtime packages besides the copy of Three.js. Until step C of [the framework trial](#look-back-then-try-a-framework), there was no build step.
-- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library. `.mono.json` project import/export stays.
+- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library. `.mono` project import/export stays.
 - Trigger-to-trigger chaining stays. A chain means that all of its triggers must be true.
 - **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
 - The right sidebar is an inspector for the selected state, trigger or edge.
@@ -288,7 +288,7 @@ The editor works inside the robot code project, like PathPlanner, so the state m
 
 - [ ] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
 - [ ] **Save writes the project and its Java**, with Ctrl+S or the save button:
-  - the project, as `monophonic/<name>.mono.json` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
+  - the project, as `monophonic/<name>.mono` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
   - the generated Java, in a `generated` package: one file per subsystem, like `mechanisms/Arm.java` of the robot project, and one class that builds the `StateMachine`s. They are never edited by hand, and say so at the top.
 - [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java files stay.
 - [x] **Java as a download:** **Export Java** in Saves & Export writes the files for the package `org.redtierobotics.generated` as a `.zip`. This is also what Firefox and Safari keep.
