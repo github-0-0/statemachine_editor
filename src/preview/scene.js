@@ -112,7 +112,8 @@ export function createScene(canvas) {
 
     // Shows which parts a joint moves, or gives every part its own material back.
     // Parts can share a material, so only copies are changed.
-    function tint({ meshes }, focus) {
+    // `focus` is a part, and `parts` are the ones that are not colored just because they are attached to it.
+    function tint({ meshes }, focus, parts) {
         hasFocus = Boolean(focus);
         for (const { mesh: object, material } of meshes) {
             object.material = material;
@@ -121,7 +122,7 @@ export function createScene(canvas) {
         for (const material of tinted) material.dispose();
         tinted = [];
         if (!focus) return;
-        const owners = new Map([...joints.values()].map((joint) => [joint.part.node, joint]));
+        const owners = new Map(parts.map((part) => [part.node, part]));
         const copies = new Map([[true, new Map()], [false, new Map()]]);
         for (const { mesh: object, material } of meshes) {
             let part = object;
@@ -150,7 +151,8 @@ export function createScene(canvas) {
             setMotion(part, { motion: pose.motion, axis: AXES[pose.axis]?.toArray() ?? pose.axis });
             joints.set(id, { part, motion: pose.motion, value: null, target: 0, speed: 0 });
         }
-        tint(robot, joints.get(focusId));
+        const linked = joints.get(focusId)?.part;
+        tint(robot, linked ?? robot.parts.get(focusId), linked ? [...joints.values()].map(({ part }) => part) : [...robot.parts.values()]);
     }
 
     function buildPlaceholder(list, focusId) {
@@ -341,12 +343,12 @@ export function createScene(canvas) {
         show(shown.list, shown.focusId, controls.enableZoom, shown.robot);
     }).observe(canvas);
 
-    // `robot` is what loadRobot returns, or null for the placeholder.
+    // `robot` is what loadRobot returns, or null for the placeholder. `focusId` is a subsystem, or the name of a part.
     function show(list, focusId, zoom, robot) {
         const oldRobot = shown.robot;
         shown = { list, focusId, robot };
         controls.enableZoom = zoom; // elsewhere the wheel scrolls the page
-        const nextModel = JSON.stringify([focusId, list.map(({ id, name, shape, joint, pose }) => [id, name, shape, joint, pose.motion, pose.axis])]);
+        const nextModel = JSON.stringify([robot?.version, focusId, list.map(({ id, name, shape, joint, pose }) => [id, name, shape, joint, pose.motion, pose.axis])]);
         if (robot !== oldRobot || nextModel !== modelKey) build(shown, oldRobot);
         modelKey = nextModel;
         if (robot !== oldRobot) cameraKey = "";
@@ -364,7 +366,7 @@ export function createScene(canvas) {
         if (canvas.clientWidth) {
             const isNewView = nextCamera !== cameraKey;
             const targets = new Map(robot && [...joints.values()].map(({ part, target }) => [part.joint.name, target]));
-            const nextPose = JSON.stringify([...targets]);
+            const nextPose = JSON.stringify([robot?.version, ...targets]);
             if (robot && (isNewView || nextPose !== poseKey)) {
                 // The pose alone changes how much is shown, not the direction the user turned to.
                 const direction = isNewView ? VIEW_DIRECTION : camera.position.clone().sub(controls.target);

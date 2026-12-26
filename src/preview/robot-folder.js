@@ -3,6 +3,7 @@
 //   FRCShaper.md   the names of the parts and their joints. Without it, the parts are only numbered.
 // Robot coordinates are X forward, Y left and Z up. The 3D view has Y up, so what this returns is in the view's.
 import { readJson } from "../core/validate.js";
+import { withoutCircles } from "./attachments.js";
 
 export const CONFIG = "config.json";
 export const NOTES = "FRCShaper.md";
@@ -57,16 +58,6 @@ function readNotes(notes) {
     return parts;
 }
 
-// Whether following the parents from this part leads back to it.
-function isInCircle(index, parents) {
-    const seen = new Set();
-    for (let at = parents[index]; at !== null && !seen.has(at); at = parents[at]) {
-        if (at === index) return true;
-        seen.add(at);
-    }
-    return false;
-}
-
 function normalize(vector) {
     const length = Math.hypot(...vector);
     return vector.map((n) => n / length);
@@ -88,24 +79,20 @@ export function parseRobotFolder(configText, notesText = "") {
         const own = notes.get(index)?.name ?? `Part ${index}`;
         names.push(names.includes(own) ? `${own} (${index})` : own); // subsystems are linked by name
     }
-    const parents = components.map((_, index) => {
-        const parent = notes.get(index)?.parent ?? null;
-        return parent !== null && parent < components.length ? parent : null;
-    });
     const joints = components.map((component, index) => {
         const { position } = readPlace(component, `${CONFIG}, component ${index}`, "zeroed");
-        const { motion = null, axis, pivot } = notes.get(index) ?? {};
+        const { parent, motion = null, axis, pivot } = notes.get(index) ?? {};
         // This moves the pivot to the robot's origin. If it moves nothing, the pivot was not set.
         const isSet = position.some(Boolean);
         const known = pivot ?? (isSet ? position.map((n, side) => body.position[side] - n) : null);
         return {
             name: names[index],
-            parent: parents[index] === null || isInCircle(index, parents) ? null : names[parents[index]],
+            parent: names[parent] ?? null,
             motion,
             axis: motion && normalize(toView(axis)),
             pivot: known && toView(known),
             limits: null,
         };
     });
-    return { name: typeof name === "string" && name ? name : "Robot", body, joints };
+    return { name: typeof name === "string" && name ? name : "Robot", body, joints: withoutCircles(joints) };
 }

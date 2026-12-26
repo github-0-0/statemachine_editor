@@ -1,7 +1,8 @@
 // Robot folders of AdvantageScope, such as FRCShaper exports.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadRobotFolder, placePart, setMotion } from "../src/preview/model-loader.js";
+import { attachParts, possibleParents } from "../src/preview/attachments.js";
+import { arrangeParts, loadRobotFolder, placePart, posedCorners, setMotion } from "../src/preview/model-loader.js";
 import { parseRobotFolder } from "../src/preview/robot-folder.js";
 
 const TURNED = [{ axis: "z", degrees: 90 }];
@@ -85,4 +86,57 @@ test("parts are drawn as in the CAD, and move with the part that they are on", a
     isAt(roller, [2, 1.2, -0.25]);
 
     await assert.rejects(loadRobotFolder({ ...files, "model_1.glb": undefined }, folder), /model_1\.glb: The file is missing/);
+});
+
+// Seen in a real export of a telescope: the last stage hung on the end effector, which was fastened to the frame.
+const joint = (name, parent, motion = null, axis = null, pivot = null) => ({ name, parent, motion, axis, pivot, limits: null });
+const TELESCOPE = [
+    joint("Claw", null), joint("Arm", null, "rotational", [0, 0, 1], [0, 0, 0]),
+    joint("Stage 1", "Arm", "linear", [1, 0, 0], [0, 0, 0]), joint("Stage 2", "Claw", "rotational", [0, 0, 1], [3, 0, 0]),
+];
+const FIXED = { Claw: { parent: "Stage 2" }, "Stage 2": { parent: "Stage 1", isStage: true } };
+
+test("the user can change what a part sits on", () => {
+    const shown = (joints) => joints.map(({ name, parent, motion, axis, pivot, isStage }) => [name, parent, motion, axis?.join(), pivot?.join(), isStage]);
+    const [claw, arm, first, second] = shown(attachParts(TELESCOPE, FIXED));
+    assert.deepEqual(claw, ["Claw", "Stage 2", "rotational", "0,0,-1", "3,0,0", false], "the joint does not move the claw now");
+    assert.deepEqual(second, ["Stage 2", "Stage 1", null, undefined, undefined, true]);
+    assert.deepEqual([arm, first], shown(attachParts(TELESCOPE, {})).slice(1, 3));
+
+    // One change is enough to turn the joint round, and then the last stage is loose.
+    assert.deepEqual(shown(attachParts(TELESCOPE, { Claw: { parent: "Stage 2" } }))[3], ["Stage 2", null, null, undefined, undefined, false]);
+    assert.deepEqual(attachParts(TELESCOPE, { Claw: { parent: "Gone" }, Gone: { parent: null } }), attachParts(TELESCOPE, {}));
+    const circle = attachParts(TELESCOPE, { Arm: { parent: "Stage 2" }, "Stage 2": { parent: "Stage 1", isStage: true } });
+    assert.deepEqual(circle.map(({ parent, isStage }) => [parent, isStage]), [[null, false], [null, false], [null, false], [null, false]]);
+
+    assert.deepEqual(possibleParents(TELESCOPE, {}, "Claw"), ["Arm", "Stage 1", "Stage 2"]);
+    assert.deepEqual(possibleParents(TELESCOPE, FIXED, "Arm"), ["Stage 1"]);
+});
+
+test("a changed robot moves in one piece, with its stages", async () => {
+    const files = Object.fromEntries([["model.glb", [0, 0, 0]], ["model_0.glb", [3, 0, 1]], ["model_1.glb", [0, 0, 0]], ["model_2.glb", [1, 0, 0]], ["model_3.glb", [2, 0, 0]]]
+        .map(([file, at]) => [file, glb("Node", at)]));
+    const robot = await loadRobotFolder(files, { body: { turns: [], position: [0, 0, 0] }, joints: attachParts(TELESCOPE, {}) });
+    const place = (name, value) => placePart(robot.parts.get(name), value);
+    const positions = () => {
+        robot.root.updateMatrixWorld();
+        return [...robot.parts.values()].map(({ node }) => node.children[0].matrixWorld.elements.slice(12, 14).map((n) => Math.round(n * 1000) / 1000 + 0));
+    };
+    const atRest = [[3, 1], [0, 0], [1, 0], [2, 0]];
+    assert.deepEqual(positions(), atRest);
+    place("Stage 1", 0.5);
+    assert.deepEqual(positions(), [[3, 1], [0, 0], [1.5, 0], [2, 0]]);
+
+    arrangeParts(robot, attachParts(TELESCOPE, FIXED));
+    assert.deepEqual(positions(), atRest, "changing what a part sits on moved it");
+    place("Stage 1", 0.5);
+    assert.deepEqual(positions(), [[4, 1], [0, 0], [1.5, 0], [3, 0]]);
+    place("Claw", Math.PI / 2);
+    assert.deepEqual(positions(), [[5, 0], [0, 0], [1.5, 0], [3, 0]]);
+    place("Arm", Math.PI / 2);
+    assert.deepEqual(positions(), [[0, 5], [0, 0], [0, 1.5], [0, 3]]);
+    assert.equal(posedCorners(robot, new Map([["Stage 1", 0.5]])).length, 0); // these files have nothing to draw
+
+    arrangeParts(robot, attachParts(TELESCOPE, {}));
+    assert.deepEqual(positions(), atRest);
 });

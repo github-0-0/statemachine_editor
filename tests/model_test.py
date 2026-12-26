@@ -1073,10 +1073,21 @@ with sync_playwright() as playwright:
         axis.blur()
         until(lambda: len(set(colors())) == 1, lambda: f"the colors stay: {colors()}")
 
+        def part_card(name):
+            return other.page.locator(".robot-part", has=other.page.locator(f"h3:text-is('{name}')"))
+        project = other.project_state()
+        attached = part_card("Roller <2>").locator("label:has-text('Attached to') select")
+        attached.select_option("Arm <1>")
+        until(lambda: middle("Roller <2>") == [0.7, 0.5, 0.1], lambda: f"the roller does not turn with the arm: {middle('Roller <2>')}")
+        assert other.project_state() == project, "how the robot is built changed the project"
+        assert "(moves with Arm <1>" in other.joint("LIFT").text_content(), "the list of parts does not say what it sits on"
+
         other.open(other.snapshot())
         other.tab("preview3d")
         until(lambda: other.model_name() == "Bot", "the robot was not remembered")
-        until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], "the settings were lost")
+        until(lambda: middle("Roller <2>") == [0.7, 0.5, 0.1], "the settings were lost")
+        attached.select_option("")
+        until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], "the roller did not go back to the frame")
         other.choose(("empty.zip", b"PK\x05\x06" + bytes(18)))
         other.banner("There is no config.json in empty.zip")
         other.page.context.close()

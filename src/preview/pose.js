@@ -60,6 +60,7 @@ export function poseOf(subsystem, substate, setpoint = substate?.params?.setpoin
         const jointName = subsystem.visualization?.jointName;
         return unlinked(subsystem, jointName ? `Part "${jointName}" is not in the robot model` : "Not linked to a part");
     }
+    if (link?.isStage) return unlinked(subsystem, `Part "${link.name}" slides out with ${link.parent}`);
     const joint = jointOf(subsystem, model);
     const limits = link ? link.limits : joint.motion === "linear" ? LINEAR_RANGE : null;
     const rest = joint.offset * joint.size;
@@ -108,7 +109,7 @@ export function statePoses(subsystems, assignments = {}, model = null) {
             : poseOf(subsystem, substate, undefined, model, substateId ? "Deleted substate" : undefined);
         return {
             id: subsystem.id, name: subsystem.name, substate: substate?.name,
-            shape: shapeFor(subsystem, pose.motion), joint: link && !owner ? link.name : null, pose,
+            shape: shapeFor(subsystem, pose.motion), joint: link && pose.type !== "unlinked" ? link.name : null, pose,
         };
     });
 }

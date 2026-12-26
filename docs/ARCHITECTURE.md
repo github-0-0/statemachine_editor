@@ -28,6 +28,7 @@
 | `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
 | `src/preview/robot-files.js`, `zip.js` | Finds a robot model in the chosen files, unpacks a `.zip` |
 | `src/preview/robot-folder.js` | Reads the description of an AdvantageScope or FRCShaper robot folder, no graphics |
+| `src/preview/attachments.js` | Changes which part of a robot folder sits on which, no graphics |
 | `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.js` | Reads `.glb` files and moves their parts, works without WebGL |
 | `src/preview/model-storage.js` | Keeps the robot model in IndexedDB |
@@ -212,6 +213,9 @@ FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
 - `config.json` does not say how a part moves. That is only in the notes, so `parseRobotFolder()` reads them line by line and leaves out what it does not know. Checked with real exports that have joints that turn and one that slides.
 - A component without a joint has `motion: null`. Then the subsystem's own `motion` and `axis` are used, as for the placeholder. If its pivot is not known either, it turns about its middle.
 - A component that moves with another one is attached to it, so it follows by itself.
+- FRCShaper writes one connection for each component, which can be the wrong way round or miss a joint. In a real export, the last stage of an arm hung on the end effector, which was "fastened" to the frame. So the user can change it: `attachParts()` applies the changes, and `arrangeParts()` rebuilds the loaded robot with them. If a part is put on one that sat on it, the joint between them now moves the other one.
+- A part with `isStage` slides together with the one it sits on, by the same distance again. Its `leader` has the joint and the value, so one subsystem moves all stages.
+- These changes describe the robot, not the project, so they are not part of the project file or of undo. They are in localStorage (`monophonic_robot_parts`), by the names of the robot and its parts, and are used again for later exports.
 
 ### robot-model.json
 

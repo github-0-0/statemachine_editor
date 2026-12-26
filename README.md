@@ -108,6 +108,7 @@ To use your own robot:
 1. Export it from Onshape with FRCShaper, which gives a `.zip`. Any other AdvantageScope robot folder works too.
 2. In the **3D Preview** tab, press **Load robot** and choose the `.zip`.
 3. Under **What each subsystem moves**, choose a part for each subsystem. While you use its settings, its part is red.
+4. If a part stays behind when another one moves, choose what it is attached to under **What each part sits on**.
 
 Without FRCShaper, you can load one `.glb` together with a `robot-model.json` that says which parts move and how. See [the format](docs/ARCHITECTURE.md#robot-models).
 

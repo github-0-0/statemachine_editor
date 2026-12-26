@@ -118,7 +118,7 @@ function matrixOf({ turns, position }) {
 }
 
 // Reads the .glb files of a robot folder, by name, with what parseRobotFolder says about them, or throws. Each moving
-// part has a file of its own, and all of them are drawn where they are in the CAD.
+// part has a file of its own, and all of them are drawn where they are in the CAD. arrangeParts() can change the joints.
 export async function loadRobotFolder(files, { body, joints }) {
     const names = [BODY, ...joints.map((_, index) => partFile(index))];
     const [fixed, ...nodes] = await Promise.all(names.map(async (name) => {
@@ -138,11 +138,24 @@ export async function loadRobotFolder(files, { body, joints }) {
         root.add(node);
     }
     root.updateMatrixWorld(true);
-    // Without a known pivot, a part turns about its middle, which is right for rollers and wheels.
-    const complete = joints.map((joint, index) => ({ ...joint, pivot: joint.pivot ?? middleOf(nodes[index]) }));
+    const middles = nodes.map(middleOf);
+    return Object.assign(createRobot(root, attachNodes(root, joints, nodes, middles), nodes), { nodes, middles });
+}
+
+// Attaches the parts of a robot folder to each other as the joints say, with every part at rest.
+function attachNodes(root, joints, nodes, middles) {
     const byName = new Map(joints.map(({ name }, index) => [name, nodes[index]]));
+    for (const node of nodes) root.attach(node);
     for (const [index, { parent }] of joints.entries()) if (parent) byName.get(parent).attach(nodes[index]);
-    return createRobot(root, complete, nodes);
+    // Without a known pivot, a part turns about its middle, which is right for rollers and wheels.
+    return joints.map((joint, index) => ({ ...joint, pivot: joint.pivot ?? middles[index] }));
+}
+
+// Changes which part of a robot folder sits on which. `joints` has the same parts, in the same order.
+export function arrangeParts(robot, joints) {
+    for (const part of robot.parts.values()) placePart(part, 0);
+    robot.root.updateMatrixWorld();
+    setParts(robot, attachNodes(robot.root, joints, robot.nodes, robot.middles), robot.nodes);
 }
 
 function middleOf(node) {
@@ -151,15 +164,9 @@ function middleOf(node) {
 }
 
 // `nodes` are what the joints move, in the same order. In what this returns, `parts` maps joint names to what placePart
-// needs, `meshes` keeps each mesh's own material, `box` is the space the model needs, including its joints' travel, and
-// `sections` is for posedCorners.
+// needs, `meshes` keeps each mesh's own material, `box` is the space the model needs, including its joints' travel,
+// `sections` is for posedCorners, and `version` grows when the joints change.
 function createRobot(root, joints, nodes) {
-    root.updateMatrixWorld(true);
-    const parts = new Map(joints.map((joint, index) => {
-        const node = nodes[index];
-        const fromParent = node.parent.matrixWorld.clone().invert();
-        return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone() }];
-    }));
     const meshes = [];
     root.traverse((object) => {
         const { material } = object;
@@ -167,12 +174,32 @@ function createRobot(root, joints, nodes) {
         if (material.metalness > MAX_METALNESS) material.metalness = MAX_METALNESS;
         meshes.push({ mesh: object, material });
     });
-    const robot = { root, joints, parts, meshes, resources: collectResources(root) };
-    for (const { node } of parts.values()) node.matrixAutoUpdate = false;
-    robot.box = measure(robot);
-    robot.sections = findSections(robot);
+    const robot = { root, meshes, resources: collectResources(root), version: 0 };
+    setParts(robot, joints, nodes);
     return robot;
 }
+
+function setParts(robot, joints, nodes) {
+    robot.root.updateMatrixWorld(true);
+    const parts = new Map(joints.map((joint, index) => {
+        const node = nodes[index];
+        const fromParent = node.parent.matrixWorld.clone().invert();
+        return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone(), leader: null, stages: [] }];
+    }));
+    for (const part of parts.values()) {
+        part.node.matrixAutoUpdate = false;
+        if (!part.joint.isStage) continue;
+        part.leader = parts.get(part.joint.parent);
+        part.leader.stages.push(part);
+    }
+    Object.assign(robot, { joints, parts });
+    robot.box = measure(robot);
+    robot.sections = findSections(robot);
+    robot.version += 1;
+}
+
+// A stage moves as the part that it slides out with, which can be a stage too.
+const leaderOf = (part) => (part.leader ? leaderOf(part.leader) : part);
 
 // The space the model takes up now. Box3 alone would miss that a joint attached to a moved part moved too.
 export function boxOf(root) {
@@ -227,7 +254,7 @@ function findSections({ root, parts }) {
 export function posedCorners({ sections }, values) {
     const moved = ({ part, outer }) => {
         if (!part) return new Matrix4();
-        const own = moveJoint(new Matrix4(), part.joint, values.get(part.joint.name) ?? 0);
+        const own = movePart(new Matrix4(), part, values.get(leaderOf(part).joint.name) ?? 0);
         return own.premultiply(moved(outer));
     };
     return sections.flatMap((section) => {
@@ -238,6 +265,12 @@ export function posedCorners({ sections }, values) {
 
 const motion = new Matrix4();
 const vector = new Vector3();
+
+// Only sliding is passed on to the stages. They turn with their parent anyway.
+function movePart(matrix, part, value) {
+    const { joint } = leaderOf(part);
+    return part.leader && joint.motion !== "linear" ? matrix.identity() : moveJoint(matrix, joint, value);
+}
 
 // Sets a matrix to what a joint does at a value, in the model's coordinates.
 function moveJoint(matrix, joint, value) {
@@ -257,10 +290,12 @@ export function setMotion(part, chosen) {
 
 // Moves a part to a joint value in meters or radians. Zero is the part as exported.
 // The axis and pivot are in the model's coordinates with every joint at rest, so the motion goes
-// between the part's and its parent's rest positions. Attached parts then follow by themselves.
-export function placePart({ node, joint, fromParent, rest }, value) {
-    node.matrix.multiplyMatrices(fromParent, moveJoint(motion, joint, value)).multiply(rest);
+// between the part's and its parent's rest positions. Attached parts then follow by themselves. Stages also slide.
+export function placePart(part, value) {
+    const { node, fromParent, rest, stages } = part;
+    node.matrix.multiplyMatrices(fromParent, movePart(motion, part, value)).multiply(rest);
     node.matrixWorldNeedsUpdate = true;
+    for (const stage of stages) placePart(stage, value);
 }
 
 export function disposeRobot({ resources }) {
