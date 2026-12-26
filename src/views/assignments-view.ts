@@ -6,7 +6,7 @@ import { keyed, redraw } from "../ui/redraw.ts";
 import { addSubstate } from "./add-substate.ts";
 import { missingMark, scrollingName } from "./entity-lists.ts";
 import { withLinked } from "./param-fields.ts";
-import { followState, previewPanel, previewedState } from "./preview-view.ts";
+import { followState, movingSubsystems, previewPanel, previewedState } from "./preview-view.ts";
 import { copiedAssignments } from "../core/references.ts";
 import { choicesOf, offeredTo, openMachine, statesOf, usersOf } from "../core/machines.ts";
 import { showMachine } from "../core/project.ts";
@@ -160,7 +160,7 @@ function assignmentTable() {
 }
 
 function statePreview() {
-    if (!offeredTo(openMachine()).length) return [];
+    if (!offeredTo(openMachine()).length || !movingSubsystems().length) return [];
     const title = element("h2", "", "hw-section-title preview-title");
     title.dataset.keep = ""; // refreshPreview() fills it
     return [title, previewPanel()];

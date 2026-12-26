@@ -1,6 +1,7 @@
 // The controls for the parameters of a trigger or substate.
 import { offeredTo, openMachine } from "../core/machines.ts";
 import { BUTTONS, type Param, type Template } from "../core/registry.ts";
+import { isSwerve } from "../core/swerve.ts";
 import * as store from "../core/store.ts";
 import type { FromTemplate, Kind, Params, ParamValue, Sensor } from "../core/types.ts";
 import { checkbox, field, numberInput, select, textInput, type SelectOption } from "../ui/controls.ts";
@@ -25,10 +26,11 @@ function linkTargets([, , type, , limits]: Param) {
     // The inspector shows only triggers of the open state machine.
     if (type === "machine") return offeredTo(openMachine()).filter(({ kind }) => kind === "machine");
     if (type === "sensor") return store.list(type).filter((entity: Sensor) => !limits || limits.includes(entity.deviceType));
+    if (type === "subsystem") return store.list(type).filter((subsystem) => !isSwerve(subsystem)); // it has no single motor to measure
     return store.list(type as Kind);
 }
 
-function paramControl(param: Param, params: Params, save: (value: ParamValue) => void) {
+export function paramControl(param: Param, params: Params, save: (value: ParamValue) => void) {
     const [key, , type, , limits] = param;
     const value = params[key];
     const targets = linkTargets(param);
@@ -37,8 +39,10 @@ function paramControl(param: Param, params: Params, save: (value: ParamValue) =>
         return select(withLinked(options, value as string, type === "machine" ? "state machine" : type), value as string, save);
     }
     if (type === "boolean") return checkbox(value, save);
+    if (type === "choice") return select(limits!.map((choice) => [choice, choice]), value as string, save);
     if (type === "button") return buttonSelect(value as string, save);
-    return type === "number" ? numberInput(value as number, limits, save) : textInput(value as string, save);
+    if (type === "number") return numberInput(value as number, limits, save);
+    return textInput(value as string, save);
 }
 
 // One labelled control per template parameter. `change` gets a function from the trigger or substate as it is now to the new one.

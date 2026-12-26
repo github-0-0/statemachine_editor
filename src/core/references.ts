@@ -1,6 +1,7 @@
 import { TRIGGER_TEMPLATES } from "./registry.ts";
 import * as store from "./store.ts";
-import type { Assignments, DeviceType, Entity, Follower, State } from "./types.ts";
+import { slotsOf } from "./swerve.ts";
+import type { Assignments, DeviceType, Entity, Follower, State, Swerve } from "./types.ts";
 
 type GetEntity = (id: string) => Entity | undefined;
 // What of an entity can hold links. Each kind has only some of these.
@@ -10,6 +11,7 @@ interface Links {
     templateId?: string;
     motorId?: string;
     followers?: readonly Follower[];
+    swerve?: Swerve;
 }
 interface BrokenLink {
     path: string[];
@@ -19,7 +21,7 @@ interface BrokenLink {
 // Links to deleted entities and substates, and to sensors that do not fit, are kept, so they can be
 // shown and fixed. Returns the text that describes each broken link, and the path to its field, see problems.ts. `get` looks up an entity by ID.
 export function brokenLinks(entity: Entity | Links, get: GetEntity): BrokenLink[] {
-    const { assignments = {}, params = {}, templateId, motorId, followers = [] } = entity as Links;
+    const { assignments = {}, params = {}, templateId, motorId, followers = [], swerve } = entity as Links;
     const broken: BrokenLink[] = [];
     const report = (key: string | string[], text: string) => broken.push({ path: [key].flat(), text });
     for (const [subsystemId, substateId] of Object.entries(assignments)) {
@@ -36,6 +38,15 @@ export function brokenLinks(entity: Entity | Links, get: GetEntity): BrokenLink[
     const isMotor = (id: string | undefined) => !id || get(id)?.kind === "motor"; // none is chosen yet, or it is there
     if (!isMotor(motorId)) report("motorId", "a deleted motor");
     for (const follower of followers) if (!isMotor(follower.motorId)) report([follower.id, "motorId"], "a deleted motor");
+    for (const { id, path, deviceType } of swerve ? slotsOf(swerve) : []) {
+        const device = id ? get(id) : undefined;
+        if (!id || (device?.kind === "motor" && !deviceType)) continue;
+        if (!deviceType) report([...path], "a deleted motor");
+        else if (device?.kind !== "sensor") report([...path], "a deleted sensor");
+        else if (device.deviceType !== deviceType) report([...path], `${device.name}, which is not a ${deviceType} sensor`);
+    }
+    const measured = get(params.subsystemId as string);
+    if (measured?.kind === "subsystem" && measured.swerve) report("subsystemId", `${measured.name}, which is a swerve drive`);
     const sensor = get(params.sensorId as string);
     if (sensor?.kind === "sensor") {
         // Only a trigger has a sensor. Other items can hold any templateId, which is not checked, such as "constructor".

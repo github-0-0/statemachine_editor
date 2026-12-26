@@ -1,5 +1,5 @@
 // The Hardware tab: a card for each motor and sensor.
-import { maxPort, nextPort, usesOf, type MotorUse } from "../core/devices.ts";
+import { maxPort, nextPort, usesOf, type DeviceUse } from "../core/devices.ts";
 import { MOTOR_MODELS, newMotorLook } from "../core/motors.ts";
 import { removeEntity } from "../core/project.ts";
 import * as store from "../core/store.ts";
@@ -73,13 +73,12 @@ function configGroups(motor: Motor) {
 
 const isChoice = (allowed: object): allowed is readonly string[] => Array.isArray(allowed);
 
-// Which subsystems use the motor. A click opens the subsystem.
-function useLine(uses: readonly MotorUse[]) {
+// Which subsystems use the motor or sensor. A click opens the subsystem.
+function useLine(uses: readonly DeviceUse[]) {
     const line = element("p", uses.length ? "" : "No subsystem uses it yet.", "motor-use");
-    for (const { subsystem, followerId } of uses) {
-        const text = `${followerId ? "Follower" : "Leader"} of ${subsystem.name}`;
-        line.append(keyed(`${subsystem.id} ${followerId ?? ""}`,
-            button(text, "Open this subsystem", () => goToSubsystem(subsystem.id, followerId ? [followerId, "motorId"] : ["motorId"]))));
+    for (const { subsystem, role, path } of uses) {
+        line.append(keyed(`${subsystem.id} ${path.join(" ")}`,
+            button(`${role} of ${subsystem.name}`, "Open this subsystem", () => goToSubsystem(subsystem.id, path))));
     }
     return line;
 }
@@ -99,7 +98,7 @@ function settings(motor: Motor) {
 
 function motorCard(motor: Motor) {
     const uses = usesOf(motor.id);
-    const isOnlyFollower = uses.length > 0 && uses.every(({ followerId }) => followerId);
+    const isOnlyFollower = uses.length > 0 && uses.every(({ role }) => role === "Follower");
     const models = Object.entries(MOTOR_MODELS);
     return inMotorColor(motor, deviceCard(motor, "motor", [
         keyed("model", field("Model", select(models, motor.model, (model) => store.edit(motor.id, () => ({ model: model as MotorModel }))))),
@@ -114,11 +113,13 @@ function sensorCard(sensor: Sensor) {
     const { deviceType } = sensor;
     const type = element("p", deviceType, "device-type");
     if (deviceType === "VISION") return deviceCard(sensor, "sensor-block", [type, element("p", "Cameras have no settings yet.", "inspector-hint")]);
+    const uses = usesOf(sensor.id);
     const isDio = deviceType === "DIO_DIGITAL_INPUT";
     return deviceCard(sensor, "sensor-block", [
         type,
         portField(isDio ? "DIO port" : "CAN ID", sensor),
         isDio ? field("Inverted", checkbox(sensor.inverted, (inverted) => setter(sensor.id)({ inverted }))) : busField(sensor),
+        ...(uses.length ? [useLine(uses)] : []),
     ]);
 }
 

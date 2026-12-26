@@ -2,7 +2,10 @@
 import { KINDS, machineIdOf } from "./store.ts";
 import { isPort } from "./devices.ts";
 import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
-import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, type Template } from "./registry.ts";
+import {
+    SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, templatesFor, type Param, type Template,
+} from "./registry.ts";
+import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.ts";
 import { UNIT_BASES } from "../preview/pose.ts";
 import { withDefaultStates } from "./default-state.ts";
@@ -48,6 +51,7 @@ function upgradeSubstate(substate: Unchecked): Unchecked {
 const OWNERS: Record<string, string> = {
     assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
     followers: "subsystem", config: "motor", model: "motor", color: "motor", unitBasis: "subsystem", visualization: "subsystem",
+    swerve: "subsystem",
 };
 
 function upgrade(source: Record<string, unknown>): Unchecked {
@@ -75,9 +79,24 @@ function checkSource({ name, source, templateId, params, symbol, description }: 
         return check(symbol === undefined || typeof symbol === "string", `symbol of ${name}`);
     }
     check(typeof templateId === "string" && Object.hasOwn(templates, templateId), `template of ${name}`);
-    const schema = templates[templateId].params;
+    checkParams(name, params, templates[templateId].params);
+}
+
+function checkParams(name: string, params: Unchecked, schema: readonly Param[]) {
     for (const param of schema) check(isParamValue(param, params?.[param[0]]), `parameter ${param[0]} of ${name}`);
     for (const key of Object.keys(params ?? {})) check(schema.some((p) => p[0] === key), `unknown parameter ${key} of ${name}`);
+}
+
+function checkSwerve({ name, swerve }: Unchecked) {
+    if (swerve === undefined) return;
+    check(isObject(swerve) && typeof swerve.gyroId === "string" && isObject(swerve.modules), `swerve drive ${name}`);
+    checkParams(name, swerve.params, SWERVE_SETTINGS);
+    for (const { corner, label } of CORNERS) {
+        const module: Unchecked = swerve.modules[corner];
+        const place = `${label.toLowerCase()} of ${name}`;
+        check([module?.driveMotorId, module?.steerMotorId, module?.encoderId].every((id) => typeof id === "string"), place);
+        checkParams(place, module.params, MODULE_SETTINGS);
+    }
 }
 
 function checkVisualization({ name, visualization }: Unchecked) {
@@ -111,12 +130,13 @@ const isChoice = (allowed: object): allowed is readonly string[] => Array.isArra
 // "" is a motor that is still to be chosen.
 function checkSubsystem(subsystem: Unchecked) {
     checkVisualization(subsystem);
+    checkSwerve(subsystem);
     const { name, motorId = "", followers = [], substates = [] } = subsystem;
     check(typeof motorId === "string", `motor of ${name}`);
     check(Array.isArray(followers) && Array.isArray(substates), "lists");
     check(followers.every((f: Unchecked) => isText(f?.id) && typeof f.motorId === "string" && ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
     check(substates.every((s: Unchecked) => isText(s?.id) && isText(s.name)), "substate");
-    for (const substate of substates) checkSource(substate, SUBSTATE_TEMPLATES);
+    for (const substate of substates) checkSource(substate, templatesFor(subsystem));
 }
 
 function checkState({ name, assignments = {}, notAwaited = [] }: Unchecked) {

@@ -1,8 +1,8 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
 // "sensor", "subsystem" and "machine" params hold an entity ID.
-// A "button" param holds one of BUTTONS.
-// Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
-import type { DeviceType, Params, ParamValue } from "./types.ts";
+// A "button" param holds one of BUTTONS, and a "choice" param one of its listed values.
+// Limits are { min, max, integer, notZero }, for a sensor the device types that fit, or for a choice its values.
+import type { DeviceType, Params, ParamValue, Subsystem } from "./types.ts";
 
 export interface Limits {
     readonly min?: number;
@@ -11,8 +11,9 @@ export interface Limits {
     readonly notZero?: boolean;
 }
 type ParamOf<Type, Value, Extra = undefined> = readonly [key: string, label: string, type: Type, fallback: Value, limits?: Extra];
-export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button", string>
-    | ParamOf<"sensor", string, readonly DeviceType[]> | ParamOf<"subsystem" | "machine", string>;
+export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button" | "text", string>
+    | ParamOf<"choice", string, readonly string[]>
+        | ParamOf<"sensor", string, readonly DeviceType[]> | ParamOf<"subsystem" | "machine", string>;
 export interface Template {
     readonly label: string;
     readonly params: readonly Param[];
@@ -30,7 +31,7 @@ const closedLoop = (unit: string): Param[] => [
     ["slot", "Gain slot", "number", 0, { min: 0, max: 2, integer: true }],
 ];
 
-export const SUBSTATE_TEMPLATES: Readonly<Record<string, Template>> = {
+export const TALONFX_TEMPLATES: Readonly<Record<string, Template>> = {
     "talonfx.neutral": { label: "Neutral", params: [] },
     "talonfx.duty_cycle": { label: "Duty cycle", params: [setpoint("-1 to 1", { min: -1, max: 1 }), FOC] },
     "talonfx.voltage": { label: "Voltage", params: [setpoint("V"), FOC] },
@@ -49,6 +50,32 @@ export const SUBSTATE_TEMPLATES: Readonly<Record<string, Template>> = {
     "talonfx.position_motion_magic_expo_torque_current_foc": {
         label: "Position (Motion Magic Expo, torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
 };
+
+// What a swerve drive can do. Paths are drawn in PathPlanner, and its library also finds the way to a point.
+// Positions on the field are measured from the corner of the blue alliance, as in PathPlanner.
+const MIRRORED: Param = ["mirrorForRed", "Mirror for the red alliance", "boolean", true];
+export const SWERVE_TEMPLATES: Readonly<Record<string, Template>> = {
+    "swerve.drive": { label: "Drive with a controller", params: [
+        ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }],
+        ["fieldCentric", "Field-centric", "boolean", true],
+        ["speed", "Part of full speed (0 to 1)", "number", 1, { min: 0, max: 1 }],
+        ["turnRate", "Turn rate (rot/s)", "number", 0.75, NOT_NEGATIVE],
+        ["deadband", "Deadband (0 to 1)", "number", 0.1, { min: 0, max: 1 }]] },
+    "swerve.follow_path": { label: "Follow path", params: [["pathName", "Path name", "text", ""], MIRRORED] },
+    "swerve.go_to_point": { label: "Go to point", params: [
+        ["x", "X (m)", "number", 0], ["y", "Y (m)", "number", 0], ["heading", "Heading (deg)", "number", 0], MIRRORED,
+        ["maxVelocity", "Max speed (m/s)", "number", 3, NOT_NEGATIVE],
+        ["maxAcceleration", "Max acceleration (m/s²)", "number", 3, NOT_NEGATIVE],
+        ["maxTurnRate", "Max turn rate (deg/s)", "number", 540, NOT_NEGATIVE],
+        ["maxTurnAcceleration", "Max turn acceleration (deg/s²)", "number", 720, NOT_NEGATIVE]] },
+    "swerve.lock_wheels": { label: "Lock wheels (X)", params: [] },
+    "swerve.idle": { label: "Idle", params: [] },
+};
+
+export const SUBSTATE_TEMPLATES: Readonly<Record<string, Template>> = { ...TALONFX_TEMPLATES, ...SWERVE_TEMPLATES };
+
+// The templates that fit a subsystem.
+export const templatesFor = ({ swerve }: Pick<Subsystem, "swerve">) => (swerve ? SWERVE_TEMPLATES : TALONFX_TEMPLATES);
 
 // The buttons of an Xbox controller, by their names in WPILib.
 export const BUTTONS: Readonly<Record<string, string>> = {
@@ -77,6 +104,7 @@ export const TRIGGER_TEMPLATES: Readonly<Record<string, Template>> = {
     vision_aligned: { label: "Vision aligned", params: [
         ["sensorId", "Camera", "sensor", "", ["VISION"]], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
         ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
+    finished: { label: "Finished", params: [], hint: "True when the state before it has done what it asks for, such as following a path." },
     arrived: { label: "Arrived", params: [["machineId", "State machine", "machine", ""]] },
     decision: { label: "Decision", params: [], hint: "The state machine turns this on when the way to its target leads through it." },
 };
@@ -87,6 +115,7 @@ export const inRange = (value: unknown, { min = -Infinity, max = Infinity, integ
 const isFiniteNumber = (value: unknown): value is number => Number.isFinite(value);
 
 export function isParamValue([, , type, , limits]: Param, value: unknown) {
+    if (type === "choice") return limits!.includes(value as string);
     if (type === "number") return inRange(value, limits);
     return typeof value === (type === "boolean" ? "boolean" : "string");
 }

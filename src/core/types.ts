@@ -103,6 +103,22 @@ export interface Visualization {
     readonly jointName?: string;
 }
 
+export type Corner = "frontLeft" | "frontRight" | "backLeft" | "backRight";
+
+// One wheel of a swerve drive. An ID that is "" is still to be chosen.
+export interface SwerveModule {
+    readonly driveMotorId: string;
+    readonly steerMotorId: string;
+    readonly encoderId: string;
+    readonly params: Params; // see MODULE_SETTINGS in swerve.ts
+}
+
+export interface Swerve {
+    readonly gyroId: string;
+    readonly params: Params; // see SWERVE_SETTINGS in swerve.ts
+    readonly modules: Readonly<Record<Corner, SwerveModule>>;
+}
+
 export interface Subsystem {
     readonly id: string;
     readonly kind: "subsystem";
@@ -113,6 +129,7 @@ export interface Subsystem {
     readonly unitBasis?: UnitBasis;
     readonly substates?: readonly Substate[];
     readonly visualization?: Visualization;
+    readonly swerve?: Swerve; // only a swerve drive has it, instead of a leader and followers
 }
 
 export interface Machine {
