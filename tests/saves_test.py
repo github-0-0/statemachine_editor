@@ -35,11 +35,6 @@ def open_tab(other=None):
     page.bring_to_front()
 
 
-def reload_page():
-    page.reload(timeout=60000)
-    page.wait_for_selector("#inspectorContent p")
-
-
 def check_leaving(is_asked, message):
     """Reloads the page, and checks whether the browser asks first. If it should, stays on the page."""
     asked = []
@@ -189,15 +184,13 @@ def tab_links():
     opened = lambda: page.locator(".nav-tab.active").get_attribute("data-view-tab")
     for view, link in (("assign", "#substates"), ("hardware", "#hardware"), ("saves", "#saves"), ("preview3d", "#3d-preview"), ("fsm", "#fsm-editor")):
         tab(view)
-        page.reload()
-        page.wait_for_selector("#inspectorContent p", state="attached")
+        reload_page()
         assert opened() == view and page.url.endswith(link), f"after a reload of {view}, {opened()} is open at {page.url}"
         assert page.locator(".view.active, [data-view-panel].active").count() == 1, "not exactly one tab is shown"
     page.evaluate("location.hash = '#hardware'")
     wait_until(lambda: opened() == "hardware", "a new address does not open its tab")
     page.evaluate("location.hash = '#gone'")
-    page.reload()
-    page.wait_for_selector("#inspectorContent p", state="attached")
+    reload_page()
     assert opened() == "fsm", "an unknown address does not open the first tab"
 
 

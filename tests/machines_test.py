@@ -115,8 +115,7 @@ def undo_shows_the_edit():
         assert snapshot() == expected and opened() == name, f"a redo in {name} shows {opened()}"
     save_as("nested")
     banner("Project saved")
-    page.reload()
-    page.wait_for_selector("#inspectorContent p")
+    reload_page()
     tab("saves")
     assert "2 state machines" in card("nested").locator("small").text_content(), "the save does not count them"
     card("nested").locator("text=Load").click()

@@ -1126,8 +1126,7 @@ def one_confirm_for_two_paths():
     check_all()
     save_as("robot")
     before = snapshot()
-    page.reload()
-    page.wait_for_selector("#inspectorContent p")
+    reload_page()
     tab("saves")
     card("robot").locator("text=Load").click()
     banner("Loaded")
@@ -1460,8 +1459,7 @@ def hide_sides():
     page.keyboard.press("h")
     assert width() >= 1290, f"the board has {width()} px without the panels"
     assert page.evaluate("document.activeElement.id") == "toggleLeftSide", "hiding the panel lost focus"
-    page.reload()
-    page.wait_for_selector("#inspectorContent p", state="attached")
+    reload_page()
     assert width() >= 1290, "the panels came back after a reload"
     page.keyboard.press("h")
     assert width() < 900, "H does not show the panels"

@@ -137,6 +137,12 @@ def prepare(new_page):
     new_page.wait_for_selector("#inspectorContent p")  # the app has started
 
 
+def reload_page():
+    """Reloads and waits until the app has started. The open tab stays, so the inspector can be hidden."""
+    page.reload(timeout=60000)
+    page.wait_for_selector("#inspectorContent p", state="attached")
+
+
 def start(text=None):
     if page.current:
         page.context.close()
