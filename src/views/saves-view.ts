@@ -3,12 +3,18 @@ import { frameBoard } from "../graph/viewport.ts";
 import { startInlineRename } from "../ui/inline-rename.ts";
 import type { History } from "../core/history.ts";
 import {
-    NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, lastOpenName, readProjects, rememberOpenName, textOf, writeProjects,
-    type SavedEntry, type SavedProjects,
+    NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isSameProject, isUnreadable, lastOpenName, modelOf, readProjects, rememberOpenName, textOf, writeProjects,
+    type ModelId, type SavedEntry, type SavedProjects,
 } from "../core/saved-projects.ts";
 import { KINDS, nameOrNext } from "../core/store.ts";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "../core/project.ts";
 import { parseProject } from "../core/validate.ts";
+import { packProject, readProjectFile, type PackedRobot } from "../preview/project-file.ts";
+import {
+    cleanUpModels, idOf, isModelChanged, markModelSaved, modelForFile, modelId, onModelChange, openModel, storeModel,
+} from "../preview/project-model.ts";
+import { rearrangeParts } from "./preview-view.ts";
+import { readChanges, writeChanges } from "./robot-parts.ts";
 import { byId } from "../ui/by-id.ts";
 import { addOnEnter, element, named } from "../ui/controls.ts";
 import { afterPress } from "../ui/press.ts";
@@ -24,20 +30,21 @@ const projectName = () => nameField().value.trim() || UNTITLED;
 interface SavedState {
     name: string;
     readonly graph: string;
-    readonly text: string | null; // the project as it is in browser storage, or null for a new project
+    entry: SavedEntry | null; // the project as it is in browser storage, or null for a new project
 }
 // What this tab last stored or loaded. Null if this project is not stored.
 let saved: SavedState | null = null;
-let inFile: string | null = null; // the content of the last file that was exported or imported
+// What the last file that was exported or imported has.
+let inFile: { readonly graph: string; readonly model: ModelId } | null = null;
 let isListStale = false; // the list changed while a card was being renamed
 
 // Call this after each change of `saved`, so that a reload opens the same project again.
-const rememberOpen = () => rememberOpenName(saved !== null && saved.text !== null ? saved.name : "");
+const rememberOpen = () => rememberOpenName(saved !== null && saved.entry !== null ? saved.name : "");
 
-const isActive = (name: string) => saved !== null && saved.text !== null && saved.name === name;
+const isActive = (name: string) => saved !== null && saved.entry !== null && saved.name === name;
 // Whether the stored copy was changed or deleted elsewhere. Reads storage each time, because the event about it can be late.
-const isReplaced = ({ name, text }: SavedState) => text !== null && textOf(readProjects().get(name)) !== text;
-const isDirty = () => saved?.name !== projectName() || saved.graph !== serializeGraph() || isReplaced(saved);
+const isReplaced = ({ name, entry }: SavedState) => entry !== null && !isSameProject(readProjects().get(name), entry);
+const isDirty = () => saved?.name !== projectName() || saved.graph !== serializeGraph() || isModelChanged() || isReplaced(saved);
 
 export function refreshDirty() {
     const dirty = isDirty();
@@ -75,16 +82,20 @@ function openProject(name: string, text: string, history: History) {
 async function newProject(history: History) {
     if (!(await canReplace("start a new project"))) return;
     openProject(nameOrNext(UNTITLED, [...readProjects().keys()]), EMPTY_PROJECT, history);
-    saved = { name: projectName(), graph: serializeGraph(), text: null };
+    openModel(null);
+    saved = { name: projectName(), graph: serializeGraph(), entry: null };
     rememberOpen();
     renderProjects(history);
     showBanner("Started a new project.", true);
 }
 
-// `text` was checked with parseProject().
-function openChecked(name: string, text: string, history: History) {
-    openProject(name, text, history);
-    saved = textOf(readProjects().get(name)) === text ? { name, graph: serializeGraph(), text } : null;
+// `entry` holds text that was checked with parseProject().
+function openChecked(name: string, entry: SavedEntry, history: History, robot: PackedRobot | null = null) {
+    openProject(name, textOf(entry)!, history);
+    const stored = readProjects().get(name);
+    const isStored = isSameProject(stored, entry);
+    openModel(modelOf(entry), { files: robot?.files, isStored: isStored && !robot });
+    saved = isStored ? { name, graph: serializeGraph(), entry: stored } : null;
     rememberOpen();
 }
 
@@ -94,25 +105,61 @@ function reopenLast(history: History) {
     const entry = readProjects().get(name);
     if (entry === undefined) return;
     try {
-        const text = textOf(entry)!; // null is refused too, for a damaged entry
-        parseProject(text);
-        openChecked(name, text, history);
+        parseProject(textOf(entry)!); // null is refused too, for a damaged entry
+        openChecked(name, entry, history);
     } catch (error) {
         showBanner(`The last project, "${name}", could not be read. ${(error as Error).message}`);
     }
 }
 
-async function load(name: string, text: string | null, history: History, isFile = false) {
-    try {
-        parseProject(text!); // null is refused too, for a damaged entry
-    } catch (error) {
-        return showBanner(`That project could not be read. ${(error as Error).message}`);
-    }
-    if (!(await canReplace(`load "${name}"`))) return;
-    openChecked(name, text!, history);
-    if (isFile) inFile = serializeGraph();
+async function load(name: string, entry: SavedEntry, history: History) {
+    if (!(await openAfterQuestions(name, entry, history))) return;
     renderProjects(history);
     showBanner(`Loaded "${name}".`, true);
+}
+
+// Returns whether the project was opened.
+async function openAfterQuestions(name: string, entry: SavedEntry, history: History, robot: PackedRobot | null = null) {
+    try {
+        parseProject(textOf(entry)!); // null is refused too, for a damaged entry
+    } catch (error) {
+        showBanner(`That project could not be read. ${(error as Error).message}`);
+        return false;
+    }
+    if (!(await canReplace(`load "${name}"`))) return false;
+    openChecked(name, entry, history, robot);
+    return true;
+}
+
+async function importFile(file: File, history: History) {
+    const name = cleanName(file.name);
+    let contents, fileModel;
+    try {
+        contents = await readProjectFile(await file.arrayBuffer());
+        fileModel = contents.robot && await idOf(contents.robot.files);
+    } catch (error) {
+        return showBanner(`"${file.name}" could not be read. ${(error as Error).message}`);
+    }
+    const { text, robot } = contents;
+    // A file without a robot does not say whether the project has one, so the one in the preview stays.
+    const model = fileModel ?? modelId();
+    if (!(await openAfterQuestions(name, { json: text, model }, history, robot))) return;
+    const isKept = !robot?.files.files || writeChanges(robot.files.name, robot.parts);
+    if (robot) rearrangeParts();
+    inFile = { graph: serializeGraph(), model };
+    renderProjects(history);
+    showBanner(`Loaded "${name}".${isKept ? "" : " This browser could not store how the parts of the robot are connected."}`, isKept);
+}
+
+async function exportFile() {
+    const { name, graph } = finishedProject();
+    const { model, problem } = await modelForFile();
+    const packedId = problem ? undefined : modelId();
+    const parts = model?.files ? readChanges(model.name) : {};
+    const content = await packProject(graph, model && { files: model, parts });
+    inFile = { graph, model: packedId };
+    download(`${name}.mono.json`, content, model ? "application/octet-stream" : "application/json");
+    if (problem) showBanner(`The project was exported. ${problem}`);
 }
 
 function store(projects: SavedProjects, refusal = "") {
@@ -125,11 +172,12 @@ function describe(entry: SavedEntry) {
     try {
         const { items } = parseProject(textOf(entry)!);
         const { savedAt } = entry as { savedAt?: number };
+        const robot = modelOf(entry) ? ["3D robot"] : [];
         const counts = KINDS.map((kind) => [items.filter((item) => item.kind === kind).length, kind] as const)
             // Only what says something: no state machines if there is just one.
             .filter(([count, kind]) => kind !== "machine" || count > 1)
             .map(([count, kind]) => `${count} ${kind === "machine" ? "state machine" : kind}s`);
-        return [savedAt ? new Date(savedAt).toLocaleString() : "Save date unknown", ...counts].join(" · ");
+        return [savedAt ? new Date(savedAt).toLocaleString() : "Save date unknown", ...counts, ...robot].join(" · ");
     } catch {
         return "Unreadable";
     }
@@ -146,7 +194,7 @@ function findProject(name: string, history: History) {
 
 function loadProject(name: string, history: History) {
     const projects = findProject(name, history);
-    if (projects) load(name, textOf(projects.get(name)), history);
+    if (projects) load(name, projects.get(name), history);
 }
 
 function renameProject(from: string, value: string, history: History) {
@@ -174,7 +222,7 @@ function duplicateProject(name: string, history: History) {
     let copy = `${name} copy`;
     for (let n = 2; projects.has(copy); n++) copy = `${name} copy ${n}`;
     const text = textOf(projects.get(name));
-    projects.set(copy, text === null ? projects.get(name) : { json: text, savedAt: Date.now() });
+    projects.set(copy, text === null ? projects.get(name) : { json: text, savedAt: Date.now(), model: modelOf(projects.get(name)) });
     if (!store(projects)) return;
     renderProjects(history);
     clearError();
@@ -198,6 +246,7 @@ async function deleteProject(name: string, history: History) {
         saved = null;
         rememberOpen();
     }
+    cleanUpModels();
     renderProjects(history);
     clearError();
 }
@@ -208,19 +257,39 @@ export async function saveProject(history: History) {
     const stored = () => readProjects().get(name);
     let agreed: string | undefined; // the entry the user agreed to replace
     for (let entry = stored(); entry !== undefined && JSON.stringify(entry) !== agreed; entry = stored()) {
-        if (isActive(name) && textOf(entry) === saved!.text) break; // replacing its own earlier copy
+        if (isActive(name) && isSameProject(entry, saved!.entry)) break; // replacing its own earlier copy
         if (!(await confirmAction(isActive(name)
             ? `"${name}" was changed elsewhere, for example in another tab, since you opened or saved it here. Replace that copy?`
             : `Replace the saved project "${name}"?`))) return;
         agreed = JSON.stringify(entry);
     }
     const wasUnreadable = isUnreadable();
-    if (!store(readProjects().set(name, { json: graph, savedAt: Date.now() }), refusal)) return;
-    saved = { name, graph, text: graph };
+    const entry = { json: graph, savedAt: Date.now(), model: modelId() };
+    if (!store(readProjects().set(name, entry), refusal)) return;
+    saved = { name, graph, entry };
+    if (!modelId()) markModelSaved(modelId()); // nothing to store
     rememberOpen();
     renderProjects(history);
     const message = wasUnreadable ? "Project saved. A backup of the unreadable saves was kept." : "Project saved.";
     showBanner(`${message} ${refusal}`.trim(), !refusal);
+    saveModel(name, entry);
+}
+
+// Stores the robot model of a project that was just saved. The project comes first, because a model takes longer.
+// Until the model is stored too, the project counts as unsaved.
+async function saveModel(name: string, entry: SavedEntry) {
+    const { id: model, problem } = await storeModel();
+    if (problem) return showBanner(`The project was saved. ${problem}`);
+    if (!saved || saved.entry !== entry) return; // it was saved again, or another project was opened
+    markModelSaved(model);
+    const projects = readProjects();
+    // An older project has the ID of its model only now.
+    if (model !== modelOf(entry) && isSameProject(projects.get(name), entry)) {
+        const withModel = { ...entry as object, model };
+        if (store(projects.set(name, withModel))) saved.entry = withModel;
+    }
+    refreshDirty();
+    cleanUpModels();
 }
 
 function button(label: string, onClick: HandlerOf<HTMLButtonElement, "click">) {
@@ -274,29 +343,19 @@ export function setupSavesView(history: History) {
     addOnEnter(byId("saveProjectBtn"), nameField());
     byId("newProjectBtn").addEventListener("click", () => newProject(history));
 
-    byId("exportFileBtn").addEventListener("click", () => {
-        const { name, graph } = finishedProject();
-        inFile = graph;
-        download(`${name}.mono.json`, inFile, "application/json");
-    });
+    byId("exportFileBtn").addEventListener("click", exportFile);
 
     const fileInput = byId<HTMLInputElement>("projectImportFile");
     byId("importFileBtn").addEventListener("click", () => fileInput.click());
-    fileInput.addEventListener("change", async () => {
+    fileInput.addEventListener("change", () => {
         const [file] = fileInput.files!;
         fileInput.value = ""; // so the same file can be chosen again
-        if (!file) return;
-        let text;
-        try {
-            text = await file.text();
-        } catch (error) {
-            return showBanner(`"${file.name}" could not be read. ${(error as Error).message}`);
-        }
-        load(cleanName(file.name), text, history, true);
+        if (file) importFile(file, history);
     });
 
     nameField().addEventListener("input", refreshDirty);
-    saved = { name: projectName(), graph: serializeGraph(), text: null };
+    onModelChange(refreshDirty);
+    saved = { name: projectName(), graph: serializeGraph(), entry: null };
     reopenLast(history);
     renderProjects(history);
     if (isUnreadable()) showBanner("The projects saved in this browser could not be read. Nothing was deleted.");
@@ -309,6 +368,7 @@ export function setupSavesView(history: History) {
     });
     window.addEventListener("beforeunload", (event) => {
         commitFocusedField(document.body); // text still being typed counts too
-        if (isDirty() && serializeGraph() !== inFile) event.preventDefault(); // makes the browser ask
+        const isInFile = inFile?.graph === serializeGraph() && inFile.model === modelId();
+        if (isDirty() && !isInFile) event.preventDefault(); // makes the browser ask
     });
 }

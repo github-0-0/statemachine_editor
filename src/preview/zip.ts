@@ -68,12 +68,16 @@ const VERSION = 20; // what a program must be able to do to unpack it: folders
 const UTF8_NAMES = 0x0800;
 const FIRST_DAY = 0x0021; // 1980-01-01, so that the same files always give the same .zip
 
+// What each value of a byte does to the checksum. Without this table, a robot model would take seconds.
+const CHECKSUMS = Uint32Array.from({ length: 256 }, (_, byte) => {
+    let crc = byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    return crc;
+});
+
 function checksum(bytes: Uint8Array) {
     let crc = 0xffffffff;
-    for (const byte of bytes) {
-        crc ^= byte;
-        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-    }
+    for (const byte of bytes) crc = (crc >>> 8) ^ CHECKSUMS[(crc ^ byte) & 0xff];
     return ~crc >>> 0;
 }
 
@@ -89,16 +93,33 @@ function record(size: number, fields: readonly (readonly [bytes: 2 | 4, value: n
     return new Uint8Array(view.buffer);
 }
 
-// Packs text files without making them smaller, which every program can read.
-export function packZip(files: readonly { readonly path: string; readonly text: string }[]) {
+export interface SmallerFile {
+    readonly path: string;
+    readonly deflated: Uint8Array<ArrayBuffer>;
+    readonly size: number; // of the contents, and so is `checksum`
+    readonly checksum: number;
+}
+
+// Makes a big file smaller for packZip().
+export async function deflate(path: string, contents: ArrayBuffer): Promise<SmallerFile> {
+    const stream = new Blob([contents]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    const deflated = new Uint8Array(await new Response(stream).arrayBuffer());
+    return { path, deflated, size: contents.byteLength, checksum: checksum(new Uint8Array(contents)) };
+}
+
+// Text files are packed without making them smaller, which every program can read.
+export function packZip(files: readonly (SmallerFile | { readonly path: string; readonly text: string })[]) {
     const contents: Uint8Array<ArrayBuffer>[] = [];
     const entries: Uint8Array<ArrayBuffer>[] = [];
     const sizeOf = (parts: readonly Uint8Array[]) => parts.reduce((sum, { length }) => sum + length, 0);
     for (const file of files) {
-        const [name, bytes] = [file.path, file.text].map((text) => new TextEncoder().encode(text));
+        const name = new TextEncoder().encode(file.path);
+        const isSmaller = "deflated" in file;
+        const bytes = isSmaller ? file.deflated : new TextEncoder().encode(file.text);
+        const [sum, size] = isSmaller ? [file.checksum, file.size] : [checksum(bytes), bytes.length];
         // Both the file itself and the list at the end have these.
-        const about = [[2, VERSION], [2, UTF8_NAMES], [2, 0], [2, 0], [2, FIRST_DAY], [4, checksum(bytes)],
-            [4, bytes.length], [4, bytes.length], [2, name.length], [2, 0]] as const;
+        const about = [[2, VERSION], [2, UTF8_NAMES], [2, isSmaller ? 8 : 0], [2, 0], [2, FIRST_DAY], [4, sum],
+            [4, bytes.length], [4, size], [2, name.length], [2, 0]] as const;
         const start = sizeOf(contents);
         contents.push(record(LOCAL_SIZE, [[4, LOCAL], ...about]), name, bytes);
         entries.push(record(ENTRY_SIZE, [[4, ENTRY], [2, VERSION], ...about, [2, 0], [2, 0], [2, 0], [4, 0], [4, start]]), name);
