@@ -1,6 +1,7 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
-// "sensor", "subsystem", "decision" and "request" params hold an entity ID. An "option" param holds the ID of an
-// option of the decision in decisionId. Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
+// "sensor", "subsystem" and "machine" params hold an entity ID.
+// A "button" param holds one of BUTTONS.
+// Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
 const NOT_NEGATIVE = { min: 0 };
 
 // Names, defaults and units follow the Phoenix 6 26.3.1 control requests.
@@ -32,12 +33,23 @@ export const SUBSTATE_TEMPLATES = {
         label: "Position (Motion Magic Expo, torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
 };
 
+// The buttons of an Xbox controller, by their names in WPILib.
+export const BUTTONS = {
+    a: "A", b: "B", x: "X", y: "Y",
+    leftBumper: "Left bumper", rightBumper: "Right bumper", leftTrigger: "Left trigger", rightTrigger: "Right trigger",
+    leftStick: "Left stick pressed", rightStick: "Right stick pressed", back: "Back", start: "Start",
+    povUp: "D-pad up", povDown: "D-pad down", povLeft: "D-pad left", povRight: "D-pad right",
+};
+
 export const TRIGGER_TEMPLATES = {
     button: { label: "Controller button", params: [
-        ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }], ["buttonName", "Button", "text", "a"],
+        ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }], ["buttonName", "Button", "button", "a"],
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     beam_break: { label: "Beam break", params: [
         ["sensorId", "Sensor", "sensor", "", ["DIO_DIGITAL_INPUT"]], ["inverted", "Sensor inverted", "boolean", false]] },
+    object_near: { label: "Object near", params: [
+        ["sensorId", "Sensor", "sensor", "", ["CANRANGE"]], ["maxDistM", "Max distance (m)", "number", 0.1, NOT_NEGATIVE],
+        ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     at_setpoint: { label: "At setpoint", params: [
         ["subsystemId", "Subsystem", "subsystem", ""], ["tolerance", "Tolerance", "number", 0, NOT_NEGATIVE],
         ["holdTimeSec", "Hold (s)", "number", 0, NOT_NEGATIVE]] },
@@ -48,9 +60,8 @@ export const TRIGGER_TEMPLATES = {
     vision_aligned: { label: "Vision aligned", params: [
         ["sensorId", "Camera", "sensor", "", ["VISION"]], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
         ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
-    decision_is: { label: "Decision is", params: [
-        ["decisionId", "Decision", "decision", ""], ["optionId", "Option", "option", ""]] },
-    requested: { label: "Requested", params: [["requestId", "Request", "request", ""]] },
+    arrived: { label: "Arrived", params: [["machineId", "State machine", "machine", ""]] },
+    decision: { label: "Decision", params: [], hint: "The state machine turns this on when the way to its target leads through it." },
 };
 
 export const inRange = (value, { min = -Infinity, max = Infinity, integer = false, notZero = false } = {}) =>

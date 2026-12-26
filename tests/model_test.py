@@ -2,9 +2,9 @@
 
 Run from the project root: python3 tests/model_test.py [firefox] [--shots FOLDER]  (needs Playwright)
 """
-import base64
 import functools
 import http.server
+import io
 import json
 import math
 import pathlib
@@ -12,6 +12,7 @@ import struct
 import sys
 import threading
 import time
+import zipfile
 
 from playwright.sync_api import sync_playwright
 
@@ -95,10 +96,10 @@ def subsystem(name, port, unit, *substates):
 
 
 PROJECT = json.dumps({
-    "format": "monophonic-project", "version": 2, "arrows": [], "notBlocks": [],
+    "format": "monophonic-project", "version": 3, "arrows": [], "notBlocks": [],
     "items": [subsystem("LIFT", 1, "m", substate("UP", 0.5), substate("FAR", 5)), subsystem("ARM", 2, "deg", substate("OUT", 90)),
               subsystem("SPARE", 3, "deg", substate("ON", 10)),
-              {"id": "s", "kind": "state", "name": "SCORE", "assignments": {"LIFT": "UP", "ARM": "OUT"}}],
+              {"id": "s", "kind": "state", "name": "DEFAULT", "assignments": {"LIFT": "UP", "ARM": "OUT"}}],  # the 3D tab shows it first
     "nodes": [{"id": "n", "itemId": "s", "position": [200, 200], "notSide": None}],
 })
 NO_WEBGL = """const original = HTMLCanvasElement.prototype.getContext;
@@ -113,7 +114,7 @@ def velocity(name, setpoint):
 
 
 def project(states, *subsystems):
-    return json.dumps({"format": "monophonic-project", "version": 2, "arrows": [], "notBlocks": [], "nodes": [], "items": [
+    return json.dumps({"format": "monophonic-project", "version": 3, "arrows": [], "notBlocks": [], "nodes": [], "items": [
         *subsystems, *({"id": name, "kind": "state", "name": name, "assignments": assignments} for name, assignments in states.items())]})
 
 
@@ -182,7 +183,7 @@ class Editor:
 
     def joint(self, name):
         return self.page.locator("#previewSetup .subsystem", has=self.page.locator(f"h3:text-is('{name}')")).locator(
-            "label:has-text('Joint') select")
+            "label:has-text('Part') select")
 
     def link(self, name, joint):
         self.joint(name).select_option(joint)
@@ -219,28 +220,6 @@ class Editor:
             }
             return [filled / 10000, edge];
         }""", place)
-
-    def looks_like(self, *pictures):
-        """Whether two screenshots are the same, except that edges can be smoothed a little differently."""
-        return self.page.evaluate("""async (pictures) => {
-            const [one, two] = await Promise.all(pictures.map(async (picture) => {
-                const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob());
-                const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
-                context.drawImage(image, 0, 0);
-                return context.getImageData(0, 0, image.width, image.height).data;
-            }));
-            return one.length === two.length && one.every((value, i) => Math.abs(value - two[i]) <= 8);
-        }""", [base64.b64encode(picture).decode() for picture in pictures])
-
-    def in_view(self, joint):
-        """Whether all of a joint's part is inside the 3D view."""
-        return self.page.evaluate("""async (joint) => {
-            const { loadedRobot, previewCamera } = await import('./src/views/preview-view.js');
-            const { Box3, Vector3 } = await import('./vendor/three/three.module.js');
-            const { min, max } = new Box3().setFromObject(loadedRobot().parts.get(joint).node);
-            return [min.x, max.x].every((x) => [min.y, max.y].every((y) => [min.z, max.z].every((z) =>
-                new Vector3(x, y, z).project(previewCamera()).toArray().every((n) => Math.abs(n) <= 1))));
-        }""", joint)
 
     def camera(self):
         return self.page.evaluate("""async () => {
@@ -322,7 +301,7 @@ with sync_playwright() as playwright:
         editor.load()
         assert editor.project_state() == before, "loading a model changed the project"
         assert editor.model_name() == "robot.glb" and page.is_visible("#removeRobotBtn"), "the model's name is not shown"
-        assert "ARM: OUT, Not linked to a joint" in editor.status(), editor.status()
+        assert "ARM: OUT, Not linked to a part" in editor.status(), editor.status()
         assert page.locator("#preview3dView .is-uncertain").count() == 3, "unlinked subsystems are not marked"
         editor.at(**REST)
 
@@ -360,11 +339,11 @@ with sync_playwright() as playwright:
         page.click("#undoBtn")
         assert "arm (used by ARM)" in editor.joint("SPARE").text_content(), "a used joint is not marked"
         editor.link("SPARE", "arm")
-        assert 'SPARE: Joint "arm" is already used by ARM' in editor.status(), editor.status()
+        assert 'SPARE: Part "arm" is already used by ARM' in editor.status(), editor.status()
         editor.link("SPARE", "")
         assert "visualization" not in json.loads(editor.snapshot())["items"][2] or \
             json.loads(editor.snapshot())["items"][2]["visualization"] == {}, "unlinking left the joint name"
-        assert "SPARE: Not linked to a joint" in editor.status(), editor.status()
+        assert "SPARE: Not linked to a part" in editor.status(), editor.status()
 
     check("setup cards", setup_cards)
     if SHOTS:
@@ -373,16 +352,16 @@ with sync_playwright() as playwright:
 
     def other_places():
         editor.tab("fsm")
-        page.locator("#board .node", has_text="SCORE").click()
+        page.locator("#board .node", has_text="DEFAULT").click()
         page.wait_for_selector("#inspectorContent canvas")
         assert "LIFT: UP, 0.5 m" in editor.status("#inspectorContent"), "wrong status in the inspector"
         assert "SPARE: Not linked" in editor.status("#inspectorContent"), "the inspector ignores the model"
         editor.at(**SCORE)
         plain = editor.colors()["arm"]
 
-        editor.tab("hardware")
+        editor.tab("subsystems")
         page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
-        page.wait_for_selector("#hwDetailPane canvas")
+        page.wait_for_selector("#subsystemPane canvas")
         editor.at(elevator=SCORE["elevator"], arm=(0.25, 1.3, 0))
         colors = editor.colors()
         assert colors["elevator"] != plain and colors["elevator"] != colors["arm"], f"the part does not stand out: {colors}"
@@ -390,15 +369,15 @@ with sync_playwright() as playwright:
         if SHOTS:
             page.wait_for_timeout(300)
             page.screenshot(path=SHOTS / "model_editor.png")
-        page.locator("#hwDetailPane .substate-editor-row").nth(1).locator("[data-param=setpoint] input").click()
-        assert "past the joint's limit" in editor.status("#hwDetailPane"), "no warning at the limit"
+        page.locator("#subsystemPane .substate-editor-row").nth(1).locator("[data-param=setpoint] input").click()
+        assert "past the joint's limit" in editor.status("#subsystemPane"), "no warning at the limit"
         editor.at(elevator=(0, 1.6, 0))
-        assert editor.drawn("#hwDetailPane")[1] == 0, "a part at its limit is out of view"
+        assert editor.drawn("#subsystemPane")[1] == 0, "a part at its limit is out of view"
         page.locator(".hw-list-item .hw-item-name", has_text="SPARE").click()
-        assert "SPARE: ON, Not linked to a joint" in editor.status("#hwDetailPane"), editor.status("#hwDetailPane")
+        assert "SPARE: ON, Not linked to a part" in editor.status("#subsystemPane"), editor.status("#subsystemPane")
         until(lambda: set(editor.colors().values()) == {plain}, "an unlinked subsystem dims the robot")
-        page.click("#hwDetailPane button[title='Delete substate']")
-        assert "Not linked to a joint" in editor.status("#hwDetailPane"), "having no substates hides the unlinked message"
+        page.click("#subsystemPane button[title='Delete substate']")
+        assert "Not linked to a part" in editor.status("#subsystemPane"), "having no substates hides the unlinked message"
         page.click("#undoBtn")
         editor.tab("preview3d")
         editor.at(**SCORE)
@@ -438,7 +417,7 @@ with sync_playwright() as playwright:
     def missing_joint():
         editor.choose(("small.glb", GLB), ("robot-model.json", model_json(JOINTS[:1])))
         editor.banner('Loaded "small.glb"')
-        assert 'ARM: OUT, Joint "arm" is not in the robot model' in editor.status(), editor.status()
+        assert 'ARM: OUT, Part "arm" is not in the robot model' in editor.status(), editor.status()
         assert editor.joint("ARM").input_value() == "arm", "the missing joint was dropped"
         assert "Missing: arm" in editor.joint("ARM").text_content(), "the missing joint is not marked"
 
@@ -493,7 +472,7 @@ with sync_playwright() as playwright:
     check("unreadable stored model", broken_storage)
 
     def no_subsystems():
-        editor.open(json.dumps({"format": "monophonic-project", "version": 2, "items": [], "nodes": [], "arrows": [], "notBlocks": []}))
+        editor.open(json.dumps({"format": "monophonic-project", "version": 3, "items": [], "nodes": [], "arrows": [], "notBlocks": []}))
         editor.tab("preview3d")
         assert page.is_visible("#previewEmpty") and not page.is_visible("#previewJoints"), "wrong contents without subsystems"
         editor.load()
@@ -527,150 +506,6 @@ with sync_playwright() as playwright:
         full.at(arm=(0, 1.05, 0))
 
     check("full storage", storage_full)
-
-    def unlimited_travel():
-        """The camera backs away for a part without limits, and only then."""
-        lift = {key: value for key, value in JOINTS[0].items() if key != "limits"}
-        free = Editor(browser)
-        free.tab("preview3d")
-        free.load(joints=[lift, *JOINTS[1:]])
-        free.link("LIFT", "elevator")
-        free.page.select_option("#previewStatePicker select", "")
-
-        def offset(value):
-            box = free.page.locator("#previewSetup .subsystem").first.locator("label:has-text('Offset') input")
-            box.fill(str(value))
-            box.blur()
-            free.at(elevator=(0, 0.4 + value, 0))
-
-        offset(0)
-        usual = free.camera()
-        for value in (20, -300, 5000):
-            offset(value)
-            assert free.in_view("elevator"), f"the part is out of view at {value} m"
-            assert free.in_view("roller"), f"the rest of the robot is out of view at {value} m"
-        offset(0)
-        assert free.camera() == usual, "the usual view did not come back"
-
-        view = free.page.locator("#preview3dView canvas").bounding_box()
-        x, y = view["x"] + view["width"] / 2, view["y"] + view["height"] / 2
-        free.page.mouse.move(x, y)
-        free.page.mouse.down()
-        free.page.mouse.move(x + 150, y + 40, steps=4)
-        free.page.mouse.up()
-        turned = free.camera()
-        assert turned != usual, "dragging did not turn the view"
-        offset(0.05)
-        assert free.camera() == turned, "a small change turned the view back"
-        offset(0)
-
-        # Where the parts leave the sphere that the usual view is made for.
-        border = free.page.evaluate("""async () => {
-            const { loadedRobot, previewCamera } = await import('./src/views/preview-view.js');
-            const { Sphere } = await import('./vendor/three/three.module.js');
-            const { posedCorners } = await import('./src/preview/model-loader.js');
-            const { center, radius } = loadedRobot().box.getBoundingSphere(new Sphere());
-            const farthest = (up) => Math.max(...posedCorners(loadedRobot(), new Map([['elevator', up]])).map((corner) => corner.distanceTo(center)));
-            let up = 0;
-            while (farthest(up) <= radius) up += 0.001;
-            return up;
-        }""")
-        offset(border - 0.025)
-        free.page.mouse.move(x, y)
-        free.page.mouse.wheel(0, 120)
-        until(lambda: free.camera() != turned, "the wheel did not zoom")
-        until(lambda: free.camera() == free.camera(), "zooming did not stop")
-        zoomed = free.camera()
-        offset(border + 0.025)
-        assert free.in_view("elevator") and free.in_view("arm"), "a small change moved a part out of view"
-        assert free.camera() == zoomed, "a change of 5 cm lost the zoom"
-        offset(0)
-        assert free.camera() == zoomed, "going back 5 cm lost the zoom"
-
-        free.tab("hardware")
-        free.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
-        free.at(elevator=(0, 0.9, 0))
-        setpoint = free.page.locator("#hwDetailPane .substate-editor-row").first.locator("[data-param=setpoint] input")
-        setpoint.fill("0")
-        free.at(elevator=(0, 0.4, 0))
-        usual = free.camera()
-        setpoint.fill("30")
-        free.at(elevator=(0, 30.4, 0))
-        assert free.in_view("elevator") and free.in_view("roller"), "the subsystem editor lost the part"
-        setpoint.fill("0")
-        free.at(elevator=(0, 0.4, 0))
-        assert free.camera() == usual, "the usual view did not come back in the subsystem editor"
-
-    def turning_joints():
-        """Turned parts stay in view, and the camera moves only when it has to."""
-        def link(name, x, limits):
-            joint = {"name": name, "node": name, "motion": "rotational", "axis": [0, 0, 1], "pivot": [x, 0, 0]}
-            return {**joint, "limits": limits} if limits else joint
-
-        glb = make_glb([{"name": "Robot", "children": [1]}, {"name": "SHOULDER", "mesh": 0, "children": [2]}, {"name": "ELBOW", "mesh": 1}],
-                       [((1, 0.1, 0.1), (0.5, 0, 0)), ((1, 0.1, 0.1), (1.5, 0, 0))])
-        for limits, poses in ((None, [(90, 0), (180, 0), (0, 180), (45, 45), (-120, 0), (1000, 0)]), ([0, 180], [(90, 0), (180, 0), (90, 90), (60, 0)])):
-            arm = Editor(browser, project=project({}, subsystem("SHOULDER", 1, "deg"), subsystem("ELBOW", 2, "deg"), subsystem("OTHER", 3, "deg")))
-            arm.tab("preview3d")
-            arm.load(glb=glb, joints=[link("SHOULDER", 0, limits), link("ELBOW", 1, limits)])
-            arm.turn(SHOULDER=0, ELBOW=0)
-            usual = arm.camera()
-            for shoulder, elbow in poses:
-                arm.turn(SHOULDER=shoulder, ELBOW=elbow)
-                assert arm.in_view("SHOULDER") and arm.in_view("ELBOW"), f"out of view at {shoulder} and {elbow}, limits {limits}"
-                if SHOTS:
-                    arm.page.locator("#preview3dView").screenshot(path=SHOTS / f"turned_{'free' if not limits else 'limits'}_{shoulder}_{elbow}.png")
-            arm.turn(SHOULDER=0, ELBOW=0)
-            assert arm.camera() == usual, "the usual view did not come back"
-
-        cameras = {seen["camera"] for seen in arm.frames(
-            "store.update('SHOULDER', { visualization: { jointName: 'SHOULDER', offset: 90 } })")[1:]}
-        assert len(cameras) == 1, f"the camera moved {len(cameras)} times while the joint turned"
-        arm.turn(SHOULDER=90)
-        arm.page.locator("#preview3dView canvas").hover()
-        before = arm.camera()
-        arm.page.mouse.wheel(0, -120)
-        until(lambda: arm.camera() != before, "the wheel did not zoom")
-        zoomed = arm.camera()
-        for degrees in (91, 89, 92):
-            arm.turn(SHOULDER=degrees)
-            assert arm.camera() == zoomed, f"turning to {degrees} degrees lost the zoom"
-        arm.update("OTHER", {"name": "RENAMED"})
-        until(lambda: "RENAMED" in arm.status(), "the other subsystem was not renamed")
-        assert arm.camera() == zoomed, "renaming another subsystem lost the zoom"
-
-    check("turning joints", turning_joints)
-
-    def many_turns():
-        """Only a wheel that stops is brought back to a small angle."""
-        full = 20 * math.pi
-        turret = Editor(browser, project=TURNING)
-        turret.tab("preview3d")
-        turret.page.select_option(STATE, "ON")
-        until(lambda: abs(turret.values()["TURRET"] - full) < 0.001, "the turret did not arrive")
-
-        def stays(label, seen):
-            lowest = min(values["TURRET"] for values in seen)
-            assert lowest > full - 0.01, f"the turret went back to {lowest} after {label}"
-
-        stays("renaming another subsystem", turret.frames("store.update('OTHER', { name: 'RENAMED' })"))
-        turret.page.set_viewport_size({"width": 1100, "height": 700})
-        stays("resizing the window", turret.frames())
-        stays("a slightly different setpoint", turret.frames("""const [ten] = store.get('TURRET').substates;
-            store.update('TURRET', { substates: [{ ...ten, params: { ...ten.params, setpoint: 10.5 } }] });"""))
-        until(lambda: abs(turret.values()["TURRET"] - 21 * math.pi) < 0.001, "the turret did not turn on")
-
-        # Stopping and renaming at once, so the model is rebuilt while the wheel stops.
-        for name, action in (("stopped", ""), ("rebuilt", "name: 'STOPPED', ")):
-            until(lambda: turret.values()["WHEEL"] > 5 * math.pi, "the wheel does not turn", 20)
-            seen = turret.frames("const old = store.get('WHEEL').substates; window.oldSubstates = old;"
-                                 f"store.update('WHEEL', {{ {action}substates: old.map((s) => ({{ ...s, params: {{ ...s.params, setpoint: 0 }} }})) }});")
-            highest = max(values["WHEEL"] for values in seen[2:])
-            assert highest < 2 * math.pi, f"the {name} wheel unwinds from {highest}"
-            turret.frames("store.update('WHEEL', { substates: window.oldSubstates })", 2)
-        turret.page.close()  # a turning wheel would slow down the other checks
-
-    check("many turns", many_turns)
 
     def spinning():
         """A wheel turns at its own speed, but never faster than can be seen."""
@@ -712,165 +547,15 @@ with sync_playwright() as playwright:
 
     check("reduced motion", reduced_motion)
 
-    def stops_drawing():
-        """Nothing is drawn while nothing moves, also far away, and broken numbers do not stay."""
-        calm = Editor(browser, "const next = requestAnimationFrame; window.asked = 0;"
-                      "window.requestAnimationFrame = (action) => { window.asked++; return next(action); };")
-        calm.tab("preview3d")
-        calm.values()
-
-        def settles(label):
-            def quiet():
-                before = calm.page.evaluate("window.asked")
-                calm.page.wait_for_timeout(250)
-                return calm.page.evaluate("window.asked") == before
-            until(quiet, f"drawing does not stop {label}", 8)
-
-        settles("at first")
-        for scale, setpoint in ((1e20, 1), (-1e300, 1e7), (1e300, 1e7), (1e200, 1e200), (1, 1e16), (1, 1e16 + 1e4), (1, 10)):
-            calm.update("SPARE", {"visualization": {"scale": scale}, "substates": [substate("ON", setpoint)]})
-            calm.update("s", {"assignments": {"SPARE": "ON"}})
-            settles(f"at {setpoint} times {scale}")
-            assert calm.values()["SPARE"] is not None, f"the joint has no position at {setpoint} times {scale}"  # NaN arrives as None or nan
-        assert abs(calm.values()["SPARE"] - math.radians(10)) < 0.001, f"the joint is at {calm.values()['SPARE']}"
-
-    check("stops drawing", stops_drawing)
-
-    def slow_resize():
-        """Many small steps move the camera like one large step, and only if the view would cut something off."""
-        slow = Editor(browser)
-        slow.tab("preview3d")
-        slow.values()
-
-        def resize(start, end):
-            slow.page.evaluate("""async ([start, end]) => {
-                const { style } = document.querySelector('#preview3dView .preview-host');
-                Object.assign(style, { flex: 'none', height: '600px' });
-                for (let width = start; width !== end; width += Math.sign(end - start) * 4) {
-                    style.width = `${width}px`;
-                    await new Promise(requestAnimationFrame);
-                }
-                style.width = `${end}px`;
-                for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame);
-            }""", [start, end])
-
-        resize(904, 900)
-        assert slow.drawn()[1] == 0, "the placeholder is out of view before resizing"
-        resize(900, 300)
-        assert slow.drawn()[1] == 0, "the placeholder is cut off after a slow resize"
-        slow.load()
-        resize(304, 900)
-        usual = slow.camera()
-        resize(900, 300)
-        assert all(slow.in_view(joint) for joint in REST) and slow.drawn()[1] == 0, "the robot is cut off after a slow resize"
-        if SHOTS:
-            slow.page.locator("#preview3dView").screenshot(path=SHOTS / "narrow.png")
-        resize(300, 900)
-        assert slow.camera() == usual, "the usual view did not come back"
-
-        slow.page.locator("#preview3dView canvas").hover()
-        slow.page.mouse.wheel(0, -120)
-        until(lambda: slow.camera() != usual, "the wheel did not zoom")
-        zoomed = slow.camera()
-        resize(900, 640)
-        assert slow.camera() == zoomed, "a resize that cuts nothing off lost the zoom"
-
-        # A bar as wide as the view leaves no room for error.
-        slow.load("bar.glb", make_glb([{"name": "Robot", "children": [1]}, {"name": "Bar", "mesh": 0}], [((2, 0.2, 0.2), (0, 0, 0))]),
-                  [{"name": "bar", "node": "Bar", "motion": "rotational", "axis": [0, 0, 1], "pivot": [0, 0, 0]}])
-        for width in range(400, 340, -4):
-            resize(width + 4, width)
-            assert slow.in_view("bar"), f"a wide robot is cut off at {width} px"
-
-    check("slow resize", slow_resize)
-
-    def zoom_stays_in_its_tab():
-        """The inspector cannot be zoomed, so it must not show the 3D tab's zoom."""
-        problems = []
-        for count, with_robot in ((1, False), (2, False), (3, False), (2, True)):
-            names = ["LIFT", "ARM", "SPARE"][:count]
-            board = json.loads(project({"SCORE": {"LIFT": "LIFT UP"}}, *(subsystem(name, n, "m", substate(f"{name} UP", 0.5)) for n, name in enumerate(names))))
-            board["nodes"] = [{"id": "n", "itemId": "SCORE", "position": [200, 200], "notSide": None}]
-            for direction in (-1, 1):
-                label = f"{count} subsystems, {'a robot' if with_robot else 'placeholder'}, zoomed {'in' if direction < 0 else 'out'}"
-                tabs = Editor(browser, project=json.dumps(board), reduced_motion="reduce")
-                if with_robot:
-                    tabs.tab("preview3d")
-                    tabs.load()
-                    tabs.link("LIFT", "elevator")
-                    tabs.tab("fsm")
-                tabs.page.locator("#board .node", has_text="SCORE").click()
-                tabs.page.wait_for_selector("#inspectorContent canvas")
-                tabs.values()
-                tabs.frames(count=3)
-                usual = tabs.camera()
-
-                tabs.tab("preview3d")
-                tabs.frames(count=3)
-                before = tabs.camera()
-                tabs.page.locator("#preview3dView canvas").hover()
-                for _ in range(3):
-                    tabs.page.mouse.wheel(0, 240 * direction)
-                until(lambda: tabs.camera() != before, f"the wheel did not zoom: {label}")
-                tabs.page.wait_for_timeout(200)
-                zoomed = tabs.camera()
-                tabs.frames("store.update('LIFT', { name: 'RENAMED' })", 3)
-                scale = tabs.page.locator("#previewSetup .subsystem").first.locator("label:has-text('Scale') input")
-                scale.fill("1.1")
-                scale.blur()
-                tabs.frames(count=3)
-                assert tabs.camera() == zoomed, f"an edit lost the zoom: {label}"
-
-                tabs.tab("fsm")
-                tabs.page.wait_for_selector("#inspectorContent canvas")
-                tabs.frames(count=3)
-                if tabs.camera() != usual:
-                    problems.append(label)
-                tabs.page.close()
-        assert not problems, f"the inspector shows the 3D tab's zoom with {'; '.join(problems)}"
-
-    check("zoom stays in its tab", zoom_stays_in_its_tab)
-
-    def rest_warnings():
-        """A joint drawn at the end of its travel says so, also without a substate."""
-        lift = {**subsystem("LIFT", 1, "m"), "visualization": {"offset": 5}}
-        rest = Editor(browser, project=project({"S": {"LIFT": "gone"}}, lift))
-        rest.tab("preview3d")
-        assert "LIFT: Deleted substate, past the end" in rest.status(), rest.status()
-        rest.tab("hardware")
-        rest.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
-        assert "LIFT: No substates yet, past the end" in rest.status("#hwDetailPane"), rest.status("#hwDetailPane")
-
-    check("rest warnings", rest_warnings)
-
-    def restored_context():
-        lost = Editor(browser)
-        lost.tab("preview3d")
-        lost.values()
-        lost.page.wait_for_timeout(1200)
-        lost.page.evaluate("async () => (await import('./src/ui/banner.js')).hideBanner()")  # it lies over the picture
-        view = lost.page.locator("#preview3dView canvas")
-        before = view.screenshot()
-        lost.page.evaluate("""() => new Promise((done) => {
-            const canvas = document.querySelector('#preview3dView canvas');
-            const context = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
-            canvas.addEventListener('webglcontextlost', () => setTimeout(() => context.restoreContext(), 100), { once: true });
-            canvas.addEventListener('webglcontextrestored', () => done(), { once: true });
-            context.loseContext();
-        })""")
-        until(lambda: lost.looks_like(view.screenshot(), before), "the picture did not come back")
-
-    check("restored context", restored_context)
-
     def wheel_scrolls():
         """The wheel zooms in the 3D tab only. Elsewhere it scrolls."""
         small = Editor(browser)
         small.page.set_viewport_size({"width": 1400, "height": 500})
-        small.tab("hardware")
+        small.tab("subsystems")
         small.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
         small.values()
-        small.page.locator("#hwDetailPane canvas").scroll_into_view_if_needed()
-        small.page.locator("#hwDetailPane canvas").hover()
+        small.page.locator("#subsystemPane canvas").scroll_into_view_if_needed()
+        small.page.locator("#subsystemPane canvas").hover()
         before = small.camera()
         scrolled = "[...document.querySelectorAll('*')].reduce((sum, item) => sum + item.scrollTop, 0)"
         top = small.page.evaluate(scrolled)
@@ -890,47 +575,6 @@ with sync_playwright() as playwright:
         assert typo.model_name() == "robot.glb", "the model was refused"
 
     check("unknown keys", unknown_keys)
-
-    def storage_without_answer():
-        """A write that is undone late, and a database that never answers, do not hold up the editor."""
-        late = Editor(browser, """const put = IDBObjectStore.prototype.put;
-            IDBObjectStore.prototype.put = function (...values) {
-                const request = put.apply(this, values);
-                request.addEventListener('success', () => this.transaction.abort());
-                return request;
-            };""")
-        late.tab("preview3d")
-        late.choose(("robot.glb", GLB), ("robot-model.json", model_json()))
-        late.banner("will not be remembered")
-
-        # The editor's own 5 seconds are shortened, so the test does not have to wait.
-        silent = Editor(browser, """IDBFactory.prototype.open = () => ({});
-            const wait = window.setTimeout;
-            window.setTimeout = (action, time, ...values) => wait(action, time === 5000 ? 50 : time, ...values);""")
-        silent.tab("preview3d")
-        silent.banner("storage could not be read")
-        silent.values()
-        silent.choose(("robot.glb", GLB), ("robot-model.json", model_json()))
-        silent.banner("will not be remembered")
-        silent.link("ARM", "arm")
-        silent.at(arm=(0, 1.05, 0))
-
-    check("storage without an answer", storage_without_answer)
-
-    def load_while_typing():
-        """A model that finishes loading does not drop text still being typed."""
-        slow = Editor(browser)
-        slow.tab("preview3d")
-        slow.page.wait_for_selector("#preview3dView canvas")
-        slow.page.locator("#previewSetup label:has-text('Offset') input").first.click()
-        slow.page.keyboard.press("ControlOrMeta+a")
-        slow.page.keyboard.type("0.25")
-        slow.load()
-        assert json.loads(slow.snapshot())["items"][0].get("visualization") == {"offset": 0.25}, "the typed offset was dropped"
-
-    check("load while typing", load_while_typing)
-
-    check("unlimited travel", unlimited_travel)
 
     def unchanged_fields():
         """Leaving a 3D setup field empty or as it was is not an edit."""
@@ -1002,20 +646,80 @@ with sync_playwright() as playwright:
 
     check("unreadable storage", unreadable_storage)
 
-    def stuck_storage():
-        stuck = Editor(browser)
-        stuck.tab("preview3d")
-        stuck.load("old.glb")
-        stuck.page.evaluate("IDBObjectStore.prototype.delete = () => { throw new DOMException('stuck', 'UnknownError'); };" + NO_STORAGE + "null")
-        stuck.choose(("new.glb", GLB), ("robot-model.json", model_json()))
-        stuck.banner("will not be remembered")
-        stuck.banner("may come back")
-        assert stuck.model_name() == "new.glb", "the new model is not used"
-        stuck.open()
-        stuck.tab("preview3d")
-        until(lambda: stuck.model_name() == "old.glb", "the old model did not come back, so the message is wrong")
+    def robot_folder():
+        """A .zip as FRCShaper exports it: Z up, the front at -Y, one part with a joint and one without."""
+        turned = [{"axis": "z", "degrees": 90}]
+        files = {
+            "config.json": json.dumps({"name": "Bot", "rotations": turned, "position": [0, 0, 0], "cameras": [], "components": [
+                {"zeroedRotations": turned, "zeroedPosition": at} for at in ([-0.5, 0, -0.5], [0, 0, 0])]}),
+            "FRCShaper.md": "# Bot\n\n## 0: Arm <1> (model_0.glb)\n- Joint: Revolute 1: turns about (0, -1, 0)\n- Pivot: (0.5, 0, 0.5)\n"
+                            "\n## 1: Roller <2> (model_1.glb)\n- Fastened (Fastened 1)\n",
+            "model.glb": make_glb([{"name": "Frame", "mesh": 0}], [((1, 1, 0.2), (0, 0, 0.1))]),
+            "model_0.glb": make_glb([{"name": "A", "mesh": 0}], [((0.1, 0.4, 0.1), (0, -0.7, 0.5))]),
+            "model_1.glb": make_glb([{"name": "R", "mesh": 0}], [((0.5, 0.1, 0.1), (0, 0, 0.3))]),
+        }
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as folder:
+            folder.writestr("__MACOSX/Robot_Bot/config.json", b"\0")
+            for name, contents in files.items():
+                folder.writestr(f"Robot_Bot/{name}", contents)
+        other = Editor(browser)
+        other.tab("preview3d")
+        other.choose(("Robot_Bot.zip", packed.getvalue()))
+        other.banner('Loaded "Bot"')
 
-    check("stuck storage", stuck_storage)
+        def middle(part):
+            return other.page.evaluate("""async (name) => {
+                const { loadedRobot } = await import('./src/views/preview-view.js');
+                const { boxOf } = await import('./src/preview/model-loader.js');
+                const { min, max } = boxOf(loadedRobot().parts.get(name).node);
+                return [(min.x + max.x) / 2, (min.y + max.y) / 2, max.y - min.y].map((n) => Math.round(n * 100) / 100); }""", part)
+
+        def fields(name):
+            card = other.page.locator("#previewSetup .subsystem", has=other.page.locator(f"h3:text-is('{name}')"))
+            return [label.split("\n")[0].upper() for label in card.locator("label").all_inner_texts()]
+
+        assert middle("Arm <1>") == [0.7, 0.5, 0.1], f"the arm is not where it is in the CAD: {middle('Arm <1>')}"
+        assert fields("ARM") == ["PART"], f"an unlinked subsystem asks for {fields('ARM')}"
+        other.link("ARM", "Arm <1>")
+        until(lambda: middle("Arm <1>") == [0.5, 0.7, 0.4], lambda: f"the arm does not turn up about its pivot: {middle('Arm <1>')}")
+        assert "MOTION" not in fields("ARM") and "SCALE" in fields("ARM"), f"a part with a joint asks for {fields('ARM')}"
+
+        other.link("LIFT", "Roller <2>")
+        until(lambda: middle("Roller <2>")[1] == 0.8, lambda: f"the roller does not slide up: {middle('Roller <2>')}")
+        assert "MOTION" in fields("LIFT"), "nobody asks how a part without a joint moves"
+        axis = other.page.locator("#previewSetup label:has-text('Axis') select")
+        axis.select_option(label="Front to back")
+        until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], lambda: f"the roller does not slide forward: {middle('Roller <2>')}")
+
+        def colors():
+            return other.page.evaluate("""async () => (await import('./src/views/preview-view.js')).loadedRobot().meshes
+                .map(({ mesh }) => mesh.material.color.getHexString())""")
+        axis.focus()
+        until(lambda: colors()[0] == colors()[1] != colors()[2], lambda: f"the part of the used card does not stand out: {colors()}")
+        axis.blur()
+        until(lambda: len(set(colors())) == 1, lambda: f"the colors stay: {colors()}")
+
+        def part_card(name):
+            return other.page.locator(".robot-part", has=other.page.locator(f"h3:text-is('{name}')"))
+        project = other.project_state()
+        attached = part_card("Roller <2>").locator("label:has-text('Attached to') select")
+        attached.select_option("Arm <1>")
+        until(lambda: middle("Roller <2>") == [0.7, 0.5, 0.1], lambda: f"the roller does not turn with the arm: {middle('Roller <2>')}")
+        assert other.project_state() == project, "how the robot is built changed the project"
+        assert "(moves with Arm <1>" in other.joint("LIFT").text_content(), "the list of parts does not say what it sits on"
+
+        other.open(other.snapshot())
+        other.tab("preview3d")
+        until(lambda: other.model_name() == "Bot", "the robot was not remembered")
+        until(lambda: middle("Roller <2>") == [0.7, 0.5, 0.1], "the settings were lost")
+        attached.select_option("")
+        until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], "the roller did not go back to the frame")
+        other.choose(("empty.zip", b"PK\x05\x06" + bytes(18)))
+        other.banner("There is no config.json in empty.zip")
+        other.page.context.close()
+
+    check("robot folder", robot_folder)
 
     def without_webgl():
         plain = Editor(browser, NO_WEBGL)

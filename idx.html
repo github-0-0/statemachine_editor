@@ -32,16 +32,24 @@
             </div>
 
             <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
-                <button type="button" class="nav-tab active" data-view-tab="fsm" role="tab" aria-selected="true">FSM Editor</button>
-                <button type="button" class="nav-tab" data-view-tab="assign" role="tab" aria-selected="false">Substates</button>
-                <button type="button" class="nav-tab" data-view-tab="hardware" role="tab" aria-selected="false">Hardware &amp; Subsystems</button>
-                <button type="button" class="nav-tab" data-view-tab="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
-                <button type="button" class="nav-tab" data-view-tab="preview3d" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
+                <button type="button" class="nav-tab active" data-view-tab="fsm" data-link="fsm-editor" role="tab" aria-selected="true">FSM Editor</button>
+                <button type="button" class="nav-tab" data-view-tab="assign" data-link="substates" role="tab" aria-selected="false">Substates</button>
+                <button type="button" class="nav-tab" data-view-tab="hardware" data-link="hardware" role="tab" aria-selected="false">Hardware</button>
+                <button type="button" class="nav-tab" data-view-tab="subsystems" data-link="subsystems" role="tab" aria-selected="false">Subsystems</button>
+                <button type="button" class="nav-tab" data-view-tab="saves" data-link="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
+                <button type="button" class="nav-tab" data-view-tab="preview3d" data-link="3d-preview" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
+                <button type="button" class="nav-tab" data-view-tab="problems" data-link="problems" role="tab" aria-selected="false" title="What is wrong or missing in this project">Problems <span class="problems-badge" id="problemsBadge" aria-live="polite"></span></button>
             </nav>
 
             <div class="nav-actions">
                 <button type="button" id="undoBtn" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
                 <button type="button" id="redoBtn" title="Redo (Ctrl/Cmd+Y or Cmd+Shift+Z)" disabled>&#8631; REDO</button>
+            </div>
+
+            <div class="nav-look">
+                <a class="guide-link" href="guide/index.html" target="_blank">Guide</a>
+                <label class="look-switch" title="Dark mode"><input type="checkbox" id="theme-toggle" aria-label="Dark mode"><span>🌙</span></label>
+                <label class="look-switch" title="Flat style"><input type="checkbox" id="style-toggle" aria-label="Flat style"><span>⬜</span></label>
             </div>
         </header>
 
@@ -54,10 +62,11 @@
                 </div>
                 <button type="button" class="side-collapsed-tab" id="expandLeftTab" title="Expand States &amp; Triggers panel">STATES &amp; TRIGGERS</button>
                 <div class="side-content">
+                    <div class="machine-bar"></div>
                     <details class="selection states" id="states" open>
                         <summary class="selection-summary glass">states</summary>
                         <div class="selection-body">
-                            <div id="addState" class="state states glass no-active">
+                            <div class="state states glass no-active add-card">
                                 <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn" aria-label="Add state">==&gt;</button></div>
                                 <label class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name" aria-label="State name"></label>
                             </div>
@@ -68,61 +77,14 @@
                     <details class="selection triggers" id="triggers" open>
                         <summary class="selection-summary glass">triggers &amp; logic</summary>
                         <div class="selection-body">
-                            <div id="triggerTemplateBlock" class="trigger triggers glass form-card-mb no-active">
-                                <div class="leftright">Preset Trigger <button type="button" class="form-btn" id="spawnTriggerTemplateBtn" aria-label="Add preset trigger">==&gt;</button></div>
-                                <div class="leftright form-row-mt"><select id="triggerTemplateSelect" class="form-input-65" aria-label="Trigger preset"></select></div>
-                                <label class="leftright form-row-mt">Name: <input id="triggerTemplateName" class="form-input-65" type="text" placeholder="DRIVER BTN" aria-label="Trigger name"></label>
-                            </div>
-
-                            <details class="trigger triggers glass form-card-mb no-active">
-                                <summary class="tpl-creator-summary">+ Custom Code Trigger</summary>
-                                <div class="tpl-creator-body">
-                                    <label class="leftright">Name: <input id="customTriggerName" class="form-input-65" type="text" placeholder="AT SPEED" aria-label="Custom trigger name"></label>
-                                    <label class="leftright form-row-mt">Symbol: <input id="customTriggerSymbol" class="form-input-65" type="text" placeholder="atSpeed"></label>
-                                    <label class="leftright form-row-mt">Notes: <input id="customTriggerDesc" class="form-input-65" type="text" placeholder="optional"></label>
-                                    <div class="tpl-creator-footer">
-                                        <button type="button" id="addCustomTriggerBtn">Add Trigger</button>
-                                    </div>
-                                </div>
-                            </details>
-
-                            <div class="not-block not-gate glass no-active">
-                                <div class="leftright">
-                                    <span>NOT (!)</span>
-                                    <button type="button" class="form-btn" id="spawnNotBtn" aria-label="Add NOT block">==&gt;</button>
-                                </div>
-                            </div>
+                            <button type="button" id="addTriggerBtn" aria-haspopup="dialog" aria-expanded="false">+ Trigger</button>
                             <div id="triggersList"></div>
                         </div>
                     </details>
-
-                    <div class="theme-section">
-                        <hr />
-                        <div class="switch-row">
-                            <label class="theme-switch" title="Toggle dark mode">
-                                <input type="checkbox" id="theme-toggle" aria-label="Toggle dark mode">
-                                <span class="slider">
-                                    <span>☀️</span>
-                                    <span>🌙</span>
-                                </span>
-                            </label>
-                            <label class="style-switch" title="Toggle flat style (unchecked = glass, checked = flat)">
-                                <input type="checkbox" id="style-toggle" aria-label="Toggle flat style">
-                                <span class="slider">
-                                    <span>🫧</span>
-                                    <span>⬜</span>
-                                </span>
-                            </label>
-                        </div>
-                    </div>
                 </div>
             </div>
 
             <div class="workspace">
-                <div class="problems" id="problems" hidden>
-                    <button type="button" id="problemsBtn" aria-expanded="false" aria-controls="problemsList"></button>
-                    <div id="problemsList" hidden></div>
-                </div>
                 <div class="container" id="viewport" tabindex="-1">
                     <div class="board-sizer" id="boardSizer">
                         <div class="board workspace-board" id="board">
@@ -132,7 +94,6 @@
                                         <path d="M0 0L10 5L0 10z"/>
                                     </marker>
                                 </defs>
-                                <path id="waitingEdge"/>
                             </svg>
                         </div>
                     </div>
@@ -140,17 +101,19 @@
                 <!-- Shown while the board is empty -->
                 <div class="board-guide" id="boardGuide">
                     <ol>
-                        <li>Type a state name on the left and press Enter.</li>
-                        <li>Add a trigger the same way.</li>
-                        <li>Drag from the dot under a node to the next node.</li>
+                        <li>The robot starts in the state DEFAULT.</li>
+                        <li>Click it, then click an empty place below it. Or right-click it.</li>
+                        <li>Choose what the robot waits for, and go on from there. Right-click anything for more.</li>
                     </ol>
                     <p>Or open a project in Saves &amp; Export.</p>
+                    <p>New here? <a href="guide/index.html?page=tutorial/overview" target="_blank">Follow the tutorial</a></p>
                 </div>
                 <div class="zoom-controls" id="zoomControls">
                     <button type="button" id="zoomOutBtn" title="Zoom out (Ctrl + Scroll)" aria-label="Zoom out">&minus;</button>
                     <button type="button" id="zoomLabel" title="Reset zoom to 100%">100%</button>
                     <button type="button" id="zoomInBtn" title="Zoom in (Ctrl + Scroll)" aria-label="Zoom in">+</button>
                     <button type="button" id="fitBtn" title="Fit to screen (F)">Fit</button>
+                    <button type="button" id="organizeBtn" title="Arrange everything from top to bottom (O)">Organize</button>
                 </div>
             </div>
 
@@ -168,52 +131,50 @@
         <!-- ======================= VIEW 2: SUBSTATES ======================== -->
         <section class="view-panel assign-view" data-view-panel="assign" id="assignView">
             <h2 class="hw-section-title" id="assignTitle">Substate of each subsystem in each state</h2>
+            <div class="machine-bar"></div>
             <div class="assign-area" id="assignArea"></div>
         </section>
 
-        <!-- =================== VIEW 3: HARDWARE & SUBSYSTEMS =================== -->
-        <section class="view-panel hw-view" data-view-panel="hardware" id="hardwareView">
-            <div class="hw-conflict-bar" id="hwConflictBar" role="alert"></div>
+        <!-- ========================= VIEW 3: HARDWARE ========================= -->
+        <section class="view-panel hardware-view" data-view-panel="hardware" id="hardwareView">
+            <h2 class="hw-section-title">Motors (TalonFX)</h2>
+            <div class="device-grid">
+                <div id="motorCards" class="device-cards"></div>
+                <div class="device-adder">
+                    <input id="motorName" type="text" aria-label="New motor name" placeholder="Optional name">
+                    <button type="button" id="addMotorBtn">+ Add Motor</button>
+                </div>
+            </div>
+            <h2 class="hw-section-title">Sensors</h2>
+            <div class="device-grid">
+                <div id="sensorCards" class="device-cards"></div>
+                <div class="device-adder">
+                    <select id="sensorTypeSelect" aria-label="Sensor type"></select>
+                    <input id="sensorName" type="text" aria-label="New sensor name" placeholder="Optional name">
+                    <button type="button" id="addSensorBtn">+ Add Sensor</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================== VIEW 4: SUBSYSTEMS ======================== -->
+        <section class="view-panel hw-view" data-view-panel="subsystems" id="subsystemsView">
             <div class="hw-layout">
                 <aside class="hw-sidebar">
                     <div class="hw-sidebar-block subsystem glass no-active">
                         <h2 class="hw-sidebar-title">SUBSYSTEMS (TalonFxSubsystem)</h2>
                         <div class="hw-add-row">
-                            <select id="hwPresetSelect" aria-label="Subsystem type"></select>
-                            <input id="hwNewSubsystemName" type="text" aria-label="New subsystem name" placeholder="Optional name">
-                            <button type="button" id="hwAddSubsystemBtn">+ Add Subsystem</button>
+                            <select id="subsystemTypeSelect" aria-label="Subsystem type"></select>
+                            <input id="subsystemName" type="text" aria-label="New subsystem name" placeholder="Optional name">
+                            <button type="button" id="addSubsystemBtn">+ Add Subsystem</button>
                         </div>
-                        <div id="hwSubsystemsList" class="hw-list"></div>
-                    </div>
-
-                    <div class="hw-sidebar-block sensor-block glass no-active">
-                        <h2 class="hw-sidebar-title">SENSORS (NON-SUBSYSTEM)</h2>
-                        <div class="hw-add-row">
-                            <select id="hwSensorTypeSelect" aria-label="Sensor type"></select>
-                            <input id="hwNewSensorName" type="text" aria-label="New sensor name" placeholder="Optional name">
-                            <button type="button" id="hwAddSensorBtn">+ Add Sensor</button>
-                        </div>
-                        <div id="hwSensorsList" class="hw-list"></div>
-                    </div>
-
-                    <div class="hw-sidebar-block input-block glass no-active">
-                        <h2 class="hw-sidebar-title">DRIVER &amp; AUTO INPUTS</h2>
-                        <div class="hw-add-row">
-                            <select id="hwInputTypeSelect" aria-label="Decision or request">
-                                <option value="decision">Decision</option>
-                                <option value="request">Request</option>
-                            </select>
-                            <input id="hwNewInputName" type="text" aria-label="New decision or request name" placeholder="Optional name">
-                            <button type="button" id="hwAddInputBtn">+ Add Input</button>
-                        </div>
-                        <div id="hwInputsList" class="hw-list"></div>
+                        <div id="subsystemsList" class="hw-list"></div>
                     </div>
                 </aside>
-                <div class="hw-detail-pane" id="hwDetailPane"></div>
+                <div class="hw-detail-pane" id="subsystemPane"></div>
             </div>
         </section>
 
-        <!-- ===================== VIEW 4: SAVES & EXPORT ====================== -->
+        <!-- ===================== VIEW 5: SAVES & EXPORT ====================== -->
         <section class="view-panel saves-view" data-view-panel="saves" id="savesView">
             <div class="saves-shell">
                 <div class="saves-toolbar save saves glass">
@@ -231,27 +192,33 @@
             </div>
         </section>
 
-        <!-- ======================== VIEW 5: 3D PREVIEW ======================= -->
+        <!-- ======================== VIEW 6: 3D PREVIEW ======================= -->
         <section class="view-panel preview3d-view" data-view-panel="preview3d" id="preview3dView">
             <div class="preview-layout">
                 <div class="preview-main" id="previewMain">
-                    <p class="inspector-hint" id="previewEmpty">Add a subsystem in Hardware &amp; Subsystems to see it here.</p>
+                    <p class="inspector-hint" id="previewEmpty">Add a subsystem on the Subsystems tab to see it here.</p>
                 </div>
                 <aside class="preview-side">
                     <h2 class="hw-section-title">Robot model</h2>
                     <div class="robot-model">
                         <span id="robotModelName" class="robot-model-name"></span>
-                        <button type="button" id="loadRobotBtn" title="Choose the .glb and its robot-model.json together">Load .glb + .json</button>
+                        <button type="button" id="loadRobotBtn" title="Choose the .zip from FRCShaper, all files of its folder, or one .glb and its robot-model.json">Load robot</button>
                         <button type="button" id="removeRobotBtn" title="Go back to the placeholder" hidden>Remove</button>
-                        <input id="robotModelFiles" type="file" accept=".glb,.json" multiple hidden>
+                        <input id="robotModelFiles" type="file" accept=".zip,.glb,.json,.md" multiple hidden>
                     </div>
                     <div id="previewJoints" class="preview-joints">
+                        <div class="machine-bar"></div>
                         <div id="previewStatePicker"></div>
-                        <h2 class="hw-section-title">How each joint moves</h2>
+                        <h2 class="hw-section-title">What each subsystem moves</h2>
                         <div id="previewSetup" class="preview-setup"></div>
                     </div>
                 </aside>
             </div>
+        </section>
+
+        <!-- ======================== VIEW 7: PROBLEMS ======================== -->
+        <section class="view-panel problems-view" data-view-panel="problems" id="problemsView">
+            <div id="problemsList"></div>
         </section>
 
         <!-- ======================== MESSAGES ======================== -->
@@ -283,7 +250,7 @@
         </dialog>
 
         <template id="tpl-node">
-            <div class="node board-node-base"><span class="node-label"></span><button type="button" class="connect-handle" title="Drag to another node to connect it. Or click, then click the next nodes one by one."></button></div>
+            <div class="node board-node-base" tabindex="0" role="button"><span class="node-label"></span></div>
         </template>
 
         <template id="tpl-inline-rename">

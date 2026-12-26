@@ -70,16 +70,58 @@ def drag(locator, dx, dy):
     page.mouse.up()
 
 
+def right_click(target, entry):
+    """Right-clicks something and presses this entry in the menu."""
+    target.click(button="right")
+    page.get_by_role("menuitem", name=entry, exact=True).click()
+
+
+def delete_node(target):
+    """Selects a node on the board and deletes it with the Delete key."""
+    target.click()
+    page.keyboard.press("Delete")
+
+
+def rename_on_board(target):
+    """Opens the field for the new name of a node on the board."""
+    right_click(target, "Rename")
+
+
+def choose(text):
+    """Presses this entry in the open menu."""
+    page.locator(".add-menu").get_by_role("button", name=text, exact=True).click()
+
+
 def add_state(name):
     page.fill("#stateName", name)
-    page.click("#addStateBtn")
+    page.press("#stateName", "Enter")
+
+
+def add_trigger(preset, name=None):
+    """Without a name, it gets the one that the menu suggests."""
+    page.click("#addTriggerBtn")
+    choose(preset)
+    if name:
+        page.fill(".add-menu input", name)
+    page.keyboard.press("Enter")
+
+
+def add_not_block():
+    page.click("#addTriggerBtn")
+    choose("NOT block")
+
+
+def row_button(row, title):
+    """This button of the first such row in the left panel that has it."""
+    button = f"button[title='{title}']"
+    return page.locator(row, has=page.locator(button)).first.locator(button)
 
 
 def project(*nodes, items=()):
     """A project with these (name, kind, x, y) nodes. The first node is always node-1."""
     kinds = {"state": {}, "trigger": {"source": "template", "templateId": "timer_elapsed", "params": {"durationSec": 1}}}
     return json.dumps({
-        "format": "monophonic-project", "version": 2, "arrows": [], "notBlocks": [],
+        "format": "monophonic-project", "version": 3, "arrows": [], "notBlocks": [],
         "items": [{"id": f"item-{name}", "kind": kind, "name": name, **kinds[kind]} for name, kind, _, _ in nodes] + list(items),
         "nodes": [{"id": f"node-{i}", "itemId": f"item-{name}", "position": [x, y], "notSide": None}
                   for i, (name, _, x, y) in enumerate(nodes, 1)]})
@@ -99,6 +141,12 @@ def prepare(new_page):
     new_page.wait_for_selector("#inspectorContent p")  # the app has started
 
 
+def reload_page():
+    """Reloads and waits until the app has started. The open tab stays, so the inspector can be hidden."""
+    page.reload(timeout=60000)
+    page.wait_for_selector("#inspectorContent p", state="attached")
+
+
 def start(text=None):
     if page.current:
         page.context.close()
@@ -111,6 +159,10 @@ def start(text=None):
 
 def item(name):
     return next((item for item in json.loads(snapshot())["items"] if item["name"] == name), None)
+
+
+def motor(name):
+    return next((item for item in json.loads(snapshot())["items"] if item["kind"] == "motor" and item["name"] == name), None)
 
 
 def type_unfinished(field, text):
@@ -156,7 +208,8 @@ def edit(name):
 
 
 def names():
-    return {item["name"] for item in json.loads(snapshot())["items"]}
+    """The names of everything that was added: not the state machines, nor the state DEFAULT that each of them has."""
+    return {item["name"] for item in json.loads(snapshot())["items"] if item["kind"] != "machine" and item["name"] != "DEFAULT"}
 
 
 def wait_until(condition, message):

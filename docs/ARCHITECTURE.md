@@ -6,33 +6,66 @@
 |---|---|
 | `src/main.js` | Startup and event wiring |
 | `src/core/store.js` | Entities by ID, the source of truth |
+| `src/core/boards.js` | Nodes, arrows and NOT blocks of all state machines, the source of truth for the boards |
+| `src/core/grid.js` | Size of the board and its grid |
 | `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities or unfit sensors |
 | `src/core/problems.js` | The one list of problems, and where to fix each |
-| `src/core/project.js` | Board to JSON and back |
+| `src/core/unfinished.js` | The one list of what is still missing, and where to add it |
+| `src/core/machines.js` | State machines: which is open, which is below which |
+| `src/core/default-state.js` | The state DEFAULT that each state machine has |
+| `src/core/project.js` | The project to JSON and back, opening and deleting a state machine |
+| `src/core/old-formats.js` | Converts older projects |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/saved-projects.js` | Projects saved in this browser, and backups of unreadable ones |
-| `src/graph/` | Nodes, arrows, connecting, NOT blocks, free places for new nodes, dragging, selection, viewport |
+| `src/graph/draw-board.js` | Draws the data of the open board |
+| `src/graph/edit-board.js`, `placement.js` | Adding to the board, free places for new nodes, deleting |
+| `src/graph/route.js` | Works out the path of an arrow, no graphics |
+| `src/graph/connect.js`, `waiting.js`, `add-menu.js` | Connecting nodes, the arrow that waits, the menu for what comes next |
+| `src/graph/` | Nodes, arrows and NOT blocks on the page, dragging, selection, viewport |
+| `src/layout/` | Works out a tidy board for the Organize button, no graphics |
 | `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
+| `src/preview/robot-files.js`, `zip.js` | Finds a robot model in the chosen files, unpacks a `.zip` |
+| `src/preview/robot-folder.js` | Reads the description of an AdvantageScope or FRCShaper robot folder, no graphics |
+| `src/preview/attachments.js` | Changes which part of a robot folder sits on which, no graphics |
 | `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
-| `src/preview/model-loader.js` | Reads a `.glb` and moves its parts, works without WebGL |
+| `src/preview/model-loader.js` | Reads `.glb` files and moves their parts, works without WebGL |
 | `src/preview/model-storage.js` | Keeps the robot model in IndexedDB |
 | `src/preview/scene.js` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
-| `src/views/` | Sidebar lists, inspector, table of substates, hardware editor, problems, saves, preview placement |
+| `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
 | `src/ui/redraw.js` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.js` | Holds drawing back while the mouse button is down |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
 | `vendor/three/` | Copy of Three.js, its orbit controls and its glTF loader, so the editor works offline |
 
+## The guide
+
+`guide/` is a page of its own and shares no code with the editor, only the light or dark setting.
+
+- The pages are Markdown in GitBook's format, and `SUMMARY.md` lists them in order. To add a page, add its file and a line there.
+- `index.html`, `guide.js` and `guide.css` show them in the browser. `markdown.js` knows only the Markdown that the guide uses, so add to it before you use something new.
+- To publish on gitbook.com instead, connect the repository to a space there. `.gitbook.yaml` tells it where the pages are.
+- `tests/guide_pictures.py` follows the tutorial in the editor and takes the pictures. When you change the tutorial or the look of the editor, change it too and run it.
+
 ## Data flow
 
-1. An edit goes through the store or a graph object.
-2. It calls `changed()`. Calls made in the same task are merged.
+1. An edit goes to the data: `store.js` for entities, `boards.js` for what is on the boards.
+2. A change in `boards.js` draws the open board at once. Every edit calls `changed()`. Calls made in the same task are merged.
 3. `main.js` commits a history snapshot at once, and redraws the lists and inspector, after the click if the mouse button is down.
 
 Entities are frozen. Change them with `store.update(id, fields)`. A node keeps only an entity ID.
 Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
+`src/core/` never imports from `src/graph/` or `src/views/`, and no modules import each other in a circle. A check in `boards.test.js` finds circles.
+
+### The board
+
+`boards.js` has the nodes, arrows and NOT blocks of all state machines, with the fields of the project file. They are frozen too. Nothing about them is ever read back from the page, so logic about them can be tested in Node.
+
+- `boards.add()`, `update()` and `remove()` are edits. `move()` is not one yet: a drag calls it many times, and `changed()` once at its end.
+- `drawBoard()` in `draw-board.js` compares the data with `graphObjects`, the objects on the page. It creates and erases what differs, and calls `draw()` on the rest. So an undo keeps the elements that stay, with their focus and selection.
+- A `Node`, `Arrow` or `NotBlock` holds elements and handlers, and reads its data with `item`. Its methods change the data, never its own element alone.
+- Only the page knows how wide a name is. So a node has a `size`, measured by `Node.refreshLabels()`, and `box` puts it together with the position.
 
 ### Copies of a trigger
 
@@ -45,15 +78,27 @@ Arrows into and out of one node combine freely: any way in can take any way out.
 A node or NOT block made without a position uses it, and is then scrolled into view. Loading, undo and redo always give a position.
 The guide on an empty board is shown by CSS alone (`.board-guide`).
 
+### Organizing
+
+`organizeBoard()` in `graph/organize.js` moves everything on the open board and replaces all waypoints, as one edit. `planLayout()` works out the places, in squares of the grid. The same board always gives the same result.
+
+1. `grid.js` gives each node a row and a column. Arrows lead down one row at a time, except those that lead back in a loop, so states and triggers alternate. A path stays in one column as long as it can. Columns are chosen for vertical arrows, few crossings and little width.
+2. `routes.js` leaves 2 squares between nodes, and more only where several arrows run side by side. An arrow to the next row bends in the gap between the two. Any other arrow gets waypoints that lead it along a vertical lane beside the nodes.
+
+A path that is too long for the board goes on at the top, further to the right. Nodes without arrows and loose NOT blocks go to the right of the rest.
+
 ### The view
 
-Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`.
+Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`. The open tab is in the address, such as `#hardware` (`data-link` in `idx.html`), so a reload stays on it.
 `fitToScreen()` in `viewport.js` measures what is drawn, so it includes NOT tabs, lanes and waypoints. It ends the slide of a side panel first, because it needs the final width.
+`frameBoard()` does the same after opening and organizing, but never goes below 60%. What does not fit then is left out, and the view starts at the default state. It still shows no empty space past the edge of the graph, so a default state at the bottom is not at the top of the view.
 
 ### Problems and messages
 
-`findProblems()` in `problems.js` is the only list of problems. Each one names the entity to open and the `path` to its field: the `data-key` of the field in the inspector or hardware editor. So a field that can have a problem needs a key.
-`problems-view.js` draws the list over the board and on the Hardware tab, and goes to a problem. This selects and scrolls, but changes no project data.
+`findProblems()` in `problems.js` is the only list of problems, and `findUnfinished()` in `unfinished.js` the only list of what is missing. Each item names the entity to open and the `path` to its field: the `data-key` of the field in the inspector, on a card or in the subsystem editor. So a field that can have a problem needs a key. An item about one place on the board also has a `nodeId`.
+A thing is a problem when it contradicts something else, and unfinished when it only is not there yet. An item is in one list, not in both.
+`views/issues.js` works out both lists once for each redraw. The Problems tab, the nodes and the rows read them from there.
+`problems-view.js` draws the Problems tab and the number in its name, and goes to an item. This selects and scrolls, but changes no project data.
 When copies of one trigger are selected together, the inspector shows the settings they share.
 
 An error stays until it is closed, replaced, or `clearError()` is called because the next try worked. So call that when something succeeds without a message of its own. An error takes room below the view and covers nothing. A success lies over the view for 3.5 seconds.
@@ -61,11 +106,16 @@ An Escape that does something else calls `preventDefault()` or stops there, so t
 
 ### Connecting nodes
 
-`connect.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.
+`waiting.js` holds the node where an arrow waits, which pulses. This is not part of the project.
+Every plain click on a node starts or finishes an arrow (`connect.js`), and also selects the node. So using something outside the board cancels a waiting arrow: the next click on a node must not connect it.
 
-- The first click of a double-click can finish an arrow. `takeBackClicks()` removes it and calls `changed({ replaces: arrow })`. The new snapshot then takes the place of the one from `changed({ edit: arrow })`, so the double-click is one undo step. After any other edit in between, it is a normal undo step.
-- Double-clicks on a node count only if both presses were plain clicks (`isDoubleClick()`). The browser also reports them after a drag.
-- When A→B and B→A both exist, each arrow knows the other as `reverse`, and one of them is drawn around both nodes (`getLane()`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
+- `add-menu.js` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, with a right-click, or with **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
+- Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
+- Undo, redo, loading and opening another state machine close the menu with `dropAddMenu()`, because what the menu lists may be gone. `drawBoard()` does that. A typed name is dropped.
+- `placeNear()` in `placement.js` puts the new node at the place that was clicked, or at the free one closest to it.
+- A double-click deletes a node, NOT block or waypoint. It counts only if both presses were plain clicks and the first one did not finish an arrow (`double-click.js`). The browser also reports one after a drag, and for two quick clicks that finish one arrow and start the next.
+- `board-menu.js` says what a right-click on the board offers, and `ui/context-menu.js` shows it. If what was clicked is part of a selection, the menu is for all of it.
+- When A→B and B→A both exist, one of them is drawn around both nodes (`laneOf()` in `route.js`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
 
 ### Assigning substates
 
@@ -77,7 +127,7 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 
 `redraw(area, subject, draw)` compares what `draw` returns with what is on the page, and changes only the differences. Controls that stay keep focus, scroll position and clicks. It first saves text still being typed, which Firefox would drop.
 
-- Mark each element in a list that can change with `keyed(key, element)`. Buttons are keyed by their title.
+- Mark each element in a list that can change with `keyed(key, element)`. Buttons are keyed by their title, except `==>` in the left panel: its title changes when a trigger gets on the board, and it must keep the focus.
 - Add handlers with `on()`, and use `event.currentTarget` in them: a kept control gets the new handlers.
 - A control can outlive what it shows. Write with `store.edit()` or `store.editItem()`, which build the change from the entity as it is now, and skip one that is gone.
 - Anything that can move controls goes through `afterPress()`, or the click on a control that moved is lost.
@@ -87,54 +137,55 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 ```json
 {
   "format": "monophonic-project",
-  "version": 2,
-  "items": [{ "id": "…", "kind": "state", "name": "IDLE", "assignments": {} }],
+  "version": 6,
+  "items": [{ "id": "main", "kind": "machine", "name": "MAIN" }, { "id": "…", "kind": "state", "name": "DEFAULT", "machineId": "main", "assignments": {} }],
   "nodes": [{ "id": "…", "itemId": "…", "position": [0, 0], "notSide": null }],
   "arrows": [{ "id": "…", "startNodeId": "…", "endNodeId": "…", "waypoints": [] }],
-  "notBlocks": [{ "id": "…", "position": [0, 0] }]
+  "notBlocks": [{ "id": "…", "position": [0, 0], "machineId": "main" }]
 }
 ```
 
 | Kind | Main fields besides `id`, `kind`, `name` |
 |---|---|
-| `state` | `assignments`: subsystem ID to substate ID |
-| `trigger` | `source`, then `templateId` and `params`, or `symbol` and `description` |
-| `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config`, `visualization` |
+| `state` | `machineId`, `assignments`: subsystem ID to substate ID, or machine ID to state ID. `notAwaited`: IDs of those that need not be finished |
+| `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
+| `motor` | `port`, `canBus`, `config` |
+| `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization` |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
-| `decision` | `options`: list of `{ id, name }`, and `defaultOptionId`, the starting option (absent or empty: none) |
-| `request` | `remember`: keep an early press. Missing in a file means `true`, which `store.js` fills in |
 
+A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`).
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
-Raise `VERSION` in `validate.js` when old files need converting.
+Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.js` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board. Up to version 5, motors were part of their subsystem: each leader and follower becomes a motor of its own, with the name of its subsystem or follower.
 
 A project is validated in full before the board is replaced. Links to deleted entities, and to sensors that do not fit the trigger, are kept and shown as warnings.
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.
 Files with more than 100 nested levels are refused, because copying them would overflow the stack.
-Each kind has its own set of names, so a state and a trigger can both be SCORE. Anything that names an item outside its own list or node also says its kind.
+Each kind has its own set of names, and so do the states and triggers of each state machine. So a state and a trigger can both be SCORE. Anything that names an item outside its own list or node also says its kind.
 Several `nodes` can have the same `itemId` if it is a trigger. Each is a copy with its own position, arrows and `notSide`, and shares everything else. A state has at most one node.
-Older copies of the editor refuse files with such names or copies. `VERSION` is the same, because nothing needs converting.
+Older copies of the editor refuse files with such names or copies. `VERSION` was not raised for them, because nothing needs converting.
 Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).
 
-### Decisions and requests
+### State machines
 
-A decision is a choice between options, such as TARGET LEVEL with L3 and L4. A request is a one-time signal, such as CONFIRM SCORE.
-Neither has a board node. Triggers use them through the templates `decision_is` (`decisionId`, `optionId`) and `requested` (`requestId`), so several triggers can share one.
-The editor only stores and documents them. The robot code follows these rules:
+Each machine starts in its state DEFAULT, which is known by its name alone. `withDefaultStates()` in `default-state.js` adds it to every machine that has none on the board: for a new project, a new machine and a loaded file. Before, a machine chose any state with `defaultStateId`. Loading gives that state the name DEFAULT, unless another state already has it. What the user removes goes through `removeFromBoard()`, which keeps DEFAULT.
 
-- A decision keeps its value until it is set again. It starts at its starting option, or unset.
-- A request counts only if the current state has an arrow that uses it. Otherwise it is ignored.
-- With `remember` on, a request that arrives early stays pending until the rest of that transition is true. With it off, it counts only at the moment it arrives.
-- A pending request is cleared when it is used, when the robot leaves the state, when any decision changes, and on a mode change or disable.
-- When both arrive in the same cycle, decisions are applied before requests. Otherwise the decision would clear the new request.
-- Buttons and auto routines are bound in robot code, not in the project.
+`machines.js` answers what is open, and what runs what. A machine is below another if a state of that one chooses one of its states.
 
-They are listed together under "Driver & Auto Inputs" on the Hardware tab, and `hardware-view.js` draws their editors. An editor names the triggers that use it.
-In the trigger inspector, the options offered are those of the chosen decision. Choosing another decision clears the option in the same edit.
+- Each state, trigger and NOT block belongs to one machine. Nodes and arrows belong to the machine of their item. A project has at least one machine.
+- `boardOf(machineId)` in `boards.js` gives what is on the board of a machine. Only the open one is on the page (`graphObjects`), so `nodesOf()` finds only its nodes. `placesOf()` finds those of any machine.
+- `showMachine()` opens another one. This must leave `serializeGraph()` exactly the same, or it becomes an undo step.
+- Undo and redo open the machine that they change.
+- `offeredTo(machine)` lists what its states can use. Machines on top take turns, so they can share. All others run at the same time, so they cannot.
+- `machine-bar.js` draws the switcher on three tabs, and remembers the way back. `machine-view.js` has the settings of a machine, which the inspector shows while nothing is selected.
 
-One graph then serves both auto and teleop, because it says only which decision or request it waits for. For example, the L3 and L4 paths each check TARGET LEVEL, and both wait for CONFIRM SCORE. In teleop the driver's buttons set them, and in auto the routine does.
+### Decisions
+
+A decision is a trigger with the template `decision`, like `SmDecision` in the robot library. It marks a path that is taken only on purpose, such as WANT L4. Paths that share one use copies of the trigger.
+The editor only stores it. On the robot, the state machine turns on the decisions on the next step towards its target, and turns off all others.
+A state machine on top chooses the target, or robot code does.
 
 ### Saves in this browser
 
@@ -146,7 +197,30 @@ One graph then serves both auto and teleop, because it says only which decision 
 - A damaged entry is shown as "Unreadable" and kept as it is.
 - If all of it is unreadable, it is copied to `monophonic_graph_projects_backup` (then `_backup_2`, and so on) before the first write.
 
-## Robot model format
+## Robot models
+
+There are two kinds: a robot folder, and one `.glb` with a `robot-model.json`. Both become the same `joints`, so only loading differs.
+
+### Robot folders
+
+FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
+
+| File | Contents |
+|---|---|
+| `model.glb` | What does not move |
+| `model_0.glb`, `model_1.glb`, … | One moving part each, called a component. Drawn where it is in the CAD |
+| `config.json` | [AdvantageScope's format](https://github.com/Mechanical-Advantage/AdvantageScope/blob/main/docs/docs/more-features/custom-assets/index.md): `rotations` and `position` bring the files into robot coordinates. `zeroedPosition` brings the pivot of a component to the robot's origin |
+| `FRCShaper.md` | Notes for people: the name of each component, its joint, its pivot, and which one it moves with |
+
+- Robot coordinates are X forward, Y left, Z up. The 3D view has Y up and shows the robot facing right, so `toView()` converts. The files themselves have Z up, unlike normal glTF.
+- `config.json` does not say how a part moves. That is only in the notes, so `parseRobotFolder()` reads them line by line and leaves out what it does not know. Checked with real exports that have joints that turn and one that slides.
+- A component without a joint has `motion: null`. Then the subsystem's own `motion` and `axis` are used, as for the placeholder. If its pivot is not known either, it turns about its middle.
+- A component that moves with another one is attached to it, so it follows by itself.
+- FRCShaper writes one connection for each component, which can be the wrong way round or miss a joint. In a real export, the last stage of an arm hung on the end effector, which was "fastened" to the frame. So the user can change it: `attachParts()` applies the changes, and `arrangeParts()` rebuilds the loaded robot with them. If a part is put on one that sat on it, the joint between them now moves the other one.
+- A part with `isStage` slides together with the one it sits on, by the same distance again. Its `leader` has the joint and the value, so one subsystem moves all stages.
+- These changes describe the robot, not the project, so they are not part of the project file or of undo. They are in localStorage (`monophonic_robot_parts`), by the names of the robot and its parts, and are used again for later exports.
+
+### robot-model.json
 
 `robot-model.json` says how the parts of a `.glb` move in the 3D preview:
 
@@ -175,25 +249,25 @@ The editor does not list the parts of a `.glb` or convert units, so check these 
 - **Up and size:** the file is read as Y up and in meters, as glTF defines it. There is no check, so a model exported with Z up lies on its side.
 
 `parseRobotModel` returns axes of length 1 and limits in meters or radians, the units `pose.js` works in.
-A linked joint's motion, axis and limits override the subsystem's `motion` and `axis`. `scale` and `offset` still apply.
+A linked joint's motion, axis and limits, if it has them, override the subsystem's `motion` and `axis`. `scale` and `offset` still apply.
 Each joint moves with one subsystem: the first one linked to it.
 
 ### Loading and storage
 
-The 3D tab loads a `.glb` and its `robot-model.json` together. `preview-view.js` holds the loaded model.
+The 3D tab loads all files of a model together. `preview-view.js` holds the loaded model.
 
-1. Both files are checked in full before the current model is replaced. Each `node` must be in the displayed scene exactly once, by its name in the file (the Three.js loader renames parts).
-2. The `.glb` must contain everything. Files that refer to other files, or use Draco, Meshopt or KTX2 compression, are refused.
+1. All files are checked in full before the current model is replaced. Each `node` must be in the displayed scene exactly once, by its name in the file (the Three.js loader renames parts).
+2. A `.glb` must contain everything. Files that refer to other files, or use Draco, Meshopt or KTX2 compression, are refused.
 3. The model is stored in IndexedDB (`monophonic_robot_model`): one per browser, shared by all projects. If that fails, it lasts until the page closes.
 
 Loading and removing run one at a time, so the last one wins. They never change the project, so they do not call `changed()`.
 The stored model is read when a preview or the 3D tab is first shown. If it cannot be read, the placeholder is used.
 Lights in the `.glb` are left out, because the 3D view has its own.
 The camera moves back when a pose does not fit the usual view. That check uses one stored box per moving part (`posedCorners`), because measuring every mesh is slow.
-Each frame computes parts from their rest positions, so errors do not add up. The subsystem editor tints copies of the materials, because parts can share them.
+Each frame computes parts from their rest positions, so errors do not add up. The subsystem editor tints copies of the materials, because parts can share them. So does the 3D tab while a subsystem's settings have the focus. The tinted part is drawn once more over everything else, because it can be inside the robot.
 
 ## Extending
 
-- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. A `sensor` parameter lists the device types that fit. A `decision`, `request` or `subsystem` parameter becomes a dropdown of those entities. An `option` parameter belongs to the decision in `decisionId`, so name them `optionId` and `decisionId`.
+- **Trigger template:** add an entry to `TRIGGER_TEMPLATES`. The inspector and validation read it. An optional `hint` is shown above its settings. A `sensor` parameter lists the device types that fit. A `subsystem` or `machine` parameter becomes a dropdown of those entities.
 - **Substate template:** add an entry to `SUBSTATE_TEMPLATES`. Its `params` become fields, with limits.
 - **TalonFX setting:** add `[name, default, options or limits]` to `TALON_FX_CONFIG_SCHEMA`.

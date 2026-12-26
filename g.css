@@ -20,6 +20,7 @@
     --select: light-dark(#0b3dff, #8fb4ff);
     --danger: light-dark(#b91c1c, #dc2626);
     --problems: #b0211a;
+    --unfinished: #a8480a;
     --surface: light-dark(rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.35));
     /* Tints fields, boxes and rows. It is the opposite of the text color, so the text stays readable. */
     --shade: light-dark(#fff, #000);
@@ -97,7 +98,7 @@ h2 {
 }
 
 .nav-project input {
-    width: 190px;
+    width: 150px;
     font-weight: 600;
     text-transform: none;
 }
@@ -156,6 +157,52 @@ h2 {
     font-size: 11px;
 }
 
+.nav-look {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    font-size: 11px;
+}
+
+/* Dark mode and flat style: a round button that is filled while it is on */
+.look-switch {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: var(--control-height);
+    height: var(--control-height);
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 50%;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+}
+.look-switch:hover { background: var(--hover); }
+.look-switch:has(:checked) { background: var(--select); border-color: rgba(255, 255, 255, 0.8); }
+.look-switch:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
+/* Lies over all of the button. It is hidden, but Tab still reaches it. */
+.look-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* Keeps the header on one line in the window of a small laptop. */
+@media (max-width: 1560px) {
+    .nav { column-gap: 8px; padding-inline: 10px; }
+    .nav-brand { letter-spacing: 2px; }
+    .nav-project input { width: 120px; }
+    .nav-tabs { gap: 4px; }
+    .nav-tab { padding: 0 8px; letter-spacing: 0.5px; }
+}
+
 /* ==========================================================================
    VIEW PANELS
    ========================================================================== */
@@ -207,7 +254,7 @@ h2 {
 }
 
 .workspace-board {
-    height: 3900px;
+    height: 3900px; /* also in src/core/grid.js */
     width: 3200px;
 }
 
@@ -230,7 +277,9 @@ h2 {
 
 .board-guide ol { margin: 0; padding-left: 20px; }
 .board-guide p { margin: 8px 0 0; }
-.workspace:has(.node, .not-tile) .board-guide { display: none; }
+.workspace:has(.node ~ .node, .not-tile) .board-guide { display: none; }
+.board-guide a,
+.guide-link { color: inherit; font-weight: 600; }
 
 .zoom-controls {
     z-index: 4;
@@ -399,7 +448,6 @@ details[open]::details-content {
 
 .states { background: var(--states); }
 .triggers { background: var(--triggers); }
-.not-gate { background: var(--not-gate); }
 .saves { background: var(--saves); }
 
 .selection-body {
@@ -416,16 +464,13 @@ details[open]::details-content {
     gap: 10px;
 }
 
-.selection-body .form-card-mb { margin-bottom: 0; }
 #statesList:empty,
 #triggersList:empty { display: none; }
 
 .state,
 .trigger,
-.not-block,
 .subsystem,
 .sensor-block,
-.input-block,
 .save {
     border: 2px solid rgba(255, 255, 255, 0.45);
     padding: 10px 14px;
@@ -447,14 +492,6 @@ details[open]::details-content {
     border-radius: 999px;
 }
 
-.not-block {
-    border-radius: 15px;
-    corner-shape: bevel;
-    background: var(--not-gate);
-}
-
-.left-side :is(.state, .trigger, .not-block) { padding: 10px 12px; }
-
 .subsystem {
     border-radius: 8px;
     background: var(--subsystems);
@@ -465,24 +502,31 @@ details[open]::details-content {
     background: var(--sensors);
 }
 
-/* Decisions and requests, in the color of the triggers that wait for them */
-.input-block {
-    border-radius: 8px;
-    background: var(--triggers);
-}
+.machine-bar { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.side .machine-bar { margin: 8px; }
+.machine-path { display: flex; flex-wrap: wrap; gap: 4px; }
+.machine-row { display: flex; gap: 4px; }
+.machine-row select { flex: 1; min-width: 0; max-width: 340px; font-weight: 700; }
+.machine-bar .form-btn { padding: 0 8px; }
+
+.awaited { margin: 12px 0 0; padding: 4px 8px 8px; border: 1px solid var(--muted); border-radius: 6px; }
+.awaited label { display: block; overflow-wrap: anywhere; }
 
 .save {
     border-radius: 8px;
     background: var(--saves);
 }
 
-.no-active {
-    cursor: default;
-}
+/* Its own color, because the section behind it is too dark for its text */
+#addTriggerBtn { background: var(--triggers); }
 
-.state:active:not(.no-active, :has(.connect-handle:active)),
-.trigger:active:not(.no-active, :has(.connect-handle:active)),
-.not-tile:active:not(.no-active) {
+/* A card with a form, not something to press */
+.no-active { cursor: default; }
+.add-card label { margin-top: 8px; }
+
+.state:active:not(.no-active),
+.trigger:active,
+.not-tile:active {
     transform: translateY(-2px);
     background: linear-gradient(
         rgba(255, 255, 255, 0.1) 0%,
@@ -508,93 +552,89 @@ details[open]::details-content {
 }
 
 /* ==========================================================================
-   HARDWARE & SUBSYSTEMS VIEW
+   SUBSYSTEMS VIEW
    ========================================================================== */
 .hw-view {
     flex-direction: column;
     overflow: hidden;
 }
 
-/* The problems of the project: a bar here, and a list that a button opens over the board */
-.hw-conflict-bar,
+/* ==========================================================================
+   PROBLEMS VIEW, and its count in the tab
+   ========================================================================== */
+/* As wide without problems, so that nothing in the header moves. */
+.problems-badge {
+    display: inline-block;
+    box-sizing: border-box;
+    min-width: 22px;
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-weight: 700;
+    line-height: 16px;
+}
+.problems-badge.is-unfinished { background: var(--unfinished); color: #fff; }
+.problems-badge.is-problem { background: var(--problems); color: #fff; }
+
+.problems-view { overflow-y: auto; }
 #problemsList {
     box-sizing: border-box;
-    overflow-y: auto;
-    background: var(--problems);
-    color: #fff;
+    width: min(720px, 100%);
+    margin: 0 auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
     text-transform: none;
 }
-
-.hw-conflict-bar {
-    flex: none;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 10px;
-    max-height: 30%;
-    padding: 6px 10px;
+#problemsList section {
+    padding: 10px;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 12px;
+    background: var(--unfinished);
+    color: #fff;
 }
-
-.hw-conflict-bar:empty { display: none; }
-
-.hw-conflict-bar button,
+#problemsList section.is-problem { background: var(--problems); }
+#problemsList h2 { padding: 0 8px; font-size: 14px; font-weight: 700; }
+#problemsList section p { margin: 2px 8px 6px; font-size: 12px; }
 #problemsList button {
+    width: 100%;
     height: auto;
-    min-height: 24px;
-    padding: 3px 8px;
+    min-height: var(--control-height);
+    padding: 4px 8px;
     border-color: transparent;
     border-radius: 8px;
     background: none;
+    font-size: 13px;
     font-weight: 600;
     line-height: 1.4;
     text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
 }
+#problemsList button:hover { background-image: linear-gradient(rgba(0, 0, 0, 0.25) 0 0); }
 
-.hw-conflict-bar button { text-decoration: underline; }
-
-.hw-conflict-bar button:hover,
-.problems button:hover:not(:disabled) { background-color: rgba(0, 0, 0, 0.25); }
-
-.problems {
-    position: absolute;
-    z-index: 5;
-    top: 10px;
-    right: 3%;
-    max-width: 97%;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-}
-
-.problems[hidden] { display: none; }
-/* In a narrow window its text takes two lines, so that it stays off the side panels. */
-#problemsBtn {
-    height: auto;
-    min-height: var(--control-height);
-    max-width: 100%;
-    min-width: min-content;
-    padding: 0 6px;
-    background-color: var(--problems);
+/* The "!" on a node or in a row, with what is missing or wrong in its title */
+.issue-mark {
+    flex: none;
+    width: 20px;
+    border-radius: 999px;
+    background: var(--unfinished);
     color: #fff;
-    font-weight: 600;
-    line-height: 1.3;
-    text-transform: none;
-    white-space: normal;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+    cursor: help;
 }
-
-#problemsList {
-    width: 340px;
-    min-width: 200px;
-    max-width: 100%;
-    max-height: 32vh;
-    padding: 4px;
-    border: 2px solid rgba(255, 255, 255, 0.45);
-    border-radius: 12px;
+.issue-mark::before { content: "!"; }
+.issue-mark.is-problem { background: var(--problems); }
+.node > .issue-mark {
+    position: absolute;
+    z-index: 3;
+    top: -9px;
+    right: 0;
 }
-
-#problemsList button { width: 100%; }
 
 /* What a click on a problem went to */
 .found { outline: 3px solid var(--text); outline-offset: 2px; }
@@ -853,6 +893,8 @@ details[open]::details-content {
 .preview-setup { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 0 4px 4px 0; }
 .preview-setup > * { flex-shrink: 0; }
 .preview-setup h3 { margin: 0 0 8px; }
+.robot-part { padding: 12px 14px; border-radius: 8px; }
+.robot-part h3 { font-size: 14px; overflow-wrap: anywhere; }
 .preview-setup .leftright > .form-input-65 { flex: none; width: 170px; }
 
 /* The 3D view and its list of poses, used in all three places */
@@ -963,15 +1005,6 @@ details[open]::details-content {
     marker-end: url(#arrow);
 }
 
-/* From the node where an arrow waits to the pointer */
-#waitingEdge {
-    fill: none;
-    stroke: var(--arrow);
-    stroke-width: 2;
-    stroke-dasharray: 6 5;
-    pointer-events: none;
-}
-
 .edge-hit {
     fill: none;
     stroke: transparent;
@@ -1009,49 +1042,13 @@ details[open]::details-content {
    Only when zoomed out: Chromium draws labels in such layers a little less sharp. */
 .board.is-zoomed-out:has(.is-dragging) .node { will-change: transform; }
 
-.node.selected,
-.not-tile.selected {
+/* Only when several are selected, to show what a drag or Delete is for. The inspector shows a single one. */
+.board:has(> .selected ~ .selected) > .selected {
     outline: 3px solid var(--select);
     outline-offset: 3px;
 }
 
-/* The node under the pointer that can take the waiting arrow */
-.node.connect-target {
-    outline: 3px solid var(--arrow);
-    outline-offset: 3px;
-}
-
-/* Where outgoing arrows start. The button is larger than its dot, so it is easy to hit. */
-.connect-handle {
-    position: absolute;
-    z-index: 2;
-    left: calc(50% - 12px);
-    bottom: -14px; /* centered on the edge of the node, outside its border */
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: none;
-    background: none;
-    cursor: crosshair;
-    touch-action: none;
-}
-
-.connect-handle:hover:not(:disabled) { background: none; }
-
-.connect-handle::before {
-    content: "";
-    position: absolute;
-    inset: 5px;
-    box-sizing: border-box;
-    border: 2px solid rgba(255, 255, 255, 0.85);
-    border-radius: 50%;
-    background: var(--arrow);
-    transition: transform 0.12s ease;
-}
-
-.connect-handle:hover::before,
-.connect-handle:focus-visible::before,
-.pulse .connect-handle::before { transform: scale(1.35); }
+.node.by-pointer:focus-visible { outline: none; }
 
 .marquee {
     z-index: 5;
@@ -1077,13 +1074,19 @@ details[open]::details-content {
 
 .node.glass { position: absolute; }
 
+/* The node where an arrow waits */
 .pulse {
-    animation: color-pulse 1.5s infinite ease-in-out;
+    --pulse-glow: #6ea2ff;
+    --pulse-light: 1.35;
+    animation: color-pulse 1.35s infinite ease-in-out;
 }
 
+.pulse.trigger { --pulse-glow: #ffd21f; }
+:root[data-theme="dark"] .pulse { --pulse-light: 1.65; }
+
 @keyframes color-pulse {
-    0%, 100% { filter: brightness(1); }
-    50% { filter: brightness(1.3); }
+    0%, 100% { filter: brightness(0.97) drop-shadow(0 0 0 transparent); }
+    50% { filter: brightness(var(--pulse-light)) drop-shadow(0 0 4px var(--pulse-glow)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1091,7 +1094,7 @@ details[open]::details-content {
     ::before,
     ::after { transition: none !important; animation: none !important; }
     ::details-content { transition: none !important; }
-    .pulse { filter: brightness(1.3); }
+    .pulse { filter: brightness(var(--pulse-light)) drop-shadow(0 0 4px var(--pulse-glow)); }
 }
 
 /* ==========================================================================
@@ -1175,21 +1178,9 @@ h3 { overflow-wrap: anywhere; }
 .form-input-65 { width: 65%; }
 /* In the narrow side panels, a control takes the room that its label leaves. */
 .side .form-input-65 { flex: 1 0 115px; min-width: 0; }
-.form-card-mb { margin-bottom: 8px; }
-.form-row-mt { margin-top: 8px; }
-.tpl-creator-summary { font-size: 12px; cursor: pointer; font-weight: 600; }
-.tpl-creator-body { font-size: 11px; margin-top: 6px; }
-.tpl-creator-footer { display: flex; justify-content: flex-end; margin-top: 6px; }
-.theme-section { padding: 10px; }
 .is-renaming { display: none; }
 .inline-rename-row { display: inline-flex; align-items: center; gap: 3px; }
 .inline-rename-input { width: 105px; }
-
-hr {
-    border: none;
-    border-top: 2px solid rgba(255, 255, 255, 0.22);
-    margin: 6px 0;
-}
 
 .glass {
     box-shadow: 2px 2px 2px 2px #00000020;
@@ -1244,12 +1235,12 @@ hr {
     left: 50%;
     translate: -50%;
     width: max-content;
-    max-width: calc(100% - 1020px); /* the room between the zoom buttons and the same distance on the left */
+    max-width: calc(100% - 1150px); /* the room between the zoom buttons and the same distance on the left */
     border-radius: 16px;
     background: rgba(15, 130, 50, 0.94);
 }
 /* Too narrow for both side by side: it goes above the zoom buttons. */
-@media (max-width: 1200px) {
+@media (max-width: 1330px) {
     .inline-banner.success { bottom: 66px; max-width: calc(100% - 28px); }
 }
 .inline-banner.visible { display: flex; }
@@ -1323,6 +1314,41 @@ hr {
 }
 
 /* A long list scrolls between the title and the Cancel button, and a long name wraps. */
+/* Adds to the board, where it was clicked or from the left panel */
+.add-menu {
+    position: fixed;
+    z-index: 30;
+    box-sizing: border-box;
+    width: 230px;
+    max-height: min(420px, 100vh - 16px);
+    overflow-y: auto;
+    padding: 6px;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-radius: 12px;
+    background: #1e1f26;
+    color: #fff;
+    font-size: 13px;
+    text-transform: none;
+}
+.add-menu-heading {
+    margin: 6px 8px 4px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+.add-menu > button {
+    display: block;
+    width: 100%;
+    border-color: transparent;
+    border-radius: 8px;
+    color: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.add-menu-form { display: flex; gap: 6px; margin: 4px; }
+.add-menu-form input { flex: 1; min-width: 0; color: inherit; }
+.add-menu-form input::placeholder { color: rgba(255, 255, 255, 0.75); }
+.add-menu-form button { color: inherit; }
+
 .choice-panel { display: flex; flex-direction: column; }
 .choice-list {
     display: flex;
@@ -1344,56 +1370,9 @@ hr {
     overflow-wrap: anywhere;
 }
 
-
-/* Theme & Style Switches */
-.switch-row {
-    gap: 12px;
-    align-items: center;
-    display: flex;
-}
-
-/* Hidden, but Tab still reaches them. */
-.theme-switch,
-.style-switch { position: relative; }
-.theme-switch input,
-.style-switch input {
-    position: absolute;
-    opacity: 0;
-}
 /* The side would cut off an outline around these. */
 .selection-summary:focus-visible,
 .side-collapsed-tab:focus-visible { outline-offset: -4px; }
-.switch-row input:focus-visible + .slider { outline: 3px solid var(--text); outline-offset: 2px; }
-
-.slider {
-    user-select: none;
-    font-size: 16px;
-    height: 26px;
-    width: 58px;
-    position: relative;
-    padding: 4px 8px;
-    justify-content: space-between;
-    align-items: center;
-    display: flex;
-    cursor: pointer;
-    border-radius: 34px;
-    background-color: rgba(0, 0, 0, 0.25);
-}
-
-.slider::before {
-    transition: transform 0.25s;
-    border-radius: 50%;
-    background-color: #fff;
-    left: 5px;
-    width: 24px;
-    height: 24px;
-    position: absolute;
-    content: "";
-}
-
-input:checked + .slider::before {
-    transform: translateX(38px);
-}
 
 /* ==========================================================================
    FLAT STYLE  (html[data-style="flat"])
@@ -1423,9 +1402,9 @@ input:checked + .slider::before {
 :root[data-style="flat"] .not-tab-gloss {
     display: none;
 }
-:root[data-style="flat"] .state:active:not(.no-active, :has(.connect-handle:active)),
-:root[data-style="flat"] .trigger:active:not(.no-active, :has(.connect-handle:active)),
-:root[data-style="flat"] .not-tile:active:not(.no-active) {
+:root[data-style="flat"] .state:active:not(.no-active),
+:root[data-style="flat"] .trigger:active,
+:root[data-style="flat"] .not-tile:active {
     filter: brightness(1.12);
     background: inherit;
 }
@@ -1433,7 +1412,7 @@ input:checked + .slider::before {
 .hw-list-item { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 /* Subsystem editor: motors and settings on the left, substates on the right */
-#hwDetailPane {
+#subsystemPane {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 520px));
     gap: 14px;
@@ -1444,40 +1423,43 @@ input:checked + .slider::before {
 .hw-column > * { flex-shrink: 0; }
 .hw-list-item { cursor: pointer; }
 .hw-list-item .hw-item-name { flex: 1; max-width: 100%; font-size: 13px; overflow-wrap: break-word; }
-.hw-item-kind { font-size: 11px; }
 @media (max-width: 1100px) {
-    #hwDetailPane { display: block; overflow-y: auto; }
+    #subsystemPane { display: block; overflow-y: auto; }
     .hw-column { overflow: visible; margin-bottom: 14px; }
 }
-#hwDetailPane h3 { margin: 0 0 8px; }
-#hwDetailPane .leftright > .form-input-65 { flex: none; width: 170px; }
-#hwDetailPane .leftright > .hw-name-input { flex: 1; min-width: 0; }
-#hwDetailPane .hw-name-input + select.form-input-65 { width: 210px; }
-#hwDetailPane summary { cursor: pointer; }
-#hwDetailPane details { margin-top: 8px; font-size: 12px; text-transform: none; }
-#hwDetailPane summary { font-size: 14px; }
-#hwDetailPane details .leftright > .form-input-65 { width: 160px; margin-left: auto; }
-#hwDetailPane .substate-editor-row { margin-top: 8px; gap: 8px; }
-#hwDetailPane .substate-editor-row .leftright { margin-top: 0; }
+#subsystemPane h3 { margin: 0 0 8px; }
+#subsystemPane .leftright > .form-input-65 { flex: none; width: 170px; margin-left: auto; }
+#subsystemPane .leftright > .hw-name-input { flex: 1; min-width: 0; }
+#subsystemPane .hw-name-input + select.form-input-65 { width: 210px; }
+#subsystemPane .substate-editor-row { margin-top: 8px; gap: 8px; }
+#subsystemPane .substate-editor-row .leftright { margin-top: 0; }
 .hw-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hw-buttons + .leftright { margin-top: 12px; }
 
+/* Hardware tab: a card for each motor and sensor */
+.hardware-view { flex-direction: column; gap: 14px; padding: 14px; overflow-y: auto; }
+.hardware-view > * { flex-shrink: 0; }
+.device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 14px; align-items: start; }
+.device-cards { display: contents; } /* the card that adds one comes right after them */
+.device-adder { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 2px dashed currentColor; border-radius: 8px; }
+.device-card .leftright > .form-input-65 { flex: none; width: 130px; margin-left: auto; }
+.device-card .leftright > .hw-name-input { flex: 1; min-width: 0; margin-left: 0; font-weight: 700; }
+.device-card details { margin-top: 8px; font-size: 12px; text-transform: none; }
+.device-card summary { cursor: pointer; font-size: 14px; }
+.device-card .device-type { font-size: 12px; font-weight: 700; }
+.motor-use { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+
 /* State and trigger rows in the sidebar */
-#statesList > *,
-#triggersList > * { display: flex; align-items: center; gap: 3px; }
+.board-row { display: flex; align-items: center; gap: 3px; }
+.board-row.state { padding: 10px 12px; }
+.board-row.trigger { padding: 10px 8px; }
+.board-row button { flex: none; min-width: 24px; padding: 0 4px; }
+.board-row .missing-link { margin: 0; }
 /* The field for a new name takes a line of its own. */
-#statesList > :has(.inline-rename-row),
-#triggersList > :has(.inline-rename-row) { flex-wrap: wrap; }
-#statesList .inline-rename-row,
-#triggersList .inline-rename-row { flex: 1 0 100%; }
+.board-row:has(.inline-rename-row) { flex-wrap: wrap; }
+.board-row .inline-rename-row { flex: 1 0 100%; }
 
 .edge-group.selected .edge { stroke-width: 4; stroke-dasharray: 8 4; }
-
-#statesList .missing-link,
-#triggersList .missing-link { margin: 0; }
-#statesList button,
-#triggersList button { flex: none; min-width: 24px; padding: 0 4px; }
-#triggersList > .trigger { padding: 10px 8px; }
 
 /* One line that scrolls sideways when it is too long */
 .scrolling-name {
@@ -1496,7 +1478,6 @@ input:checked + .slider::before {
    ::before is the filled shape with its gloss, ::after is the border ring. */
 @supports not (corner-shape: bevel) {
     .trigger,
-    .not-block,
     .not-tile {
         --bevel: 15px;
         --ring: 2px;
@@ -1514,24 +1495,15 @@ input:checked + .slider::before {
     .not-tile { --gloss: transparent; } /* the shine is too pale behind its white "!" */
     .trigger.node { --bevel: 29px; } /* just under half the height, so the ends are points */
 
-    .trigger.selected,
-    .not-tile.selected {
+    .board:has(> .selected ~ .selected) > :is(.trigger, .not-tile).selected {
         --ring: 4px;
         --ring-color: var(--select);
         outline: none;
     }
 
-    .trigger.connect-target {
-        --ring: 4px;
-        --ring-color: var(--arrow);
-        outline: none;
-    }
-
     .trigger::before,
-    .not-block::before,
     .not-tile::before,
     .trigger::after,
-    .not-block::after,
     .not-tile::after {
         content: "";
         position: absolute;
@@ -1541,7 +1513,6 @@ input:checked + .slider::before {
     }
 
     .trigger::before,
-    .not-block::before,
     .not-tile::before {
         z-index: -1;
         background:
@@ -1562,7 +1533,6 @@ input:checked + .slider::before {
     }
 
     .trigger::after,
-    .not-block::after,
     .not-tile::after {
         background: var(--ring-color) !important;
         clip-path: polygon(evenodd,
@@ -1587,5 +1557,5 @@ input:checked + .slider::before {
         );
     }
 
-    :root[data-style="flat"] :is(.trigger, .not-block, .not-tile)::before { background: var(--fill); }
+    :root[data-style="flat"] :is(.trigger, .not-tile)::before { background: var(--fill); }
 }

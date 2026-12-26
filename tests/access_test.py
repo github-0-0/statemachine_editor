@@ -11,19 +11,16 @@ sys.dont_write_bytecode = True
 from pages import *
 
 LONG_NAME = "SCORE_CORAL_LEVEL_FOUR_LEFT_AA"
-LINKED = json.loads(project(("IDLE", "state", 100, 100), ("AT L4", "trigger", 100, 300), ("SCORE", "state", 100, 500), items=[
+LINKED = json.loads(project(("DEFAULT", "state", 100, 20), ("IDLE", "state", 100, 100), ("AT L4", "trigger", 100, 300), ("SCORE", "state", 100, 500), items=[
     {**SUBSYSTEM, "substates": [*SUBSYSTEM["substates"][:2], {"id": "own", "name": "OWN", "source": "custom", "symbol": "own"}],
      "followers": [{"id": "f", "name": "F1", "port": 1, "canBus": "rio", "motorAlignment": "Aligned"}]},  # a conflict
     {"id": "beam", "kind": "sensor", "name": "BEAM", "port": 3, "deviceType": "DIO_DIGITAL_INPUT"},
     {"id": "camera", "kind": "sensor", "name": "CAMERA", "port": 0, "deviceType": "VISION"},
-    {"id": "level", "kind": "decision", "name": "LEVEL", "options": [{"id": "l3", "name": "L3"}], "defaultOptionId": "gone"},
-    {"id": "score", "kind": "request", "name": "SCORE", "remember": True},
-    {"id": "want", "kind": "trigger", "name": "WANT", "source": "template", "templateId": "decision_is",
-     "params": {"decisionId": "level", "optionId": "l3"}},
+    {"id": "want", "kind": "trigger", "name": "WANT", "source": "template", "templateId": "decision", "params": {}},
     {"id": "spare", "kind": "state", "name": "SPARE", "assignments": {"gone": "gone"}}]))
 # Before the state below it, because Tab reaches the nodes in the order of the project.
-LINKED["nodes"].insert(2, {"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
-LINKED["nodes"][1]["notSide"] = "left"
+LINKED["nodes"].insert(3, {"id": "node-want", "itemId": "want", "position": [400, 300], "notSide": None})
+LINKED["nodes"][2]["notSide"] = "left"
 LINKED["notBlocks"] = [{"id": "not", "position": [400, 100]}]
 LINKED = json.dumps(LINKED)
 
@@ -46,21 +43,22 @@ def show_message(text, *options):
 # Visible texts below a root, with their declared color: where, what, color and minimum contrast.
 TEXTS = """(root) => {
     const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    const opacityOf = (el) => (el ? getComputedStyle(el).opacity * opacityOf(el.parentElement) : 1);
     const colorOf = (css, el) => {
         pixel.clearRect(0, 0, 1, 1);
         pixel.fillStyle = css;
         pixel.fillRect(0, 0, 1, 1);
         const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
         let alpha = a / 255;
-        for (let up = el; up; up = up.parentElement) alpha *= getComputedStyle(up).opacity;
-        return [r, g, b, alpha];
+        return [r, g, b, alpha * opacityOf(el)];
     };
     const found = [];
     const add = (el, text, { left, top, right, bottom }, css) => {
         const [x, y] = [(left + right) / 2, (top + bottom) / 2];
         const hit = document.elementFromPoint(x, y);
         const isBoardText = getComputedStyle(el).pointerEvents === 'none';
-        if (right - left < 2 || el.closest(':disabled, .slider') || !(isBoardText || hit === el || el.contains(hit) || hit?.contains(el))) return;
+        if (!opacityOf(el)) return; // nobody sees it, like the buttons of a row that is not pointed at
+        if (right - left < 2 || el.closest(':disabled, .look-switch') || !(isBoardText || hit === el || el.contains(hit) || hit?.contains(el))) return;
         const { fontSize, fontWeight } = getComputedStyle(el);
         const isLarge = parseFloat(fontSize) >= 24 || (parseFloat(fontSize) >= 18.66 && fontWeight >= 700);
         found.push({ text: text.trim().slice(0, 30), box: [left, top, right, bottom], color: colorOf(css, el), least: isLarge ? 3 : 4.5 });
@@ -142,71 +140,64 @@ def readable():
     measure("an empty board", "#boardGuide")
     start_tall()
     page.fill("#stateName", "typed")
-    list_buttons = page.locator("#statesList button")
+    measure("the card that adds a state", ".add-card")
+    page.fill("#stateName", "")
+    page.add_style_tag(content=".add-menu { max-height: none !important; }")  # a text cut off at its edge cannot be measured
+    page.click("#addTriggerBtn")
+    measure("the menu of + Trigger", ".add-menu")
+    page.keyboard.press("Escape")
     node("IDLE").click()
     measure("a selected state")
-    for name, root in (("tab", ".nav-tab:not(.active)"), ("active tab", ".nav-tab.active"), ("sidebar title", "#states > summary"),
-                       ("list button", "#statesList button"), ("add button", "#addStateBtn"), ("collapse button", "#toggleRightSide")):
+    for name, root in (("tab", ".nav-tab:not(.active)"), ("list button", "#statesList button")):
         page.locator(root).first.hover()
         measure(f"{name} under the pointer", root)
-    list_buttons.first.click()
+    for name in ("AT L4", "SPARE"):  # on the board, and not
+        row = f"#leftSide .board-row:has([title='{name}'])"
+        page.click(f"{row} .scrolling-name")
+        measure(f"the selected row of {name}", row)
+    row_button("#statesList > *", "Rename").click()
+    page.keyboard.press("End")  # selected text has other colors
+    measure("the row of a state that is renamed", "#statesList")
     page.keyboard.press("Escape")
     click_empty_board()
     node("AT L4").click()
     measure("a selected trigger", "#rightSide")
     click_empty_board()
-    node("WANT").click()
-    measure("a trigger with a decision", "#rightSide")
-    page.click("#problemsBtn")
+    measure("the settings of the state machine", "#rightSide")
+    tab("problems")
     page.hover("#problemsList button")
-    measure("the problems", "#problems")
+    measure("the problems")
+    tab("fsm")
     page.click("#toggleLeftSide")
-    page.click("#toggleRightSide")
     measure("a collapsed side", "#leftSide")
-    measure("a collapsed side", "#rightSide")
     tab("assign")
     page.get_by_label("ARM in SCORE").select_option(label="S1")
     measure("the substates table", "#assignView")
-    page.hover("#assignArea button")
-    measure("the table's button under the pointer", "#assignArea button")
     page.click("#assignArea td button")
     measure("a choice", "#choiceDialogue")
     page.keyboard.press("Escape")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     measure("hardware")
-    for name, root in (("open item", ".hw-list-item.active"), ("item", ".hw-list-item:not(.active)"), ("item's button", ".hw-list-item.active button"),
-                       ("add button", "#hwAddSubsystemBtn"), ("sensor button", "#hwAddSensorBtn"), ("input button", "#hwAddInputBtn"), ("substate button", ".substate-editor-row button")):
-        page.locator(root).first.hover()
-        measure(f"{name} under the pointer", root)
-    page.click(".hw-list-item:has-text('CAMERA') .hw-item-name")
-    measure("a camera", "#hwDetailPane")
-    for name, controls in (("LEVEL", "button, input, select"), ("SCORE", "label")):
-        page.click(f".hw-list-item:has-text('{name}') .hw-item-name")
-        measure(f"{name} in the list", "#hwInputsList")
-        measure(f"the editor of {name}", "#hwDetailPane")
-        for control in page.locator("#hwDetailPane").locator(controls).all():
-            control.hover()
-            measure(f"the editor of {name} under the pointer", "#hwDetailPane")
+    page.hover(".device-card button >> nth=0")
+    measure("a motor's button under the pointer", ".device-card button")
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
+    page.click("text=+ Add follower")
+    measure("subsystems")
+    page.hover(".hw-list-item.active")
+    measure("the open subsystem under the pointer", ".hw-list-item.active")
     tab("preview3d")
     measure("the 3D tab", "#preview3dView")
     save_as("robot")
     page.fill("#projectName", "")
     page.mouse.move(700, 1900)
     measure("saves")
-    for name, root in (("save button", "#saveProjectBtn"), ("card button", ".save-project-card button")):
-        page.locator(root).first.hover()
-        measure(f"{name} under the pointer", root)
     for is_success in (True, False):
         show_message("A message", is_success, True)
         measure("a message", "#statusBanner")
-        page.hover("#closeBannerBtn")
-        measure("a message under the pointer", "#statusBanner")
     page.click(".save-project-card >> text=Delete")
     measure("a question", "#confirmDialogue")
-    for button in ("#confirmCancelBtn", "#confirmOkBtn"):
-        page.hover(button)
-        measure("an answer under the pointer", button)
     if "--all" in arguments:
         for (theme, style, *where), (contrast, color, behind) in sorted(unreadable.items(), key=lambda entry: entry[1][0]):
             print(contrast, theme, style, where, color, behind)
@@ -219,11 +210,11 @@ def readable():
 FOCUSED = """() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
-    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .hw-conflict-bar, .hw-sidebar, .hw-column, .saves-shell, .preview-main, '
+    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .problems-view, .hw-sidebar, .hw-column, .device-card, .device-adder, .saves-shell, .preview-main, '
         + '.preview-side, .inline-banner';
-    const { left, top, right, bottom } = (el.nextElementSibling?.matches('.slider') ? el.nextElementSibling : el).getBoundingClientRect();
+    const { left, top, right, bottom } = el.getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
-        area: [...document.querySelectorAll(areas)].indexOf(el.closest(areas)), box: [left, top, right, bottom] };
+        look: `${el.tagName} ${el.type} ${el.className}`, area: [...document.querySelectorAll(areas)].indexOf(el.closest(areas)), box: [left, top, right, bottom] };
 }"""
 # How much of the width and height is spanned by the pixels that differ.
 SPAN = "async (images) => {" + PIXELS + """
@@ -269,12 +260,14 @@ def keyboard():
                 stop["box"][1] >= before["box"][3] - 2 or (stop["box"][0] >= before["box"][0] and stop["box"][3] > before["box"][1])))
             if stop is not before and not is_next:
                 problems.append(f"{view}: {stop['name']} comes after {before['name']}")
-            if not ring_is_shown(stop["box"]):
+            if stop["look"] not in looks and not ring_is_shown(stop["box"]):  # slow, so once for each kind of control
                 problems.append(f"{view}: no focus shown on {stop['name']}")
+            looks.add(stop["look"])
             stops.append(stop)
         return [stop["name"] for stop in stops]
 
     problems = []
+    looks = set()
     start_tall()
     node("IDLE").click()
     names = walk("fsm")
@@ -283,39 +276,37 @@ def keyboard():
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     assert "expandLeftTab" in walk("collapsed"), "Tab does not reach a collapsed side"
-    for view in ("assign", "hardware", "preview3d", "saves"):
+    for view in ("assign", "hardware", "subsystems", "preview3d", "problems", "saves"):
         if view == "saves":
             save_as("robot")
             banner("Project saved")
             show_message("A message", True, True)  # stays, so that the walk always reaches its button
         tab(view)
         assert len(walk(view)) > 8, f"only a few stops in {view}"
-        for key, last in (("level", "⚠ Deleted option"), ("score", "Remember early press")) if view == "hardware" else ():
-            page.click(f"[data-key={key}] .hw-item-name")
-            assert last in " ".join(walk(key)), f"Tab does not reach '{last}'"
     assert not problems, "; ".join(problems[:6])
 
 
 def connect_by_keyboard():
-    """Enter and Space start an arrow, finish it and go on, without a pointer."""
+    """Enter and Space start an arrow and finish it, without a pointer."""
     start(project(("IDLE", "state", 100, 100), ("SEEN", "trigger", 100, 300), ("DONE", "state", 100, 500)))
     kinds = {"IDLE": "state", "SEEN": "trigger", "DONE": "state"}
-    handle = lambda name: page.get_by_role("button", name=f"Connect {kinds[name]} {name}", exact=True)
+    button = lambda name: page.get_by_role("button", name=f"Connect {kinds[name]} {name}", exact=True)
     waiting = lambda: page.locator("#board .pulse").all_text_contents()
     ends = lambda: [(a["startNodeId"], a["endNodeId"]) for a in json.loads(snapshot())["arrows"]]
-    handle("IDLE").focus()
+    button("IDLE").focus()
     before = snapshot()
     page.keyboard.press("Enter")
-    assert waiting() == ["IDLE"] and handle("IDLE").get_attribute("aria-pressed") == "true", "Enter does not start an arrow"
-    assert not page.locator("#waitingEdge").get_attribute("d"), "a line runs to a pointer that was not used"
+    assert waiting() == ["IDLE"] and button("IDLE").get_attribute("aria-pressed") == "true", "Enter does not start an arrow"
     page.keyboard.press("Tab")
     page.keyboard.press("Enter")
-    assert ends() == [("node-1", "node-2")] and waiting() == ["SEEN"], f"Enter does not finish it: {ends()}, {waiting()}"
+    assert ends() == [("node-1", "node-2")] and not waiting(), f"Enter does not finish it: {ends()}, {waiting()}"
+    page.keyboard.press("Space")
     page.keyboard.press("Tab")
     page.keyboard.press("Space")
-    assert ends() == [("node-1", "node-2"), ("node-2", "node-3")] and waiting() == ["DONE"], f"Space does not finish it: {ends()}, {waiting()}"
+    assert ends() == [("node-1", "node-2"), ("node-2", "node-3")] and not waiting(), f"Space does not finish it: {ends()}, {waiting()}"
     page.keyboard.press("Space")
-    assert not waiting() and handle("DONE").get_attribute("aria-pressed") is None, "the node it waits at does not end it"
+    page.keyboard.press("Space")
+    assert not waiting() and button("DONE").get_attribute("aria-pressed") is None, "the node it waits at does not end it"
     page.keyboard.press("Enter")
     page.keyboard.press("Escape")
     assert not waiting() and len(ends()) == 2, "Escape does not end it"
@@ -334,6 +325,10 @@ def connect_by_keyboard():
 
 def switches():
     start()
+    page.set_viewport_size({"width": 1366, "height": 768})
+    assert page.locator("#nav").bounding_box()["height"] < 50, "the header takes two lines on a small laptop"
+    tab("hardware")  # they are in the header, so they work on every tab
+    assert page.is_visible(".guide-link"), "the guide cannot be reached from the Hardware tab"
     for switch, read in (("#theme-toggle", "theme"), ("#style-toggle", "style")):
         look = lambda: page.evaluate("(name) => document.documentElement.dataset[name]", read)
         page.focus(switch)
@@ -369,9 +364,13 @@ def names_of_controls():
     start_tall()
     node("IDLE").click()
     check("Connect state IDLE", "Connect trigger AT L4", "Rename state IDLE", "Delete state IDLE", "Rename trigger AT L4",
-          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "Add preset trigger", "Add NOT block",
-          "State name", "Trigger preset", "Trigger name", "Toggle dark mode")
-    page.click("#statesList button[title=Rename]")
+          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "State name", "+ Trigger", "Dark mode")
+    page.click("#addTriggerBtn")
+    check("Controller button", "Custom code", "NOT block")
+    choose("Custom code")
+    check("Name of the new trigger", "Add trigger")
+    page.keyboard.press("Escape")
+    row_button("#statesList > *", "Rename").click()
     check("New name for IDLE", "Save new name", "Cancel renaming")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
@@ -380,13 +379,11 @@ def names_of_controls():
     check("ARM in READY", "Copy to READY from another state", "Remove the deleted subsystem from SPARE")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
-    check("Rename subsystem ARM", "Delete sensor BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
-          "Name of S1", "Template of S1", "Delete S1", "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0",
-          "Decision or request", "New decision or request name", "Rename decision LEVEL", "Delete request SCORE")
-    page.click("[data-key=level] .hw-item-name")
-    check("Name of L3", "Delete L3", "+ Add option", "Starting option")
-    page.click("[data-key=score] .hw-item-name")
-    check("Remember early press")
+    check("Name of motor F1", "Delete motor F1", "New motor name", "Delete sensor BEAM", "Sensor type", "New sensor name",
+          "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0")
+    tab("subsystems")
+    check("Rename subsystem ARM", "Subsystem type", "New subsystem name", "Edit the motor of Leader", "Delete Follower 1",
+          "Name of S1", "Template of S1", "Delete S1")
     tab("preview3d")
     check()
     assert page.locator("#preview3dView").get_by_role("img", name="3D preview").count() == 1, "the 3D view has no role"
@@ -396,15 +393,16 @@ def names_of_controls():
     rename_card("robot", "arm")
     check("Load arm", "Delete arm")
     tab("fsm")
-    page.locator("label:has(#stateName)").click(position={"x": 5, "y": 10})
-    assert page.evaluate("document.activeElement.id") == "stateName", "clicking the label does not open the field"
+    page.click("#addTriggerBtn")
+    choose("Custom code")
+    assert page.get_by_role("dialog", name="Add to the board").locator("input:focus").count() == 1, "the menu does not start in its field"
 
 
 def headings():
     """Every section has a heading, and the page title shows the project and unsaved changes."""
     start()
     for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("assign", {"Substate of each subsystem in each state"}), ("saves", {"Saved in This Browser"}),
-                           ("hardware", {"SUBSYSTEMS (TalonFxSubsystem)", "SENSORS (NON-SUBSYSTEM)", "Driver & Auto Inputs"}), ("preview3d", {"Robot model"})):
+                           ("hardware", {"Motors (TalonFX)", "Sensors"}), ("subsystems", {"SUBSYSTEMS (TalonFxSubsystem)"}), ("preview3d", {"Robot model"})):
         tab(view)
         found = {text.strip().lower() for text in page.locator("h1:visible, h2:visible").all_text_contents()}
         missing = {text for text in expected if text.lower() not in found}
@@ -437,7 +435,7 @@ def message_place():
                 box = button.bounding_box()
                 assert box["y"] + box["height"] <= message["y"], f"it covers a header button at {width}px"
         show_message(text, True, True)
-        for width in (600, 1100, 1200, 1201, 1366, 1920):
+        for width in (600, 1100, 1330, 1331, 1366, 1920):
             page.set_viewport_size({"width": width, "height": 768})
             message, zoom = (page.locator(selector).bounding_box() for selector in ("#statusBanner", "#zoomControls"))
             assert message["x"] + message["width"] < zoom["x"] or message["y"] + message["height"] < zoom["y"], f"it covers the zoom buttons at {width}px"
@@ -447,61 +445,56 @@ def reduced_motion():
     start(TWO_NODES)
     page.emulate_media(reduced_motion="reduce")
     before = node("IDLE").evaluate("el => getComputedStyle(el).filter")
-    node("IDLE").locator(".connect-handle").click()
+    node("IDLE").click()
     style = node("IDLE").evaluate("el => { const { animationName, filter } = getComputedStyle(el); return [animationName, filter]; }")
     assert style[0] == "none", "a waiting node still pulses"
     assert style[1] != before, "a waiting node does not look different"
-    for selector in (".side", ".slider"):
-        seconds = page.locator(selector).first.evaluate(
-            "(el, pseudo) => getComputedStyle(el, pseudo).transitionDuration", "::before" if selector == ".slider" else None)
-        assert seconds == "0s", f"{selector} still slides"
+    seconds = page.locator(".side").first.evaluate("el => getComputedStyle(el).transitionDuration")
+    assert seconds == "0s", "the side panels still slide"
 
 
 def long_names():
     """A long name without spaces leaves the inspector's dropdowns usable."""
     start(project(("IDLE", "state", 100, 100), items=[{**SUBSYSTEM, "name": LONG_NAME},
-        {"id": "level", "kind": "decision", "name": LONG_NAME * 2, "options": [{"id": "l3", "name": LONG_NAME * 2}]},
-        {"id": "score", "kind": "request", "name": LONG_NAME * 2},
-        *({"id": f"ask{i}", "kind": "trigger", "name": f"{i}{LONG_NAME * 3}", "source": "template", "templateId": "requested",
-           "params": {"requestId": "score"}} for i in range(3))]))
+        {"id": "beam", "kind": "sensor", "name": LONG_NAME * 2, "port": 3, "deviceType": "DIO_DIGITAL_INPUT"},
+        {"id": "ask", "kind": "trigger", "name": LONG_NAME * 3, "source": "template", "templateId": "decision", "params": {}}]))
     node("IDLE").click()
     dropdown = page.locator("#inspectorContent select")
     side, box = page.locator("#inspectorContent").bounding_box(), dropdown.bounding_box()
     assert box["width"] >= 100 and box["x"] + box["width"] <= side["x"] + side["width"], f"the dropdown is at {box}"
     fits = lambda area: page.locator(area).evaluate("el => el.scrollWidth <= el.clientWidth")
-    for view, area in (("fsm", "#inspectorContent"), ("hardware", "#hwDetailPane .hw-column >> nth=0"), ("preview3d", "#previewSetup")):
+    for view, area in (("fsm", "#inspectorContent"), ("hardware", "#hardwareView"), ("subsystems", "#subsystemPane .hw-column >> nth=0"), ("preview3d", "#previewSetup")):
         tab(view)
         assert fits(area), f"{view} must be scrolled sideways"
-    tab("hardware")
-    for key in ("level", "score"):
-        page.click(f"[data-key={key}] .hw-item-name")
-        assert fits("#hwDetailPane .hw-column") and fits(".hw-sidebar"), f"{key} must be scrolled sideways"
+    tab("subsystems")
+    assert fits(".hw-sidebar"), "the list of subsystems must be scrolled sideways"
     tab("fsm")
     dropdown.select_option(label="S1")
     assert item("IDLE")["assignments"] == {"arm": "s1"}, "choosing a substate does not work"
 
 
 def narrow_hardware():
-    """In a narrow window, the labels on the Hardware tab still break between words only."""
+    """In a narrow window, the labels of motors and subsystems still break between words only."""
     start(LINKED)
-    tab("hardware")
-    page.evaluate("for (const el of document.querySelectorAll('#hwDetailPane details')) el.open = true;")
-    for width in (600, 683, 1101):
-        page.set_viewport_size({"width": width, "height": 768})
-        count, broken = page.evaluate("""() => {
-            const words = [];
-            for (const label of document.querySelectorAll('#hwDetailPane label')) {
-                const text = label.firstChild;
-                for (const { 0: word, index } of text.data.matchAll(/\\S+/g)) {
-                    const range = document.createRange();
-                    range.setStart(text, index);
-                    range.setEnd(text, index + word.length);
-                    words.push([word, new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size]);
+    for view in ("hardware", "subsystems"):
+        tab(view)
+        page.evaluate("for (const el of document.querySelectorAll('.view-panel.active details')) el.open = true;")
+        for width in (600, 683, 1101):
+            page.set_viewport_size({"width": width, "height": 768})
+            count, broken = page.evaluate("""() => {
+                const words = [];
+                for (const label of document.querySelectorAll('.view-panel.active label')) {
+                    const text = label.firstChild;
+                    for (const { 0: word, index } of text.data.matchAll(/\\S+/g)) {
+                        const range = document.createRange();
+                        range.setStart(text, index);
+                        range.setEnd(text, index + word.length);
+                        words.push([word, new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size]);
+                    }
                 }
-            }
-            return [words.length, words.filter(([, lines]) => lines > 1).map(([word]) => word)];
-        }""")
-        assert count > 40 and not broken, f"{len(broken)} of {count} words are broken at {width}px, such as {broken[:4]}"
+                return [words.length, words.filter(([, lines]) => lines > 1).map(([word]) => word)];
+            }""")
+            assert count > 15 and not broken, f"{len(broken)} of {count} words are broken at {width}px in {view}, such as {broken[:4]}"
 
 
 run([

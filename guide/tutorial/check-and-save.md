@@ -1,0 +1,34 @@
+# 5. Look, check and save
+
+## Look at it
+
+Open the **3D Preview** tab. Under **State**, choose **SCORE**, and the lift goes up. Try the other states too.
+
+![The robot in the state SCORE](../pictures/preview.jpg)
+
+These are simple shapes that stand in for your robot. You can [load your own model](../guides/robot-model.md) instead.
+
+The rollers say "position unknown". That is fine: a duty cycle makes them turn, but does not say where they stop.
+
+## Check it
+
+The **Problems** tab shows a ✓ if everything is fine. If it shows a red or orange number, open it and press a line to [go to the place where you can fix it](../guides/problems.md).
+
+No button? Then the editor found nothing to fix.
+
+## Save it
+
+Type `My First Robot` in the field at the top and press <kbd>Enter</kbd>. The **Unsaved** mark goes away.
+
+![The project is saved](../pictures/saved.jpg)
+
+From now on, <kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>Cmd</kbd>+<kbd>S</kbd> on a Mac) saves from any tab.
+
+{% hint style="warning" %}
+The project is saved in this browser only. To keep a backup or use another computer, [export a file](../guides/saving.md#back-up-or-share-a-project).
+{% endhint %}
+
+## What next?
+
+- Score on different levels: [One trigger in several paths](../guides/trigger-copies.md).
+- Take a path only on purpose, in teleop and in auto: [Decisions](../guides/decisions.md).

@@ -1,65 +1,81 @@
-import { FORMAT, VERSION, parseProject } from "./validate.js";
-import { selection, setSelected } from "../graph/selection.js";
-// Converts the board to plain JSON and back.
-import { graphObjects, keepOnBoard } from "../graph/board.js";
-import { Node } from "../graph/node.js";
-import { Arrow } from "../graph/arrow.js";
-import { NotBlock } from "../graph/not-block.js";
+// The whole project: to plain JSON and back, and what changes entities together with their boards.
+import * as boards from "./boards.js";
+import { changed } from "./changes.js";
+import { isDefaultState, withDefaultStates } from "./default-state.js";
+import { keepOnBoard, snap } from "./grid.js";
+import { MAIN_MACHINE, openMachine, setOpenMachine } from "./machines.js";
 import * as store from "./store.js";
+import { FORMAT, VERSION, parseProject } from "./validate.js";
 
-function position(el) {
-    const match = /translate\(\s*([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform);
-    const [dx, dy] = match ? [Number(match[1]), Number(match[2])] : [0, 0];
-    return [parseFloat(el.style.left) + dx, parseFloat(el.style.top) + dy];
-}
+const emptyProject = { format: FORMAT, version: VERSION, items: [MAIN_MACHINE], ...boards.emptyBoard() };
+export const EMPTY_PROJECT = JSON.stringify(withDefaultStates(emptyProject));
 
-const emptyGraph = () => ({ format: FORMAT, version: VERSION, items: [], nodes: [], arrows: [], notBlocks: [] });
-export const EMPTY_PROJECT = JSON.stringify(emptyGraph());
-
-export function serializeGraph() {
-    const graph = { ...emptyGraph(), items: store.list() };
-    for (const object of graphObjects.values()) {
-        const { id } = object;
-        if (object instanceof Node) {
-            graph.nodes.push({ id, itemId: object.data.id, position: position(object.el), notSide: object.notSide });
-        } else if (object instanceof Arrow) {
-            const { startNodeId, endNodeId, waypoints } = object;
-            graph.arrows.push({ id, startNodeId, endNodeId, waypoints });
-        } else if (object instanceof NotBlock) {
-            graph.notBlocks.push({ id, position: position(object.el) });
-        }
-    }
-    return JSON.stringify(graph);
-}
+export const serializeGraph = () => JSON.stringify({ format: FORMAT, version: VERSION, items: store.list(), ...boards.allBoards() });
 
 // The smallest node, for a name of one letter. A longer one can stick out past the right edge.
 const NODE_SIZE = [40, 60];
 const NOT_SIZE = [60, 60];
 
-// Loading moves anything off the board to its nearest edge. Undo and redo are exact: a snapshot
-// that changes when it is restored would count as a new edit.
-export function restoreGraph(json, { exact = false } = {}) {
-    const { items, nodes, arrows, notBlocks } = parseProject(json);
-    if (!exact) {
-        for (const n of nodes) n.position = keepOnBoard(n.position, NODE_SIZE);
-        for (const a of arrows) a.waypoints = a.waypoints.map((point) => keepOnBoard(point));
-        for (const block of notBlocks) block.position = keepOnBoard(block.position, NOT_SIZE);
-    }
+// Puts everything on the board and its grid.
+function tidy({ items, nodes, arrows, notBlocks }) {
+    const place = (point, size) => snap(keepOnBoard(point, size));
+    return {
+        items,
+        nodes: nodes.map((node) => ({ ...node, position: place(node.position, NODE_SIZE) })),
+        arrows: arrows.map((arrow) => ({ ...arrow, waypoints: arrow.waypoints.map((point) => place(point)) })),
+        notBlocks: notBlocks.map((block) => ({ ...block, position: place(block.position, NOT_SIZE) })),
+    };
+}
 
-    const selected = [...selection].map((object) => object.id);
-    const focused = [...graphObjects.values()].find(({ handle }) => handle && handle === document.activeElement);
-    for (const object of [...graphObjects.values()]) {
-        if (graphObjects.has(object.id)) object.remove();
-    }
-    store.replaceAll(items);
-    for (const n of nodes) {
-        new Node(store.get(n.itemId), n.position, n.id).setNot(n.notSide);
-    }
-    Node.refreshLabels();
-    for (const a of arrows) new Arrow(a.startNodeId, a.waypoints, a.endNodeId, a.id);
-    for (const block of notBlocks) new NotBlock(block.position, block.id);
-    for (const id of selected) {
-        if (graphObjects.has(id)) setSelected(graphObjects.get(id), true);
-    }
-    graphObjects.get(focused?.id)?.handle?.focus({ preventScroll: true });
+// The state machine to show after an undo or redo: the open one, unless only another one changed.
+function machineToShow(before, after) {
+    const contents = (project) => new Map(project.items.filter(({ kind }) => kind === "machine").map(({ id }) =>
+        [id, JSON.stringify([boards.boardIn(project, id), project.items.filter(({ machineId }) => machineId === id)])]));
+    const [old, next] = [contents(before), contents(after)];
+    const openId = openMachine().id;
+    const changedIds = [...next.keys()].filter((id) => next.get(id) !== old.get(id));
+    return next.has(openId) && (changedIds.includes(openId) || !changedIds.length) ? openId : changedIds[0] ?? null;
+}
+
+// Loading tidies the board. Undo and redo are exact: a snapshot that changes when it is restored would count as a new edit.
+export function restoreGraph(json, { exact = false } = {}) {
+    const parsed = parseProject(json);
+    const project = exact ? parsed : tidy(parsed);
+    const nextId = exact ? machineToShow(JSON.parse(serializeGraph()), JSON.parse(json)) : null;
+    store.replaceAll(project.items);
+    setOpenMachine(nextId);
+    boards.replaceAll(project);
+}
+
+// Puts another state machine on the board.
+export function showMachine(id) {
+    if (id === openMachine().id || store.get(id)?.kind !== "machine") return;
+    setOpenMachine(id);
+    boards.redrawBoard();
+    changed(); // redraws; it is not an undo step
+}
+
+// Adds a state machine that has only its default state.
+export function addMachine(name) {
+    const machine = store.add("machine", { name });
+    const { items, nodes: [node] } = withDefaultStates({ items: [machine], ...boards.emptyBoard() });
+    const { id: itemId } = store.add("state", items.find(isDefaultState));
+    boards.add("nodes", { ...node, itemId });
+    return machine;
+}
+
+// Deletes an entity and all its places on the board.
+export function removeEntity(id) {
+    boards.remove(...boards.placesOf(id).map((node) => node.id));
+    store.remove(id);
+}
+
+// Deletes a state machine with its states and triggers. The last one stays.
+export function removeMachine(id) {
+    const [next] = store.list("machine").filter((machine) => machine.id !== id);
+    if (!next) return;
+    if (openMachine().id === id) showMachine(next.id);
+    boards.remove(...boards.boardOf(id).notBlocks.map((block) => block.id));
+    for (const { id: ownId, machineId } of store.list("state", "trigger")) if (machineId === id) removeEntity(ownId);
+    store.remove(id);
 }

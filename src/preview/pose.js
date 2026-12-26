@@ -27,7 +27,8 @@ const linkOf = ({ visualization }, model) => model?.joints.find((joint) => joint
 
 // How a subsystem moves. If the motion differs from its unit (say, a winch measured in
 // rotations), `scale` gives meters or degrees per unit.
-// A linked joint's motion and axis come from the robot model, where the axis is a vector.
+// A linked joint's motion and axis come from the robot model, where the axis is a vector. They are null if there is no
+// joint in the CAD.
 export function jointOf(subsystem, model) {
     const { unitBasis, visualization = {} } = subsystem;
     const link = linkOf(subsystem, model);
@@ -57,8 +58,9 @@ export function poseOf(subsystem, substate, setpoint = substate?.params?.setpoin
     const link = linkOf(subsystem, model);
     if (model && !link) {
         const jointName = subsystem.visualization?.jointName;
-        return unlinked(subsystem, jointName ? `Joint "${jointName}" is not in the robot model` : "Not linked to a joint");
+        return unlinked(subsystem, jointName ? `Part "${jointName}" is not in the robot model` : "Not linked to a part");
     }
+    if (link?.isStage) return unlinked(subsystem, `Part "${link.name}" slides out with ${link.parent}`);
     const joint = jointOf(subsystem, model);
     const limits = link ? link.limits : joint.motion === "linear" ? LINEAR_RANGE : null;
     const rest = joint.offset * joint.size;
@@ -103,11 +105,11 @@ export function statePoses(subsystems, assignments = {}, model = null) {
         const link = linkOf(subsystem, model);
         const owner = link && owners.get(link.name);
         if (link && !owner) owners.set(link.name, subsystem);
-        const pose = owner ? unlinked(subsystem, `Joint "${link.name}" is already used by ${owner.name}`)
+        const pose = owner ? unlinked(subsystem, `Part "${link.name}" is already used by ${owner.name}`)
             : poseOf(subsystem, substate, undefined, model, substateId ? "Deleted substate" : undefined);
         return {
             id: subsystem.id, name: subsystem.name, substate: substate?.name,
-            shape: shapeFor(subsystem, pose.motion), joint: link && !owner ? link.name : null, pose,
+            shape: shapeFor(subsystem, pose.motion), joint: link && pose.type !== "unlinked" ? link.name : null, pose,
         };
     });
 }

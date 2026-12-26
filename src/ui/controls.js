@@ -91,19 +91,17 @@ export function checkbox(value, onChange) {
     return box;
 }
 
-// Enter in any of the fields does what the button does. Then the first field has focus, ready for the next name.
-export function addOnEnter(button, ...fields) {
+// Enter in the field does what the button does. Then the field has focus, ready for the next name.
+export function addOnEnter(button, input) {
     ignoreHeldKeys(button);
-    for (const input of fields) {
-        input.addEventListener("input", () => { input.isTyping = true; });
-        input.addEventListener("keydown", (event) => {
-            // While composing, Enter only accepts the suggested text.
-            if (event.key !== "Enter" || event.repeat || event.isComposing) return;
-            event.preventDefault();
-            button.click();
-            fields[0].focus();
-        });
-    }
+    input.addEventListener("input", () => { input.isTyping = true; });
+    input.addEventListener("keydown", (event) => {
+        // While composing, Enter only accepts the suggested text.
+        if (event.key !== "Enter" || event.repeat || event.isComposing) return;
+        event.preventDefault();
+        button.click();
+        input.focus();
+    });
 }
 
 // Call this when the text of a field was used to add something. Until something is typed again, undo and redo are for the project.
@@ -132,4 +130,10 @@ export function button(label, title, onClick) {
     el.title = title;
     on(el, "click", onClick);
     return keyed(title, el);
+}
+
+export function buttonRow(...buttons) {
+    const row = element("div", "", "hw-buttons");
+    row.append(...buttons);
+    return row;
 }

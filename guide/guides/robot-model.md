@@ -1,0 +1,77 @@
+# Use your own 3D robot
+
+The 3D preview starts with simple shapes. You can show your own robot instead.
+
+{% hint style="warning" %}
+The 3D preview is unfinished. It cannot show every robot yet: linear parts that move at a slant, elevator stages that move by different distances, and linkages such as a 4-bar intake can be wrong. This changes nothing about your state machine.
+{% endhint %}
+
+## Export it with FRCShaper
+
+Export the robot from Onshape with FRCShaper. You get a `.zip` with the robot, its moving parts and how they move.
+
+- **Give each moving part a joint** in Onshape: a revolute mate if it turns, a slider if it slides. The export then knows where it turns and in which direction.
+- **A part that is only fastened** can still be moved. You choose how in the editor. It turns around its own middle, which is right for rollers, but not for arms.
+
+Any other AdvantageScope robot folder works too. Its parts are then only numbered.
+
+## Load it
+
+1. In **3D Preview**, press **Load robot** and choose the `.zip`.
+2. Under **What each subsystem moves**, choose a **Part** for each subsystem. While you use its settings, its part is red, also when it is inside the robot.
+3. If the export has no joint there, choose the **Motion** and the **Axis**.
+4. Choose a **State** to see its pose. If a part moves the wrong way, use **Scale** with a minus, such as `-1`. If it starts in the wrong place, change the **Offset**.
+
+A part that sits on another one moves along with it. The list says so, such as *moves with Arm*.
+
+## If the robot comes apart
+
+The export can have the wrong part on top, even if the CAD is right. For example, the last stage of an arm hangs on the end effector, and both stay in the air when the arm turns. Correct it under **What each part sits on**:
+
+1. For each part that stays behind, choose what it is **Attached to**. Its joint stays: if you attach the end effector to the last stage, the wrist turns the end effector.
+2. For an elevator or a telescope with several stages, choose **Slide out further, as the next stage** for the later ones. One subsystem then moves all of them, by the same distance each. If your setpoint is the total distance of two stages, use a **Scale** of `0.5`.
+
+The parts of a telescope could look like this:
+
+| Part | Attached to | When it slides |
+|---|---|---|
+| Stage 0 | The frame | |
+| Stage 1 | Stage 0 | |
+| Stage 2 | Stage 1 | Slide out further, as the next stage |
+| End effector | Stage 2 | |
+
+This is kept in your browser, and used again when you load a new export of the same robot.
+
+## Without FRCShaper
+
+You can also load two files together: one `.glb` with the whole robot, and a `robot-model.json` that says which parts move, and how. This one moves an elevator and an arm:
+
+```json
+{
+  "format": "monophonic-robot-model",
+  "version": 1,
+  "joints": [
+    { "name": "elevator", "node": "Elevator_Carriage", "motion": "linear", "axis": [0, 1, 0], "limits": [0, 1.2] },
+    { "name": "arm", "node": "Arm", "motion": "rotational", "axis": [0, 0, 1], "pivot": [0, 0.8, 0], "limits": [-90, 90] }
+  ]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Your name for the joint |
+| `node` | The name of the part in the `.glb`, with the same capitals |
+| `motion` | `linear` slides, `rotational` turns |
+| `axis` | The direction it slides in, or turns around |
+| `pivot` | A point on the axis, in meters. Only for `rotational` |
+| `limits` | The lowest and highest position, in meters or degrees. You can leave it out |
+
+## If it looks wrong
+
+- **A part turns around the wrong point:** with FRCShaper, give it a revolute mate and export again. In a `robot-model.json`, the pivot must be in meters, measured in the exported file.
+- **A single `.glb` lies on its side:** export it with Y up.
+- **The file is refused:** everything must be inside the `.glb` files, without Draco, Meshopt or KTX2 compression.
+
+{% hint style="info" %}
+The model stays in this browser. It is not part of the project file.
+{% endhint %}

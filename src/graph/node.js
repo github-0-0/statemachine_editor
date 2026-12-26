@@ -1,89 +1,108 @@
+import * as boards from "../core/boards.js";
+import { DEFAULT_STAYS, isDefaultState } from "../core/default-state.js";
+import { GRID } from "../core/grid.js";
 import * as store from "../core/store.js";
-import { startInlineRename } from "../ui/inline-rename.js";
-import { renameEntity } from "../views/entity-lists.js";
-import { changed } from "../core/changes.js";
-import { scale, board, graphObjects, registerGraphObject, cloneTemplate, snap } from "./board.js";
-import { findPlace } from "./placement.js";
-import { scrollIntoView } from "./viewport.js";
-import { selection, makeItemDraggable } from "./selection.js";
-import { Arrow, updateArrowsForNodes } from "./arrow.js";
-import { NotBlock } from "./not-block.js";
-import { cancelConnecting, clickNode, isDoubleClick, setupHandle, takeBackClicks, waitingNode } from "./connect.js";
+import { showRefusal } from "../ui/banner.js";
+import { renameEntity, startInlineRename } from "../ui/inline-rename.js";
+import { GraphObject, board, drawnArrows, drawnNodes, placeElement } from "./board.js";
+import { clickNode, setupKeys } from "./connect.js";
+import { isDoubleClick } from "./double-click.js";
+import { removeFromBoard } from "./edit-board.js";
+import { makeItemDraggable } from "./group-drag.js";
+import { createNotTab } from "./not-tab.js";
+import { selection } from "./selection.js";
+import { cancelConnecting, waitingNode } from "./waiting.js";
 
 const isRenaming = ({ el }) => Boolean(el.querySelector(".inline-rename-row"));
 
-// The places of an entity on the board: at most one for a state, any number for a trigger.
-export const nodesOf = (entityId) => [...graphObjects.values()].filter((o) => o instanceof Node && o.entityId === entityId);
-
-export class Node {
-    // With a position, the caller must measure the node, together with any others it adds.
-    constructor(data, position = null, id = null) {
-        this.entityId = data.id;
-        // Checked before registering: a node without an entity would break every save.
-        if (!this.data) throw new Error(`No entity: ${data.id}`);
-        this.id = registerGraphObject(this, "node", id);
-        this.notSide = null;        // "left" | "right" | null - side the NOT tab is docked on
-        this.notTabEl = null;
+export class Node extends GraphObject {
+    constructor(id, kind) {
+        super(id, kind);
+        this.size = [0, 0]; // of the element, for drawing arrows without a layout
+        this.shownName = null;
+        this.notTabEl = null; // the tab, and the side it is on
+        this.shownSide = null;
         this.notPreviewEl = null;
-        this.size = [0, 0];
-        this.createElement(`${data.type} ${data.type}s glass`);
-        if (position) this.moveToBoardPos(position[0], position[1]);
-        else this.spawn();
-    }
 
-    get name() {
-        return this.data.name;
-    }
+        this.el = document.getElementById("tpl-node").content.firstElementChild.cloneNode(true);
+        this.el.classList.add(kind, `${kind}s`, "glass");
+        board.append(this.el);
 
-    get isInverted() {
-        return this.data.type === "trigger" && this.notSide !== null;
-    }
-
-    // Docks a NOT tab on the given side, or removes it when side is null.
-    setNot(side) {
-        changed();
-        if (this.data.type !== "trigger") return;
-        this.clearNotPreview();
-        if (this.notTabEl) {
-            this.notTabEl.remove();
-            this.notTabEl = null;
-        }
-        this.notSide = side || null;
-        if (!this.notSide) return;
-
-        // The node handles a double-click on its tab, which toggles NOT like one on the node itself.
-        const tab = NotBlock.createTab(this.notSide);
-        tab.addEventListener("contextmenu", (e) => {
-            e.preventDefault();
+        // No focus ring after a press with the pointer, also when a key like Escape follows. It would look like a selection.
+        this.el.addEventListener("pointerdown", () => this.el.classList.add("by-pointer"));
+        this.el.addEventListener("blur", () => this.el.classList.remove("by-pointer"));
+        setupKeys(this);
+        makeItemDraggable(this, (e) => clickNode(this, e));
+        this.el.addEventListener("dblclick", (e) => {
             e.stopPropagation();
-            this.setNot(null);
+            if (isDoubleClick(this)) removeFromBoard([this]);
         });
-        this.notTabEl = tab;
-        this.el.append(tab);
     }
 
-    showNotPreview(side) {
-        this.clearNotPreview();
-        this.notPreviewEl = NotBlock.createTab(side, true);
-        this.el.append(this.notPreviewEl);
-    }
-
-    clearNotPreview() {
-        if (this.notPreviewEl) {
-            this.notPreviewEl.remove();
-            this.notPreviewEl = null;
-        }
+    get entityId() {
+        return this.item.itemId;
     }
 
     get data() {
         return store.get(this.entityId);
     }
 
+    get name() {
+        return this.data.name;
+    }
+
+    // The side where the NOT tab is docked: "left", "right" or null
+    get notSide() {
+        return this.item.notSide;
+    }
+
+    get isInverted() {
+        return this.notSide !== null;
+    }
+
+    get box() {
+        const [left, top] = this.item.position;
+        const [width, height] = this.size;
+        return { left, top, width, height };
+    }
+
+    // Everything but the name, which needs measuring: see refreshLabels().
+    draw() {
+        placeElement(this.el, this.item.position);
+        if (this.shownSide === this.notSide) return;
+        this.clearNotPreview();
+        this.notTabEl?.remove();
+        this.notTabEl = this.notSide && createNotTab(this.notSide);
+        if (this.notTabEl) this.el.append(this.notTabEl);
+        this.shownSide = this.notSide;
+    }
+
+    erase() {
+        if (waitingNode() === this) cancelConnecting();
+        selection.delete(this);
+        this.el.remove();
+    }
+
+    // Docks a NOT tab on the given side of a trigger, or removes it when side is null.
+    setNot(side) {
+        if (this.kind === "trigger") boards.update(this.id, { notSide: side });
+    }
+
+    showNotPreview(side) {
+        this.clearNotPreview();
+        this.notPreviewEl = createNotTab(side, true);
+        this.el.append(this.notPreviewEl);
+    }
+
+    clearNotPreview() {
+        this.notPreviewEl?.remove();
+        this.notPreviewEl = null;
+    }
+
     rename() {
+        if (isDefaultState(this.data)) return showRefusal(DEFAULT_STAYS);
         const label = this.el.querySelector(".node-label");
-        startInlineRename(label, this.name, (value) => {
-            renameEntity(this.data, value);
-        });
+        startInlineRename(label, this.name, (value) => renameEntity(this.data, value));
         // refreshLabels skips the node until the rename field is gone, which can be after the rename ends.
         new MutationObserver((_, observer) => {
             if (isRenaming(this)) return;
@@ -97,106 +116,38 @@ export class Node {
     }
 
     // Writes everything, then reads everything, then writes again, so the browser lays the board out once.
-    static refreshLabels(nodes = [...graphObjects.values()].filter((object) => object instanceof Node)) {
+    static refreshLabels(nodes = drawnNodes()) {
         nodes = nodes.filter((node) => !isRenaming(node)); // the rename field would be measured too
-        for (const { el, name } of nodes) {
-            el.querySelector(".node-label").textContent = name;
-            el.style.width = "max-content";
+        for (const node of nodes) {
+            node.shownName = node.name;
+            node.el.querySelector(".node-label").textContent = node.name;
+            node.el.style.width = "max-content";
         }
         const sizes = nodes.map(({ el }) => [el.offsetWidth, el.offsetHeight]);
         nodes.forEach((node, index) => {
             const [naturalWidth, height] = sizes[index];
-            let gridUnits = Math.ceil(naturalWidth / scale);
-            if (gridUnits % 2 !== 0) gridUnits += 1;
-            gridUnits = Math.max(2, gridUnits);
-            node.size = [gridUnits * scale, height];
-            node.el.style.width = `${node.size[0]}px`;
+            const width = Math.max(2, 2 * Math.ceil(naturalWidth / GRID / 2)) * GRID; // even, so that the middle is on the grid
+            node.size = [width, height];
+            node.el.style.width = `${width}px`;
         });
-        updateArrowsForNodes(new Set(nodes.map(({ id }) => id)));
+        for (const arrow of drawnArrows()) arrow.draw();
+    }
+
+    // For new nodes, and those whose state or trigger was renamed.
+    static refreshChangedLabels() {
+        const renamed = drawnNodes().filter((node) => node.shownName !== node.name);
+        if (renamed.length) Node.refreshLabels(renamed);
     }
 
     // Copies of a trigger get a number, which changes when one is added or removed.
-    static nameHandles() {
-        const copies = new Map();
-        for (const object of graphObjects.values()) {
-            if (object instanceof Node) copies.set(object.data, [...(copies.get(object.data) ?? []), object]);
-        }
+    static nameNodes() {
+        const copies = Map.groupBy(drawnNodes(), ({ data }) => data);
         for (const [{ kind, name }, nodes] of copies) {
-            nodes.forEach(({ handle }, index) => {
+            nodes.forEach(({ el }, index) => {
                 const number = nodes.length > 1 ? `, copy ${index + 1} of ${nodes.length}` : "";
-                handle.setAttribute("aria-label", `Connect ${kind} ${name}${number}`);
+                el.setAttribute("aria-label", `Connect ${kind} ${name}${number}`);
             });
         }
-    }
-
-    // The node's box on the board, from its remembered size, so arrows can be drawn without a layout.
-    get box() {
-        const [width, height] = this.size;
-        return { left: parseFloat(this.el.style.left), top: parseFloat(this.el.style.top), width, height };
-    }
-
-    // Appears in a free place, in the part of the board that is in view if there is one
-    spawn() {
-        this.refreshLabel();
-        this.moveToBoardPos(...findPlace(this.data.type, this.size, this.el));
-        scrollIntoView(this.el);
-    }
-
-    moveToBoardPos(targetLeft, targetTop) {
-        const [x, y] = snap([targetLeft, targetTop]);
-
-        this.el.style.left = `${x}px`;
-        this.el.style.top = `${y}px`;
-    }
-
-    createElement(className) {
-        this.el = cloneTemplate("tpl-node").firstElementChild;
-        this.el.classList.add(...className.split(/\s+/));
-
-        this.el.style.left = "0px";
-        this.el.style.top = "0px";
-
-        board.appendChild(this.el);
-
-        this.handle = this.el.querySelector(".connect-handle");
-        setupHandle(this);
-        makeItemDraggable(this, (e) => clickNode(this, e));
-
-        // Double-click a Trigger node on the board to toggle its NOT tab
-        this.el.addEventListener("dblclick", (e) => {
-            e.stopPropagation();
-            if (!isDoubleClick(this)) return;
-            takeBackClicks();
-            if (this.data.type === "trigger") {
-                this.setNot(this.isInverted ? null : "left");
-            } else {
-                this.rename();
-            }
-        });
-
-        this.el.addEventListener("contextmenu", (e) => {
-            e.preventDefault();
-            this.remove();
-        });
-    }
-
-    remove() {
-        changed();
-        if (waitingNode() === this) cancelConnecting();
-        selection.delete(this);
-
-        for (const object of [...graphObjects.values()]) {
-            if (
-                object instanceof Arrow &&
-                (object.startNodeId === this.id || object.endNodeId === this.id)
-            ) {
-                object.remove();
-            }
-        }
-
-        this.el.remove();
-        graphObjects.delete(this.id);
-
     }
 }
 

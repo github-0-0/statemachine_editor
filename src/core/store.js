@@ -1,16 +1,18 @@
-// The source of truth for states, triggers, subsystems, sensors, decisions and requests, keyed by ID.
+// The source of truth for states, triggers, motors, subsystems, sensors and state machines, keyed by ID.
 // Entities are frozen: change them through update().
 import { changed } from "./changes.js";
+import { freeze } from "./freeze.js";
 
-export const KINDS = ["state", "trigger", "subsystem", "sensor", "decision", "request"];
+export const KINDS = ["state", "trigger", "motor", "subsystem", "sensor", "machine"];
 const entities = new Map();
 
 export const get = (id) => entities.get(id);
 export const list = (...kinds) => [...entities.values()].filter((e) => !kinds.length || kinds.includes(e.kind));
 
-// Each kind has its own set of names.
-export function isNameTaken(kind, name, exceptId) {
-    return list(kind).some((e) => e.id !== exceptId && e.name === name);
+// Each kind has its own set of names, and so do the states and triggers of each state machine.
+// Leave out the ID for an entity that is still to be added.
+export function isNameTaken({ id, kind, name, machineId }) {
+    return list(kind).some((e) => e.id !== id && e.name === name && e.machineId === machineId);
 }
 
 // A default name with the first free number, such as "SENSOR 2".
@@ -23,19 +25,12 @@ export function freeName(prefix, names, first = 1) {
 // The name itself if it is free, or else with a number, such as "BEAM BREAK", then "BEAM BREAK 2".
 export const nameOrNext = (name, names) => (names.includes(name) ? freeName(name, names, 2) : name);
 
-function freeze(value) {
-    if (value && typeof value === "object") Object.values(value).forEach(freeze);
-    return Object.freeze(value);
-}
-
 function put(entity) {
     if (!KINDS.includes(entity.kind)) throw new Error(`Unknown kind: ${entity.kind}`);
     if (!entity.id || !entity.name) throw new Error("An entity needs an ID and a name");
-    if (isNameTaken(entity.kind, entity.name, entity.id)) throw new Error(`Name taken: ${entity.name}`);
+    if (isNameTaken(entity)) throw new Error(`Name taken: ${entity.name}`);
     const copy = structuredClone(entity);
     if (copy.kind === "state" || copy.kind === "trigger") copy.type = copy.kind;
-    // The only place with this default, for new requests and for files without the field.
-    if (copy.kind === "request") copy.remember ??= true;
     entities.set(copy.id, freeze(copy));
     changed();
     return copy;
@@ -58,6 +53,14 @@ export function update(id, fields) {
 export function edit(id, change) {
     const current = entities.get(id);
     if (current) update(id, change(current));
+}
+
+// Gives an entity the name that was typed, or returns the reason why it cannot have it.
+export function rename(id, text) {
+    const name = text.toUpperCase();
+    if (!name) return "A name cannot be empty.";
+    if (isNameTaken({ ...entities.get(id), name })) return `"${name}" already exists.`;
+    edit(id, () => ({ name }));
 }
 
 // The same for one item of a list in an entity, such as a follower. `change` returns the new item, or null to delete it.

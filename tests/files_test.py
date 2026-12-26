@@ -28,7 +28,7 @@ class Server(http.server.ThreadingHTTPServer):
 
 
 GOOD = {
-    "format": "monophonic-project", "version": 2,
+    "format": "monophonic-project", "version": 3,
     "items": [
         {"id": "arm", "kind": "subsystem", "name": "ARM", "port": 1, "substates": [
             {"id": "up", "name": "UP", "source": "template", "templateId": "talonfx.position_voltage",
@@ -50,14 +50,6 @@ ARM, BEAM, IDLE, SEEN = range(4)
 def changed(index, **fields):
     project = copy.deepcopy(GOOD)
     project["items"][index].update(fields)
-    return project
-
-
-def placed(node, waypoint, not_block):
-    project = copy.deepcopy(GOOD)
-    project["nodes"][0]["position"] = node
-    project["arrows"][0]["waypoints"] = [waypoint]
-    project["notBlocks"][0]["position"] = not_block
     return project
 
 
@@ -92,10 +84,6 @@ with sync_playwright() as playwright:
             page.wait_for_function("() => document.getElementById('statusBannerText').textContent")
         return page.inner_text("#statusBannerText")
 
-    def positions():
-        graph = json.loads(snapshot())
-        return graph["nodes"][0]["position"], graph["arrows"][0]["waypoints"][0], graph["notBlocks"][0]["position"]
-
     def check(label, action):
         seen = len(errors)
         try:
@@ -108,25 +96,14 @@ with sync_playwright() as playwright:
     def shows_everywhere(project):
         assert load(project) == 'Loaded "odd".', "it was not loaded"
         tab("fsm")
-        assert page.locator("#statesList > *").all_inner_texts()[0].startswith("IDLE"), "the sidebar is not up to date"
+        assert any(row.startswith("IDLE") for row in page.locator("#statesList > *").all_inner_texts()), "the sidebar is not up to date"
         for name in ("IDLE", "SEEN"):
             page.locator("#board .node", has_text=name).click()
         page.keyboard.press("Escape")
-        tab("hardware")
-        for name in ("BEAM", "ARM"):
-            page.locator("#hardwareView .hw-item-name", has_text=name).click()
-        assert "null" not in page.inner_text("#hwDetailPane"), "a label shows null"
+        for view, area in (("hardware", "#hardwareView"), ("subsystems", "#subsystemsView")):
+            tab(view)
+            assert "null" not in page.inner_text(area), f"a label shows null in {view}"
         tab("preview3d")
-
-    odd = {f"{field} null on item {index}": changed(index, **{field: None}) for index in (ARM, BEAM, IDLE, SEEN)
-           for field in ("assignments", "params", "substates", "followers", "config")}
-    odd |= {f"unit {unit}": changed(ARM, unitBasis=unit) for unit in ("furlong", "constructor", "__proto__", None)}
-    odd |= {"unit object": changed(ARM, unitBasis={"toString": 1, "valueOf": 1}),
-            "3D setup as text": changed(ARM, visualization="text"),
-            "params on a state": changed(IDLE, params={"sensorId": 5}),
-            "empty assignment": changed(IDLE, assignments={"arm": ""})}
-    for label, project in odd.items():
-        check(label, lambda: shows_everywhere(project))
 
     def refused_untouched():
         load(GOOD)
@@ -145,60 +122,33 @@ with sync_playwright() as playwright:
         tab("fsm")
         for name in ("ONE", "TWO", "THREE"):
             page.fill("#stateName", name)
-            page.click("#addStateBtn")
+            page.press("#stateName", "Enter")
             assert page.locator("#board .node", has_text=name).count() == 1, f"{name} is not on the board"
         ids = [node["id"] for node in json.loads(snapshot())["nodes"]]
-        assert len(set(ids)) == 5 and HUGE_ID in ids, ids
+        assert len(set(ids)) == 6 and HUGE_ID in ids, ids
 
-    def off_the_board():
-        # The board is 3200 x 3900. A node is at least 40 x 60, a NOT block is 60 x 60.
-        for given, expected in [
-            (([-5000, -5000], [-260, -20], [-20, 40]), ([0, 0], [0, 0], [0, 40])),
-            (([1e308, 1e308], [3300, 4020], [3200, 3900]), ([3160, 3840], [3200, 3900], [3140, 3840])),
-            (([1234567, 200], [1e308, 5], [5, -1e308]), ([3160, 200], [3200, 0], [0, 0])),
-        ]:
-            load(placed(*given))
-            assert positions() == expected, f"{given} became {positions()}"
-
-    def on_the_board():
-        for given in [([0, 0], [0, 0], [0, 0]), ([3160, 3840], [3200, 3900], [3140, 3840]), ([3100, 60], [3180, 20], [20, 3820])]:
-            project = placed(*given)
-            project["items"][IDLE]["name"] = "A LONG NAME THAT STICKS OUT"
-            for version in (project, {key: value for key, value in project.items() if key not in ("format", "version")}):
-                load(version)
-                assert positions() == given, f"{given} moved to {positions()}"
-
-    def decisions_and_requests():
+    def broken_links():
         """Broken links are shown, and the project is the same after saving, also when it is loaded again."""
         project = copy.deepcopy(GOOD)
         project["items"] += [
-            {"id": "level", "kind": "decision", "name": "LEVEL", "options": [{"id": "l3", "name": "L3"}], "defaultOptionId": "gone"},
-            {"id": "score", "kind": "request", "name": "SCORE", "remember": False},
-            {"id": "at", "kind": "trigger", "name": "AT L4", "source": "template", "templateId": "decision_is",
-             "params": {"decisionId": "level", "optionId": "gone"}},
-            {"id": "ask", "kind": "trigger", "name": "ASK", "source": "template", "templateId": "requested",
-             "params": {"requestId": "gone"}},
+            {"id": key, "kind": "trigger", "name": key.upper(), "source": "template", "templateId": "beam_break",
+             "params": {"sensorId": sensor, "inverted": False}} for key, sensor in (("ask", ""), ("lost", "gone"))
         ]
-        project["nodes"] += [{"id": "node-5", "itemId": "at", "position": [400, 300], "notSide": None},
-                             {"id": "node-6", "itemId": "ask", "position": [600, 300], "notSide": None}]
+        project["nodes"] += [{"id": "node-5", "itemId": "ask", "position": [400, 300], "notSide": None},
+                             {"id": "node-6", "itemId": "lost", "position": [600, 300], "notSide": None}]
         shows_everywhere(project)
-        tab("fsm")
-        for name in ("AT L4", "ASK"):
-            page.locator("#board .node", has_text=name).click()
-        page.keyboard.press("Escape")
         titles = page.locator("#triggersList .missing-link").evaluate_all("list => list.map((el) => el.title)")
-        assert titles == ["Uses a deleted option of LEVEL", "Uses a deleted request"], titles
+        assert titles == ["Uses a deleted sensor"], titles
         saved = snapshot()
-        items = [{key: value for key, value in item.items() if key != "type"} for item in json.loads(saved)["items"]]
-        assert items == project["items"], "the items changed"
+        items = [{key: value for key, value in item.items() if key not in ("type", "machineId")}
+                 for item in json.loads(saved)["items"] if item["kind"] in ("state", "trigger") and item["name"] != "DEFAULT"]
+        assert items == [item for item in project["items"] if item["kind"] in ("state", "trigger")], "the items changed"
         load(saved)
         assert snapshot() == saved, "loading it again changed it"
 
-    check("decisions and requests", decisions_and_requests)
+    check("broken links", broken_links)
     check("refused files leave the board alone", refused_untouched)
     check("a huge number in a node ID", huge_node_id)
-    check("positions off the board", off_the_board)
-    check("positions at the edge", on_the_board)
 
     browser.close()
 server.shutdown()

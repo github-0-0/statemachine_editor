@@ -1,6 +1,8 @@
 // Finds a free place on the board for a new node or NOT block, so that nothing has to be moved after adding it.
-import { board, scale, snap } from "./board.js";
-import { clientToBoard, getBoardBox, getOffsetFromView, getVisibleBoardBox, zoom } from "./viewport.js";
+import { GRID, keepOnBoard, snap } from "../core/grid.js";
+import { board, graphObjects } from "./board.js";
+import { isSelectable } from "./selection.js";
+import { clientToBoard, getOffsetFromView, getVisibleBoardBox, zoom } from "./viewport.js";
 
 // States use the first, third, ... column in view, and triggers the ones between, a little lower. So the arrows of a
 // loop state, trigger, state, ... go down in a zigzag, and parallel paths do not cross.
@@ -10,15 +12,16 @@ const TRIGGER_DROP = 80;
 const NOT_STEP = 100;
 const GAP = 40; // free on all sides, which leaves room for a NOT tab
 
-const isTooClose = (a, b) =>
-    a.left < b.left + b.width + GAP && b.left < a.left + a.width + GAP &&
-    a.top < b.top + b.height + GAP && b.top < a.top + a.height + GAP;
+const isTooClose = (a, b, gap = GAP) =>
+    a.left < b.left + b.width + gap && b.left < a.left + a.width + gap &&
+    a.top < b.top + b.height + gap && b.top < a.top + a.height + gap;
 
-function takenBoxes(except) {
-    const items = [...board.querySelectorAll(".node, .not-tile")].filter((el) => el !== except);
+// The boxes of everything except the item to be placed.
+function takenBoxes(item) {
+    const others = [...graphObjects.values()].filter((other) => isSelectable(other) && other !== item);
     // The zoom buttons and the list of problems cover a part of the board.
-    const covers = document.querySelectorAll("#zoomControls, #problems:not([hidden])");
-    return [...items.map(getBoardBox), ...[...covers].map((el) => {
+    const covers = document.querySelectorAll("#zoomControls, #problemsList:not([hidden])");
+    return [...others.map(({ box }) => box), ...[...covers].map((el) => {
         const { x, y, width, height } = el.getBoundingClientRect();
         const [left, top] = clientToBoard(x, y);
         return { left, top, width: width / zoom, height: height / zoom };
@@ -29,7 +32,7 @@ function takenBoxes(except) {
 function firstPlace(kind, [width, height]) {
     const view = getVisibleBoardBox();
     if (kind === "not") return snap([view.left + (view.width - width) / 2, view.top + (view.height - height) / 2]);
-    const [left, top] = [view.left, view.top].map((side) => (Math.ceil(side / scale) + 1) * scale);
+    const [left, top] = [view.left, view.top].map((side) => (Math.ceil(side / GRID) + 1) * GRID);
     return kind === "trigger" ? [left + COLUMN, top + TRIGGER_DROP] : [left, top];
 }
 
@@ -53,15 +56,29 @@ function listPlaces(kind, [width, height]) {
     return places.sort((a, b) => rank(a) - rank(b));
 }
 
-// A place for a "state", "trigger" or "not" of this size: in view if possible, otherwise close to it.
-// `except` is an element that takes no room, because it is the one to be placed.
-export function findPlace(kind, size, except = null) {
-    const taken = takenBoxes(except);
-    const places = listPlaces(kind, size);
+const NEAR = 15; // squares
+
+// The free place closest to a point, which is to be the middle of the top. If all is taken there, the point itself.
+export function placeNear([x, y], item) {
+    const { width, height } = item.box;
+    const taken = takenBoxes(item);
+    const [left, top] = snap([x - width / 2, y]);
+    const steps = Array.from({ length: 2 * NEAR + 1 }, (_, i) => (i - NEAR) * GRID);
+    const places = steps.flatMap((dx) => steps.map((dy) => ({ left: left + dx, top: top + dy, width, height, distance: Math.hypot(dx, dy) })))
+        .sort((a, b) => a.distance - b.distance);
+    const isOnBoard = (place) => keepOnBoard([place.left, place.top], [width, height]).every((value, i) => value === [place.left, place.top][i]);
+    const free = places.find((place) => isOnBoard(place) && !taken.some((box) => isTooClose(place, box, GRID)));
+    return free ? [free.left, free.top] : keepOnBoard([left, top], [width, height]);
+}
+
+// A place for a node or NOT block: in view if possible, otherwise close to it.
+export function findPlace(item) {
+    const taken = takenBoxes(item);
+    const places = listPlaces(item.kind, [item.box.width, item.box.height]);
     const free = places.filter((place) => !taken.some((box) => isTooClose(place, box)));
     const closest = (boxes) => boxes
         .map((box) => ({ box, distance: Math.hypot(...getOffsetFromView(box)) }))
         .sort((a, b) => a.distance - b.distance)[0]?.box;
     const place = closest(free) ?? closest(places);
-    return place ? [place.left, place.top] : [scale, scale]; // the board is hidden, so nothing can be measured
+    return place ? [place.left, place.top] : [GRID, GRID]; // the board is hidden, so nothing can be measured
 }

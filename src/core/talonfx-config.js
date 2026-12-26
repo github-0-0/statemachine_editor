@@ -35,7 +35,7 @@ export function upgradeConfig(config) {
         .map(([key, value]) => [key, isGain(key) && Number.isFinite(value) ? Math.min(value, GAIN.max) : value]));
 }
 
-// The fields to store in a subsystem for new settings, keyed like "Slot0.kP". Only values that differ from
+// The fields to store in a motor for new settings, keyed like "Slot0.kP". Only values that differ from
 // the default are stored. Returns no fields if no setting changes, so that it is not an undo step.
 export function changeConfig(config = {}, next) {
     if (Object.keys(DEFAULTS).every((key) => (config[key] ?? DEFAULTS[key]) === (next[key] ?? DEFAULTS[key]))) return {};

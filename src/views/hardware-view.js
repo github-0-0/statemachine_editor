@@ -1,100 +1,52 @@
-// Detail cards for motors, followers, TalonFX settings, sensors, decisions and requests.
+// The Hardware tab: a card for each motor and sensor.
+import { maxPort, nextPort, usesOf } from "../core/devices.js";
+import { removeEntity } from "../core/project.js";
 import * as store from "../core/store.js";
-import { changed } from "../core/changes.js";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.js";
-import { maxPort, nextPort } from "../core/devices.js";
-import { UNIT_BASES } from "../preview/pose.js";
-import { element, field, textInput, numberInput, select, checkbox, button, ignoreHeldKeys, named } from "../ui/controls.js";
-import { clearError } from "../ui/banner.js";
-import { keyed, on } from "../ui/redraw.js";
+import { clearError, showBanner } from "../ui/banner.js";
+import {
+    addOnEnter, button, buttonRow, checkbox, element, emptyField, field, named, numberInput, select, textInput,
+} from "../ui/controls.js";
+import { keyed, on, redraw } from "../ui/redraw.js";
+import { afterDrawing, goToSubsystem } from "./go-to.js";
+import { issueMark } from "./issues.js";
 
+const byId = (id) => document.getElementById(id);
 const openGroups = new Set(); // stays open across re-renders
 let copiedConfig = null;
-let selectedId = null;
 
-// The subsystem, sensor, decision or request being edited. Falls back to the first one, hardware before the others.
-export function selectedHardware() {
-    const entities = [...store.list("subsystem", "sensor"), ...store.list("decision", "request")];
-    return entities.find((entity) => entity.id === selectedId) ?? entities[0];
-}
-
-export function selectHardware(id) {
-    selectedId = id;
-    changed(); // redraws; selecting is not an undo step
-}
-
-// The name of a follower, substate or option. `list` is the field of the subsystem or decision that it is in.
-export function nameInput(entityId, list, { id, name: value }) {
-    const input = textInput(value, (text) => {
-        const name = text.toUpperCase();
-        if (!name) return "A name cannot be empty.";
-        if (store.get(entityId)?.[list]?.some((item) => item.id !== id && item.name === name)) {
-            return `"${name}" already exists.`;
-        }
-        store.editItem(entityId, list, id, (item) => ({ ...item, name }));
-    });
+function nameInput({ id, kind, name: value }) {
+    const input = textInput(value, (text) => store.rename(id, text));
     input.classList.add("hw-name-input");
-    return named(`Name of ${value}`, input);
+    return named(`Name of ${kind} ${value}`, input);
 }
 
-export function buttonRow(...buttons) {
-    const row = element("div", "", "hw-buttons");
-    row.append(...buttons);
-    return row;
+// The card of a motor or sensor: a line with its name, then its fields.
+function deviceCard(device, className, fields) {
+    const card = element("div", "", `device-card ${className} glass no-active`);
+    const header = element("div", "", "leftright");
+    const remove = named(`Delete ${device.kind} ${device.name}`, button("×", "Delete", () => removeEntity(device.id)));
+    header.append(...[nameInput(device), issueMark(device.id), remove].filter(Boolean));
+    card.append(header, ...fields);
+    return keyed(device.id, card);
 }
 
-// A boxed follower, substate or option: a header line, then one line per field.
-export function editorRow(header, fields = []) {
-    const box = element("div", "", "substate-editor-row");
-    const top = element("div", "", "leftright");
-    top.append(...header);
-    box.append(top, ...fields);
-    return box;
+const setter = (id) => (changes) => store.edit(id, () => changes);
+
+function portField(label, { id, port, deviceType }) {
+    const limits = { min: 0, max: maxPort(deviceType), integer: true };
+    return keyed("port", field(label, numberInput(port, limits, (next) => setter(id)({ port: next }))));
 }
 
-// Keeps a link to something deleted, or to a sensor that does not fit, visible in its dropdown.
-export function withLinked(options, value, kind) {
-    if (!value || options.some(([id]) => id === value)) return options;
-    const entity = store.get(value);
-    return [...options, [value, entity?.kind === kind ? `⚠ ${entity.name} does not fit` : `⚠ Deleted ${kind}`]];
-}
+const busField = ({ id, canBus }) => keyed("canBus", field("CAN bus", textInput(canBus ?? "rio", (next) => setter(id)({ canBus: next }))));
 
-function followerRows(subsystem) {
-    const rows = (subsystem.followers ?? []).map((follower) => {
-        const edit = (changes) => store.editItem(subsystem.id, "followers", follower.id, (f) => ({ ...f, ...changes }));
-        return keyed(follower.id, editorRow([
-            nameInput(subsystem.id, "followers", follower),
-            named(`Delete ${follower.name}`, button("×", "Delete follower",
-                () => store.editItem(subsystem.id, "followers", follower.id, () => null))),
-        ], [
-            keyed("port", field("CAN ID", numberInput(follower.port, { min: 0, max: maxPort(), integer: true }, (port) => edit({ port })))),
-            keyed("canBus", field("Bus", textInput(follower.canBus, (canBus) => edit({ canBus })))),
-            field("Direction", select([["Aligned", "Aligned"], ["Opposed", "Opposed"]], follower.motorAlignment,
-                (motorAlignment) => edit({ motorAlignment }))),
-        ]));
-    });
-    const add = button("+ Add follower", "Add a follower TalonFX", () => {
-        store.edit(subsystem.id, ({ name, canBus, followers: current }) => {
-            const followers = current ?? [];
-            const bus = canBus || "rio";
-            return { followers: [...followers, {
-                id: crypto.randomUUID(), name: store.freeName(`${name} FOLLOWER`, followers.map((f) => f.name)),
-                port: nextPort(bus, false), canBus: bus, motorAlignment: "Aligned",
-                inheritLeaderConfig: true, configOverrides: {},
-            }] };
-        });
-        clearError();
-    });
-    return [...rows, buttonRow(ignoreHeldKeys(add))];
-}
-
-function configGroups(subsystem) {
-    const config = subsystem.config ?? {};
-    const set = (changes) => store.edit(subsystem.id, (current) => changeConfig(current.config, { ...current.config, ...changes }));
+function configGroups(motor) {
+    const config = motor.config ?? {};
+    const set = (changes) => store.edit(motor.id, (current) => changeConfig(current.config, { ...current.config, ...changes }));
     const reset = (keys) => set(Object.fromEntries(keys.map((key) => [key, undefined])));
 
     return Object.entries(TALON_FX_CONFIG_SCHEMA).map(([group, fields]) => {
-        const groupId = `${subsystem.id}.${group}`;
+        const groupId = `${motor.id}.${group}`;
         const details = element("details");
         details.open = openGroups.has(groupId);
         on(details, "toggle", ({ currentTarget }) => openGroups[currentTarget.open ? "add" : "delete"](groupId));
@@ -116,89 +68,79 @@ function configGroups(subsystem) {
     });
 }
 
-export function motorCard(subsystem) {
-    const card = element("div", "", "subsystem glass no-active");
-    const set = (changes) => store.edit(subsystem.id, () => changes);
-    card.append(
-        element("h3", `${subsystem.name} motors`),
-        keyed("port", field("Leader CAN ID", numberInput(subsystem.port, { min: 0, max: maxPort(), integer: true }, (port) => set({ port })))),
-        field("Leader CAN bus", textInput(subsystem.canBus ?? "rio", (canBus) => set({ canBus }))),
-        field("Unit basis", select(UNIT_BASES.map((u) => [u, u]), subsystem.unitBasis ?? "rot",
-            (unitBasis) => set({ unitBasis }))),
-        ...followerRows(subsystem),
-    );
-    return card;
+// Which subsystems use the motor. A click opens the subsystem.
+function useLine(uses) {
+    const line = element("p", uses.length ? "" : "No subsystem uses it yet.", "motor-use");
+    for (const { subsystem, followerId } of uses) {
+        const text = `${followerId ? "Follower" : "Leader"} of ${subsystem.name}`;
+        line.append(keyed(`${subsystem.id} ${followerId ?? ""}`,
+            button(text, "Open this subsystem", () => goToSubsystem(subsystem.id, [followerId, "motorId"].filter(Boolean)))));
+    }
+    return line;
 }
 
-export function configCard(subsystem) {
-    const card = element("div", "", "subsystem glass no-active");
-    const paste = button("Paste config", "Replace this config with the copied one",
-        () => store.edit(subsystem.id, ({ config }) => changeConfig(config, copiedConfig)));
+function settings(motor) {
+    const paste = button("Paste config", "Replace these settings with the copied ones",
+        () => store.edit(motor.id, ({ config }) => changeConfig(config, copiedConfig)));
     paste.disabled = !copiedConfig;
-    card.append(
-        element("h3", "TalonFX settings"),
-        ...configGroups(subsystem),
-        buttonRow(button("Copy config", "Copy these TalonFX settings", () => store.edit(subsystem.id, ({ config }) => {
+    return [
+        ...configGroups(motor),
+        buttonRow(button("Copy config", "Copy these TalonFX settings", () => store.edit(motor.id, ({ config }) => {
             copiedConfig = { ...config };
             return {}; // redraws, which turns on "Paste config"
         })), paste),
-    );
-    return card;
+    ];
 }
 
-export function sensorCard(sensor) {
-    const card = element("div", "", "sensor-block glass no-active");
-    const set = (changes) => store.edit(sensor.id, () => changes);
-    card.append(element("h3", sensor.name));
-    const isDio = sensor.deviceType === "DIO_DIGITAL_INPUT";
-    if (sensor.deviceType === "VISION") {
-        card.append(element("p", "Cameras have no settings yet.", "inspector-hint"));
-        return card;
-    }
-    card.append(keyed("port", field(isDio ? "DIO port" : "CAN ID", numberInput(sensor.port,
-        { min: 0, max: maxPort(sensor.deviceType), integer: true }, (port) => set({ port })))));
-    if (isDio) {
-        card.append(field("Inverted", checkbox(sensor.inverted, (inverted) => set({ inverted }))));
-    } else {
-        card.append(field("CAN bus", textInput(sensor.canBus ?? "rio", (canBus) => set({ canBus }))));
-    }
-    return card;
+function motorCard(motor) {
+    const uses = usesOf(motor.id);
+    const isOnlyFollower = uses.length > 0 && uses.every(({ followerId }) => followerId);
+    return deviceCard(motor, "subsystem", [
+        portField("CAN ID", motor),
+        busField(motor),
+        useLine(uses),
+        ...(isOnlyFollower ? [element("p", "It has the settings of its leader.", "inspector-hint")] : settings(motor)),
+    ]);
 }
 
-// The editor of a decision or request, which robot code sets.
-function inputCard(entity, ...content) {
-    const card = element("div", "", "input-block glass no-active");
-    const users = store.list("trigger").filter(({ params }) => params?.[`${entity.kind}Id`] === entity.id).map(({ name }) => name);
-    card.append(
-        element("h3", entity.name),
-        element("p", "Robot code sets this, from a button or the auto routine.", "inspector-hint"),
-        ...content,
-        element("p", users.length ? `Used by: ${users.join(", ")}` : "No trigger uses this yet.", "inspector-hint"),
-    );
-    return card;
+function sensorCard(sensor) {
+    const { deviceType } = sensor;
+    const type = element("p", deviceType, "device-type");
+    if (deviceType === "VISION") return deviceCard(sensor, "sensor-block", [type, element("p", "Cameras have no settings yet.", "inspector-hint")]);
+    const isDio = deviceType === "DIO_DIGITAL_INPUT";
+    return deviceCard(sensor, "sensor-block", [
+        type,
+        portField(isDio ? "DIO port" : "CAN ID", sensor),
+        isDio ? field("Inverted", checkbox(sensor.inverted, (inverted) => setter(sensor.id)({ inverted }))) : busField(sensor),
+    ]);
 }
 
-export function decisionCard(decision) {
-    const options = decision.options ?? [];
-    const rows = options.map((option) => keyed(option.id, editorRow([
-        nameInput(decision.id, "options", option),
-        named(`Delete ${option.name}`, button("×", "Delete option", () => store.editItem(decision.id, "options", option.id, () => null))),
-    ])));
-    const add = button("+ Add option", "Add an option", () => {
-        store.edit(decision.id, ({ options: current = [] }) => ({ options: [...current, {
-            id: crypto.randomUUID(), name: store.freeName("OPTION", current.map((o) => o.name)),
-        }] }));
+export function renderHardware() {
+    redraw(byId("motorCards"), "", () => store.list("motor").map(motorCard));
+    redraw(byId("sensorCards"), "", () => store.list("sensor").map(sensorCard));
+}
+
+export function setupHardwareAdders() {
+    const types = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANCODER", "PIGEON2", "VISION"];
+    byId("sensorTypeSelect").replaceChildren(...types.map((type) => new Option(type)));
+
+    function addDevice(kind, input, fields) {
+        const name = input.value.trim().toUpperCase() || store.freeName(kind.toUpperCase(), store.list(kind).map((e) => e.name));
+        if (store.isNameTaken({ kind, name })) return showBanner(`"${name}" already exists.`);
+        store.add(kind, { ...fields, name });
+        emptyField(input);
+        // The new card comes before the one that adds, and pushes it down.
+        afterDrawing(() => input.parentElement.scrollIntoView({ block: "nearest" }));
         clearError();
+    }
+    byId("addMotorBtn").addEventListener("click", () => {
+        const canBus = store.list("motor").at(-1)?.canBus ?? "rio"; // most robots have all motors on one bus
+        addDevice("motor", byId("motorName"), { port: nextPort(canBus, false), canBus });
     });
-    const starting = withLinked([["", "None"], ...options.map(({ id, name }) => [id, name])], decision.defaultOptionId, "option");
-    return inputCard(decision, ...rows, buttonRow(ignoreHeldKeys(add)), keyed("defaultOptionId", field("Starting option", select(starting, decision.defaultOptionId,
-        (id) => store.edit(decision.id, () => ({ defaultOptionId: id || undefined }))))));
-}
-
-export function requestCard(request) {
-    return inputCard(request,
-        field("Remember early press", checkbox(request.remember, (remember) => store.edit(request.id, () => ({ remember })))),
-        element("p", "On: a press in a state that waits for it is kept until the other conditions are true. Changing a decision clears it. "
-            + "Off: a press counts only if they are true at that moment.", "inspector-hint"),
-    );
+    byId("addSensorBtn").addEventListener("click", () => {
+        const deviceType = byId("sensorTypeSelect").value;
+        addDevice("sensor", byId("sensorName"), { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT") });
+    });
+    addOnEnter(byId("addMotorBtn"), byId("motorName"));
+    addOnEnter(byId("addSensorBtn"), byId("sensorName"));
 }

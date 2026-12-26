@@ -4,10 +4,13 @@ import { isPort } from "./devices.js";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "./registry.js";
 import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.js";
 import { UNIT_BASES } from "../preview/pose.js";
+import { withDefaultStates } from "./default-state.js";
+import { OLD_KINDS, addMainMachine, convertDecisions, separateMotors } from "./old-formats.js";
 
 // Raise VERSION when the format changes in a way that older files need converting for.
 export const FORMAT = "monophonic-project";
-export const VERSION = 2;
+export const VERSION = 6;
+const OLDEST_VERSION = 2; // before it, files had no version
 const MAX_DEPTH = 100; // real projects have fewer than 10 levels; thousands overflow the stack later on
 
 const isText = (value) => typeof value === "string" && value !== "";
@@ -41,8 +44,8 @@ function upgradeSubstate(substate) {
 
 // The only kind that has each of these fields. The views do not expect null, or a field on another kind.
 const OWNERS = {
-    assignments: "state", params: "trigger", substates: "subsystem", followers: "subsystem", config: "subsystem",
-    unitBasis: "subsystem", visualization: "subsystem", options: "decision", defaultOptionId: "decision", remember: "request",
+    assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
+    followers: "subsystem", config: "motor", unitBasis: "subsystem", visualization: "subsystem",
 };
 
 function upgrade(source) {
@@ -83,37 +86,42 @@ function checkVisualization({ name, visualization }) {
         [scale, offset].every((n) => n === undefined || Number.isFinite(n)), `3D setup of ${name}`);
 }
 
-function checkHardware(entity) {
-    checkVisualization(entity);
-    check(isAddress(entity), `address of ${entity.name}`);
-    const followers = entity.followers ?? [];
-    const substates = entity.substates ?? [];
-    check(Array.isArray(followers) && Array.isArray(substates), "lists");
-    check(followers.every((f) => isText(f?.id) && isText(f.name) &&
-        ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
-    for (const f of followers) check(isAddress(f), `address of ${f.name}`);
-    check(substates.every((s) => isText(s?.id) && isText(s.name)), "substate");
-    for (const substate of substates) checkSource(substate, SUBSTATE_TEMPLATES);
-    for (const [key, value] of Object.entries(entity.config ?? {})) {
+// Only files up to format 5 have motors inside their subsystem.
+function checkOldMotors({ followers, substates }) {
+    check([followers, substates].every((list) => Array.isArray(list ?? [])), "lists");
+    check((followers ?? []).every((f) => isText(f?.id) && isText(f.name)), "follower");
+}
+
+// A motor or sensor.
+function checkDevice(device) {
+    check(isAddress(device), `address of ${device.name}`);
+    for (const [key, value] of Object.entries(device.config ?? {})) {
         const allowed = Object.hasOwn(fields, key) && fields[key];
         check(allowed && (Array.isArray(allowed) ? allowed.includes(value) : inRange(value, allowed)),
-            `config ${key} of ${entity.name}`);
+            `config ${key} of ${device.name}`);
     }
 }
 
-function checkState({ name, assignments = {} }) {
+// "" is a motor that is still to be chosen.
+function checkSubsystem(subsystem) {
+    checkVisualization(subsystem);
+    const { name, motorId = "", followers = [], substates = [] } = subsystem;
+    check(typeof motorId === "string", `motor of ${name}`);
+    check(Array.isArray(followers) && Array.isArray(substates), "lists");
+    check(followers.every((f) => isText(f?.id) && typeof f.motorId === "string" && ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
+    check(substates.every((s) => isText(s?.id) && isText(s.name)), "substate");
+    for (const substate of substates) checkSource(substate, SUBSTATE_TEMPLATES);
+}
+
+function checkState({ name, assignments = {}, notAwaited = [] }) {
     check(assignments && typeof assignments === "object" && Object.values(assignments).every(isText), `assignments of ${name}`);
+    check(Array.isArray(notAwaited) && notAwaited.every(isText), `what ${name} waits for`);
 }
 
-// An empty defaultOptionId is like an absent one.
-function checkDecision({ name, options = [], defaultOptionId }) {
-    check(Array.isArray(options), "lists");
-    check(options.every((option) => isText(option?.id) && isText(option.name)), "option");
-    check(defaultOptionId === undefined || typeof defaultOptionId === "string", `starting option of ${name}`);
-}
-
-function checkRequest({ name, remember }) {
-    check(remember === undefined || typeof remember === "boolean", `remember of ${name}`);
+// Only files of format 2 have options.
+function checkOptions({ name, options = [] }) {
+    check(Array.isArray(options ?? []), "lists");
+    check((options ?? []).every((option) => isText(option?.id) && isText(option.name)), `option of ${name}`);
 }
 
 export function readJson(json) {
@@ -138,37 +146,49 @@ function checkVersion({ format, version }) {
     if (format === undefined && version === undefined) return;
     if (format !== FORMAT) throw new Error("It is not a Monophonic project.");
     if (Number.isFinite(version) && version > VERSION) throw new Error(`It was made by a newer version of this editor (format ${version}).`);
-    check(version === VERSION, `unknown format version ${JSON.stringify(version)}`);
+    check(Number.isInteger(version) && version >= OLDEST_VERSION, `unknown format version ${JSON.stringify(version)}`);
 }
 
 export function parseProject(json) {
-    const graph = readJson(json);
+    let graph = readJson(json);
     checkDepth(graph);
     checkVersion(graph ?? {});
-    const { nodes, arrows, notBlocks } = graph ?? {};
-    check([nodes, arrows, notBlocks].every(Array.isArray), "missing lists");
-    const all = [...nodes, ...arrows, ...notBlocks];
+    const { nodes, arrows, version = 0 } = graph ?? {};
+    check([nodes, arrows, graph?.notBlocks].every(Array.isArray), "missing lists");
+    const all = [...nodes, ...arrows, ...graph.notBlocks];
     check(all.every((object) => isText(object?.id)), "object ID");
     // Earlier drafts kept names on the nodes and had no item list.
     graph.items ??= nodes.map(({ itemId, type, name, symbol, description }) =>
         ({ id: itemId, kind: type, name, symbol, description }));
 
-    check(Array.isArray(graph.items) && graph.items.every((e) => isText(e?.id) && isText(e.name) && KINDS.includes(e.kind)), "item");
+    const hasDecisions = version < 5;
+    const kinds = hasDecisions ? [...KINDS, ...OLD_KINDS] : KINDS;
+    check(Array.isArray(graph.items) && graph.items.every((e) => isText(e?.id) && isText(e.name) && kinds.includes(e.kind)), "item");
+    if (hasDecisions) graph.items.filter(({ kind }) => kind === "decision").forEach(checkOptions);
+    if (version < 4) graph = addMainMachine(graph);
+    if (hasDecisions) graph = convertDecisions(graph);
+    if (version < 6) {
+        graph.items.filter(({ kind }) => kind === "subsystem").forEach(checkOldMotors);
+        graph = separateMotors(graph);
+    }
+    const { notBlocks } = graph;
     const items = graph.items.map(upgrade);
     for (const e of items) {
-        if (e.kind === "subsystem" || e.kind === "sensor") checkHardware(e);
+        if (e.kind === "motor" || e.kind === "sensor") checkDevice(e);
+        if (e.kind === "subsystem") checkSubsystem(e);
         if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
         if (e.kind === "state") checkState(e);
-        if (e.kind === "decision") checkDecision(e);
-        if (e.kind === "request") checkRequest(e);
     }
 
-    const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? []), ...(e.options ?? [])]);
+    const nested = items.flatMap((e) => [...(e.followers ?? []), ...(e.substates ?? [])]);
     check(unique([...items, ...nested].map((e) => e.id)), "duplicate item ID");
     check(unique(all.map((object) => object.id)), "duplicate object ID");
-    check(unique(items.map((e) => `${e.kind}:${e.name}`)), "duplicate name");
+    check(unique(items.map((e) => `${e.kind}:${e.kind === "state" || e.kind === "trigger" ? e.machineId : ""}:${e.name}`)), "duplicate name");
 
     const byItemId = new Map(items.map((e) => [e.id, e]));
+    const isMachine = (id) => byItemId.get(id)?.kind === "machine";
+    check(items.some((e) => e.kind === "machine"), "no state machine");
+    for (const e of items) if (e.kind === "state" || e.kind === "trigger") check(isMachine(e.machineId), `state machine of ${e.name}`);
     // Only a trigger can be on the board several times.
     check(unique(nodes.map((n) => n.itemId).filter((id) => byItemId.get(id)?.kind !== "trigger")), "two nodes for one item");
     for (const node of nodes) {
@@ -176,15 +196,17 @@ export function parseProject(json) {
         check(["state", "trigger"].includes(node.type) && isPoint(node.position), "node");
         check([null, "left", "right"].includes(node.notSide) && (node.type === "trigger" || node.notSide === null), "NOT");
     }
-    check(notBlocks.every((block) => isPoint(block.position)), "NOT block");
+    check(notBlocks.every((block) => isPoint(block.position) && isMachine(block.machineId)), "NOT block");
 
     const types = new Map(nodes.map((n) => [n.id, n.type]));
+    const machines = new Map(nodes.map((n) => [n.id, byItemId.get(n.itemId).machineId]));
     for (const { startNodeId: from, endNodeId: to, waypoints } of arrows) {
         check(types.has(from) && types.has(to) && from !== to, "arrow end");
+        check(machines.get(from) === machines.get(to), "arrow between two state machines");
         check(types.get(from) === "trigger" || types.get(to) === "trigger", "state to state");
         check(Array.isArray(waypoints) && waypoints.every(isPoint), "waypoint");
     }
     check(unique(arrows.map((a) => `${a.startNodeId}>${a.endNodeId}`)), "duplicate arrow");
 
-    return { ...graph, items };
+    return withDefaultStates({ ...graph, items });
 }

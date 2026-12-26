@@ -1,8 +1,20 @@
-import { showRefusal } from "./banner.js";
+import * as store from "../core/store.js";
+import { clearError, showRefusal } from "./banner.js";
 import { afterPress } from "./press.js";
 import { STORE_TYPING } from "./redraw.js";
 
 let removeRow = () => {}; // of the last rename
+
+// The field and the button that opens it can take each other's place. So the second press of a double-click is dropped.
+function dropSecondPress() {
+    for (const type of ["mousedown", "click"]) {
+        document.addEventListener(type, (event) => {
+            if (event.detail < 2) return;
+            event.preventDefault();
+            event.stopPropagation();
+        }, { capture: true, once: true });
+    }
+}
 
 export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => {}) {
     if (!labelEl || labelEl.dataset.renaming) return;
@@ -41,8 +53,10 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
     row.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (event.target.closest(".inline-rename-ok")) finish(true);
-        if (event.target.closest(".inline-rename-cancel")) finish(false);
+        const button = event.target.closest("button");
+        if (!button) return;
+        finish(button.matches(".inline-rename-ok"));
+        dropSecondPress();
     });
     input.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== "Escape") return;
@@ -66,4 +80,13 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
     labelEl.after(row);
     input.focus();
     input.select();
+    dropSecondPress();
+}
+
+// Gives a state, trigger, subsystem or sensor the name that was typed.
+export function renameEntity(entity, value) {
+    if (!store.get(entity?.id)) return;
+    const reason = store.rename(entity.id, value);
+    if (reason) return showRefusal(reason);
+    clearError();
 }

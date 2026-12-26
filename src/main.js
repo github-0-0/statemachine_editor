@@ -1,31 +1,43 @@
-import { TRIGGER_TEMPLATES, defaultParams } from "./core/registry.js";
 import { renderAssignments } from "./views/assignments-view.js";
-import { renderDetails } from "./views/inspector.js";
+import { renderInspector } from "./views/inspector.js";
+import { renderHardware, setupHardwareAdders } from "./views/hardware-view.js";
+import { renderSubsystem, setupSubsystemAdder } from "./views/subsystems-view.js";
 import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/preview-view.js";
 import { onGraphChange } from "./core/changes.js";
 import { createHistory } from "./core/history.js";
 import * as store from "./core/store.js";
-import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
-import { serializeGraph, restoreGraph } from "./core/project.js";
-import { copySelectedTriggers, selection } from "./graph/selection.js";
-import { cancelConnecting } from "./graph/connect.js";
-import { renderProblems, setupProblems } from "./views/problems-view.js";
+import { renderLists, setupStateAdder } from "./views/entity-lists.js";
+import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.js";
+import { renderMachineBars } from "./views/machine-bar.js";
+import "./graph/draw-board.js";
+import "./graph/marquee.js";
+import { selection } from "./graph/selection.js";
+import { openAddMenu } from "./graph/add-menu.js";
+import { setupBoardMenu } from "./graph/board-menu.js";
+import { isNode } from "./graph/board.js";
+import { chooseNextBelow } from "./graph/connect.js";
+import { copySelectedTriggers, removeFromBoard } from "./graph/edit-board.js";
+import { cancelConnecting, waitingNode } from "./graph/waiting.js";
+import { findIssues } from "./views/issues.js";
+import { goToSettings, openInspector } from "./views/go-to.js";
+import { renderProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
-import { NotBlock } from "./graph/not-block.js";
-import { fitToScreen } from "./graph/viewport.js";
-import { clearError, closeError, hideBanner, showBanner } from "./ui/banner.js";
-import { addOnEnter, emptyField, ignoreHeldKeys } from "./ui/controls.js";
+import { organizeBoard } from "./graph/organize.js";
+import { clientToBoard, fitToScreen, frameIfWaiting, viewport } from "./graph/viewport.js";
+import { closeError, hideBanner } from "./ui/banner.js";
 import { isModalOpen } from "./ui/modal.js";
 import { afterPress } from "./ui/press.js";
-import { setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
+import { openLinkedTab, setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
 
 setupAppearanceToggles();
 // Nodes have no size while the board is hidden, so projects loaded or undone from
 // another tab are measured when it is shown.
 setupViewTabs((view) => {
-    if (view === "fsm") Node.refreshLabels();
-    else cancelConnecting();
+    if (view === "fsm") {
+        Node.refreshLabels();
+        frameIfWaiting();
+    } else cancelConnecting();
     if (view === "assign") renderAssignments();
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
     refreshPreview();
@@ -45,48 +57,9 @@ function toggleSides() {
 }
 document.getElementById("closeBannerBtn").addEventListener("click", hideBanner);
 
-function addNode(type, inputId, detailInputs = {}, fields = {}) {
-    const input = document.getElementById(inputId);
-    const name = input.value.trim().toUpperCase();
-    if (!name) return showBanner("Enter a name first.");
-    if (store.isNameTaken(type, name)) return showBanner(`"${name}" already exists.`);
-    const details = { ...fields };
-    for (const [key, id] of Object.entries(detailInputs)) {
-        const field = document.getElementById(id);
-        details[key] = field.value.trim();
-        emptyField(field);
-    }
-    new Node(store.add(type, { ...details, name }));
-    emptyField(input);
-    clearError();
-}
-document.getElementById("addStateBtn").addEventListener("click", () => addNode("state", "stateName"));
-document.getElementById("addCustomTriggerBtn").addEventListener("click", () => addNode("trigger", "customTriggerName", { symbol: "customTriggerSymbol", description: "customTriggerDesc" }, { source: "custom" }));
-const templateSelect = document.getElementById("triggerTemplateSelect");
-templateSelect.append(...Object.entries(TRIGGER_TEMPLATES).map(([key, t]) => new Option(t.label, key)));
-document.getElementById("spawnTriggerTemplateBtn").addEventListener("click", () => {
-    const input = document.getElementById("triggerTemplateName");
-    const template = TRIGGER_TEMPLATES[templateSelect.value];
-    const name = input.value.trim().toUpperCase() || store.nameOrNext(template.label.toUpperCase(), store.list("trigger").map((t) => t.name));
-    if (store.isNameTaken("trigger", name)) return showBanner(`"${name}" already exists.`);
-    new Node(store.add("trigger", {
-        name, source: "template", templateId: templateSelect.value, params: defaultParams(template),
-    }));
-    emptyField(input);
-    clearError();
-});
-const enterAdds = (...ids) => addOnEnter(...ids.map((id) => document.getElementById(id)));
-enterAdds("addStateBtn", "stateName");
-enterAdds("spawnTriggerTemplateBtn", "triggerTemplateName");
-enterAdds("addCustomTriggerBtn", "customTriggerName", "customTriggerSymbol", "customTriggerDesc");
-document.getElementById("spawnNotBtn").addEventListener("click", () => {
-    NotBlock.spawn();
-    clearError();
-});
-ignoreHeldKeys(document.getElementById("spawnNotBtn"));
-
 const undoBtn = document.getElementById("undoBtn");
 const redoBtn = document.getElementById("redoBtn");
+restoreGraph(EMPTY_PROJECT);
 const history = createHistory({
     serialize: serializeGraph,
     restore: (json) => restoreGraph(json, { exact: true }),
@@ -96,20 +69,34 @@ const history = createHistory({
         refreshDirty();
     },
 });
+const drawMachineBars = () => renderMachineBars((machineId) => goToSettings(machineId, rightSide));
+function renderDetails() {
+    renderInspector();
+    renderHardware();
+    renderSubsystem();
+    renderPreviewTab();
+    refreshPreview();
+}
 function redrawViews() {
+    Node.refreshChangedLabels();
+    findIssues();
+    drawMachineBars();
     renderLists();
     renderDetails();
     renderAssignments();
     renderProblems({ leftSide, rightSide });
-    Node.nameHandles();
+    Node.nameNodes();
 }
-onGraphChange((options) => {
-    history.commit(options);
+onGraphChange(() => {
+    history.commit();
     afterPress(redrawViews);
 });
 renderDetails();
+drawMachineBars();
 setupHardwareAdders();
-setupProblems();
+setupSubsystemAdder();
+setupStateAdder();
+setupBoardMenu(() => openInspector(rightSide));
 const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box
 // During a drag, undo would drop the drag and also revert the edit before it.
 const unlessDragging = (step) => () => {
@@ -122,8 +109,21 @@ undoBtn.addEventListener("click", undo);
 redoBtn.addEventListener("click", redo);
 setupSavesView(history);
 setupRobotModel();
+openLinkedTab();
+window.addEventListener("hashchange", openLinkedTab);
 
-const viewKeys = { h: toggleSides, f: fitToScreen };
+// Adds what comes after the waiting or selected node, or a state if there is none.
+function addNext() {
+    const [only] = selection;
+    const from = waitingNode() ?? (selection.size === 1 && isNode(only) ? only : null);
+    if (from) return chooseNextBelow(from);
+    const { left, top, width, height } = viewport.getBoundingClientRect();
+    const middle = [left + width / 2, top + height / 2];
+    openAddMenu({ point: clientToBoard(...middle), corner: middle });
+}
+
+const boardKeys = { h: toggleSides, f: fitToScreen, o: organizeBoard, n: addNext };
+document.getElementById("organizeBtn").addEventListener("click", organizeBoard);
 
 document.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
@@ -140,17 +140,17 @@ document.addEventListener("keydown", (event) => {
     const isSaved = event.target.isTyping === false && !event.target.closest(".inline-rename-row");
     if (event.target.matches("input, select, textarea") && !(isSaved && command && ["z", "y"].includes(key))) return;
     const isCopy = command && key === "d" && !event.shiftKey;
-    const changeView = !command && !event.shiftKey && !event.altKey && viewKeys[key];
+    const runBoardKey = !command && !event.shiftKey && !event.altKey && boardKeys[key];
     // The board's own shortcuts must not change it while it is hidden.
-    if ((isCopy || changeView || ["f2", "delete", "backspace"].includes(key)) && !document.getElementById("fsmView").classList.contains("active")) return;
+    if ((isCopy || runBoardKey || ["f2", "delete", "backspace"].includes(key)) && !document.getElementById("fsmView").classList.contains("active")) return;
     if (key === "f2" && selection.size === 1) {
         [...selection][0].rename?.();
     } else if (key === "delete" || key === "backspace") {
-        for (const object of [...selection]) object.remove();
+        removeFromBoard([...selection]);
     } else if (isCopy) {
         if (!event.repeat) copyTriggers();
-    } else if (changeView) {
-        if (!event.repeat && !isDragging()) changeView();
+    } else if (runBoardKey) {
+        if (!event.repeat && !isDragging()) runBoardKey();
     } else if (command && (key === "y" || (key === "z" && event.shiftKey))) {
         redo();
     } else if (command && key === "z") {

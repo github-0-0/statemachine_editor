@@ -16,22 +16,26 @@ sys.stdout.reconfigure(errors="backslashreplace")
 
 
 def records(path):
-    with open(path, encoding="utf-8") as lines:
+    with open(path, encoding="utf-8", errors="replace") as lines:
         for line in lines:
             try:
-                yield json.loads(line)
+                record = json.loads(line)
             except json.JSONDecodeError:
-                pass  # the last line of a running chat can be cut off
+                continue  # the last line of a running chat can be cut off
+            if isinstance(record, dict) and isinstance(record.get("message"), dict):
+                yield record
 
 
 def calls(path):
     """The usage of each call to the model, with its start time and the time of the previous line."""
     found, previous = {}, None
     for record in records(path):
-        message = record.get("message") or {}
+        message = record["message"]
         if record.get("type") != "assistant" or not message.get("usage"):
             continue
-        now = datetime.datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00")).timestamp()
+        now = previous  # without a time, the tokens still count, but no wait is measured
+        if record.get("timestamp"):
+            now = datetime.datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00")).timestamp()
         # One message is saved as several lines. The last one has the final counts.
         first, before = found.get(message["id"], (now, previous, None))[:2]
         found[message["id"]] = (first, before, message["usage"])

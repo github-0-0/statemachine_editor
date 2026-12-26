@@ -2,17 +2,17 @@
 
 Merged from the original refactor plan, its amendments and the implementation review.
 
-`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/building_test.py` for building on the board, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
 
 ## Decisions
 
 - Zero build: native ES modules, no bundler and no TypeScript.
-- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library's `SmBuilder`. `.mono.json` project import/export stays.
+- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library. `.mono.json` project import/export stays.
 - Trigger-to-trigger chaining stays. A chain means that all of its triggers must be true.
 - **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
 - The right sidebar is an inspector for the selected state, trigger or edge.
 - TalonFX configuration covers only the subset listed under Phase 2.
-- Per-follower overrides are deferred. Remote sensor selection is out of scope unless the schema grows.
+- Settings of its own for a follower are deferred. Remote sensor selection is out of scope unless the schema grows.
 
 ## Architecture
 
@@ -24,7 +24,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 | `src/preview/` | Joint poses, robot models, 3D scene |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems, sensors, decisions and requests, and edits the selected one. The store holds states, triggers, subsystems, sensors, decisions and requests by stable ID. Board nodes and references use IDs, never names.
+The app has seven tabs: FSM Editor, Substates, Hardware, Subsystems, Saves & Export, 3D Preview and Problems. The Hardware tab has a card for each motor and sensor. The Subsystems tab lists the subsystems, and edits the selected one. State machines have their settings in the inspector of the FSM Editor. The store holds states, triggers, subsystems, sensors and state machines by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -55,8 +55,8 @@ Done when invalid projects cannot partly replace the workspace, invalid edits fa
 ## Phase 2: hardware and TalonFX
 
 Implemented:
-- [x] Subsystems with unit basis, leader CAN ID and bus, followers (aligned or opposed)
-- [x] Sensors: DIO, CANcoder, Pigeon 2, vision camera
+- [x] Motors with CAN ID and bus, subsystems with unit basis, a leader and followers (aligned or opposed)
+- [x] Sensors: DIO, CANrange, CANcoder, Pigeon 2, vision camera
 - [x] Duplicate CAN ID (per bus and device type) and DIO port warnings
 - [x] TalonFX editor with per-field and per-group reset, copy and paste
 
@@ -69,7 +69,7 @@ Supported Phoenix 6 subset (target Java 26.3.1):
 | MotionMagic | `MotionMagicCruiseVelocity`, `MotionMagicAcceleration`, `MotionMagicJerk`, `MotionMagicExpo_kV`, `MotionMagicExpo_kA` |
 | Slot0 | `kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG`, `GravityType`, `StaticFeedforwardSign`, `GravityArmPositionOffset`, `GainSchedBehavior` |
 
-Followers inherit the leader's configuration. `configOverrides` is stored but has no editor.
+Followers inherit the leader's configuration.
 
 Verified:
 - [x] Test conflicts across leaders, followers and CAN sensors, and DIO ports
@@ -100,6 +100,14 @@ Done when every template has a parameter schema, invalid values cannot enter a p
 
 ## Phase 4: 3D preview
 
+**On hold.** The unfinished version stays in the editor, but it is not developed or tried out further for now. With real robots, it falls short:
+
+- **Slanted linear mechanisms:** they often do not point along an axis of the export, and the CAD cannot always avoid that. The editor only offers the three axes if the export has no joint there.
+- **Stages of an elevator:** they move in proportion to each other, so none of them can simply be linked to a subsystem. **Slide out further** only covers stages that all move by the same distance.
+- **Linkages,** such as a 4-bar intake: one motor moves several parts that depend on each other. Chains of single joints cannot show that.
+
+All three need the mates of the CAD: their directions, and how they depend on each other. FRCShaper does not export those today. So first find a way to keep them, for example in the export or read from Onshape, and only then go on here.
+
 The preview appears where you work, using one shared Three.js view that moves between places:
 
 - [x] **States:** selecting a state shows a preview in the inspector, with every subsystem posed at its assigned substate. Unassigned subsystems stay at rest and are marked "Unchanged".
@@ -110,7 +118,9 @@ Model and data:
 
 - [x] Placeholder model from basic shapes, so the preview works without CAD
 - [x] Optional `visualization` on each subsystem: `motion` (`linear` or `rotational`), `axis`, `scale`, `offset`
-- [x] Load a binary glTF (`.glb`) plus `robot-model.json` for joint pivot, axis, motion type and limits. Adds `jointName` to `visualization`. Tested with a generated model only, not yet with a real CAD export.
+- [x] Load a binary glTF (`.glb`) plus `robot-model.json` for joint pivot, axis, motion type and limits. Adds `jointName` to `visualization`.
+- [x] Load the `.zip` that FRCShaper exports, or any AdvantageScope robot folder. Tested with two real robots, one with a sliding joint.
+- [x] Let the user correct which part sits on which, and move the stages of a telescope or elevator together.
 
 Rules:
 
@@ -121,12 +131,11 @@ Rules:
 
 Done when selecting any state shows its pose, editing a position setpoint moves the joint, and the editor still works without WebGL.
 
-## Decisions and requests
+## Decisions in the graph
 
-One graph for auto and teleop: the graph waits for a decision or a request, and robot code sets them. The rules are in `ARCHITECTURE.md`.
+One graph for auto and teleop: some paths wait for a decision, which is on or off. The rules are in `ARCHITECTURE.md`.
 
-- [x] Data: `decision` and `request` entities, the trigger templates "Decision is" and "Requested", file checks and deleted-link warnings
-- [x] Interface: lists and editors for both, and dropdowns in the trigger inspector
+- [x] A decision is a trigger preset, as in the robot library, where `SmDecision` is an `SmTrigger`. Older files, which had decisions as a list of their own, are converted.
 
 ## Quality of life
 
@@ -139,60 +148,180 @@ The aim is ergonomics: fewer clicks, less travel, and nothing changed by acciden
 - [x] **5. Assigning substates:** one table of states against subsystems, with copying from another state. Before: 55 clicks for 5 states and 5 subsystems. After: 51 clicks, or 25 if the states are similar.
 - [x] **6. Finding problems:** warnings on the FSM tab, a click goes to the problem, and errors stay until closed.
 
-If time runs short, drop step 6 first, then step 5. Not included: Java export (Phase 6), simulation, automatic layout, touch support.
+If time runs short, drop step 6 first, then step 5. Not included: Java export (Phase 6), simulation, touch support. Automatic layout came later: the **Organize** button.
 
 Asked for during this work:
 - [x] **State and trigger names:** a state and a trigger can have the same name.
 - [x] **Trigger copies:** presets number themselves, and one trigger can be on the board several times, so that parallel paths (L1, L2, L3, each through SCORE to its own state) share one trigger.
 
+## More intuitive
+
+Goal: someone who has never seen the editor can build a working state machine without reading the guide, and nobody who knows it gets slower.
+
+### What is wrong today
+
+Found by using the editor like a newcomer, on an empty project and on the mock robot (11 states), in a window of 1366 x 768.
+
+| # | What happens | Why it matters |
+|---|---|---|
+| 1 | A trigger without a sensor, a misspelt button, an arrow that leads nowhere and a missing default state: the editor reports none of them | A project can look done and not work |
+| 2 | An arrow dropped on the empty board disappears. A state dropped on a state gives an error. A double-click on the empty board does nothing | These are the first things people try |
+| 3 | The settings of a new trigger do not open, so each one takes another click to find | Easy to forget, and see 1 |
+| 4 | With 11 states, the form that adds a trigger is 1012 px down and the link to the guide 1724 px | Both are out of sight when they are needed |
+| 5 | Nothing on the board or in the list shows which state is the default one | You cannot see where the robot starts |
+| 6 | Words from the code: `==>`, FSM, TalonFxSubsystem, DIO_DIGITAL_INPUT, "non-subsystem", "Edge" | They have to be explained |
+| 7 | The tabs are not in the order of the work: the tutorial starts with the third one. Empty tabs say what to add elsewhere, without a way there | It is unclear what comes next |
+| 8 | The Substates table cannot add a substate or show its value, and 6 subsystems do not fit into the window | Many trips to the Hardware tab |
+| 9 | The Hardware tab lists problems of state machines too | It should hold only hardware |
+| 10 | After Organize, the mock robot is shown at 32%, with letters 4.5 px high | It cannot be read |
+
+### Ways to do it
+
+1. **Polish:** better words, hints and links. Little work, but it leaves 1 to 4, which cost the most.
+2. **Build on the board, and say what is missing** (recommended): the board is where things are made, the left panel becomes a short list, and the editor names what is unfinished. It keeps the look, the tabs and the shortcuts.
+3. **A guided mode** that asks one question after another. Good for the first ten minutes, then in the way, and a second interface to maintain.
+
+### Steps
+
+Each step works by itself, and is tried by hand before the next one starts.
+
+- [x] **1. Build on the board.** (The dots are gone since the redesign below.) Clicks for the tutorial's path with all triggers opened: 24 before, 14 after. Also the N key, which adds what comes next without the mouse.
+  - Drop an arrow on the empty board, or click there while one waits: a menu opens at that place. After a state it offers the trigger presets and the triggers that exist. After a trigger it offers a new state, the states that are not on the board, and another trigger.
+  - The menu then asks for the name. Enter adds the node there, connected, and the arrow then waits at it. So a whole path needs no trip to the side panel.
+  - Drop a state on a state: the same menu, and the trigger goes between the two.
+  - Double-click the empty board: a new state, ready to be named.
+  - Something new is selected, so its settings are open. Typing several names in a row still works.
+  - Adding a node, its arrow and its name is one undo step. Escape closes the menu and adds nothing.
+- [x] **2. Say what is missing.**
+  - A second, orange list next to the red problems: "2 to finish". A click goes to the field, as for problems.
+  - It names: a trigger without its sensor, subsystem or state machine; a trigger that nothing leads to, or that leads nowhere; a state that cannot be reached from the default state, or has no way out; a NOT block that is on no trigger.
+  - An orange mark on the node and its row. Red stays for what contradicts itself.
+  - The controller button is chosen from a list. A name in an old file that is not on it stays, and is named in the list.
+  - The default state has a START mark on the board and in the list. Every state machine has it from the start: it is called DEFAULT, is always on the board, and cannot be renamed or deleted.
+  - One button in the header for both lists, on every tab. The bar on the Hardware tab goes away.
+  - A trigger that is on no board is only kept for later, so it is not named. Neither is the only node on a board.
+  - The mock robot (apart from its known problem) and the finished tutorial must have nothing to finish. Phase 6 needs the same checks before it writes code.
+- [x] **3. A short left panel.** (The rows were later changed back, see the redesign below.)
+  - **+ State** and **+ Trigger** stay at the top while the list scrolls. A trigger is chosen from the same menu as in step 1, which also has custom code and NOT.
+  - One slim row for each state and trigger. Its buttons appear on the row that is pointed at, focused or selected: **Place** (put on the board) or **Copy** (add a copy of a trigger), ✎ and ×. What is not on the board has a faded row.
+  - The guide, dark mode and flat style move to the header.
+  - Opening and organizing never zoom below 60%, and then start at the default state. **Fit** still shows everything.
+- [ ] **4. Plain words.**
+  - Tabs in the order of the work: Hardware, State Machine, Substates, 3D Preview, Projects. The editor still opens on State Machine.
+  - Edge becomes Arrow. DIO_DIGITAL_INPUT becomes "Digital input (beam break, switch)", and so on. The dropdown with one kind of subsystem goes away. What the user must type into code stays as it is there.
+  - A short explanation on settings that need one: debounce, tolerance, gain slot, FOC, feedforward, "must be finished", "unchanged".
+  - Each empty tab says what it is for, and has a button that goes to the missing part.
+- [ ] **5. Fewer trips between tabs.**
+  - The Substates table shows values, such as "HOME (0 deg)", and each dropdown ends with "New substate…".
+  - The name of a state goes to it on the board, and the name of a subsystem to its settings.
+  - Narrower columns, so that 6 subsystems fit into 1366 px.
+- [ ] **6. Start from an example.** The empty board offers the finished robot of the tutorial, to look at and take apart.
+
+### Rules
+
+- The file format, the shortcuts and the look stay. No new dependencies.
+- One edit is one undo step. Everything works with the keyboard and has a name for screen readers.
+- The tutorial and its pictures change with each step. Clicks for the tutorial's robot are counted before step 1 and after each step, and must never go up.
+
+Not included: saving by itself (Phase 6 changes how saving works), touch support, simulation.
+
+## Redesign after trying it with users
+
+Asked for by users who tried steps 1 to 3. This takes back parts of them: the dots, the START label and the slim rows.
+
+- [x] **1. The board.** Connecting by clicking one node and then the other, without dots. A right-click opens a menu with Inspect, what comes next, Rename, NOT, a copy and Delete. The Delete key and a double-click delete. No START label, because there is always a state DEFAULT. The state and trigger rows look as they did at first, and the card that adds a state is back. No line follows the pointer, and only several selected nodes have a border. Problems have a tab of their own, with their number in its name.
+- [x] **2. A Hardware page.** One card for each motor, edited there: name, CAN ID, bus and settings. Sensors have cards there too. A subsystem chooses its leader and followers from dropdowns, on a tab of its own. Project format 6 has motors as items of their own, and older files are converted.
+- [ ] **3. Subsystems and 3D Preview on one page.** Waits, because the [3D preview is on hold](#phase-4-3d-preview).
+
+## Look back, then try a framework
+
+Done after step 3 of "More intuitive". Steps 4 to 6 wait until the trial below is decided.
+
+### Answers
+
+**Was working without a build step the right choice?** Yes at the start, not any more. The code can be bundled as it is, in 0.2 seconds, so nothing about it has to be undone.
+
+| | Now | Bundled |
+|---|---|---|
+| Files loaded at the start | 55 | 5 |
+| Time to start, on the same computer (Chromium, Firefox) | 0.49 s, 0.56 s | 0.14 s, 0.20 s |
+
+What it cost was not speed, but code of our own: 372 lines in `src/ui` for redrawing, presses, controls and renaming, with rules that 15 files follow. There are also no types, so a wrong name is only found by running the page.
+
+**Did the system get too complicated for the coder?** In one place. 9 of the 54 modules import each other in a circle: the project file, the menu, the board and the lists. The reason is that the board has no data of its own. The place of a node is read back from the style of its element on the page. So saving, undo and Organize all need a page, and a change to the board often touches many files (21 for the state DEFAULT, 20 for nested state machines). A framework alone does not solve this.
+
+The coders were not the largest cost. Of all tokens, 61% went into the long main chat, 27% into coders and 12% into reviewers. A new chat for each step saves more than any change to the code.
+
+**Is testing in a virtual browser the right choice?** Yes, but not for everything, and not all of it each time.
+- It found what nothing else would, such as a focus ring missing only in Firefox.
+- Firefox takes 58% of the time of a full run. Chromium alone would need about 3 minutes instead of 8.
+- 19 of 114 measured checks take 55% of their time.
+- Much of what is checked is logic, such as undo, copies and free places. It runs in a browser only because the board has no data of its own.
+- Which checks ever caught a real bug cannot be told from the logs: they also hold checks that had to fail first, and runs without a screen for 3D.
+
+### Steps
+
+- [x] **A. Give the board its own data.** Nodes, arrows, NOT blocks and their places live in plain data like states and triggers. The page only shows them. The circle of imports goes, and checks of logic move from the browser to Node. Needed with or without a framework.
+- [x] **B. A shorter test run.** While working: Node, and Chromium for what changed. Before a push: everything in Chromium. Firefox: once before a merge into `main`. 66 of 253 browser checks are gone: those that Node also covers, rare mouse gestures, and rare cases of the 3D camera. Six slow ones try fewer cases.
+- [ ] **C. A build step with types:** Vite and TypeScript, file by file, with no change to what the editor does.
+- [ ] **D. Trial: the Substates table in React.** First the same table with the same tests. Then step 5 of "More intuitive" is built on it, which shows how much work a change is. Nothing is done twice.
+- [ ] **E. Decide** with the numbers of D: port all panels and tabs, or stop there. The board comes last, if at all: React Flow could replace part of its 1866 lines, but NOT blocks, waypoints and two-way arrows are our own.
+
+React, because most people and coding agents know it, and because React Flow exists for the board. The project format, undo as whole snapshots, the shortcuts and the look stay.
+
 ## Phase 5: versioning
 
-- [x] Every project has a format name and version (`monophonic-project`, version 2; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
+- [x] Every project has a format name and version (`monophonic-project`, version 5 since decisions are triggers; earlier drafts without one load unless they hold values outside today's limits, and the message names the value)
 - [x] Files from a newer version are refused with a clear message
 
 The editor was never released before this rewrite, so there are no old saves to convert.
 
 ## Phase 6: robot project and code export
 
-Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Written against commit `6147d55`; the library is still changing, so check it again before starting.
+Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `57b55ab`; the library is still changing, so check it again before starting. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
 
 The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
 
 - [ ] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
 - [ ] **Save writes both files**, with Ctrl+S or the save button:
   - the project, as `monophonic/<name>.mono.json` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
-  - one generated Java class that builds a `StateMachine` with `SmBuilder`, in a `generated` package. It is never edited by hand, and says so at the top.
+  - one generated Java class that builds a `StateMachine`, in a `generated` package. It is never edited by hand, and says so at the top.
 - [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java file stays.
 - [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the two files instead.
-- [ ] **Starting state:** the editor has none yet, and `setDefault` needs one.
+- [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
 - [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
 - [ ] **Test:** the generated code of an example project compiles against the library.
 
-How the project maps to the builder:
+How the project maps to the library:
 
 | Editor | Java |
 |---|---|
 | Subsystem | `TalonFxSubsystem`, with its motor, followers and changed TalonFX settings |
-| Substate from a template | `getControlModeState(mode, value)`. The 14 templates match the 14 `ControlMode` values |
+| Substate from a template | `getControlModeState(mode, value, name)`. The 14 templates match the 14 `ControlMode` values |
 | Custom substate or trigger | The symbol, which robot code must provide |
 | Subsystem and all its substates | `registerSubsystem(subsystem, Set.of(...))` |
-| State | `Substates.of(...).getSuperstate()`, then `registerSuperstate` |
+| State | `machine.createSuperstate(Substates.of(...), name)` |
 | Path from state to state | `registerTransition(from, trigger, to)`, one for each path |
-| Triggers in a row, NOT | `a.and(b)`, `a.negate()` |
+| Decision | `SmDecision.named(name)` |
+| Triggers in a row, NOT | `a.and(b)`, `a.not()` |
+| Default state | `setDefault(state)`, then `start()` when the mode begins |
 
 To settle, because the editor and the library differ today:
 - **"Unchanged" subsystems:** the library needs a substate for every subsystem in every superstate. Either the library learns to leave one alone, or the export refuses.
 - **Gain slot, FOC and feedforward:** substates have them, `getControlModeState` does not take them.
 - **Linear subsystems:** setpoints in meters, but positions in the library are angles. A drum or sprocket size is needed.
-- **Equal substates:** two substates of a subsystem with the same mode and value are equal records, and `Set.of` refuses them.
+- **TalonFX settings:** the robot code sets current limits and peak voltages, which the editor does not have.
+- **Finished:** the library has no way to ask whether a state is finished. The robot code checks each motor with its own tolerance, which the editor does not have either.
 - **Order:** the first true trigger wins, in the order of registration. The editor does not show or set an order.
-- **Triggers with a memory** (timer, debounce, edges): the library reads a trigger only while its state is active, so an old value can be left over from the last visit. They need a reset when the state is entered.
+- **Triggers with a memory** (timer, debounce, edges): the library reads a trigger only while its state is active, so an old value can be left over from the last visit. A debounce then lets a single bad reading through at the first moment of a state. They need a reset when the state is entered.
 
 ## Phase 7: nested state machines
 
 The library's owner makes a state machine a kind of subsystem, and a superstate a kind of state. A state of the upper machine then chooses a superstate of the lower one, the way it chooses a substate of a motor.
 
-- **Auto:** an auto machine on top steps through the routine and tells the machine below which state to go to. Auto and teleop share the lower machine.
+- **One machine on top for each auto routine, and one for teleop.** Only the one for the current mode runs. All of them share the machine below, and tell it which state to go to. An auto machine steps through its routine, with triggers such as "arrived" and timers. The teleop machine changes state on the driver's buttons.
+- **Decisions belong to the lower machine.** The state chosen from above is its target. The decisions on the way to it turn on, and all others turn off. Nobody sets a decision by hand.
+- **When the mode changes,** for example from auto to teleop, the shared machine gets its default state as the new target. It finishes the state it is in, and goes there along its own paths.
 - **Sub-state machines:** an "armlevator" combines arm and elevator, with its own states and safe paths between them. The machine above sees one subsystem.
 - **Choosing a state of a lower machine sets a goal.** The lower machine never jumps: it goes there along its own paths, so an armlevator does not collide. The upper machine can wait for it with an "arrived" trigger.
 - **The path to a goal is the one with the fewest states.** If two are equally short, the state names decide for now: at the first state where the paths differ, the one that comes first in the alphabet wins.
@@ -200,19 +329,17 @@ The library's owner makes a state machine a kind of subsystem, and a superstate 
 - **If the goal changes on the way,** the lower machine first finishes the state it is in, then takes the path to the new goal.
 
 In the editor:
-- [ ] A project holds several state machines, each with its own board. Files with one machine still open (`VERSION` goes up, and old files are converted).
-- [ ] A state machine is listed with the subsystems, and its states are offered as its substates, also in the substates table.
-- [ ] Opening a machine from the one above and going back, with the path shown.
-- [ ] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
-- [ ] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
-- [ ] Checks: no machine contains itself, each subsystem belongs to one machine, and every state chosen from above can be reached along the lower machine's paths.
-- [ ] The 3D preview shows a chosen state through all levels.
+- [x] A project holds several state machines, each with its own board. Files with one machine still open (`VERSION` goes up, and old files are converted).
+- [x] A state machine is listed with the subsystems, and its states are offered as its substates, also in the substates table.
+- [x] Opening a machine from the one above and going back, with the path shown.
+- [x] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
+- [x] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
+- [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). A state chosen from above that the lower machine has no path to is no problem: the library then does nothing.
+- [x] The 3D preview shows a chosen state through all levels.
+- [x] A default state for each machine, always called DEFAULT.
 - [ ] Export writes the lower machines first.
 
-To settle with the library:
-- **Building order:** a superstate has to know its machine, but the builder creates the machine last.
-- **Running:** `Subsystem` has only `getKey()` and `log()`, so nothing runs a lower machine yet. A `StateMachine` also enters its default state as soon as it is built.
-- **Decisions and requests:** they were made so that one graph serves auto and teleop. Once an auto machine sets the state below, are they still needed for the driver, or do they go? They stay until this is decided.
+Settled in the library: a superstate knows its machine (`createSuperstate`), a machine runs the ones below it (`periodic`), and nothing moves before `start()`.
 
 ## Work order
 
@@ -223,7 +350,7 @@ To settle with the library:
 5. Interface polish
 6. Phase 5
 7. Phase 4
-8. Decisions and requests
+8. Decisions in the graph
 9. Quality of life
 10. Phase 6 (robot project and code export)
 11. Phase 7 (nested state machines)

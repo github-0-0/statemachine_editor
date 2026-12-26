@@ -32,7 +32,7 @@ If the task is ambiguous, or contradicts the code, stop and report the question.
 - Entities are frozen. Change them with `store.update(id, fields)`.
 - A new kind of edit must call `changed()`, or it cannot be undone.
 - Match the style of the surrounding code.
-- For behavior changes, write a failing test first. Core logic goes in `tests/core.test.js`, UI behavior in the browser suite that fits: `editing_test.py` (fields, clicks, shortcuts), `saves_test.py` (saves, other tabs), `board_test.py` (gestures on the board), `building_test.py` (building a path on the board), `machines_test.py` (several state machines), `files_test.py` (odd project files), `access_test.py` (contrast, keyboard use, names), `model_test.py` (3D preview) or `browser_test.py` (main features, undo).
+- For behavior changes, write a failing test first. Prefer Node, which is fast and does not depend on the page: core logic goes in `tests/core.test.js` and `tests/boards.test.js`. Add a browser check only for what a user does often, in the suite that fits: `editing_test.py` (fields, clicks, shortcuts), `saves_test.py` (saves, other tabs), `board_test.py` (gestures on the board), `building_test.py` (building a path on the board), `machines_test.py` (several state machines), `files_test.py` (odd project files), `access_test.py` (contrast, keyboard use, names), `model_test.py` (3D preview) or `browser_test.py` (main features, undo).
 - Update `docs/ARCHITECTURE.md` when the layout, data flow or project format changes.
 
 ## Tests

@@ -35,11 +35,6 @@ def open_tab(other=None):
     page.bring_to_front()
 
 
-def reload_page():
-    page.reload(timeout=60000)
-    page.wait_for_selector("#inspectorContent p")
-
-
 def check_leaving(is_asked, message):
     """Reloads the page, and checks whether the browser asks first. If it should, stays on the page."""
     asked = []
@@ -124,35 +119,38 @@ def save_shortcut():
     banner("Project saved. Duration (s) must be a number, 0 or more.")
     assert duration() == 2.05 and seconds.input_value() == "2.05", "the refused number did not go back"
 
-    node("IDLE").dblclick()
+    rename_on_board(node("IDLE"))
     page.keyboard.type("ready")
     page.keyboard.press("Control+s")
-    assert set(items()) == {"WAIT", "READY"}, "the new name was not saved"
-    page.fill("#stateName", "next")
+    assert set(items()) == {"WAIT", "READY", "DEFAULT", "MAIN"}, "the new name was not saved"
+    page.click("#stateName")
+    page.keyboard.type("next")
     page.keyboard.press("Control+s")
-    assert page.input_value("#stateName") == "next" and page.evaluate("document.activeElement.id") == "stateName", "the name for a new state is gone"
-    page.click("#addStateBtn")
-    node("READY").dblclick()
+    assert page.input_value("#stateName:focus") == "next", "the name for a new state is gone"
+    page.keyboard.press("Enter")
+    rename_on_board(node("READY"))
     page.keyboard.type("next")
     page.keyboard.press("Control+s")
     banner("Project saved. \"NEXT\" already exists.")
 
-    tab("hardware")
-    page.click("#hwAddSubsystemBtn")
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
     assert badge(), "no mark on the other tabs"
     page.keyboard.press("Control+s")
     assert not badge() and projects()["robot"]["json"] == snapshot(), "it does not save from another tab"
     page.click("text=+ Add substate")
-    name = page.locator("#hwDetailPane .hw-name-input").last
+    name = page.locator("#subsystemPane .hw-name-input").last
     type_unfinished(name, "grab ")
     page.keyboard.press("Control+s")
     page.keyboard.type("it")
     page.keyboard.press("Control+s")
     assert name.input_value() == "grab it" and items()["SUBSYSTEM 1"]["substates"][-1]["name"] == "GRAB IT", "typing did not go on after the space"
-    port = page.locator("#hwDetailPane label:has-text('Leader CAN ID') input")
+    tab("hardware")
+    page.click("#addMotorBtn")
+    port = page.locator("#motorCards label:has-text('CAN ID') input")
     type_unfinished(port, "63")
     page.click("#saveProjectBtn")
-    banner("Project saved. Leader CAN ID must be a whole number from 0 to 62.")
+    banner("Project saved. CAN ID must be a whole number from 0 to 62.")
 
     type_unfinished(port, "99")
     port.blur()
@@ -182,14 +180,30 @@ def save_shortcut():
     assert len(pressed) == 16 and all(pressed), f"the browser's own save dialog opens: {pressed}"
 
 
+def tab_links():
+    """A reload stays on the open tab, and the address of a tab opens it."""
+    start()
+    opened = lambda: page.locator(".nav-tab.active").get_attribute("data-view-tab")
+    for view, link in (("assign", "#substates"), ("hardware", "#hardware"), ("subsystems", "#subsystems"), ("saves", "#saves"), ("preview3d", "#3d-preview"), ("problems", "#problems"), ("fsm", "#fsm-editor")):
+        tab(view)
+        reload_page()
+        assert opened() == view and page.url.endswith(link), f"after a reload of {view}, {opened()} is open at {page.url}"
+        assert page.locator(".view.active, [data-view-panel].active").count() == 1, "not exactly one tab is shown"
+    page.evaluate("location.hash = '#hardware'")
+    wait_until(lambda: opened() == "hardware", "a new address does not open its tab")
+    page.evaluate("location.hash = '#gone'")
+    reload_page()
+    assert opened() == "fsm", "an unknown address does not open the first tab"
+
+
 def new_project():
     start()
     save_as("Untitled Project")
     edit("one")
-    tab("hardware")
-    page.click("#hwAddSubsystemBtn")
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
     tab("fsm")
-    node("ONE").locator(".connect-handle").click()
+    node("ONE").click()
     tab("saves")
     before, kept = snapshot(), stored()
     page.click("#newProjectBtn")
@@ -201,7 +215,7 @@ def new_project():
     wait_until(lambda: not names(), "the project is not empty")
     assert page.input_value("#projectName") == "Untitled Project 2", page.input_value("#projectName")
     assert not badge() and page.is_disabled("#undoBtn") and stored() == kept, "a new project is not a fresh start"
-    assert page.locator("#board .node, #statesList > *, #hwSubsystemsList > *").count() == 0, "something is left on screen"
+    assert page.locator("#board .node, #statesList > *, #subsystemsList > *").count() == 2, "more than DEFAULT is on screen"
     assert page.locator(".save-project-card[aria-current]").count() == 0, "a project is still marked as open"
     page.click("#newProjectBtn")
     assert question() is None, "asked with nothing to lose"
@@ -470,7 +484,7 @@ def damaged_entries():
     tab("saves")
     assert page.locator(".save-project-card").count() == len(damaged) + 1, "cards are missing"
     assert page.locator(".save-project-card:has-text('Unreadable')").count() == len(damaged), "damaged entries are not marked"
-    assert "1 states · 1 triggers" in card("good").inner_text(), card("good").inner_text()
+    assert "2 states · 1 triggers" in card("good").inner_text(), card("good").inner_text()
     card("null").locator("text=Load").click()
     banner("could not be read")
     card("good").locator("text=Load").click()
@@ -694,7 +708,7 @@ def storage_full():
 
 def export_and_import():
     start(TWO_NODES)
-    node("WAIT").dblclick()
+    rename_on_board(node("WAIT"))
     edit("Größe 机器人")
     page.fill("#projectName", "robot")
     before = snapshot()
@@ -737,11 +751,11 @@ def old_config_values():
     assert "Unreadable" not in card("old").inner_text(), "the old save cannot be read"
     card("old").locator("text=Load").click()
     banner("Loaded")
-    assert item("ARM")["config"] == good and not badge(), f"loaded {item('ARM')['config']}"
+    assert motor("ARM")["config"] == good and not badge(), f"loaded {motor('ARM')['config']}"
     assert projects()["old"]["json"] == old, "loading changed the save"
     tab("hardware")
-    page.click("#hwDetailPane summary:text-is('Feedback')")
-    assert page.input_value("#hwDetailPane label:has-text('SensorToMechanismRatio') input") == "1", "the default is not shown"
+    page.click("#motorCards summary:text-is('Feedback')")
+    assert page.input_value("#motorCards label:has-text('SensorToMechanismRatio') input") == "1", "the default is not shown"
     tab("saves")
     page.click("#closeBannerBtn")
     page.click("#saveProjectBtn")
@@ -751,14 +765,44 @@ def old_config_values():
     tab("saves")
     card("old").locator("text=Load").click()
     banner("Loaded")
-    assert item("ARM")["config"] == good and not badge(), "the project is different after saving and reloading"
+    assert motor("ARM")["config"] == good and not badge(), "the project is different after saving and reloading"
     choose_file("old.mono.json", old)
     wait_until(lambda: page.input_value("#projectImportFile") == "", "the file was not read")
     banner("Loaded")
-    assert item("ARM")["config"] == good, "the imported file was not corrected"
+    assert motor("ARM")["config"] == good, "the imported file was not corrected"
+
+
+def readable_zoom():
+    """Opening and organizing keep names readable and start at DEFAULT. Only Fit shows everything."""
+    def zoom():
+        return int(page.inner_text("#zoomLabel").rstrip("%"))
+
+    def assert_starts_at_default(when):
+        assert zoom() == 60, f"{when} shows the board at {zoom()}%"
+        view, start_node = page.locator("#viewport").bounding_box(), node("DEFAULT").bounding_box()
+        x, y = start_node["x"] - view["x"], start_node["y"] - view["y"]
+        assert 0 <= x <= view["width"] - start_node["width"] - 15 and 0 <= y <= 100, f"{when} shows DEFAULT at {(x, y)}"
+
+    path = [("DEFAULT", "state", 1500, 1500), *((f"T{i}", "trigger", 180 * i, 200 * i) for i in range(16))]
+    start(project(*path))
+    assert_starts_at_default("opening a project")
+    page.click("#fitBtn")
+    assert zoom() < 60, f"Fit shows only a part, at {zoom()}%"
+
+    in_a_row = json.loads(project(*path, *((f"S{i}", "state", 180 * i, 200 * i + 100) for i in range(16))))
+    ids = [f"node-{i}" for i in [1, *(n for pair in zip(range(2, 18), range(18, 34)) for n in pair)]]
+    in_a_row["arrows"] = [{"id": f"arrow-{a}", "startNodeId": a, "endNodeId": b, "waypoints": []} for a, b in zip(ids, ids[1:])]
+    start(json.dumps(in_a_row))
+    page.click("#fitBtn")
+    page.click("#organizeBtn")
+    assert_starts_at_default("organizing")
+
+    start(project(("DEFAULT", "state", 100, 100), ("A", "state", 100, 300)))
+    assert zoom() == 100, f"a small project opens at {zoom()}%"
 
 
 run([
+    ("tab links", tab_links),
     ("leaving the page", leaving_the_page),
     ("leaving while typing", leaving_while_typing),
     ("save shortcut", save_shortcut),
@@ -791,4 +835,5 @@ run([
     ("export and import", export_and_import),
     ("oldest storage", oldest_storage),
     ("old config values", old_config_values),
+    ("readable zoom", readable_zoom),
 ])

@@ -1,39 +1,45 @@
-export const scale = 20;
-export const board = document.getElementById('board');
-export const svg = document.getElementById('edges');
-export const SVG_NS = "http://www.w3.org/2000/svg";
+// The parts of the page that make up the board, and what is drawn on it.
+import * as boards from "../core/boards.js";
+
+export const board = document.getElementById("board");
+export const svg = document.getElementById("edges");
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// The nodes, arrows and NOT blocks on the page, by ID and in the order of the data. draw-board.js keeps them up to date.
 export const graphObjects = new Map();
-let lastGraphObjectId = 0;
-let boardSize = null;
+const drawn = (isWanted) => [...graphObjects.values()].filter(isWanted);
 
-export function registerGraphObject(object, prefix, requestedId = null) {
-    let id = requestedId;
-    while (!id || (!requestedId && graphObjects.has(id))) id = `${prefix}-${++lastGraphObjectId}`;
-    if (graphObjects.has(id)) {
-        throw new Error(`Duplicate graph object ID: ${id}`);
+export const isNode = ({ kind }) => kind === "state" || kind === "trigger";
+export const drawnNodes = () => drawn(isNode);
+export const drawnArrows = () => drawn(({ kind }) => kind === "arrow");
+
+// The places of an entity on the open board: at most one for a state, any number for a trigger.
+export const nodesOf = (entityId) => drawnNodes().filter((node) => node.entityId === entityId);
+
+// What nodes, arrows and NOT blocks on the page have in common. `kind` is "state", "trigger", "arrow" or "not".
+export class GraphObject {
+    constructor(id, kind) {
+        this.id = id;
+        this.kind = kind;
     }
-    object.id = id;
-    graphObjects.set(id, object);
-    return id;
-}
 
-export function cloneTemplate(id) {
-    const tpl = document.getElementById(id);
-    if (!tpl) {
-        throw new Error(`Missing HTML template: #${id}`);
+    // Its data, which is where changes go. This object only draws it.
+    get item() {
+        return boards.get(this.id);
     }
-    return tpl.content.cloneNode(true);
-}
-export function snap(point) {
-    return [
-        Math.round(point[0] / scale) * scale,
-        Math.round(point[1] / scale) * scale
-    ];
+
+    remove() {
+        boards.remove(this.id);
+    }
 }
 
-// Moves a point that is off the board to its nearest edge, leaving room for something of this size.
-export function keepOnBoard(point, size = [0, 0]) {
-    // Read once, because it never changes. From the style, because offsetWidth is 0 while the board is hidden.
-    boardSize ??= ["width", "height"].map((side) => parseFloat(getComputedStyle(board)[side]));
-    return point.map((value, i) => Math.min(boardSize[i] - size[i], Math.max(0, value)));
+export function placeElement(el, [left, top]) {
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
 }
+
+export function setAttributes(el, attributes) {
+    for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+    return el;
+}
+export const svgElement = (tag, attributes = {}) => setAttributes(document.createElementNS(SVG_NS, tag), attributes);
