@@ -22,6 +22,7 @@ They have cards on the **Hardware** tab too.
 | Type | Settings |
 |---|---|
 | `DIO_DIGITAL_INPUT` | DIO port, inverted |
+| `CANANDCOLOR` | CAN ID. This is the Redux Canandcolor, a color sensor on the CAN bus of the roboRIO |
 | `VISION` | None yet |
 | The others | CAN ID and CAN bus |
 

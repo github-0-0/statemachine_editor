@@ -165,11 +165,13 @@ test("edits of sensors and triggers are undone and redone one at a time", () => 
 });
 
 test("a sensor that does not fit its trigger is reported", () => {
-    const types = ["DIO_DIGITAL_INPUT", "CANCODER", "PIGEON2", "VISION"];
+    const types = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANANDCOLOR", "CANCODER", "PIGEON2", "VISION"];
     const problems = (templateId, deviceType) => missingReferences({ templateId, params: { sensorId: "s" } },
         () => ({ ...sensor, deviceType }));
-    assert.deepEqual(types.map((type) => problems("beam_break", type).length), [0, 1, 1, 1]);
-    assert.deepEqual(types.map((type) => problems("vision_aligned", type).length), [1, 1, 1, 0]);
+    assert.deepEqual(types.map((type) => problems("beam_break", type).length), [0, 0, 1, 1, 1, 1]);
+    assert.deepEqual(types.map((type) => problems("object_near", type).length), [1, 0, 1, 1, 1, 1], "only a CANrange measures a distance");
+    assert.deepEqual(types.map((type) => problems("color_seen", type).length), [1, 1, 0, 1, 1, 1]);
+    assert.deepEqual(types.map((type) => problems("vision_aligned", type).length), [1, 1, 1, 1, 1, 0]);
     assert.deepEqual(problems("vision_aligned", "PIGEON2"), ["BEAM, which is not a VISION sensor"]);
     assert.deepEqual(problems("constructor", "PIGEON2"), []);
     const link = { id: "t", kind: "trigger", name: "SEEN", source: "template", templateId: "beam_break", params: { sensorId: "s", inverted: false } };
@@ -1281,10 +1283,11 @@ test("a finished loop has nothing left to do, and neither does a single state", 
 
 test("missing settings are named", () => {
     const { params, ...button } = presetFields("button");
+    const color = presetFields("color_seen");
     const misspelt = { ...button, params: { ...params, buttonName: "leftBumpr" } };
-    const texts = unfinished(["DEFAULT"], { seen: presetFields("beam_break"), at: presetFields("at_setpoint"), go: { ...button, params }, bad: misspelt, own: { source: "custom", symbol: "" } },
-        "DEFAULT>seen seen>at at>go go>bad bad>own own>DEFAULT");
-    assert.deepEqual(texts, ["seen: choose a sensor", "at: choose a subsystem", 'bad: "leftBumpr" is not a button', "own: enter its symbol"]);
+    const texts = unfinished(["DEFAULT"], { seen: presetFields("beam_break"), at: presetFields("at_setpoint"), go: { ...button, params }, bad: misspelt, odd: { ...color, params: { ...color.params, sensorId: "s", color: "beige" } }, own: { source: "custom", symbol: "" } },
+        "DEFAULT>seen seen>at at>go go>bad bad>odd odd>own own>DEFAULT");
+    assert.deepEqual(texts, ["seen: choose a sensor", "at: choose a subsystem", 'bad: "leftBumpr" is not a button', 'odd: "beige" is not a color', "own: enter its symbol"]);
 });
 
 test("loose ends are named once, at the place where something is missing", () => {

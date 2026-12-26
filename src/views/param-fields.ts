@@ -1,6 +1,6 @@
 // The controls for the parameters of a trigger or substate.
 import { offeredTo, openMachine } from "../core/machines.ts";
-import { BUTTONS, type Param, type Template } from "../core/registry.ts";
+import { choicesOf, type Param, type Template } from "../core/registry.ts";
 import { isSwerve } from "../core/swerve.ts";
 import * as store from "../core/store.ts";
 import type { FromTemplate, Kind, Params, ParamValue, Sensor } from "../core/types.ts";
@@ -14,10 +14,10 @@ export function withLinked(options: readonly SelectOption[], value: string | und
     return [...options, [value, entity?.kind === kind ? `⚠ ${entity.name} does not fit` : `⚠ Deleted ${kind}`]];
 }
 
-// A name from an old file that is no button stays, until another one is chosen.
-function buttonSelect(value: string, save: (value: string) => void) {
-    const options = Object.entries(BUTTONS);
-    return select(Object.hasOwn(BUTTONS, value) ? options : [[value, value ? `⚠ ${value}` : "Choose…"], ...options], value, save);
+// A value from a file that is not one of the choices stays, until another one is chosen.
+function choiceSelect(choices: Readonly<Record<string, string>>, value: string, save: (value: string) => void) {
+    const options = Object.entries(choices);
+    return select(Object.hasOwn(choices, value) ? options : [[value, value ? `⚠ ${value}` : "Choose…"], ...options], value, save);
 }
 
 // What a parameter that holds an ID can link to, or null for one that holds a value.
@@ -40,7 +40,8 @@ export function paramControl(param: Param, params: Params, save: (value: ParamVa
     }
     if (type === "boolean") return checkbox(value, save);
     if (type === "choice") return select(limits!.map((choice) => [choice, choice]), value as string, save);
-    if (type === "button") return buttonSelect(value as string, save);
+    const choices = choicesOf(type);
+    if (choices) return choiceSelect(choices, value as string, save);
     if (type === "number") return numberInput(value as number, limits, save);
     return textInput(value as string, save);
 }

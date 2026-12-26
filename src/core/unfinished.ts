@@ -1,7 +1,7 @@
 // What is still missing before the state machines can work. Not wrong, only unfinished: what contradicts itself is
 // in problems.ts.
 import { DEFAULT_STATE, isDefaultState } from "./default-state.ts";
-import { BUTTONS, TRIGGER_TEMPLATES, type Param } from "./registry.ts";
+import { TRIGGER_TEMPLATES, choicesOf, type Param } from "./registry.ts";
 import { missingSettings as missingDriveSettings, isSwerve, slotsOf, type SwerveSubsystem } from "./swerve.ts";
 import * as store from "./store.ts";
 import type { ArrowData, Boards, Finding, Kind, NodeData, Trigger } from "./types.ts";
@@ -14,8 +14,9 @@ function missingSettings({ name, source, symbol, templateId, params }: Trigger):
     return (TRIGGER_TEMPLATES[templateId]?.params ?? []).flatMap((param) => {
         const [key, label, type] = param;
         const value = params[key];
-        if (!value && (isLink(param) || type === "button")) return [{ path: [key], text: `${name}: choose a ${label.toLowerCase()}` }];
-        if (type === "button" && !Object.hasOwn(BUTTONS, value as string)) return [{ path: [key], text: `${name}: "${value}" is not a button` }];
+        const choices = choicesOf(type);
+        if (!value && (isLink(param) || choices)) return [{ path: [key], text: `${name}: choose a ${label.toLowerCase()}` }];
+        if (choices && !Object.hasOwn(choices, value as string)) return [{ path: [key], text: `${name}: "${value}" is not a ${type}` }];
         return [];
     });
 }

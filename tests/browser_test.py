@@ -509,6 +509,7 @@ with sync_playwright() as playwright:
     tab("fsm")
     step("add decision trigger", lambda: add_and_inspect("Decision", "DECISION", []))
     step("add distance trigger", lambda: add_and_inspect("Object near", "OBJECT NEAR", ["sensorId", "maxDistM", "debounceSec"]))
+    step("add color trigger", lambda: add_and_inspect("Color seen", "COLOR SEEN", ["sensorId", "color", "hueTolDeg", "debounceSec"]))
 
     browser.close()
 
