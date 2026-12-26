@@ -278,7 +278,7 @@ The editor was never released before this rewrite, so there are no old saves to 
 
 ## Phase 6: robot project and code export
 
-Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `57b55ab`; the library is still changing, so check it again before starting. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
+Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `57b55ab`, on 2026-12-26 still the newest; the library is still changing, so check it again before starting. It uses Phoenix 26.70.0-alpha-2, and the settings of the editor were checked against 26.3.1, so check their names and limits again too. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
 
 The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
 
@@ -291,6 +291,7 @@ The editor works inside the robot code project, like PathPlanner, so the state m
 - [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
 - [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
 - [ ] **Test:** the generated code of an example project compiles against the library.
+- [ ] **Try it with a mock robot,** once the export works: the generated state machine runs in a simulated robot project.
 
 How the project maps to the library:
 
@@ -301,19 +302,33 @@ How the project maps to the library:
 | Custom substate or trigger | The symbol, which robot code must provide |
 | Subsystem and all its substates | `registerSubsystem(subsystem, Set.of(...))` |
 | State | `machine.createSuperstate(Substates.of(...), name)` |
-| Path from state to state | `registerTransition(from, trigger, to)`, one for each path |
+| Path from state to state | `registerTransition(from, trigger, to)`. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
+| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" is refused, because a camera has no settings yet |
+| Finished, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |
 
-To settle, because the editor and the library differ today:
-- **"Unchanged" subsystems:** the library needs a substate for every subsystem in every superstate. Either the library learns to leave one alone, or the export refuses.
-- **Gain slot, FOC and feedforward:** substates have them, `getControlModeState` does not take them.
-- **Linear subsystems:** setpoints in meters, but positions in the library are angles. A drum or sprocket size is needed.
-- **TalonFX settings:** the robot code sets current limits and peak voltages, which the editor does not have.
-- **Finished:** the library has no way to ask whether a state is finished. The robot code checks each motor with its own tolerance, which the editor does not have either.
-- **Order:** the first true trigger wins, in the order of registration. The editor does not show or set an order.
-- **Triggers with a memory** (timer, debounce, edges): the library reads a trigger only while its state is active, so an old value can be left over from the last visit. A debounce then lets a single bad reading through at the first moment of a state. They need a reset when the state is entered.
+Where the editor and the library differ, settled on 2026-12-26.
+
+In the library, first, because the generated code relies on it:
+- [ ] **"Unchanged" subsystems:** a superstate may leave a subsystem out, which then keeps its last substate. The machine remembers that substate, so a custom one keeps running and the log stays right.
+- [ ] **Triggers with a memory** (timer, debounce, edges): `SmTrigger` gets `reset()`. Combined triggers pass it on, and the machine calls it for all ways out of the state it enters. `and` and `or` always read both sides. Otherwise a debounce lets a single reading through at the first moment of a state, even on the first visit. A timer is a trigger whose reset starts the clock.
+- [ ] **Simulation:** a motor can be created without one, because the editor does not know the mass, inertia and travel. Robot code can pass one to the generated class.
+
+In the editor:
+- [ ] **Travel per rotation:** a field of subsystems in `m`, `cm` or `in`, for one turn of the drum after the gearbox. Its hint says that this is 2π × radius for a drum. The export converts setpoints and tolerances to angles with it.
+- [ ] **TalonFX settings:** `CurrentLimits` with `StatorCurrentLimit`, `StatorCurrentLimitEnable`, `SupplyCurrentLimit` and `SupplyCurrentLimitEnable`, and `Voltage` with `PeakForwardVoltage` and `PeakReverseVoltage`. They start with the defaults of Phoenix, and are also written to followers.
+- [ ] **Order:** the inspector of a state with several ways out has a numbered list of them, which can be reordered. The first true one wins. Until it is changed, paths with a decision come first, then the others in the order in which they were drawn.
+- [ ] **Finished is a kind of trigger:** the editor writes the check into the generated class, and the library does not change for it. The check of a state is `positionIsNear` or `velocityIsNear` for each subsystem that must be finished.
+  - A new preset "Finished" is true when the state it leads out of is finished. "Arrived" uses the same checks for the machine below.
+  - Each subsystem gets a tolerance for position and one for velocity. "At setpoint" starts with them instead of 0.
+  - Subsystems that are unchanged, or have no setpoint to reach (neutral, duty cycle, voltage, current), count as finished. So do custom substates: a custom trigger can check those.
+
+The export refuses, and names the place:
+- [ ] A gain slot, FOC or feedforward other than the default. The library can take them as options once a mechanism needs one.
+- [ ] A state DEFAULT that leaves a subsystem unchanged, because nothing came before it.
+- [ ] A subsystem in `m`, `cm` or `in` without its travel per rotation, if a substate has a position or velocity.
 
 ## Phase 7: nested state machines
 
