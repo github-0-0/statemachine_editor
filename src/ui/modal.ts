@@ -9,7 +9,7 @@ export const isModalOpen = () => document.querySelector("dialog[open]") !== null
 // Opens a dialog. `prepare` fills it, and gets the function that closes it with an answer.
 // Resolves to that answer, or to null after Cancel or Escape.
 // The browser keeps the focus inside the dialog, and gives it back afterwards.
-async function ask<T>(dialog: HTMLDialogElement, cancelButton: HTMLElement, prepare: (answer: (value: T) => void) => void): Promise<T | null> {
+async function ask<T>(dialog: HTMLDialogElement, cancelButton: HTMLElement, prepare: (answer: (value: T) => void) => void, firstFocus = cancelButton): Promise<T | null> {
     await null; // what was just stored is drawn first, because Chromium loses the caret of a field redrawn behind the question
     if (isModalOpen()) { // must not take over the answer to the first question
         showBanner(ANSWER_FIRST);
@@ -32,7 +32,8 @@ async function ask<T>(dialog: HTMLDialogElement, cancelButton: HTMLElement, prep
         };
         prepare(answer);
         dialog.showModal();
-        cancelButton.focus();
+        firstFocus.focus();
+        if (firstFocus instanceof HTMLInputElement) firstFocus.select();
     });
 }
 
@@ -58,4 +59,22 @@ export function chooseOne(title: string, options: readonly (readonly [id: string
             return choice;
         }));
     });
+}
+
+// Shows a form with these fields. Resolves to true after its Add button or Enter, or to false.
+// While `findProblem` returns a text, the form shows that and stays open.
+export async function fillIn(title: string, rows: readonly HTMLElement[], findProblem: () => string | undefined) {
+    const firstField = rows[0].querySelector("input")!;
+    const isAccepted = await ask<boolean>(byId<HTMLDialogElement>("formDialogue"), byId("formCancelBtn"), (answer) => {
+        const problem = byId("formProblem");
+        problem.textContent = "";
+        byId("formTitle").textContent = title;
+        byId("formFields").replaceChildren(...rows);
+        byId("formDialogue").querySelector("form")!.onsubmit = (event) => {
+            event.preventDefault();
+            problem.textContent = findProblem() ?? "";
+            if (!problem.textContent) answer(true);
+        };
+    }, firstField);
+    return isAccepted === true;
 }

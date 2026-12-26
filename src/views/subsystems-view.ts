@@ -88,7 +88,11 @@ function nameInput(subsystemId: string, { id, name: value }: Substate) {
     return named(`Name of ${value}`, input);
 }
 
-function substateLabel(subsystem: Subsystem, [, label]: Param) {
+export const TEMPLATE_OPTIONS: readonly SelectOption[] = [
+    ...Object.entries(SUBSTATE_TEMPLATES).map(([key, { label }]) => [key, label] as const), ["custom", "Custom code"],
+];
+
+export function substateLabel(subsystem: Subsystem, [, label]: Param) {
     const { unit, velocityUnit } = jointOf(subsystem);
     return label.replace("(position)", `(${unit})`).replace("(velocity)", `(${velocityUnit})`);
 }
@@ -104,8 +108,6 @@ function withTemplate({ id, name, templateId, params }: Substate, nextId: string
 
 function substateCard(subsystem: Subsystem) {
     const substates = subsystem.substates ?? [];
-    const templates: SelectOption[] = [...Object.entries(SUBSTATE_TEMPLATES).map(([key, t]) => [key, t.label] as const), ["custom", "Custom code"]];
-
     const card = element("div", "", "subsystem glass no-active");
     card.append(element("h3", `${subsystem.name} substates`));
     for (const substate of substates) {
@@ -114,7 +116,7 @@ function substateCard(subsystem: Subsystem) {
         const edit = (changes: Partial<CustomCode>) => change((current) => ({ ...current, ...changes }) as Substate);
         const box = editorRow([
             nameInput(subsystem.id, substate),
-            named(`Template of ${substate.name}`, select(templates, substate.source === "custom" ? "custom" : substate.templateId,
+            named(`Template of ${substate.name}`, select(TEMPLATE_OPTIONS, substate.source === "custom" ? "custom" : substate.templateId,
                 (id) => change((current) => withTemplate(current, id)))),
             named(`Delete ${substate.name}`, button("×", "Delete substate", () => change(() => null))),
         ], substate.source === "custom"

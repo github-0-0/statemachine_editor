@@ -1167,6 +1167,56 @@ def substates_table():
     assert "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
 
 
+def add_substates_in_table():
+    """The + of a subsystem in the Substates tab adds a substate, which each state can then choose."""
+    dialog = lambda: page.locator("#formDialogue")
+    row = lambda label: dialog().locator("label", has_text=label).locator("input, select")
+    problem = lambda: page.locator("#formProblem").text_content()
+    substates = lambda: item("ARM")["substates"]
+    start(project(items=[{**SUBSYSTEM, "unitBasis": "deg"}]))
+    tab("assign")
+    before = snapshot()
+    add = page.locator("button[aria-label='Add a substate to ARM']")
+
+    add.press("Enter")
+    page.wait_for_selector("#formDialogue")
+    assert row("Name").evaluate("el => el === document.activeElement"), "the name does not have the focus"
+    assert row("Template").input_value() == "talonfx.position_voltage", "it does not start with the template of the last substate"
+    assert row("Setpoint (deg)").count() == 1, "the setpoint has no unit"
+    page.keyboard.press("Escape")
+    assert snapshot() == before and not dialog().is_visible(), "Escape does not cancel"
+    assert add.evaluate("el => el === document.activeElement"), "closing the dialog loses the focus"
+
+    add.click()
+    for name, setpoint, expected in (("", "5", "cannot be empty"), ("s1", "5", '"S1" already exists'), ("out", "", "must be a number")):
+        row("Name").fill(name)
+        row("Setpoint").fill(setpoint)
+        row("Setpoint").press("Enter")
+        assert expected in problem() and snapshot() == before, f"'{name}' with '{setpoint}' says '{problem()}'"
+    row("Setpoint").fill("45")
+    page.click("#formOkBtn")
+    page.wait_for_selector("#formDialogue", state="hidden")
+    added = substates()[-1]
+    assert (added["name"], added["templateId"], added["params"]["setpoint"]) == ("OUT", "talonfx.position_voltage", 45), added
+    page.get_by_label("ARM in DEFAULT", exact=True).select_option(label="OUT")
+    assert "OUT, 45 deg" in page.inner_text("#assignPreview .preview-status"), "the preview does not show it"
+    page.click("#undoBtn")
+    page.click("#undoBtn")
+    assert snapshot() == before, "adding is not one undo step"
+
+    for template, label, text in (("talonfx.neutral", None, None), ("custom", "Java symbol", "Arm.HOME")):
+        add.click()
+        row("Name").fill(template)
+        row("Template").select_option(template)
+        assert dialog().locator("#formFields label:visible").count() == (3 if label else 2), f"wrong fields for {template}"
+        if label:
+            row(label).fill(text)
+        page.click("#formOkBtn")
+        page.wait_for_selector("#formDialogue", state="hidden")
+    neutral, custom = substates()[-2:]
+    assert neutral["params"] == {} and custom["source"] == "custom" and custom["symbol"] == "Arm.HOME", (neutral, custom)
+
+
 def substates_preview():
     """The preview beside the substates table shows the state whose row was last used."""
     state = lambda name, **assignments: {"id": f"item-{name}", "kind": "state", "name": name, "assignments": assignments}
@@ -1266,7 +1316,7 @@ def large_substates_table():
     assert scrolled() == before, "an edit scrolls the table"
     assert page.evaluate("document.activeElement.ariaLabel") == "SUB8 in STATE25", "an edit moves the focus"
     corner, title, name = (page.locator(f"#assignArea {cell}").bounding_box() for cell in
-                           ("thead th >> nth=0", "thead th:text-is('SUB8')", "tbody th:has-text('STATE25')"))
+                           ("thead th >> nth=0", "thead th:has-text('SUB8')", "tbody th:has-text('STATE25')"))
     assert title["y"] == corner["y"] and name["x"] == corner["x"], "the names scroll out of view"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the page scrolls sideways"
 
@@ -1464,6 +1514,7 @@ run([
     ("copies of a trigger", copies),
     ("hide the side panels", hide_sides),
     ("substates table", substates_table),
+    ("add substates in the table", add_substates_in_table),
     ("substates preview", substates_preview),
     ("other subsystems", other_subsystems),
     ("large substates table", large_substates_table),

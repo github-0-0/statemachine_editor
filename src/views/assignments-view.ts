@@ -1,8 +1,9 @@
 // The Substates tab: a table of the states of the open machine against the subsystems and lower machines. The inspector shows one of its rows.
 import { byId } from "../ui/by-id.ts";
-import { element, field, select, button, checkbox, named, type SelectOption } from "../ui/controls.ts";
+import { element, field, select, button, checkbox, ignoreHeldKeys, named, type SelectOption } from "../ui/controls.ts";
 import { chooseOne } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
+import { addSubstate } from "./add-substate.ts";
 import { missingMark, scrollingName } from "./entity-lists.ts";
 import { withLinked } from "./param-fields.ts";
 import { followState, previewPanel, previewedState } from "./preview-view.ts";
@@ -107,6 +108,15 @@ function headerCell(scope: "row" | "col", ...content: (HTMLElement | string)[]) 
     return cell;
 }
 
+// The states of a lower machine are added on its own board.
+function subsystemTitle({ id, kind, name }: Subsystem | Machine) {
+    if (kind === "machine") return headerCell("col", name);
+    const title = element("div", "", "assign-title");
+    const add = button("+", "Add a substate", () => addSubstate(id));
+    title.append(element("span", name), named(`Add a substate to ${name}`, ignoreHeldKeys(add)));
+    return headerCell("col", title);
+}
+
 function cellOf(control: HTMLElement) {
     const cell = element("td");
     cell.append(control);
@@ -139,7 +149,7 @@ function assignmentTable() {
 
     const titles = element("tr");
     titles.append(headerCell("col", "State"), headerCell("col", "Copy"),
-        ...subsystems.map(({ id, name }) => keyed(id, headerCell("col", name))));
+        ...subsystems.map((subsystem) => keyed(subsystem.id, subsystemTitle(subsystem))));
     const table = element("table", "", "assign-table");
     table.setAttribute("aria-labelledby", "assignTitle");
     const [head, body] = [element("thead"), element("tbody")];

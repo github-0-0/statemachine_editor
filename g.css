@@ -928,8 +928,11 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .assign-table .previewed > th::before { border-color: #fff; outline: 2px solid var(--select); }
 .assign-table .previewed > :last-child { border-radius: 0 8px 8px 0; }
 
-.assign-state { display: flex; align-items: center; gap: 4px; }
-.assign-state .form-btn { flex: none; min-width: 24px; padding: 0 4px; }
+.assign-state,
+.assign-title { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.assign-title span { min-width: 0; }
+.assign-title .form-btn { width: var(--control-height); }
+:is(.assign-state, .assign-title) .form-btn { flex: none; min-width: 24px; padding: 0 4px; }
 .assign-table select { width: 100%; font-weight: 700; background-color: color-mix(in srgb, var(--shade) 40%, transparent); }
 .assign-table .is-unchanged { font-weight: 400; color: var(--muted); border-color: rgba(255, 255, 255, 0.2); background-color: transparent; }
 
@@ -1509,6 +1512,10 @@ h3 { overflow-wrap: anywhere; }
 .add-menu-form input::placeholder { color: rgba(255, 255, 255, 0.75); }
 .add-menu-form button { color: inherit; }
 
+.form-panel { color-scheme: dark; } /* its fields too, in both themes */
+.form-panel [hidden] { display: none; }
+.form-panel #formFields { min-height: 110px; } /* the buttons stay in place without a third field */
+.form-problem { min-height: 20px; margin: 8px 0; color: #ffb4b4; }
 .choice-panel { display: flex; flex-direction: column; }
 .choice-list {
     display: flex;

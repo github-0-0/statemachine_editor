@@ -268,6 +268,18 @@
             </div>
         </dialog>
 
+        <dialog class="dialogue" id="formDialogue" aria-labelledby="formTitle">
+            <form class="dialogue-panel confirm-panel form-panel" novalidate>
+                <div class="confirm-title" id="formTitle"></div>
+                <div id="formFields"></div>
+                <p class="form-problem" id="formProblem" role="alert"></p>
+                <div class="confirm-actions">
+                    <button type="button" id="formCancelBtn">Cancel</button>
+                    <button type="submit" id="formOkBtn">Add</button>
+                </div>
+            </form>
+        </dialog>
+
         <template id="tpl-node">
             <div class="node board-node-base" tabindex="0" role="button"><span class="node-label"></span></div>
         </template>
