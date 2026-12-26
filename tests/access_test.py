@@ -339,6 +339,15 @@ def switches():
         assert look() == first, f"clicking {switch} does not work"
 
 
+def flat_by_default():
+    style = lambda: page.evaluate("document.documentElement.dataset.style")
+    start()
+    assert style() == "flat" and page.is_checked("#style-toggle"), "the style is not flat at first"
+    page.click("label:has(#style-toggle)")
+    reload_page()
+    assert style() == "original" and not page.is_checked("#style-toggle"), "a reload forgets the chosen style"
+
+
 # --- Names ---
 
 def control_names():
@@ -503,6 +512,7 @@ run([
     ("keyboard", keyboard),
     ("connecting by keyboard", connect_by_keyboard),
     ("switches", switches),
+    ("flat by default", flat_by_default),
     ("names of controls", names_of_controls),
     ("headings and title", headings),
     ("place of messages", message_place),
