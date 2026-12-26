@@ -1081,6 +1081,21 @@ def drive_by_hand():
     assert offered(param("subsystemId")) == ["Choose…", "SUBSYSTEM 1"], offered(param("subsystemId"))
 
 
+def adders_stay():
+    """The cards that add motors and sensors stay under the mouse, however many are added."""
+    start()
+    tab("hardware")
+    for button, cards in (("#addMotorBtn", "#motorCards"), ("#addSensorBtn", "#sensorCards")):
+        page.locator(button).scroll_into_view_if_needed()
+        place = page.locator(button).bounding_box()
+        page.mouse.move(place["x"] + place["width"] / 2, place["y"] + place["height"] / 2)
+        for count in range(1, 9):
+            page.mouse.down()
+            page.mouse.up()
+            wait_until(lambda: page.locator(f"{cards} > *").count() == count, f"click {count} on {button} missed it")
+            assert page.locator(button).bounding_box() == place, f"{button} moved after {count} clicks"
+
+
 def one_subsystem_open():
     """The list of subsystems opens one at a time, which is no edit."""
     start(ROBOT)
@@ -1619,7 +1634,7 @@ run([
     ("tolerance unit", tolerance_unit),
     ("old errors", old_errors),
     ("one confirm for two paths", one_confirm_for_two_paths),
-    ("motor cards", motor_cards),
+    ("motor cards", motor_cards), ("adders stay", adders_stay),
     ("current limits", current_limits),
     ("simulation", simulation),
     ("swerve drive", swerve_drive),
