@@ -14,7 +14,7 @@ export const GROUP_NAMES: Readonly<Record<string, string>> = {
     CurrentLimits: "Current limits",
 };
 
-// Settings that are not listed, such as kP, are called the same as in Phoenix.
+// Settings that are not listed, such as kP and StatorCurrentLimit, are called the same as in Phoenix.
 const SETTING_NAMES: Readonly<Record<string, SettingName>> = {
     "MotorOutput.Inverted": {
         label: "Positive direction",
@@ -34,24 +34,12 @@ const SETTING_NAMES: Readonly<Record<string, SettingName>> = {
         label: "Gravity type",
         options: { Elevator_Static: "Elevator", Arm_Cosine: "Arm" },
     },
-    "Slot0.StaticFeedforwardSign": {
-        label: "kS direction from",
-        options: { UseVelocitySign: "Velocity", UseClosedLoopSign: "Error" },
-    },
     "Slot0.GravityArmPositionOffset": { label: "Arm gravity offset (rot)" },
-    "Slot0.GainSchedBehavior": {
-        label: "Gains near the target",
-        options: {
-            Inactive: "No change", ZeroOutput: "No output",
-            UseSlot0: "Use slot 0", UseSlot1: "Use slot 1", UseSlot2: "Use slot 2",
-        },
-    },
-
-    "CurrentLimits.StatorCurrentLimit": { label: "Motor current limit (A)" },
-    "CurrentLimits.StatorCurrentLimitEnable": { label: "Limit motor current" },
-    "CurrentLimits.SupplyCurrentLimit": { label: "Battery current limit (A)" },
-    "CurrentLimits.SupplyCurrentLimitEnable": { label: "Limit battery current" },
 };
+
+// Settings that the card leaves out. Projects that have one keep it.
+const HIDDEN_SETTINGS: readonly string[] = ["Slot0.GainSchedBehavior"];
+export const isShown = (key: string) => !HIDDEN_SETTINGS.includes(key);
 
 // `key` is like "Slot0.kP".
 export const settingLabel = (key: string) => SETTING_NAMES[key]?.label ?? key.split(".")[1];

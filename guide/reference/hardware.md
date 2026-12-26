@@ -17,7 +17,7 @@ A card also says which subsystem uses the motor. Press that to open the subsyste
 
 ### Motor settings
 
-Most settings have a plainer name here than in Phoenix and Tuner X. Gains such as `kP` are called the same.
+Most settings have a plainer name here than in Phoenix and Tuner X. Gains such as `kP`, `StaticFeedforwardSign` and the current limits are called the same.
 
 | Here | In Phoenix |
 |---|---|
@@ -29,11 +29,10 @@ Most settings have a plainer name here than in Phoenix and Tuner X. Gains such a
 | Trapezoidal max jerk | `MotionMagicJerk` |
 | Exponential kV, kA | `MotionMagicExpo_kV`, `MotionMagicExpo_kA` |
 | Gravity type | `GravityType` |
-| kS direction from | `StaticFeedforwardSign` |
 | Arm gravity offset | `GravityArmPositionOffset` |
-| Gains near the target | `GainSchedBehavior` |
-| Motor current limit | `StatorCurrentLimit`: the current in the motor |
-| Battery current limit | `SupplyCurrentLimit`: the current from the battery |
+
+`StatorCurrentLimit` is for the current in the motor, `SupplyCurrentLimit` for the current from the battery.
+`GainSchedBehavior` is not on the card. A project that has it keeps it, until you press **Reset group**.
 
 ## Sensors
 

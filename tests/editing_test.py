@@ -971,11 +971,11 @@ def current_limits():
     page.click("#addMotorBtn")
     page.click("#motorCards summary:text-is('Current limits')")
     config = lambda: motor("MOTOR 1").get("config")
-    one_step(lambda: enter(page.get_by_label("Current limits Motor current limit (A)", exact=True), "60"))
-    one_step(lambda: page.get_by_label("Current limits Limit motor current", exact=True).uncheck())
+    one_step(lambda: enter(page.get_by_label("Current limits StatorCurrentLimit", exact=True), "60"))
+    one_step(lambda: page.get_by_label("Current limits StatorCurrentLimitEnable", exact=True).uncheck())
     assert config() == {"CurrentLimits.StatorCurrentLimit": 60, "CurrentLimits.StatorCurrentLimitEnable": False}, config()
     one_step(lambda: page.click("[aria-label='Reset group Current limits']"))
-    assert config() is None and page.get_by_label("Current limits Limit motor current", exact=True).is_checked(), config()
+    assert config() is None and page.get_by_label("Current limits StatorCurrentLimitEnable", exact=True).is_checked(), config()
 
 
 def swerve_drive():

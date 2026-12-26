@@ -11,7 +11,7 @@ import {
     addOnEnter, button, buttonRow, checkbox, element, emptyField, field, named, numberInput, select, textInput,
 } from "../ui/controls.ts";
 import { keyed, on, redraw } from "../ui/redraw.ts";
-import { GROUP_NAMES, optionLabel, settingLabel } from "./config-names.ts";
+import { GROUP_NAMES, isShown, optionLabel, settingLabel } from "./config-names.ts";
 import { afterDrawing, goToSubsystem } from "./go-to.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
 import { issueMark } from "./issues.ts";
@@ -64,6 +64,7 @@ function configGroups(motor: Motor) {
         details.append(element("summary", groupName));
         for (const [name, fallback, allowed] of fields) {
             const key = `${group}.${name}`;
+            if (!isShown(key)) continue;
             const value = config[key] ?? fallback;
             const label = settingLabel(key);
             const row = field(label, named(`${groupName} ${label}`, configControl(key, allowed, value, (next) => set({ [key]: next }))));
@@ -109,7 +110,7 @@ function motorCard(motor: Motor) {
         busField(motor),
         useLine(uses),
         ...(uses.some(({ path }) => path[1] === "driveMotorId")
-            ? [element("p", "The slip current of the swerve drive replaces its motor current limit.", "inspector-hint")] : []),
+            ? [element("p", "The slip current of the swerve drive replaces its StatorCurrentLimit.", "inspector-hint")] : []),
         ...(isOnlyFollower ? [element("p", "It has the settings of its leader.", "inspector-hint")] : settings(motor)),
     ]));
 }

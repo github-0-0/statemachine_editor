@@ -23,7 +23,7 @@ import { addMissingDevices, applyTunerConstants } from "../src/core/swerve-devic
 import { parseTunerConstants } from "../src/core/tuner-constants.ts";
 import { planLayout } from "../src/layout/organize.ts";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.ts";
-import { GROUP_NAMES, optionLabel, settingLabel } from "../src/views/config-names.ts";
+import { GROUP_NAMES, isShown, optionLabel, settingLabel } from "../src/views/config-names.ts";
 
 // An early draft, from before there were versions and several state machines.
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -1489,11 +1489,10 @@ test("every motor setting has its own name on the card", () => {
     assert.equal(new Set(keys.map(settingLabel)).size, keys.length, "two settings have the same name");
     assert.equal(settingLabel("Slot0.kP"), "kP");
     assert.equal(settingLabel("Feedback.SensorToMechanismRatio"), "Gear ratio");
-    for (const [group, fields] of Object.entries(TALON_FX_CONFIG_SCHEMA)) {
-        for (const [name, , allowed] of fields.filter(([, , options]) => Array.isArray(options))) {
-            for (const option of allowed) assert.doesNotMatch(optionLabel(`${group}.${name}`, option), /_|^Use[A-Z]/, `${name} ${option}`);
-        }
-    }
+    assert.equal(settingLabel("CurrentLimits.StatorCurrentLimit"), "StatorCurrentLimit");
+    assert.equal(optionLabel("MotorOutput.Inverted", "Clockwise_Positive"), "Clockwise");
+    assert.equal(optionLabel("MotorOutput.NeutralMode", "Brake"), "Brake");
+    assert.deepEqual(keys.filter((key) => !isShown(key)), ["Slot0.GainSchedBehavior"]);
 });
 
 test("control modes are called the same as in the robot library", () => {
@@ -1506,4 +1505,11 @@ test("control modes are called the same as in the robot library", () => {
     ];
     const labels = Object.values(TALONFX_TEMPLATES).map(({ label }) => label.toUpperCase().replaceAll(" ", "_"));
     assert.deepEqual(labels, CONTROL_MODES);
+});
+
+test("a setting that the card leaves out stays in the project", () => {
+    const config = { "Slot0.GainSchedBehavior": "ZeroOutput", "Slot0.kP": 1 };
+    const loaded = parseProject(current([MAIN, { id: "m", kind: "motor", name: "ARM", port: 0, config }])).items.find(({ id }) => id === "m");
+    assert.deepEqual(loaded.config, config);
+    assert.deepEqual(changeConfig(loaded.config, { ...loaded.config, "Slot0.kP": 2 }), { config: { ...config, "Slot0.kP": 2 } });
 });

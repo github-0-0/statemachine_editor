@@ -16,7 +16,7 @@ The file and its class can have another name, and gains can be calculated from o
 You can load the file again after a change in Tuner X. The names of the motors and sensors stay.
 
 {% hint style="info" %}
-Not read are settings of the Pigeon 2 and values for simulation. Phoenix uses the slip current as the motor current limit of the drive motors, so another limit for them in the file has no effect, and is not read either. Files from 2024 have to be generated again.
+Not read are settings of the Pigeon 2 and values for simulation. Phoenix uses the slip current as the stator current limit of the drive motors, so another limit for them in the file has no effect, and is not read either. Files from 2024 have to be generated again.
 {% endhint %}
 
 ## Set it up by hand
