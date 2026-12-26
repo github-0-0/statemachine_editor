@@ -290,3 +290,58 @@ test("one subsystem moves a linkage, and others are told so", async () => {
     assert.equal(second.pose.text, 'Part "Part C" moves with Part B, which is already used by x');
     assert.equal(third.pose.text, 'Part "Part B" is already used by x');
 });
+
+// Stages on an arm, each on the one before, with these limits.
+const stack = (limits, relations = []) => contents(
+    [body(0, "f", "arm"), ...limits.map((_, index) => body(index + 1, `b${index}`, `s${index}`))],
+    [mate("arm", ["f", "b0"], "rotation", frame([0, 0, 0], LEFT)), ...limits.map((ends, index) => mate(`s${index}`, [`b${index}`, `b${index + 1}`], "translation", frame([0, 0, 1]), ends))],
+    relations,
+);
+const heights = (robot) => positionsOf(robot).slice(1).map(([, y]) => y);
+const LIFT = (jointName) => ({ id: "LIFT", name: "LIFT", kind: "subsystem", unitBasis: "m", visualization: { jointName },
+    substates: [{ id: "up", name: "UP", source: "template", templateId: "talonfx.position_voltage", params: { setpoint: 0.9 } }] });
+
+test("the last stage of a continuous elevator slides first, and then lifts the others", async () => {
+    const robot = await loadFolder(stack([[0, 0.3], [0, 0.4], [0, 0.5]]), 4);
+    const last = robot.parts.get("Part D");
+    assert.deepEqual(last.joint.lifts, ["Part C", "Part B"]);
+    near(last.joint.limits, [0, 1.2], "the whole travel");
+    for (const [height, expected] of [[0, [0, 0, 0]], [0.5, [0, 0, 0.5]], [0.7, [0, 0.2, 0.7]], [1, [0.1, 0.5, 1]], [1.2, [0.3, 0.7, 1.2]]]) {
+        placePart(last, height);
+        near(heights(robot), expected, `at ${height}`);
+    }
+    placePart(robot.parts.get("Part C"), 0.5); // the stage above it stays down
+    near(heights(robot), [0.1, 0.5, 0.5], "the middle stage");
+
+    const [{ joint, pose }] = statePoses([LIFT("Part D")], { LIFT: "up" }, robot);
+    assert.deepEqual([joint, pose.value, pose.limited], ["Part D", 0.9, false]);
+    const [, other] = statePoses([LIFT("Part D"), { ...LIFT("Part B"), id: "x" }], {}, robot);
+    assert.match(other.pose.text, /moves with Part D, which is already used by LIFT/);
+    assert.equal(posedCorners(robot, new Map([["Part D", 1]])).length, 0); // nothing to draw here
+});
+
+test("the stages sit as low as they can, however they were exported", async () => {
+    // Exported with the first stage 0.1 m up. The last one counts downward.
+    const value = stack([[0, 0.3], [-0.5, 0]]);
+    const [, first, second] = value.mates;
+    first.frameInBodies = [frame([0, 0, 0.9]), frame([0, 0, 1])];
+    const down = frame([0, 0, 1], [1, 0, 0, 0]);
+    Object.assign(second, { frameInRobot: down, frameInBodies: [down, down] });
+    const robot = await loadFolder(value, 3);
+    const last = robot.parts.get("Part C");
+    near(last.joint.limits, [-0.7, 0.1], "the travel, downward");
+    for (const [height, expected] of [[-0.1, [-0.1, -0.1]], [0, [-0.1, 0]], [0.4, [-0.1, 0.4]], [0.6, [0.1, 0.6]]]) {
+        placePart(last, -height);
+        near(heights(robot), expected, `at ${height}`);
+    }
+});
+
+test("only free stages on one line with a hardstop are a continuous elevator", async () => {
+    const lifts = async (value) => (await loadFolder(value, 3)).joints.map((joint) => joint.lifts?.length ?? 0);
+    assert.deepEqual(await lifts(stack([[0, 0.3], [0, 0.5]])), [0, 0, 1]);
+    assert.deepEqual(await lifts(stack([[0, 0.3], [0, null]])), [0, 0, 0], "it never gets to an end");
+    assert.deepEqual(await lifts(stack([[0, 0.3], [0, 0.5]], [relation(["s0", "s1"], 1)])), [0, 0, 0], "a relation moves them");
+    const crossed = stack([[0, 0.3], [0, 0.5]]);
+    crossed.mates[2] = mate("s1", ["b1", "b2"], "translation", frame([0, 0, 1], AHEAD), [0, 0.5]);
+    assert.deepEqual(await lifts(crossed), [0, 0, 0], "it slides in another direction");
+});

@@ -32,6 +32,7 @@
 | `src/preview/robot-folder.ts` | Reads the description of an AdvantageScope or FRCShaper robot folder, no graphics |
 | `src/preview/mates.ts` | Reads the mates of the CAD from a robot folder's `mates.json`, no graphics |
 | `src/preview/linkages.ts` | Moves the parts of a linkage together, works without WebGL |
+| `src/preview/continuous.ts` | Finds continuous elevators, and which stage is where, no graphics |
 | `src/preview/attachments.ts` | Changes which part of a robot folder sits on which, no graphics |
 | `src/preview/robot-model.ts` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.ts` | Reads `.glb` files and moves their parts, works without WebGL |
@@ -259,6 +260,15 @@ The parts of a 4-bar depend on each other. The export gives a chain of joints an
 - The travel ends where the linkage locks or where any of its parts is at its limit. That becomes the `limits` of the driving part. A crank that can turn all the way has none.
 - Any part can drive, but only one at a time: the first subsystem that is linked to one gets the whole linkage.
 - Mates may be up to 0.1 mm off, because exports are rounded.
+
+#### Continuous elevators
+
+In a cascade elevator, a relation moves all stages at once. In a continuous one, a single rope pulls the last stage, and every stage sits as low as the hardstops allow.
+
+- `findContinuousElevators()` takes parts that slide along the same line, sit on each other, and have no relation or loop. The upper one needs an upper limit. Without it, it never lifts the next.
+- The value of a driving stage is its whole distance. `spread()` gives the lowest stage only what the stages above it cannot reach.
+- "Up" is Y in the view. A telescope that lies flat extends toward its farther limit.
+- It uses the same `Linkage` as a 4-bar, so one subsystem gets all stages. Two motors for two stages on one line are not supported.
 
 ### robot-model.json
 

@@ -6,10 +6,11 @@ import {
 import { GLTFLoader } from "../../vendor/three/GLTFLoader.js";
 import type { Motion, Unchecked, Vector } from "../core/types.ts";
 import { readJson } from "../core/validate.ts";
+import { findContinuousElevators } from "./continuous.ts";
 import { findLinkages } from "./linkages.ts";
 import type { FilesByName } from "./robot-files.ts";
 import { BODY, partFile, type Placement, type RobotFolder } from "./robot-folder.ts";
-import type { ColoredMesh, Disposable3D, Loop, Part, Robot, RobotJoint, Section } from "./types.ts";
+import type { ColoredMesh, Disposable3D, Linkage, Loop, Part, Robot, RobotJoint, Section } from "./types.ts";
 
 export type FolderRobot = Robot & Required<Pick<Robot, "nodes" | "middles">>;
 
@@ -203,18 +204,26 @@ function setParts(robot: Robot, joints: readonly RobotJoint[], nodes: readonly O
         part.ratio = isStage ? 1 : follows!.ratio;
         part.leader.followers.push(part);
     }
-    robot.linkages = findLinkages(parts, robot.loops, (name, values) => displacementOf(name, values, parts));
-    for (const linkage of robot.linkages) {
-        for (const [name, part] of linkage.parts) {
-            part.linkage = linkage;
-            const linkedWith = [...linkage.parts.keys()].filter((other) => other !== name);
-            part.joint = { ...part.joint, limits: linkage.limitsOf(name), linkedWith };
-        }
-    }
+    const linkages = findLinkages(parts, robot.loops, (name, values) => displacementOf(name, values, parts));
+    joinParts(linkages);
+    const elevators = findContinuousElevators(parts); // of the parts that are in no linkage
+    joinParts(elevators);
+    robot.linkages = [...linkages, ...elevators];
     Object.assign(robot, { joints: [...parts.values()].map(({ joint }) => joint), parts });
     robot.box = measure(robot);
     robot.sections = findSections(robot);
     robot.version += 1;
+}
+
+// Tells the parts what they move with.
+function joinParts(linkages: readonly Linkage[]) {
+    for (const linkage of linkages) {
+        for (const [name, part] of linkage.parts) {
+            part.linkage = linkage;
+            const linkedWith = [...linkage.parts.keys()].filter((other) => other !== name);
+            part.joint = { ...part.joint, limits: linkage.limitsOf(name), linkedWith, lifts: linkage.liftedBy?.(name) };
+        }
+    }
 }
 
 // A stage uses the joint of the part that it slides out with, which can be a stage too.

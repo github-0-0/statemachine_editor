@@ -105,7 +105,8 @@ This was on hold until an export kept the mates of the CAD. Newer exports have t
 - [x] **Slanted linear mechanisms:** they slide in the direction of their mate, whatever it is. Tested only with a made-up robot.
 - [x] **Stages of an elevator:** a linear relation moves them in proportion to each other. Tested with a real robot that has two stages at 1:1, a pivot and a wrist.
 - [x] **Linkages,** such as a 4-bar intake: one motor moves several parts that depend on each other. Tested with a real 4-bar intake. A linkage that needs two motors, such as a 5-bar, is still moved by one subsystem only.
-- [ ] **Check the order of a ratio:** which of the two mates it multiplies is a guess, because the only real export has 1:1. The same goes for relations in opposite directions, which the file has not shown yet.
+- [x] **Continuous elevators:** without a relation, every stage sits as low as its hardstops allow. Tested only with made-up robots.
+- [ ] **Order of a ratio:** which of the two mates it multiplies is a guess, because the only real export has 1:1. Other ratios are very rare, so this can stay.
 - [ ] **Gears, racks and screws:** these relations are named as not supported.
 
 The preview appears where you work, using one shared Three.js view that moves between places:

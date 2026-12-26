@@ -11,7 +11,7 @@ The 3D preview is unfinished. Gears and other relations between turning parts do
 Export the robot from Onshape with FRCShaper. You get a `.zip` with the robot, its moving parts and how they move.
 
 - **Give each moving part a joint** in Onshape: a revolute mate if it turns, a slider if it slides. The export then knows where it turns and in which direction.
-- **For an elevator or a telescope,** add a linear relation between the sliders in Onshape. One subsystem then moves all stages.
+- **For an elevator or a telescope,** set limits on the sliders. If its stages always move together (cascade), also add a linear relation between them. Without a relation it is continuous: the last stage slides first, and lifts the one below it when it reaches its upper limit.
 - **For a linkage,** such as a 4-bar intake, add a revolute mate at every pivot. Check that it moves when you drag it in Onshape. The part that is mounted to the robot must be the one that stays still in the export.
 - **A part that is only fastened** can still be moved. You choose how in the editor. It turns around its own middle, which is right for rollers, but not for arms.
 
@@ -26,7 +26,7 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 3. If the export has no joint there, choose the **Motion** and the **Axis**.
 4. Choose a **State** to see its pose. If a part moves the wrong way, use **Scale** with a minus, such as `-1`. If it starts in the wrong place, change the **Offset**.
 
-A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose any of them as the **Part**, and the others follow. The setpoint is how far the chosen stage gets in total. So choose the last stage if your setpoint is the height of the carriage.
+A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose any of them as the **Part**, and the others follow. The setpoint is how far the chosen stage gets in total. So choose the last stage if your setpoint is the height of the carriage. In a continuous elevator, always choose the last one.
 
 In a linkage, link one subsystem to the part that the motor turns. The others follow, and the preview stops where the linkage locks.
 

@@ -782,8 +782,20 @@ with sync_playwright() as playwright:
         until(lambda: other.model_name() == "Slant", "the robot was not remembered")
         check_pose()
 
+        def choose_files():
+            other.choose(*((name, contents if isinstance(contents, bytes) else contents.encode()) for name, contents in files.items()))
+
+        # Without the relation and with an upper limit, it is a continuous elevator: the last stage slides first.
+        files["mates.json"] = json.dumps({**mates, "relations": [], "mates": [mates["mates"][0], mate("second", ["b1", "b2"], [0, 0.3])]})
+        choose_files()
+        other.banner('Loaded "Slant"')
+        other.link("LIFT", "Stage 2")
+        is_out(0.2, 0.5)
+        assert "At its upper limit, it lifts Stage 1" in other.page.inner_text("#previewSetup"), "nothing says that it lifts the first stage"
+        other.link("LIFT", "Stage 1")
+
         files["mates.json"] = json.dumps({**mates, "formatVersion": 2})
-        other.choose(*((name, contents if isinstance(contents, bytes) else contents.encode()) for name, contents in files.items()))
+        choose_files()
         other.banner("mates.json: It was made for a newer version of this editor")
 
         # A parallel 4-bar: two links that turn about the base, and a coupler between their upper ends.
@@ -806,7 +818,7 @@ with sync_playwright() as playwright:
             "model_1.glb": make_glb([{"name": "N", "mesh": 0}], [((0.05, 0.05, 0.4), (0, 0, 0.2))]),
             "model_2.glb": make_glb([{"name": "N", "mesh": 0}], [((0.6, 0.1, 0.05), (0.25, 0, 0.4))]),
         })
-        other.choose(*((name, contents if isinstance(contents, bytes) else contents.encode()) for name, contents in files.items()))
+        choose_files()
         other.banner('Loaded "Bars"')
         other.link("ARM", "Front link")  # at 90 deg, but the back link stops at 1 rad
 
