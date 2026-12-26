@@ -1,17 +1,20 @@
 # Monophonic FSM editor
 
 A browser editor for robot finite state machines: states, triggers, subsystems and sensors.
-It uses native ES modules, with no build step or runtime dependencies. It does not generate robot code.
+It is written in TypeScript and built with Vite. The finished editor is static files, so it needs no server of its own. It does not generate robot code.
 
 ## Run
 
-Serve the folder over HTTP (opening `idx.html` as a file will not load the modules):
+You need [Node](https://nodejs.org) 22.18 or newer.
 
 ```
-python3 -m http.server 8000
+npm install     # once, and again when package.json changes
+npm run dev
 ```
 
-Then open http://localhost:8000/idx.html.
+This opens http://localhost:8000/idx.html. When you change a file, the page reloads.
+
+To put the editor on a website, run `npm run build` and copy the folder `dist/` there. `npm run preview` shows what is in it, at the same address.
 
 ## Guide
 
@@ -124,10 +127,11 @@ Browser saves live in this browser's `localStorage`, so export a file for backup
 
 ## Test
 
-On Windows, use `py` instead of `python3`.
+Run `npm install` first. On Windows, use `py` instead of `python3`.
 
 ```
 npm test                        # store, validation, history (Node)
+npm run check                   # the types
 python3 tests/guide_pictures.py # follows the tutorial and renews the guide's pictures (needs Playwright and Chromium)
 python3 tests/browser_test.py   # undo and the main features (needs Playwright and Chromium)
 python3 tests/editing_test.py   # fields, clicks and shortcuts (needs the same)
@@ -137,6 +141,7 @@ python3 tests/board_test.py     # dragging, selecting and connecting on the boar
 python3 tests/files_test.py     # odd and damaged project files (needs the same)
 python3 tests/access_test.py    # contrast, keyboard use and names for screen readers (needs the same)
 python3 tests/model_test.py     # robot models in the 3D preview (needs the same)
+python3 tests/build_test.py     # the types and the finished build (needs the same)
 ```
 
 Add `firefox` to a browser test to run it in Firefox. The commands do not depend on each other, so they can run at the same time.

@@ -4,40 +4,57 @@
 
 | Path | Contents |
 |---|---|
-| `src/main.js` | Startup and event wiring |
-| `src/core/store.js` | Entities by ID, the source of truth |
-| `src/core/boards.js` | Nodes, arrows and NOT blocks of all state machines, the source of truth for the boards |
-| `src/core/grid.js` | Size of the board and its grid |
-| `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities or unfit sensors |
-| `src/core/problems.js` | The one list of problems, and where to fix each |
-| `src/core/unfinished.js` | The one list of what is still missing, and where to add it |
-| `src/core/machines.js` | State machines: which is open, which is below which |
-| `src/core/default-state.js` | The state DEFAULT that each state machine has |
-| `src/core/project.js` | The project to JSON and back, opening and deleting a state machine |
-| `src/core/old-formats.js` | Converts older projects |
-| `src/core/history.js`, `changes.js` | Undo/redo and change notification |
-| `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
-| `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
-| `src/core/saved-projects.js` | Projects saved in this browser, and backups of unreadable ones |
-| `src/graph/draw-board.js` | Draws the data of the open board |
-| `src/graph/edit-board.js`, `placement.js` | Adding to the board, free places for new nodes, deleting |
-| `src/graph/route.js` | Works out the path of an arrow, no graphics |
-| `src/graph/connect.js`, `waiting.js`, `add-menu.js` | Connecting nodes, the arrow that waits, the menu for what comes next |
+| `src/main.ts` | Startup and event wiring |
+| `src/core/types.ts` | The shapes of the project's data, only types |
+| `src/core/store.ts` | Entities by ID, the source of truth |
+| `src/core/boards.ts` | Nodes, arrows and NOT blocks of all state machines, the source of truth for the boards |
+| `src/core/grid.ts` | Size of the board and its grid |
+| `src/core/validate.ts`, `references.ts` | Checking loaded projects, finding links to deleted entities or unfit sensors |
+| `src/core/problems.ts` | The one list of problems, and where to fix each |
+| `src/core/unfinished.ts` | The one list of what is still missing, and where to add it |
+| `src/core/machines.ts` | State machines: which is open, which is below which |
+| `src/core/default-state.ts` | The state DEFAULT that each state machine has |
+| `src/core/project.ts` | The project to JSON and back, opening and deleting a state machine |
+| `src/core/old-formats.ts` | Converts older projects |
+| `src/core/history.ts`, `changes.ts` | Undo/redo and change notification |
+| `src/core/registry.ts`, `talonfx-config.ts` | Trigger and substate templates, TalonFX settings |
+| `src/core/devices.ts`, `storage.ts` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
+| `src/core/saved-projects.ts` | Projects saved in this browser, and backups of unreadable ones |
+| `src/graph/draw-board.ts` | Draws the data of the open board |
+| `src/graph/edit-board.ts`, `placement.ts` | Adding to the board, free places for new nodes, deleting |
+| `src/graph/route.ts` | Works out the path of an arrow, no graphics |
+| `src/graph/connect.ts`, `waiting.ts`, `add-menu.ts` | Connecting nodes, the arrow that waits, the menu for what comes next |
 | `src/graph/` | Nodes, arrows and NOT blocks on the page, dragging, selection, viewport |
 | `src/layout/` | Works out a tidy board for the Organize button, no graphics |
-| `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
-| `src/preview/robot-files.js`, `zip.js` | Finds a robot model in the chosen files, unpacks a `.zip` |
-| `src/preview/robot-folder.js` | Reads the description of an AdvantageScope or FRCShaper robot folder, no graphics |
-| `src/preview/attachments.js` | Changes which part of a robot folder sits on which, no graphics |
-| `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
-| `src/preview/model-loader.js` | Reads `.glb` files and moves their parts, works without WebGL |
-| `src/preview/model-storage.js` | Keeps the robot model in IndexedDB |
-| `src/preview/scene.js` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
+| `src/preview/types.ts` | The shapes of robot models, joints and poses, only types |
+| `src/preview/pose.ts` | Works out joint positions from setpoints, no graphics |
+| `src/preview/robot-files.ts`, `zip.ts` | Finds a robot model in the chosen files, unpacks a `.zip` |
+| `src/preview/robot-folder.ts` | Reads the description of an AdvantageScope or FRCShaper robot folder, no graphics |
+| `src/preview/attachments.ts` | Changes which part of a robot folder sits on which, no graphics |
+| `src/preview/robot-model.ts` | Checks and reads `robot-model.json`, no graphics |
+| `src/preview/model-loader.ts` | Reads `.glb` files and moves their parts, works without WebGL |
+| `src/preview/model-storage.ts` | Keeps the robot model in IndexedDB |
+| `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
-| `src/ui/redraw.js` | Redraws an area and keeps the controls that stay |
-| `src/ui/press.js` | Holds drawing back while the mouse button is down |
+| `src/ui/redraw.ts` | Redraws an area and keeps the controls that stay |
+| `src/ui/press.ts` | Holds drawing back while the mouse button is down |
+| `src/ui/by-id.ts` | Finds an element of `idx.html` |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
 | `vendor/three/` | Copy of Three.js, its orbit controls and its glTF loader, so the editor works offline |
+| `vite.config.ts`, `tsconfig.json` | How the editor is served, built and checked |
+
+## Build and types
+
+Vite serves the files in `src/` one by one while you work (`npm run dev`), and bundles them into `dist/` (`npm run build`). `dist/` works in any folder of a website, and is not in git.
+Vite only removes the types. TypeScript checks them (`npm run check`, which is also a part of the build).
+
+- Node runs the same files without a build, so tests import them directly. So use only types that can be removed: no `enum`, no `namespace` and no `private` in a constructor's parameters. The check refuses these.
+- Imports name the real file, with `.ts`. Import a type with `import type` or `type`.
+- What comes from a file or from storage is `Unchecked` until it was validated.
+- `store.get(id)` gives any kind of entity. `store.getAs("motor", id)` gives a motor, or undefined if it is something else.
+- Three.js is a file of its own in the build, loaded when a preview is first shown. The `.d.ts` files in `vendor/three/` take its types from the package `@types/three`.
+- The guide is copied into the build as it is.
+- The browser tests start Vite with `tests/server.py`, so they use the source files. `build_test.py` checks the finished build.
 
 ## The guide
 
@@ -50,20 +67,20 @@
 
 ## Data flow
 
-1. An edit goes to the data: `store.js` for entities, `boards.js` for what is on the boards.
-2. A change in `boards.js` draws the open board at once. Every edit calls `changed()`. Calls made in the same task are merged.
-3. `main.js` commits a history snapshot at once, and redraws the lists and inspector, after the click if the mouse button is down.
+1. An edit goes to the data: `store.ts` for entities, `boards.ts` for what is on the boards.
+2. A change in `boards.ts` draws the open board at once. Every edit calls `changed()`. Calls made in the same task are merged.
+3. `main.ts` commits a history snapshot at once, and redraws the lists and inspector, after the click if the mouse button is down.
 
 Entities are frozen. Change them with `store.update(id, fields)`. A node keeps only an entity ID.
 Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
-`src/core/` never imports from `src/graph/` or `src/views/`, and no modules import each other in a circle. A check in `boards.test.js` finds circles.
+`src/core/` never imports from `src/graph/` or `src/views/`, and no modules import each other in a circle. A check in `boards.test.js` finds circles. `import type` does not count, because it is gone when the page runs.
 
 ### The board
 
-`boards.js` has the nodes, arrows and NOT blocks of all state machines, with the fields of the project file. They are frozen too. Nothing about them is ever read back from the page, so logic about them can be tested in Node.
+`boards.ts` has the nodes, arrows and NOT blocks of all state machines, with the fields of the project file. They are frozen too. Nothing about them is ever read back from the page, so logic about them can be tested in Node.
 
 - `boards.add()`, `update()` and `remove()` are edits. `move()` is not one yet: a drag calls it many times, and `changed()` once at its end.
-- `drawBoard()` in `draw-board.js` compares the data with `graphObjects`, the objects on the page. It creates and erases what differs, and calls `draw()` on the rest. So an undo keeps the elements that stay, with their focus and selection.
+- `drawBoard()` in `draw-board.ts` compares the data with `graphObjects`, the objects on the page. It creates and erases what differs, and calls `draw()` on the rest. So an undo keeps the elements that stay, with their focus and selection.
 - A `Node`, `Arrow` or `NotBlock` holds elements and handlers, and reads its data with `item`. Its methods change the data, never its own element alone.
 - Only the page knows how wide a name is. So a node has a `size`, measured by `Node.refreshLabels()`, and `box` puts it together with the position.
 
@@ -74,31 +91,31 @@ Arrows into and out of one node combine freely: any way in can take any way out.
 
 ### Adding nodes
 
-`findPlace()` in `placement.js` finds a free place for something new and changes nothing. It tries fixed places on the board: every other column for states, the ones between for triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, with the other kind's columns last, or else the one that needs the least scrolling. It keeps off the zoom buttons and the problems button with its list. The same board and view always give the same place.
+`findPlace()` in `placement.ts` finds a free place for something new and changes nothing. It tries fixed places on the board: every other column for states, the ones between for triggers, and outward from the middle of the view for NOT blocks. It takes the first free one in view, with the other kind's columns last, or else the one that needs the least scrolling. It keeps off the zoom buttons and the problems button with its list. The same board and view always give the same place.
 A node or NOT block made without a position uses it, and is then scrolled into view. Loading, undo and redo always give a position.
 The guide on an empty board is shown by CSS alone (`.board-guide`).
 
 ### Organizing
 
-`organizeBoard()` in `graph/organize.js` moves everything on the open board and replaces all waypoints, as one edit. `planLayout()` works out the places, in squares of the grid. The same board always gives the same result.
+`organizeBoard()` in `graph/organize.ts` moves everything on the open board and replaces all waypoints, as one edit. `planLayout()` works out the places, in squares of the grid. The same board always gives the same result.
 
-1. `grid.js` gives each node a row and a column. Arrows lead down one row at a time, except those that lead back in a loop, so states and triggers alternate. A path stays in one column as long as it can. Columns are chosen for vertical arrows, few crossings and little width.
-2. `routes.js` leaves 2 squares between nodes, and more only where several arrows run side by side. An arrow to the next row bends in the gap between the two. Any other arrow gets waypoints that lead it along a vertical lane beside the nodes.
+1. `grid.ts` gives each node a row and a column. Arrows lead down one row at a time, except those that lead back in a loop, so states and triggers alternate. A path stays in one column as long as it can. Columns are chosen for vertical arrows, few crossings and little width.
+2. `routes.ts` leaves 2 squares between nodes, and more only where several arrows run side by side. An arrow to the next row bends in the gap between the two. Any other arrow gets waypoints that lead it along a vertical lane beside the nodes.
 
 A path that is too long for the board goes on at the top, further to the right. Nodes without arrows and loose NOT blocks go to the right of the rest.
 
 ### The view
 
 Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`. The open tab is in the address, such as `#hardware` (`data-link` in `idx.html`), so a reload stays on it.
-`fitToScreen()` in `viewport.js` measures what is drawn, so it includes NOT tabs, lanes and waypoints. It ends the slide of a side panel first, because it needs the final width.
+`fitToScreen()` in `viewport.ts` measures what is drawn, so it includes NOT tabs, lanes and waypoints. It ends the slide of a side panel first, because it needs the final width.
 `frameBoard()` does the same after opening and organizing, but never goes below 60%. What does not fit then is left out, and the view starts at the default state. It still shows no empty space past the edge of the graph, so a default state at the bottom is not at the top of the view.
 
 ### Problems and messages
 
-`findProblems()` in `problems.js` is the only list of problems, and `findUnfinished()` in `unfinished.js` the only list of what is missing. Each item names the entity to open and the `path` to its field: the `data-key` of the field in the inspector, on a card or in the subsystem editor. So a field that can have a problem needs a key. An item about one place on the board also has a `nodeId`.
+`findProblems()` in `problems.ts` is the only list of problems, and `findUnfinished()` in `unfinished.ts` the only list of what is missing. Each item names the entity to open and the `path` to its field: the `data-key` of the field in the inspector, on a card or in the subsystem editor. So a field that can have a problem needs a key. An item about one place on the board also has a `nodeId`.
 A thing is a problem when it contradicts something else, and unfinished when it only is not there yet. An item is in one list, not in both.
-`views/issues.js` works out both lists once for each redraw. The Problems tab, the nodes and the rows read them from there.
-`problems-view.js` draws the Problems tab and the number in its name, and goes to an item. This selects and scrolls, but changes no project data.
+`views/issues.ts` works out both lists once for each redraw. The Problems tab, the nodes and the rows read them from there.
+`problems-view.ts` draws the Problems tab and the number in its name, and goes to an item. This selects and scrolls, but changes no project data.
 When copies of one trigger are selected together, the inspector shows the settings they share.
 
 An error stays until it is closed, replaced, or `clearError()` is called because the next try worked. So call that when something succeeds without a message of its own. An error takes room below the view and covers nothing. A success lies over the view for 3.5 seconds.
@@ -106,22 +123,22 @@ An Escape that does something else calls `preventDefault()` or stops there, so t
 
 ### Connecting nodes
 
-`waiting.js` holds the node where an arrow waits, which pulses. This is not part of the project.
-Every plain click on a node starts or finishes an arrow (`connect.js`), and also selects the node. So using something outside the board cancels a waiting arrow: the next click on a node must not connect it.
+`waiting.ts` holds the node where an arrow waits, which pulses. This is not part of the project.
+Every plain click on a node starts or finishes an arrow (`connect.ts`), and also selects the node. So using something outside the board cancels a waiting arrow: the next click on a node must not connect it.
 
-- `add-menu.js` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, with a right-click, or with **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
+- `add-menu.ts` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, with a right-click, or with **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
 - Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
 - Undo, redo, loading and opening another state machine close the menu with `dropAddMenu()`, because what the menu lists may be gone. `drawBoard()` does that. A typed name is dropped.
-- `placeNear()` in `placement.js` puts the new node at the place that was clicked, or at the free one closest to it.
-- A double-click deletes a node, NOT block or waypoint. It counts only if both presses were plain clicks and the first one did not finish an arrow (`double-click.js`). The browser also reports one after a drag, and for two quick clicks that finish one arrow and start the next.
-- `board-menu.js` says what a right-click on the board offers, and `ui/context-menu.js` shows it. If what was clicked is part of a selection, the menu is for all of it.
-- When A→B and B→A both exist, one of them is drawn around both nodes (`laneOf()` in `route.js`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
+- `placeNear()` in `placement.ts` puts the new node at the place that was clicked, or at the free one closest to it.
+- A double-click deletes a node, NOT block or waypoint. It counts only if both presses were plain clicks and the first one did not finish an arrow (`double-click.ts`). The browser also reports one after a drag, and for two quick clicks that finish one arrow and start the next.
+- `board-menu.ts` says what a right-click on the board offers, and `ui/context-menu.ts` shows it. If what was clicked is part of a selection, the menu is for all of it.
+- When A→B and B→A both exist, one of them is drawn around both nodes (`laneOf()` in `route.ts`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
 
 ### Assigning substates
 
-`assignments-view.js` draws the Substates tab, and also the assignments in the inspector, so both edit in the same way.
+`assignments-view.ts` draws the Substates tab, and also the assignments in the inspector, so both edit in the same way.
 The table can be large, so it is drawn only while its tab is open, and when the tab is opened.
-`copiedAssignments()` in `references.js` leaves out broken links, and gives no change if both states already do the same. Otherwise another order of the same assignments would be an undo step.
+`copiedAssignments()` in `references.ts` leaves out broken links, and gives no change if both states already do the same. Otherwise another order of the same assignments would be an undo step.
 
 ### Redrawing
 
@@ -158,7 +175,7 @@ A `motorId` that is `""` is still to be chosen. A motor that only follows keeps 
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
-Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.js` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board. Up to version 5, motors were part of their subsystem: each leader and follower becomes a motor of its own, with the name of its subsystem or follower.
+Raise `VERSION` in `validate.ts` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.ts` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board. Up to version 5, motors were part of their subsystem: each leader and follower becomes a motor of its own, with the name of its subsystem or follower.
 
 A project is validated in full before the board is replaced. Links to deleted entities, and to sensors that do not fit the trigger, are kept and shown as warnings.
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.
@@ -170,16 +187,16 @@ Triggers and substates have a `source`: `"template"` (with `templateId` and `par
 
 ### State machines
 
-Each machine starts in its state DEFAULT, which is known by its name alone. `withDefaultStates()` in `default-state.js` adds it to every machine that has none on the board: for a new project, a new machine and a loaded file. Before, a machine chose any state with `defaultStateId`. Loading gives that state the name DEFAULT, unless another state already has it. What the user removes goes through `removeFromBoard()`, which keeps DEFAULT.
+Each machine starts in its state DEFAULT, which is known by its name alone. `withDefaultStates()` in `default-state.ts` adds it to every machine that has none on the board: for a new project, a new machine and a loaded file. Before, a machine chose any state with `defaultStateId`. Loading gives that state the name DEFAULT, unless another state already has it. What the user removes goes through `removeFromBoard()`, which keeps DEFAULT.
 
-`machines.js` answers what is open, and what runs what. A machine is below another if a state of that one chooses one of its states.
+`machines.ts` answers what is open, and what runs what. A machine is below another if a state of that one chooses one of its states.
 
 - Each state, trigger and NOT block belongs to one machine. Nodes and arrows belong to the machine of their item. A project has at least one machine.
-- `boardOf(machineId)` in `boards.js` gives what is on the board of a machine. Only the open one is on the page (`graphObjects`), so `nodesOf()` finds only its nodes. `placesOf()` finds those of any machine.
+- `boardOf(machineId)` in `boards.ts` gives what is on the board of a machine. Only the open one is on the page (`graphObjects`), so `nodesOf()` finds only its nodes. `placesOf()` finds those of any machine.
 - `showMachine()` opens another one. This must leave `serializeGraph()` exactly the same, or it becomes an undo step.
 - Undo and redo open the machine that they change.
 - `offeredTo(machine)` lists what its states can use. Machines on top take turns, so they can share. All others run at the same time, so they cannot.
-- `machine-bar.js` draws the switcher on three tabs, and remembers the way back. `machine-view.js` has the settings of a machine, which the inspector shows while nothing is selected.
+- `machine-bar.ts` draws the switcher on three tabs, and remembers the way back. `machine-view.ts` has the settings of a machine, which the inspector shows while nothing is selected.
 
 ### Decisions
 
@@ -191,7 +208,7 @@ A state machine on top chooses the target, or robot code does.
 
 `localStorage` holds one object under `monophonic_graph_projects`: project name to `{ json, savedAt }`. The oldest entries are only the text.
 
-- Every way of saving or exporting starts with `finishedProject()` in `saves-view.js`. It stores text still being typed (`storeTyping()`), and returns the name, the JSON, and why that text was refused, if it was. The field keeps the text as typed until it is left.
+- Every way of saving or exporting starts with `finishedProject()` in `saves-view.ts`. It stores text still being typed (`storeTyping()`), and returns the name, the JSON, and why that text was refused, if it was. The field keeps the text as typed until it is left.
 - The open project is the one this tab last saved or loaded. The name field in the header can already hold another name for the next save.
 - Other tabs can change it, so read it again before each use. Saving asks if the open project's copy was changed elsewhere.
 - A damaged entry is shown as "Unreadable" and kept as it is.
@@ -248,13 +265,13 @@ The editor does not list the parts of a `.glb` or convert units, so check these 
 - **Pivot:** measure a point on the joint's axis in the exported file, in meters. A pivot in millimeters turns the part about the wrong point.
 - **Up and size:** the file is read as Y up and in meters, as glTF defines it. There is no check, so a model exported with Z up lies on its side.
 
-`parseRobotModel` returns axes of length 1 and limits in meters or radians, the units `pose.js` works in.
+`parseRobotModel` returns axes of length 1 and limits in meters or radians, the units `pose.ts` works in.
 A linked joint's motion, axis and limits, if it has them, override the subsystem's `motion` and `axis`. `scale` and `offset` still apply.
 Each joint moves with one subsystem: the first one linked to it.
 
 ### Loading and storage
 
-The 3D tab loads all files of a model together. `preview-view.js` holds the loaded model.
+The 3D tab loads all files of a model together. `preview-view.ts` holds the loaded model.
 
 1. All files are checked in full before the current model is replaced. Each `node` must be in the displayed scene exactly once, by its name in the file (the Three.js loader renames parts).
 2. A `.glb` must contain everything. Files that refer to other files, or use Draco, Meshopt or KTX2 compression, are refused.
