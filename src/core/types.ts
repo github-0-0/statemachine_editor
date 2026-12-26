@@ -136,6 +136,9 @@ export interface Subsystem {
     readonly motorId?: string; // the leader
     readonly followers?: readonly Follower[];
     readonly unitBasis?: UnitBasis;
+    // How close to its setpoint it must be to count as there, in the unit basis. Missing until it is entered.
+    readonly positionTolerance?: number;
+    readonly velocityTolerance?: number;
     readonly substates?: readonly Substate[];
     readonly visualization?: Visualization;
     readonly simulation?: Simulation;

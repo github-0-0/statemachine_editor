@@ -53,6 +53,7 @@ The **Subsystems** tab puts the motors to use.
 |---|---|
 | Leader | The main motor. If a motor has the name of a new subsystem, it is chosen already |
 | Unit basis | The unit for positions and speeds: `m`, `cm`, `in`, `rot`, `rot_rpm` or `deg` |
+| Position tolerance, velocity tolerance | How close it must be to its setpoint to count as finished |
 
 **+ Add follower** adds a motor that copies the leader, and that uses the leader's settings. Set **Direction** to **Opposed** if it faces the other way.
 **Edit** goes to the card of a motor.
