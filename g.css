@@ -24,6 +24,8 @@
     --surface: light-dark(rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.35));
     /* Tints fields, boxes and rows. It is the opposite of the text color, so the text stays readable. */
     --shade: light-dark(#fff, #000);
+    --table: light-dark(#bcbcbc, #1c1c1c); /* behind the substates */
+    --shine: linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 8px, transparent 35px);
     --hover: light-dark(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.1));
     --gloss: light-dark(rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.15));
 }
@@ -767,14 +769,24 @@ details[open]::details-content {
     padding: 14px;
 }
 
+.assign-layout { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 14px; }
+
 /* The state names and the header stay visible while it scrolls, and must not cover a cell that gets the focus. */
 .assign-area {
     --state-width: 230px;
-    flex: 1;
-    min-height: 0;
+    min-width: 0;
+    max-height: 100%;
     overflow: auto;
     scroll-padding: 60px 8px 8px calc(var(--state-width) + 8px);
 }
+.assign-area:has(.assign-table) {
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 8px;
+    background: var(--table);
+    box-shadow: 2px 2px 2px 2px #00000020;
+}
+.assign-area > .inspector-hint { margin: 8px; }
 
 /* The columns add up to the real width. */
 .assign-table {
@@ -788,28 +800,68 @@ details[open]::details-content {
 .assign-table td {
     box-sizing: border-box;
     width: 180px;
+    height: 48px;
     padding: 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.35);
     text-align: left;
 }
 
+/* Opaque, because the rest of the table scrolls behind it. */
 .assign-table th {
     position: sticky;
     z-index: 1;
+    padding: 6px 18px;
     line-height: 1.3;
     overflow-wrap: anywhere;
-    background: var(--states);
+    background: var(--table);
 }
 
-.assign-table thead th { top: 0; background: var(--subsystems); }
-.assign-table tr > :nth-child(2) { width: 140px; }
+/* A state looks as on the board, and a subsystem as on its own tab. */
+.assign-table th::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 4px;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 8px;
+    background: var(--shine), var(--subsystems);
+}
+.assign-table tbody th::before { border-radius: 29px; background: var(--shine), var(--states); }
+
+.assign-table thead th { top: 0; }
+.assign-table tr > :nth-child(2) { width: 130px; }
 .assign-table tr > :first-child { left: 0; width: var(--state-width); }
 .assign-table thead > tr > :first-child { z-index: 2; }
-.assign-table thead > tr > :nth-child(-n + 2) { background: var(--states); }
+/* These two name no subsystem. */
+.assign-table thead > tr > :nth-child(-n + 2)::before { content: none; }
+
+.assign-table tbody tr { cursor: pointer; }
+.assign-table .previewed > td { background: color-mix(in srgb, var(--shade) 30%, transparent); }
+.assign-table .previewed > th::before { border-color: #fff; outline: 2px solid var(--select); }
+.assign-table .previewed > :last-child { border-radius: 0 8px 8px 0; }
+
 .assign-state { display: flex; align-items: center; gap: 4px; }
 .assign-state .form-btn { flex: none; min-width: 24px; padding: 0 4px; }
 .assign-table select { width: 100%; font-weight: 700; background-color: color-mix(in srgb, var(--shade) 40%, transparent); }
 .assign-table .is-unchanged { font-weight: 400; color: var(--muted); border-color: rgba(255, 255, 255, 0.2); background-color: transparent; }
+
+.assign-preview {
+    flex: 1 0 380px;
+    align-self: stretch;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.assign-preview:empty { display: none; }
+.preview-title { overflow-wrap: anywhere; }
+
+/* Too narrow for both side by side: the preview goes below. */
+@media (max-width: 1100px) {
+    .assign-view { overflow-y: auto; }
+    .assign-layout { flex: none; flex-direction: column; }
+    .assign-area { max-width: 100%; max-height: 60vh; }
+    .assign-preview { flex: none; height: 420px; }
+}
 
 /* ==========================================================================
    SAVES & EXPORT VIEW
@@ -902,8 +954,8 @@ details[open]::details-content {
 .preview-layout { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 14px; }
 .preview-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .preview-main > .inspector-hint { margin: 0; }
-.preview-main .preview-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.preview-main .preview-host { flex: 1; height: auto; }
+:is(.preview-main, .assign-preview) .preview-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:is(.preview-main, .assign-preview) .preview-host { flex: 1; height: auto; }
 .preview-side { width: 360px; flex: none; }
 .preview-side, .preview-joints { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .robot-model { display: flex; align-items: center; gap: 6px; }
@@ -915,7 +967,7 @@ details[open]::details-content {
 .robot-part h3 { font-size: 14px; overflow-wrap: anywhere; }
 .preview-setup .leftright > .form-input-65 { flex: none; width: 170px; }
 
-/* The 3D view and its list of poses, used in all three places */
+/* The 3D view and its list of poses, used in all four places */
 .preview-panel {
     box-sizing: border-box;
     border: 2px solid rgba(255, 255, 255, 0.45);
@@ -927,6 +979,7 @@ details[open]::details-content {
 .preview-host canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
 .preview-host .inspector-hint { padding: 14px; }
 .preview-status { list-style: none; margin: 0; padding: 6px 12px; font-size: 12px; text-transform: none; border-top: 1px solid rgba(255, 255, 255, 0.35); }
+.preview-status a { color: inherit; }
 .preview-status .is-uncertain { opacity: 0.75; font-style: italic; }
 .inspector-body .preview-panel { margin-bottom: 12px; }
 .hw-column > .preview-panel { position: sticky; top: 0; z-index: 2; }
@@ -1216,7 +1269,7 @@ h3 { overflow-wrap: anywhere; }
     inset: 0;
     position: absolute;
     background:
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 8px, transparent 35px),
+        var(--shine),
         linear-gradient(
             120deg,
             transparent 30%,
@@ -1406,6 +1459,8 @@ h3 { overflow-wrap: anywhere; }
     --subsystems: light-dark(#c95a43, #8c3a30);
     --sensors:    light-dark(#2a8f85, #1b544f);
     --saves:      light-dark(#48a85f, #246040);
+    --table:      var(--panel);
+    --shine:      linear-gradient(transparent, transparent);
 }
 
 :root[data-style="flat"] .selection-body {

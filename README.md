@@ -25,7 +25,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 1. In **Hardware**, add your motors and sensors. Each has a card with its address and settings. In **Subsystems**, add the subsystems, and choose the motors and substates of each.
 2. In **FSM Editor**, add states and triggers in the left panel. For a state, type a name under **Add State** and press Enter, then type the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
-4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
+4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. The 3D preview beside the table shows the state whose row you used last. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
 6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
 7. In **3D Preview**, choose a state to see how the robot stands in it.
@@ -106,7 +106,7 @@ Projects from before this have one machine, called MAIN.
 
 Unfinished: see [what is missing](docs/PLAN.md#phase-4-3d-preview).
 
-The **3D Preview** tab shows every subsystem in the pose of the chosen state, and sets which part of the robot each one moves. The same view appears in the inspector when a state is selected, and in the subsystem editor. Without a robot model it uses simple shapes.
+The **3D Preview** tab shows every subsystem in the pose of the chosen state, and sets which part of the robot each one moves. The same view appears in **Substates**, in the inspector when a state is selected, and in the subsystem editor. If a line below it says that a subsystem is not linked to a part, click it to choose the part. Without a robot model it uses simple shapes.
 
 To use your own robot:
 

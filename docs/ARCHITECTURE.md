@@ -143,6 +143,7 @@ Every plain click on a node starts or finishes an arrow (`connect.ts`), and also
 
 `assignments-view.ts` draws the Substates tab, and also the assignments in the inspector, so both edit in the same way.
 The table can be large, so it is drawn only while its tab is open, and when the tab is opened.
+The preview beside it shows the state whose row was last used (`followState()` in `preview-view.ts`), or else the one selected on the board.
 `copiedAssignments()` in `references.ts` leaves out broken links, and gives no change if both states already do the same. Otherwise another order of the same assignments would be an undo step.
 
 ### Redrawing

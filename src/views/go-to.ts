@@ -74,6 +74,12 @@ export function goToSubsystem(id: string, path: readonly string[] = []) {
     afterDrawing(() => goToField(byId("subsystemPane"), path));
 }
 
+// The setting that says which part of the robot model a subsystem moves.
+export function goToPart(subsystemId: string) {
+    showView("preview3d");
+    afterDrawing(() => goToField(byId("previewSetup"), [subsystemId, "part"]));
+}
+
 const cardOf = (id: string) => byId("hardwareView").querySelector<HTMLElement>(`[data-key="${CSS.escape(id)}"]`)!;
 
 // The card of a motor or sensor.

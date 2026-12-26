@@ -332,6 +332,19 @@ with sync_playwright() as playwright:
         assert "SPARE: Not linked to a part" in editor.status(), editor.status()
 
     check("setup cards", setup_cards)
+
+    def link_to_part():
+        """Where a subsystem has no part, its line in a preview goes to the setting for it."""
+        assert page.locator("#preview3dView .preview-status a").all_text_contents() == ["SPARE: Not linked to a part"], "wrong links"
+        before = editor.snapshot()
+        for view in ("assign", "preview3d"):
+            editor.tab(view)
+            page.locator(".view-panel.active").get_by_role("link", name="SPARE").click()
+            assert page.is_visible("#preview3dView"), f"the link in {view} does not open the 3D Preview tab"
+            until(lambda: editor.joint("SPARE").evaluate("el => el === document.activeElement"), f"the link in {view} does not go to the part")
+        assert editor.snapshot() == before, "the link changes the project"
+
+    check("link to the part", link_to_part)
     if SHOTS:
         page.wait_for_timeout(300)
         page.screenshot(path=SHOTS / "model.png")
