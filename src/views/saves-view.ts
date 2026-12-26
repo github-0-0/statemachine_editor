@@ -158,7 +158,7 @@ async function exportFile() {
     const parts = model?.files ? readChanges(model.name) : {};
     const content = await packProject(graph, model && { files: model, parts });
     inFile = { graph, model: packedId };
-    download(`${name}.mono`, content, model ? "application/octet-stream" : "application/json");
+    download(`${name}.mono`, content, "application/octet-stream");
     if (problem) showBanner(`The project was exported. ${problem}`);
 }
 
