@@ -18,6 +18,7 @@ import { allAssignments, machineTree, offeredTo, pathToOpen, setOpenMachine, why
 import { findProblems } from "../src/core/problems.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { presetFields } from "../src/core/new-items.ts";
+import { MECHANISMS, simulationOf } from "../src/core/simulation.ts";
 import { missingSettings, newSwerve, slotsOf } from "../src/core/swerve.ts";
 import { addMissingDevices, applyTunerConstants } from "../src/core/swerve-devices.ts";
 import { parseTunerConstants } from "../src/core/tuner-constants.ts";
@@ -1481,6 +1482,46 @@ test("a damaged drive is refused, and so are templates that do not fit", () => {
     assert.throws(() => load({ swerve: { ...swerve, params: { ...swerve.params, driveOutput: "Magic" } } }), /parameter driveOutput of DRIVE/);
     assert.throws(() => load({ swerve: undefined }), /template of GO/);
     assert.throws(() => load(driveWith({ source: "template", templateId: "talonfx.neutral", params: {} })), /template of GO/);
+});
+
+const simulated = (mechanism, params = {}, changes = {}) => {
+    const simulation = simulationOf(mechanism);
+    return { ...armWith({ source: "template", templateId: "talonfx.neutral", params: {} }), motorId: "leader", simulation: { ...simulation, params: { ...simulation.params, ...params } }, ...changes };
+};
+
+test("a simulation loads and saves, and a damaged one is refused", () => {
+    const load = (changes) => parseProject(current([MAIN, { ...simulated("arm"), ...changes }])).items.find(({ id }) => id === "m").simulation;
+    for (const mechanism of Object.keys(MECHANISMS)) assert.deepEqual(load(simulated(mechanism)), simulationOf(mechanism));
+    assert.equal(load({ simulation: null }), undefined);
+    const { params } = simulationOf("arm");
+    for (const simulation of [5, { mechanism: "toString", params }, { mechanism: "roller", params }, { mechanism: "arm", params: { ...params, cogDistance: -1 } }]) {
+        assert.throws(() => load({ simulation }), /simulation of ARM/);
+    }
+    assert.throws(() => parseProject(current([MAIN, { ...driveWith({ source: "custom" }), simulation: simulationOf("arm") }])), /simulation of DRIVE/);
+});
+
+test("another mechanism keeps only what both have", () => {
+    const arm = simulated("arm", { momentOfInertia: 100, cogDistance: 12 }).simulation;
+    assert.deepEqual(simulationOf("roller", arm), { mechanism: "roller", params: { momentOfInertia: 100 } });
+    assert.deepEqual(simulationOf("elevator", arm), simulationOf("elevator"));
+});
+
+test("what is wrong or missing in a simulation is found", () => {
+    const leader = { id: "leader", kind: "motor", name: "ARM", model: "X60", color: "blue", port: 1 };
+    const found = (list, subsystem, motor = leader) => {
+        store.replaceAll([MAIN, motor, subsystem]);
+        return list(() => ({ nodes: [], arrows: [], notBlocks: [] })).map(({ text, entityId, path }) => [text, entityId, path.join(" ")]);
+    };
+    assert.deepEqual(found(findUnfinished, simulated("elevator")),
+        [["ARM: enter sprocket radius, min height, max height, carriage mass for its simulation", "m", "simulation sprocketRadius"]]);
+    assert.deepEqual(found(findUnfinished, simulated("arm", { minAngle: -90, cogDistance: 12, momentOfInertia: 100 })), [], "an end of the travel can be 0");
+    assert.deepEqual(found(findUnfinished, simulated("roller", { momentOfInertia: 0.5 })), []);
+
+    const turned = simulated("arm", { minAngle: 90, maxAngle: 0 });
+    assert.deepEqual(found(findProblems, turned), [["ARM is simulated with a minimum above its maximum", "m", "simulation minAngle"]]);
+    const reversed = { ...leader, config: { "Feedback.SensorToMechanismRatio": -5 } };
+    assert.deepEqual(found(findProblems, simulated("roller"), reversed), [["ARM cannot be simulated with the negative gear ratio of ARM", "leader", ""]]);
+    assert.deepEqual(found(findProblems, simulated("roller", {}, { simulation: undefined }), reversed), []);
 });
 
 test("every motor setting has its own name on the card", () => {

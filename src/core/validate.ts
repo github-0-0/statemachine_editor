@@ -5,6 +5,7 @@ import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
 import {
     SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, isParamValue, templatesFor, type Param, type Template,
 } from "./registry.ts";
+import { MECHANISMS, isMechanism } from "./simulation.ts";
 import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, upgradeConfig } from "./talonfx-config.ts";
 import { UNIT_BASES } from "../preview/pose.ts";
@@ -51,7 +52,7 @@ function upgradeSubstate(substate: Unchecked): Unchecked {
 const OWNERS: Record<string, string> = {
     assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
     followers: "subsystem", config: "motor", model: "motor", color: "motor", unitBasis: "subsystem", visualization: "subsystem",
-    swerve: "subsystem",
+    swerve: "subsystem", simulation: "subsystem",
 };
 
 function upgrade(source: Record<string, unknown>): Unchecked {
@@ -99,6 +100,12 @@ function checkSwerve({ name, swerve }: Unchecked) {
     }
 }
 
+function checkSimulation({ name, simulation, swerve }: Unchecked) {
+    if (simulation === undefined) return;
+    check(isObject(simulation) && isMechanism(simulation.mechanism) && !swerve, `simulation of ${name}`);
+    checkParams(`the simulation of ${name}`, simulation.params, MECHANISMS[simulation.mechanism].params);
+}
+
 function checkVisualization({ name, visualization }: Unchecked) {
     if (visualization === undefined) return;
     const { motion, axis, scale, offset, jointName } = visualization;
@@ -129,6 +136,7 @@ function checkDevice(device: Unchecked) {
 function checkSubsystem(subsystem: Unchecked) {
     checkVisualization(subsystem);
     checkSwerve(subsystem);
+    checkSimulation(subsystem);
     const { name, motorId = "", followers = [], substates = [] } = subsystem;
     check(typeof motorId === "string", `motor of ${name}`);
     check(Array.isArray(followers) && Array.isArray(substates), "lists");
