@@ -149,19 +149,20 @@ h2 {
     background: color-mix(in srgb, var(--tab-color) var(--tab-strength), light-dark(#d5d5d8, #26262a));
 }
 .nav-tab:hover { --tab-strength: 75%; }
+.nav-tab.glass { box-shadow: none; } /* it would fall on the header's edge */
 .nav-tab.active {
     --tab-strength: 100%;
     box-shadow: inset 0 -4px var(--text);
 }
 .nav-tab:focus-visible { outline-offset: -4px; } /* the next tab would cover it */
 
-.nav-tab[data-view-tab="fsm"] { --tab-color: light-dark(#6f95f5, #2b4fb0); }
-.nav-tab[data-view-tab="assign"] { --tab-color: light-dark(#c77df0, #6d2f94); }
-.nav-tab[data-view-tab="hardware"] { --tab-color: light-dark(#2bb5a8, #0f625b); }
-.nav-tab[data-view-tab="subsystems"] { --tab-color: light-dark(#f4775c, #9c2f1c); }
-.nav-tab[data-view-tab="saves"] { --tab-color: light-dark(#4fd068, #1d6b34); }
-.nav-tab[data-view-tab="preview3d"] { --tab-color: light-dark(#f0b92e, #75570f); }
-.nav-tab[data-view-tab="problems"] { --tab-color: light-dark(#aab1c2, #4b5263); }
+.nav-tab[data-view-tab="fsm"] { --tab-color: light-dark(#6f95f5, #1c3780); }
+.nav-tab[data-view-tab="assign"] { --tab-color: light-dark(#c77df0, #56247a); }
+.nav-tab[data-view-tab="hardware"] { --tab-color: light-dark(#2bb5a8, #0a4540); }
+.nav-tab[data-view-tab="subsystems"] { --tab-color: light-dark(#f4775c, #7d2313); }
+.nav-tab[data-view-tab="saves"] { --tab-color: light-dark(#4fd068, #124822); }
+.nav-tab[data-view-tab="preview3d"] { --tab-color: light-dark(#f0b92e, #574108); }
+.nav-tab[data-view-tab="problems"] { --tab-color: light-dark(#aab1c2, #353a48); }
 
 .nav-actions {
     display: flex;
