@@ -1027,6 +1027,7 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
     overflow-wrap: anywhere;
 }
 
+#robotProject { display: flex; flex-direction: column; gap: 8px; }
 #javaFindings { text-transform: none; }
 #javaFindings:empty { display: none; }
 

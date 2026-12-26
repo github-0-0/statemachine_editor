@@ -36,7 +36,7 @@ function namesOf(projectName: string) {
     return { newClass, className, folder, packageName: `${JAVA_PACKAGE}.${folder}` };
 }
 type Names = ReturnType<typeof namesOf>;
-const MECHANISMS_FOLDER = "mechanisms"; // as in the robot project
+export const MECHANISMS_FOLDER = "mechanisms"; // as in the robot project
 
 // What the states of a machine choose something for: subsystems and lower machines.
 const usedBy = (machine: Machine) => {

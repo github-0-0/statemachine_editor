@@ -26,6 +26,14 @@ interface SavedState {
     readonly graph: string;
     readonly text: string | null; // the project as it is in browser storage, or null for a new project
 }
+// What saving in another place led to, for the message about it.
+export interface SaveOutcome {
+    readonly message: string;
+    readonly isSuccess: boolean;
+}
+type SaveElsewhere = (name: string, json: string) => Promise<SaveOutcome | null>;
+let saveElsewhere: SaveElsewhere = async () => null;
+
 // What this tab last stored or loaded. Null if this project is not stored.
 let saved: SavedState | null = null;
 let inFile: string | null = null; // the content of the last file that was exported or imported
@@ -113,6 +121,26 @@ async function load(name: string, text: string | null, history: History, isFile 
     if (isFile) inFile = serializeGraph();
     renderProjects(history);
     showBanner(`Loaded "${name}".`, true);
+}
+
+// Opens a project from the folder of the robot project, and keeps a copy in this browser, like a saved one. `known` is what
+// the folder had before: a copy that is still the same can be replaced without a question. Returns whether it was opened.
+export async function openFromFolder(name: string, text: string, known: string | undefined, folder: string, history: History) {
+    try {
+        parseProject(text);
+    } catch (error) {
+        showBanner(`That project could not be read. ${(error as Error).message}`);
+        return false;
+    }
+    if (!(await canReplace(`load "${name}"`))) return false;
+    const entry = readProjects().get(name);
+    if (entry !== undefined && ![text, known].includes(textOf(entry) ?? undefined)
+        && !(await confirmAction(`This browser has another version of "${name}". Replace it with the one from ${folder}?`))) return false;
+    if (!store(readProjects().set(name, { json: text, savedAt: Date.now() }))) return false;
+    openChecked(name, text, history);
+    renderProjects(history);
+    showBanner(`Loaded "${name}" from ${folder}.`, true);
+    return true;
 }
 
 function store(projects: SavedProjects, refusal = "") {
@@ -219,8 +247,9 @@ export async function saveProject(history: History) {
     saved = { name, graph, text: graph };
     rememberOpen();
     renderProjects(history);
-    const message = wasUnreadable ? "Project saved. A backup of the unreadable saves was kept." : "Project saved.";
-    showBanner(`${message} ${refusal}`.trim(), !refusal);
+    const elsewhere = await saveElsewhere(name, graph);
+    const message = `${elsewhere?.message ?? "Project saved."}${wasUnreadable ? " A backup of the unreadable saves was kept." : ""}`;
+    showBanner(`${message} ${refusal}`.trim(), !refusal && elsewhere?.isSuccess !== false);
 }
 
 function button(label: string, onClick: HandlerOf<HTMLButtonElement, "click">) {
@@ -269,7 +298,8 @@ function renderProjects(history: History) {
     });
 }
 
-export function setupSavesView(history: History) {
+export function setupSavesView(history: History, saveInFolder: SaveElsewhere) {
+    saveElsewhere = saveInFolder;
     byId("saveProjectBtn").addEventListener("click", () => saveProject(history));
     addOnEnter(byId("saveProjectBtn"), nameField());
     byId("newProjectBtn").addEventListener("click", () => newProject(history));

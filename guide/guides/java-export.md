@@ -2,6 +2,8 @@
 
 The editor can write your project as Java for the robot library: one file for each subsystem, and one class with the state machines and triggers.
 
+In Chrome and Edge, the editor can also [save straight into your robot project](robot-project.md).
+
 1. In **Saves & Export**, press **Export Java**.
 2. If something is missing, it is listed below the button. Press a line to go there, then export again.
 3. Unpack the `.zip` into `src/main/java/org/redtierobotics/generated/` of your robot project. If you exported this project before, delete its old folder there first.

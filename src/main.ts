@@ -22,6 +22,7 @@ import { findIssues } from "./views/issues.ts";
 import { goToSettings, openInspector } from "./views/go-to.ts";
 import { renderJava, setupJavaExport } from "./views/java-view.ts";
 import { renderProblems } from "./views/problems-view.ts";
+import { saveToFolder, setupRobotProject } from "./views/robot-project-view.ts";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.ts";
 import { Node } from "./graph/node.ts";
 import { organizeBoard } from "./graph/organize.ts";
@@ -86,7 +87,7 @@ function redrawViews() {
     renderLists();
     renderDetails();
     renderProblems({ leftSide, rightSide });
-    renderJava({ leftSide, rightSide });
+    renderJava();
     Node.nameNodes();
 }
 onGraphChange(() => {
@@ -108,8 +109,9 @@ const redo = unlessDragging(history.redo);
 const copyTriggers = unlessDragging(copySelectedTriggers);
 undoBtn.addEventListener("click", undo);
 redoBtn.addEventListener("click", redo);
-setupSavesView(history);
+setupSavesView(history, (name, json) => saveToFolder(name, json, history));
 setupJavaExport({ leftSide, rightSide });
+setupRobotProject(history);
 setupRobotModel();
 openLinkedTab();
 window.addEventListener("hashchange", openLinkedTab);
