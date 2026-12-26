@@ -58,10 +58,15 @@ export type Trigger = {
 // TalonFX settings that differ from the default, keyed like "Slot0.kP".
 export type MotorConfig = Readonly<Record<string, string | number>>;
 
+export type MotorModel = "X60" | "X44";
+export type MotorColor = "blue" | "orange" | "green" | "pink" | "sky" | "yellow" | "purple" | "gray";
+
 export interface Motor {
     readonly id: string;
     readonly kind: "motor";
     readonly name: string;
+    readonly model: MotorModel;
+    readonly color: MotorColor; // where the motor appears on the page
     readonly port: number;
     readonly canBus?: string;
     readonly config?: MotorConfig;

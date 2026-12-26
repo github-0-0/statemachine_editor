@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+    <title>CANcoder</title>
+    <g fill="none" stroke-width="3" stroke-linecap="round">
+        <path d="M26 41C18 41 14 34 4 33" stroke="#d62f2f"/>
+        <path d="M26 46C18 46 14 43 4 43" stroke="#20232b"/>
+        <path d="M26 51C18 51 14 53 4 53" stroke="#e0b400"/>
+        <path d="M26 56C18 56 14 62 4 63" stroke="#1f9d4d"/>
+    </g>
+    <rect x="24" y="18" width="64" height="60" rx="7" fill="#262932" stroke="#6c7282" stroke-width="1.5"/>
+    <circle cx="32" cy="26" r="3" fill="#eef0f6" stroke="#6c7282"/>
+    <circle cx="80" cy="26" r="3" fill="#eef0f6" stroke="#6c7282"/>
+    <circle cx="32" cy="70" r="3" fill="#eef0f6" stroke="#6c7282"/>
+    <circle cx="80" cy="70" r="3" fill="#eef0f6" stroke="#6c7282"/>
+    <circle cx="56" cy="48" r="17" fill="#3a3e49" stroke="#8a90a0" stroke-width="1.5"/>
+    <path d="M56 36a12 12 0 0 1 0 24Z" fill="#d62f2f"/>
+    <path d="M56 36a12 12 0 0 0 0 24Z" fill="#d5d9e3"/>
+    <circle cx="80" cy="48" r="2.5" fill="#3ddc6e"/>
+</svg>

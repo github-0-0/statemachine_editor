@@ -472,6 +472,7 @@ details[open]::details-content {
 .state,
 .trigger,
 .subsystem,
+.motor,
 .sensor-block,
 .save {
     border: 2px solid rgba(255, 255, 255, 0.45);
@@ -498,6 +499,23 @@ details[open]::details-content {
     border-radius: 8px;
     background: var(--subsystems);
 }
+
+/* The hue of each motor color. MOTOR_COLORS in src/core/motors.ts lists them. */
+[data-motor-color] {
+    --chroma: 1;
+    --motor: light-dark(oklch(0.72 calc(0.13 * var(--chroma)) var(--hue)), oklch(0.3 calc(0.08 * var(--chroma)) var(--hue)));
+    background: var(--motor);
+}
+[data-motor-color="blue"] { --hue: 260; }
+[data-motor-color="orange"] { --hue: 55; }
+[data-motor-color="green"] { --hue: 145; }
+[data-motor-color="pink"] { --hue: 350; }
+[data-motor-color="sky"] { --hue: 220; }
+[data-motor-color="yellow"] { --hue: 95; }
+[data-motor-color="purple"] { --hue: 305; }
+[data-motor-color="gray"] { --hue: 0; --chroma: 0; }
+
+.motor { border-radius: 8px; }
 
 .sensor-block {
     border-radius: 8px;
@@ -1488,6 +1506,9 @@ h3 { overflow-wrap: anywhere; }
 #subsystemPane .hw-name-input + select.form-input-65 { width: 210px; }
 #subsystemPane .substate-editor-row { margin-top: 8px; gap: 8px; }
 #subsystemPane .substate-editor-row .leftright { margin-top: 0; }
+#subsystemPane .motor-row { padding: 6px 8px; border: 2px solid rgba(255, 255, 255, 0.45); border-radius: 8px; }
+#subsystemPane .motor-row > .device-picture { width: 32px; height: 32px; margin-left: auto; }
+#subsystemPane .motor-row > .form-input-65 { margin-left: 0; }
 .hw-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hw-buttons + .leftright { margin-top: 12px; }
 
@@ -1499,6 +1520,8 @@ h3 { overflow-wrap: anywhere; }
 .device-adder { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 2px dashed currentColor; border-radius: 8px; }
 .device-card .leftright > .form-input-65 { flex: none; width: 130px; margin-left: auto; }
 .device-card .leftright > .hw-name-input { flex: 1; min-width: 0; margin-left: 0; font-weight: 700; }
+/* The pictures are dark, so they lie on a light tile in every color and theme. */
+.device-picture { flex: none; width: 60px; height: 60px; border-radius: 8px; background: #eef0f6; }
 .device-card details { margin-top: 8px; font-size: 12px; text-transform: none; }
 .device-card summary { cursor: pointer; font-size: 14px; }
 .device-card .device-type { font-size: 12px; font-weight: 700; }

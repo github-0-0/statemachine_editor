@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+    <title>Kraken X44</title>
+    <defs>
+        <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#565b68"/><stop offset=".25" stop-color="#8a90a0"/><stop offset=".5" stop-color="#3a3e49"/><stop offset="1" stop-color="#14161c"/>
+        </linearGradient>
+    </defs>
+    <path d="M23 29H66A7.6 21 0 0 1 66 71H23A7.6 21 0 0 1 23 29Z" fill="url(#body)"/>
+    <path d="M38 29A7.6 21 0 0 0 38 71" fill="none" stroke="#0b0c10" stroke-width="1.5"/>
+    <path d="M43 29A7.6 21 0 0 0 43 71" fill="none" stroke="#19a7a0" stroke-width="4"/>
+    <path d="M26 31C25 19 19 21 17 15" fill="none" stroke="#d62f2f" stroke-width="4" stroke-linecap="round"/>
+    <path d="M34 31C33 19 27 21 26 15" fill="none" stroke="#20232b" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="66" cy="50" rx="7.6" ry="21" fill="#2a2d36" stroke="#6c7282" stroke-width="1.5"/>
+    <ellipse cx="70.6" cy="57.4" rx="1.1" ry="2.1" fill="#0b0c10" stroke="#8a90a0" stroke-width=".6"/>
+    <ellipse cx="66" cy="64.7" rx="1.1" ry="2.1" fill="#0b0c10" stroke="#8a90a0" stroke-width=".6"/>
+    <ellipse cx="61.4" cy="57.4" rx="1.1" ry="2.1" fill="#0b0c10" stroke="#8a90a0" stroke-width=".6"/>
+    <ellipse cx="61.4" cy="42.6" rx="1.1" ry="2.1" fill="#0b0c10" stroke="#8a90a0" stroke-width=".6"/>
+    <ellipse cx="66" cy="35.3" rx="1.1" ry="2.1" fill="#0b0c10" stroke="#8a90a0" stroke-width=".6"/>
+    <ellipse cx="70.6" cy="42.6" rx="1.1" ry="2.1" fill="#0b0c10" stroke="#8a90a0" stroke-width=".6"/>
+    <ellipse cx="66" cy="50" rx="3.2" ry="8.8" fill="#a9afbd"/>
+    <path d="M66 46h13a1.5 4 0 0 1 0 8H66a1.5 4 0 0 1 0-8Z" fill="#d5d9e3" stroke="#6c7282"/>
+    <path d="M69 48.5h10M69 51.5h10" stroke="#8a90a0"/>
+</svg>

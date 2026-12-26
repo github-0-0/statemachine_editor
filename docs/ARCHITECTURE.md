@@ -19,6 +19,7 @@
 | `src/core/history.ts`, `changes.ts` | Undo/redo and change notification |
 | `src/core/registry.ts`, `talonfx-config.ts` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.ts`, `storage.ts` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
+| `src/core/motors.ts` | Models of motors, and which color a motor gets |
 | `src/core/saved-projects.ts` | Projects saved in this browser, and backups of unreadable ones |
 | `src/graph/draw-board.ts` | Draws the data of the open board |
 | `src/graph/edit-board.ts`, `placement.ts` | Adding to the board, free places for new nodes, deleting |
@@ -39,6 +40,7 @@
 | `src/preview/model-storage.ts` | Keeps the robot model in IndexedDB |
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
+| `src/pictures/` | Drawings of motors and sensors, made for this editor, so they are free to publish. The makers do not allow copies of their photos |
 | `src/ui/redraw.ts` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.ts` | Holds drawing back while the mouse button is down |
 | `src/ui/by-id.ts` | Finds an element of `idx.html` |
@@ -170,10 +172,11 @@ The preview beside it shows the state whose row was last used (`followState()` i
 |---|---|
 | `state` | `machineId`, `assignments`: subsystem ID to substate ID, or machine ID to state ID. `notAwaited`: IDs of those that need not be finished |
 | `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
-| `motor` | `port`, `canBus`, `config` |
+| `motor` | `model`, `color`, `port`, `canBus`, `config` |
 | `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization` |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 
+`color` is one of the names in `src/core/motors.ts`. A motor keeps it, so it looks the same on both tabs and after others are deleted. Loading gives motors of older projects a model and a color.
 A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`).
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
