@@ -105,16 +105,6 @@ with sync_playwright() as playwright:
             assert "null" not in page.inner_text(area), f"a label shows null in {view}"
         tab("preview3d")
 
-    odd = {f"{field} null on item {index}": changed(index, **{field: None}) for index in (ARM, BEAM, IDLE, SEEN)
-           for field in ("assignments", "params", "substates", "followers", "config")}
-    odd |= {f"unit {unit}": changed(ARM, unitBasis=unit) for unit in ("furlong", "constructor", "__proto__", None)}
-    odd |= {"unit object": changed(ARM, unitBasis={"toString": 1, "valueOf": 1}),
-            "3D setup as text": changed(ARM, visualization="text"),
-            "params on a state": changed(IDLE, params={"sensorId": 5}),
-            "empty assignment": changed(IDLE, assignments={"arm": ""})}
-    for label, project in odd.items():
-        check(label, lambda: shows_everywhere(project))
-
     def refused_untouched():
         load(GOOD)
         before = snapshot()

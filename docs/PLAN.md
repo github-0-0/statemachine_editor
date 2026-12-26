@@ -254,7 +254,7 @@ The coders were not the largest cost. Of all tokens, 61% went into the long main
 ### Steps
 
 - [x] **A. Give the board its own data.** Nodes, arrows, NOT blocks and their places live in plain data like states and triggers. The page only shows them. The circle of imports goes, and checks of logic move from the browser to Node. Needed with or without a framework.
-- [ ] **B. A shorter test run.** While working: Node, and Chromium for what changed. Before a push: everything in Chromium. Firefox and 3D: once at the end of a step. The 19 slow checks are made faster or split.
+- [x] **B. A shorter test run.** While working: Node, and Chromium for what changed. Before a push: everything in Chromium. Firefox: once before a merge into `main`. 66 of 253 browser checks are gone: those that Node also covers, rare mouse gestures, and rare cases of the 3D camera. Six slow ones try fewer cases.
 - [ ] **C. A build step with types:** Vite and TypeScript, file by file, with no change to what the editor does.
 - [ ] **D. Trial: the Substates table in React.** First the same table with the same tests. Then step 5 of "More intuitive" is built on it, which shows how much work a change is. Nothing is done twice.
 - [ ] **E. Decide** with the numbers of D: port all panels and tabs, or stop there. The board comes last, if at all: React Flow could replace part of its 1866 lines, but NOT blocks, waypoints and two-way arrows are our own.

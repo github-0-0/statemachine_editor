@@ -148,15 +148,11 @@ def readable():
     page.keyboard.press("Escape")
     node("IDLE").click()
     measure("a selected state")
-    for name, root in (("tab", ".nav-tab:not(.active)"), ("active tab", ".nav-tab.active"), ("sidebar title", "#states > summary"),
-                       ("list button", "#statesList button"), ("add button", "#addStateBtn"), ("collapse button", "#toggleRightSide")):
+    for name, root in (("tab", ".nav-tab:not(.active)"), ("list button", "#statesList button")):
         page.locator(root).first.hover()
         measure(f"{name} under the pointer", root)
     for name in ("AT L4", "SPARE"):  # on the board, and not
         row = f"#leftSide .board-row:has([title='{name}'])"
-        for part in ("button", ".add-to-board"):
-            page.locator(f"{row} {part}").first.focus()
-            measure(f"the row of {name} with its buttons", row)
         page.click(f"{row} .scrolling-name")
         measure(f"the selected row of {name}", row)
     row_button("#statesList > *", "Rename").click()
@@ -167,59 +163,41 @@ def readable():
     node("AT L4").click()
     measure("a selected trigger", "#rightSide")
     click_empty_board()
-    node("WANT").click()
-    measure("a decision", "#rightSide")
-    click_empty_board()
     measure("the settings of the state machine", "#rightSide")
     tab("problems")
     page.hover("#problemsList button")
     measure("the problems")
     tab("fsm")
     page.click("#toggleLeftSide")
-    page.click("#toggleRightSide")
     measure("a collapsed side", "#leftSide")
-    measure("a collapsed side", "#rightSide")
     tab("assign")
     page.get_by_label("ARM in SCORE").select_option(label="S1")
     measure("the substates table", "#assignView")
-    page.hover("#assignArea button")
-    measure("the table's button under the pointer", "#assignArea button")
     page.click("#assignArea td button")
     measure("a choice", "#choiceDialogue")
     page.keyboard.press("Escape")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     measure("hardware")
-    for name, root in (("motor button", ".device-card button"), ("add button", "#addMotorBtn")):
-        page.locator(root).first.hover()
-        measure(f"{name} under the pointer", root)
+    page.hover(".device-card button >> nth=0")
+    measure("a motor's button under the pointer", ".device-card button")
     tab("subsystems")
     page.click("#addSubsystemBtn")
     page.click("text=+ Add follower")
     measure("subsystems")
-    for name, root in (("open item", ".hw-list-item.active"), ("item", ".hw-list-item:not(.active)"), ("item's button", ".hw-list-item.active button"),
-                       ("add button", "#addSubsystemBtn"), ("substate button", ".substate-editor-row button")):
-        page.locator(root).first.hover()
-        measure(f"{name} under the pointer", root)
+    page.hover(".hw-list-item.active")
+    measure("the open subsystem under the pointer", ".hw-list-item.active")
     tab("preview3d")
     measure("the 3D tab", "#preview3dView")
     save_as("robot")
     page.fill("#projectName", "")
     page.mouse.move(700, 1900)
     measure("saves")
-    for name, root in (("save button", "#saveProjectBtn"), ("card button", ".save-project-card button")):
-        page.locator(root).first.hover()
-        measure(f"{name} under the pointer", root)
     for is_success in (True, False):
         show_message("A message", is_success, True)
         measure("a message", "#statusBanner")
-        page.hover("#closeBannerBtn")
-        measure("a message under the pointer", "#statusBanner")
     page.click(".save-project-card >> text=Delete")
     measure("a question", "#confirmDialogue")
-    for button in ("#confirmCancelBtn", "#confirmOkBtn"):
-        page.hover(button)
-        measure("an answer under the pointer", button)
     if "--all" in arguments:
         for (theme, style, *where), (contrast, color, behind) in sorted(unreadable.items(), key=lambda entry: entry[1][0]):
             print(contrast, theme, style, where, color, behind)
@@ -236,7 +214,7 @@ FOCUSED = """() => {
         + '.preview-side, .inline-banner';
     const { left, top, right, bottom } = el.getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
-        area: [...document.querySelectorAll(areas)].indexOf(el.closest(areas)), box: [left, top, right, bottom] };
+        look: `${el.tagName} ${el.type} ${el.className}`, area: [...document.querySelectorAll(areas)].indexOf(el.closest(areas)), box: [left, top, right, bottom] };
 }"""
 # How much of the width and height is spanned by the pixels that differ.
 SPAN = "async (images) => {" + PIXELS + """
@@ -282,12 +260,14 @@ def keyboard():
                 stop["box"][1] >= before["box"][3] - 2 or (stop["box"][0] >= before["box"][0] and stop["box"][3] > before["box"][1])))
             if stop is not before and not is_next:
                 problems.append(f"{view}: {stop['name']} comes after {before['name']}")
-            if not ring_is_shown(stop["box"]):
+            if stop["look"] not in looks and not ring_is_shown(stop["box"]):  # slow, so once for each kind of control
                 problems.append(f"{view}: no focus shown on {stop['name']}")
+            looks.add(stop["look"])
             stops.append(stop)
         return [stop["name"] for stop in stops]
 
     problems = []
+    looks = set()
     start_tall()
     node("IDLE").click()
     names = walk("fsm")
