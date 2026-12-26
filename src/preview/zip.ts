@@ -1,8 +1,9 @@
-// Unpacks a .zip with what the browser has built in. Pure: also works in Node.
+// Unpacks a .zip with what the browser has built in, and packs one. Pure: also works in Node.
 const END = 0x06054b50;
 const END_SIZE = 22;
 const ENTRY = 0x02014b50;
 const ENTRY_SIZE = 46;
+const LOCAL = 0x04034b50;
 const LOCAL_SIZE = 30;
 const LONGEST_COMMENT = 0xffff;
 const ENCRYPTED = 1;
@@ -60,4 +61,49 @@ export function listZip(zip: ArrayBuffer) {
         });
     }
     return entries;
+}
+
+/* ---- Packing ---- */
+const VERSION = 20; // what a program must be able to do to unpack it: folders
+const UTF8_NAMES = 0x0800;
+const FIRST_DAY = 0x0021; // 1980-01-01, so that the same files always give the same .zip
+
+function checksum(bytes: Uint8Array) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    return ~crc >>> 0;
+}
+
+// One part of a .zip: numbers of 2 or 4 bytes, the lowest byte first.
+function record(size: number, fields: readonly (readonly [bytes: 2 | 4, value: number])[]) {
+    const view = new DataView(new ArrayBuffer(size));
+    let at = 0;
+    for (const [bytes, value] of fields) {
+        if (bytes === 2) view.setUint16(at, value, true);
+        else view.setUint32(at, value, true);
+        at += bytes;
+    }
+    return new Uint8Array(view.buffer);
+}
+
+// Packs text files without making them smaller, which every program can read.
+export function packZip(files: readonly { readonly path: string; readonly text: string }[]) {
+    const contents: Uint8Array<ArrayBuffer>[] = [];
+    const entries: Uint8Array<ArrayBuffer>[] = [];
+    const sizeOf = (parts: readonly Uint8Array[]) => parts.reduce((sum, { length }) => sum + length, 0);
+    for (const file of files) {
+        const [name, bytes] = [file.path, file.text].map((text) => new TextEncoder().encode(text));
+        // Both the file itself and the list at the end have these.
+        const about = [[2, VERSION], [2, UTF8_NAMES], [2, 0], [2, 0], [2, FIRST_DAY], [4, checksum(bytes)],
+            [4, bytes.length], [4, bytes.length], [2, name.length], [2, 0]] as const;
+        const start = sizeOf(contents);
+        contents.push(record(LOCAL_SIZE, [[4, LOCAL], ...about]), name, bytes);
+        entries.push(record(ENTRY_SIZE, [[4, ENTRY], [2, VERSION], ...about, [2, 0], [2, 0], [2, 0], [4, 0], [4, start]]), name);
+    }
+    const count = files.length;
+    const end = record(END_SIZE, [[4, END], [2, 0], [2, 0], [2, count], [2, count], [4, sizeOf(entries)], [4, sizeOf(contents)], [2, 0]]);
+    return new Blob([...contents, ...entries, end]);
 }

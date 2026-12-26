@@ -19,6 +19,7 @@
 * [Add a swerve drive](guides/swerve-drive.md)
 * [Fix problems](guides/problems.md)
 * [Use your own 3D robot](guides/robot-model.md)
+* [Export Java](guides/java-export.md)
 * [Save, back up and share](guides/saving.md)
 
 ## Reference

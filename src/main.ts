@@ -20,6 +20,7 @@ import { copySelectedTriggers, removeFromBoard } from "./graph/edit-board.ts";
 import { cancelConnecting, waitingNode } from "./graph/waiting.ts";
 import { findIssues } from "./views/issues.ts";
 import { goToSettings, openInspector } from "./views/go-to.ts";
+import { renderJava, setupJavaExport } from "./views/java-view.ts";
 import { renderProblems } from "./views/problems-view.ts";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.ts";
 import { Node } from "./graph/node.ts";
@@ -85,6 +86,7 @@ function redrawViews() {
     renderLists();
     renderDetails();
     renderProblems({ leftSide, rightSide });
+    renderJava({ leftSide, rightSide });
     Node.nameNodes();
 }
 onGraphChange(() => {
@@ -107,6 +109,7 @@ const copyTriggers = unlessDragging(copySelectedTriggers);
 undoBtn.addEventListener("click", undo);
 redoBtn.addEventListener("click", redo);
 setupSavesView(history);
+setupJavaExport({ leftSide, rightSide });
 setupRobotModel();
 openLinkedTab();
 window.addEventListener("hashchange", openLinkedTab);

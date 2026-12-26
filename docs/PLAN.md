@@ -282,33 +282,34 @@ The editor was never released before this rewrite, so there are no old saves to 
 
 ## Phase 6: robot project and code export
 
-Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `e32a654`; the library is still changing, so check it again before starting. It uses Phoenix 26.70.0-alpha-2, and the settings of the editor were checked against 26.3.1, so check their names and limits again too. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
+Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `be5886c`; the library is still changing, so check it again before starting. It uses Phoenix 26.70.0-alpha-2, and the settings of the editor were checked against 26.3.1, so check their names and limits again too. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
 
 The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
 
 - [ ] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
-- [ ] **Save writes both files**, with Ctrl+S or the save button:
+- [ ] **Save writes the project and its Java**, with Ctrl+S or the save button:
   - the project, as `monophonic/<name>.mono.json` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
-  - one generated Java class that builds a `StateMachine`, in a `generated` package. It is never edited by hand, and says so at the top.
-- [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java file stays.
-- [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the two files instead.
+  - the generated Java, in a `generated` package: one file per subsystem, like `mechanisms/Arm.java` of the robot project, and one class that builds the `StateMachine`s. They are never edited by hand, and say so at the top.
+- [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java files stay.
+- [x] **Java as a download:** **Export Java** in Saves & Export writes the files for the package `org.redtierobotics.generated` as a `.zip`. This is also what Firefox and Safari keep.
+- [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the files instead.
 - [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
-- [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
-- [ ] **Test:** the generated code of an example project compiles against the library.
+- [x] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
+- [ ] **Test:** the generated code of an example project compiles against the library. Done by hand on 2026-12-26 for `tests/java-expected/`, with the sources of WPILib 2027 alpha 7 and DogLog and a stand-in for Phoenix, whose downloads were blocked. Still to do with the real Phoenix.
 - [ ] **Try it with a mock robot,** once the export works: the generated state machine runs in a simulated robot project.
 
 How the project maps to the library:
 
 | Editor | Java |
 |---|---|
-| Subsystem | `TalonFxSubsystem`, with its motor, followers and changed TalonFX settings |
-| Substate from a template | `getControlModeState(mode, value, name)`. The 14 templates match the 14 `ControlMode` values |
-| Custom substate or trigger | The symbol, which robot code must provide |
-| Subsystem and all its substates | `registerSubsystem(subsystem, Set.of(...))` |
+| Subsystem | `ElevatorConfig`, `ArmConfig` or `RollerConfig` with a `SubsystemConfig`: motor, followers, changed TalonFX settings, units and substates. It is the `CONFIG` of a class of its own, and `createSubsystem()` builds it |
+| Substate from a template | `SubstateConfig.of(name, mode, setpoint)`, with `withFoc` and `withFeedforward`. The 14 templates match the 14 `ControlMode` values |
+| Custom substate or trigger | A method with the name of the symbol, in the interface `RobotCode` of the generated class. Robot code implements it, so Java itself says what is missing |
+| Subsystem and all its substates | `registerSubsystem(subsystem, subsystem.getSubstates())` |
 | State | `machine.createSuperstate(Substates.of(...), name)` |
 | Path from state to state | `registerTransition(from, trigger, to)`. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
-| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" is refused, because a camera has no settings yet |
+| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" is refused, because a camera has no settings yet, and "Color seen", because the robot project does not have ReduxLib |
 | Finished, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |
@@ -318,24 +319,37 @@ Where the editor and the library differ, settled on 2026-12-26.
 In the library, first, because the generated code relies on it:
 - [x] **"Unchanged" subsystems:** a superstate may leave a subsystem out, which then keeps its last substate. The machine remembers that substate, so a custom one keeps running and the log stays right. `setDefault` throws if the default state leaves one out.
 - [x] **Triggers with a memory** (timer, debounce, edges): the machine resets all ways out of the state it enters, and combined triggers pass the reset on. `and` and `or` always read both sides. `SmTrigger.timer(duration)` counts from the moment its state is entered.
-- [ ] **A target that cannot be reached:** that a state has no way to another is intentional, so asking for it is a mistake and throws. At `e32a654`, the library ignores it and stays where it is.
-- [ ] **Change of mode:** when a machine on top starts, it first asks a machine below that already runs whether it can reach the chosen state (`canReach`). If not, it clears the target there instead of throwing (see [Phase 7](#phase-7-nested-state-machines)).
-- [ ] **Simulation:** a motor can be created without one, because the editor does not know the mass, inertia and travel. Robot code can pass one to the generated class.
+- [x] **A target that cannot be reached:** that a state has no way to another is intentional, so asking for it is a mistake and throws.
+- [x] **Change of mode:** when a machine on top starts, it first asks a machine below that already runs whether it can reach the chosen state (`canReach`). If not, it clears the target there instead of throwing (see [Phase 7](#phase-7-nested-state-machines)).
+- [ ] **Gravity of a simulated arm:** `SingleJointedArmSimulation` gives the distance to the center of gravity to `SingleJointedArmSim`, which expects the length of the arm (checked on 2026-12-26). WPILib takes the arm as an even rod, so the simulated gravity is twice as strong as it should be for one. Passing twice the distance fixes that.
 
 In the editor:
-- [ ] **Travel per rotation:** a field of subsystems in `m`, `cm` or `in`, for one turn of the drum after the gearbox. Its hint says that this is 2π × radius for a drum. The export converts setpoints and tolerances to angles with it.
+- [x] **Simulation:** a card of each subsystem has the constants of an elevator, arm or roller, see below. The library stays as it is.
+- [x] **Travel per rotation:** not needed. The sprocket radius of an elevator converts lengths to angles, and only an elevator can use `m`, `cm` or `in`.
 - [x] **Current limits:** `CurrentLimits` with `StatorCurrentLimit`, `StatorCurrentLimitEnable`, `SupplyCurrentLimit` and `SupplyCurrentLimitEnable`. They start with the defaults of Phoenix. The export also writes them to followers.
 - [ ] **Voltage limits:** `Voltage` with `PeakForwardVoltage` and `PeakReverseVoltage`, in the same way.
-- [ ] **Order:** the inspector of a state with several ways out has a numbered list of them, which can be reordered. The first true one wins. Until it is changed, paths with a decision come first, then the others in the order in which they were drawn.
-- [ ] **Finished is a kind of trigger:** the editor writes the check into the generated class, and the library does not change for it. The check of a state is `positionIsNear` or `velocityIsNear` for each subsystem that must be finished.
+- [ ] **Order:** (the export already uses the order that applies until it is changed) the inspector of a state with several ways out has a numbered list of them, which can be reordered. The first true one wins. Until it is changed, paths with a decision come first, then the others in the order in which they were drawn.
+- [x] **Finished is a kind of trigger:** the editor writes the check into the generated class, and the library does not change for it. The check of a state is `positionIsNear` or `velocityIsNear` for each subsystem that must be finished.
   - A new preset "Finished" is true when the state it leads out of is finished. "Arrived" uses the same checks for the machine below.
-  - Each subsystem gets a tolerance for position and one for velocity. "At setpoint" starts with them instead of 0.
+  - Each subsystem has a tolerance for position and one for velocity. "At setpoint" uses them while its own is 0.
   - Subsystems that are unchanged, or have no setpoint to reach (neutral, duty cycle, voltage, current), count as finished. So do custom substates: a custom trigger can check those.
 
 The export refuses, and names the place:
-- [ ] A gain slot, FOC or feedforward other than the default. The library can take them as options once a mechanism needs one.
-- [ ] A state DEFAULT that leaves a subsystem unchanged, because nothing came before it.
-- [ ] A subsystem in `m`, `cm` or `in` without its travel per rotation, if a substate has a position or velocity.
+- [x] A gain slot other than 0. The library can use the others, but the editor has only the gains of slot 0.
+- [x] A state DEFAULT that leaves a subsystem unchanged, because nothing came before it.
+- [x] An arm or roller in `m`, `cm` or `in`.
+- [x] A swerve drive that a state uses, until [Phase 8](#phase-8-swerve-drive-and-pathplanner) is exported too.
+- [x] A subsystem without a simulation, because the library cannot create a motor without one in a simulated robot.
+
+The simulation of a subsystem maps to `MechanismConfigs`. The gear ratio is the leader's `SensorToMechanismRatio`, and `DCMotor.getKrakenX60(count)` or `getKrakenX44(count)` comes from the leader's model and the number of motors:
+
+| Editor | Java |
+|---|---|
+| Elevator | `new ElevatorConfig(gearRatio, sprocketRadius, minHeight, maxHeight, carriageMass)`, starts at `minHeight` |
+| Arm | `new ArmConfig(gearRatio, minAngle, maxAngle, cogDistance, moi)`, starts at `minAngle` |
+| Roller | `new RollerConfig(gearRatio, moi)` |
+
+Lengths are `Inches`, angles `Degrees`, the mass is `Pounds` and the moment of inertia `PoundSquareInches`, as in the `Mechanisms` of the library.
 
 ## Phase 7: nested state machines
 
@@ -359,7 +373,7 @@ In the editor:
 - [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). The editor does not name a state chosen from above that the lower machine has no path to. That a path is missing is intentional, and the library throws when such a state is chosen (see [Phase 6](#phase-6-robot-project-and-code-export)).
 - [x] The 3D preview shows a chosen state through all levels.
 - [x] A default state for each machine, always called DEFAULT.
-- [ ] Export writes the lower machines first.
+- [x] Export writes the lower machines first.
 
 Settled in the library: a superstate knows its machine (`createSuperstate`), a machine runs the ones below it (`periodic`), and nothing moves before `start()`.
 

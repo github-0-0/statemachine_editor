@@ -2,6 +2,7 @@
 import { conflicts, sharedDevices, strayFollowers, straySwerveDevices } from "./devices.ts";
 import { canShare, isBelow, usersOf } from "./machines.ts";
 import { brokenLinks } from "./references.ts";
+import { simulationProblems } from "./simulation.ts";
 import * as store from "./store.ts";
 import type { Entity, Finding } from "./types.ts";
 
@@ -28,5 +29,5 @@ function machineProblems(): Finding[] {
 export function findProblems(): Finding[] {
     const broken = store.list("state", "trigger", "subsystem").flatMap((entity) => brokenLinks(entity, store.get)
         .map(({ path, text }) => ({ text: `${describe(entity)} uses ${text}`, entityId: entity.id, path })));
-    return [...conflicts(), ...strayFollowers(), ...straySwerveDevices(), ...sharedDevices(), ...broken, ...machineProblems()];
+    return [...conflicts(), ...strayFollowers(), ...straySwerveDevices(), ...sharedDevices(), ...simulationProblems(), ...broken, ...machineProblems()];
 }

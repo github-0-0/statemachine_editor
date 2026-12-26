@@ -693,17 +693,17 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
     gap: 16px;
     text-transform: none;
 }
-#problemsList section {
+:is(#problemsList, #javaFindings) section {
     padding: 10px;
     border: 2px solid rgba(255, 255, 255, 0.45);
     border-radius: 12px;
     background: var(--unfinished);
     color: #fff;
 }
-#problemsList section.is-problem { background: var(--problems); }
-#problemsList h2 { padding: 0 8px; font-size: 14px; font-weight: 700; }
-#problemsList section p { margin: 2px 8px 6px; font-size: 12px; }
-#problemsList button {
+:is(#problemsList, #javaFindings) section.is-problem { background: var(--problems); }
+:is(#problemsList, #javaFindings) h2 { padding: 0 8px; font-size: 14px; font-weight: 700; }
+:is(#problemsList, #javaFindings) section p { margin: 2px 8px 6px; font-size: 12px; }
+:is(#problemsList, #javaFindings) button {
     width: 100%;
     height: auto;
     min-height: var(--control-height);
@@ -718,7 +718,7 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
     white-space: normal;
     overflow-wrap: anywhere;
 }
-#problemsList button:hover { background-image: linear-gradient(rgba(0, 0, 0, 0.25) 0 0); }
+:is(#problemsList, #javaFindings) button:hover { background-image: linear-gradient(rgba(0, 0, 0, 0.25) 0 0); }
 
 /* The "!" on a node or in a row, with what is missing or wrong in its title */
 .issue-mark {
@@ -1026,6 +1026,9 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .confirm-message {
     overflow-wrap: anywhere;
 }
+
+#javaFindings { text-transform: none; }
+#javaFindings:empty { display: none; }
 
 .project-actions {
     display: flex;

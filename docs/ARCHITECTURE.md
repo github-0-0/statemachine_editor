@@ -20,8 +20,10 @@
 | `src/core/registry.ts`, `talonfx-config.ts` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.ts`, `storage.ts` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/swerve.ts`, `swerve-devices.ts` | The settings and device slots of a swerve drive, creating and updating its devices |
+| `src/core/simulation.ts` | The constants to simulate a subsystem, and what is wrong or missing in them |
 | `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
 | `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
+| `src/core/java/` | Writes the project as Java for the robot library, see [below](#java-export) |
 | `src/core/motors.ts` | Models of motors, and which color a motor gets |
 | `src/core/saved-projects.ts` | Projects saved in this browser, and backups of unreadable ones |
 | `src/graph/draw-board.ts` | Draws the data of the open board |
@@ -177,13 +179,15 @@ On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsys
 | `state` | `machineId`, `assignments`: subsystem ID to substate ID, or machine ID to state ID. `notAwaited`: IDs of those that need not be finished |
 | `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `motor` | `model`, `color`, `port`, `canBus`, `config` |
-| `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization`. A swerve drive has `swerve` instead of a leader and followers, see below |
+| `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization`, `simulation`. A swerve drive has `swerve` instead of a leader and followers, see below |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 
 `color` is one of the names in `src/core/motors.ts`. A motor keeps it, so it looks the same on both tabs and after others are deleted. Loading gives motors of older projects a model and a color.
+`positionTolerance` and `velocityTolerance` of a subsystem are in its `unitBasis`, and missing until they are entered. They say when it counts as finished.
 A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`). The card shows plainer names, from `src/views/config-names.ts`. Substate templates are called like the `ControlMode` values of the robot library. Their IDs in project files keep the names of Phoenix.
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
+`simulation` has a `mechanism` (`elevator`, `arm` or `roller`) and its `params`, from `MECHANISMS` in `src/core/simulation.ts`. It is missing if the subsystem is not simulated. Its units are fixed and do not follow `unitBasis`. The gear ratio and the motors are not repeated there. `VERSION` was not raised for it, because nothing needs converting.
 `jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
 Raise `VERSION` in `validate.ts` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.ts` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board. Up to version 5, motors were part of their subsystem: each leader and follower becomes a motor of its own, with the name of its subsystem or follower.
@@ -240,6 +244,26 @@ A state machine on top chooses the target, or robot code does.
 - Other tabs can change it, so read it again before each use. Saving asks if the open project's copy was changed elsewhere.
 - A damaged entry is shown as "Unreadable" and kept as it is.
 - If all of it is unreadable, it is copied to `monophonic_graph_projects_backup` (then `_backup_2`, and so on) before the first write.
+
+## Java export
+
+`exportJava()` in `src/core/java/export.ts` gives either the files or a list of findings, never both. It changes nothing. `java-view.ts` has the button, packs the files with `packZip()`, and shows the list.
+
+Like the robot project, there is one file for each subsystem, in `mechanisms`, and one class with the state machines. Each project has a package of its own, so two projects can both have an `Arm`. A file of a subsystem uses nothing of the others, except `RobotCode` for custom substates.
+
+| File | Writes |
+|---|---|
+| `export.ts` | The class with the state machines: fields, constructor, machines from the lowest up |
+| `subsystems.ts` | The file of a motor subsystem, with its config for `MechanismConfigs` |
+| `java-file.ts` | What all files have: header, package, imports, CAN buses |
+| `triggers.ts` | One method for each trigger, and the checks of "Finished" and "Arrived" |
+| `paths.ts` | Nothing. It finds the ways from state to state on a board |
+| `imports.ts`, `text.ts` | Imports, names and values |
+
+- Each use of a trigger calls its method, so it is a new `SmTrigger`: a debounce or timer remembers what it has seen. A decision is one field, because `NOT` must see the same one.
+- "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
+- Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
+- `tests/java-expected/` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
 
 ## Robot models
 
