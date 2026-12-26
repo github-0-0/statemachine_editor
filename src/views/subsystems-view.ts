@@ -8,7 +8,7 @@ import { UNIT_BASES, jointOf } from "../preview/pose.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import {
-    addOnEnter, button, buttonRow, element, emptyField, field, ignoreHeldKeys, named, select, textInput, type SelectOption,
+    addOnEnter, button, buttonRow, element, emptyField, field, ignoreHeldKeys, named, numberInput, select, textInput, type SelectOption,
 } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
@@ -60,6 +60,7 @@ function followerRow(subsystem: Subsystem, follower: Follower, number: number) {
 
 function motorsCard(subsystem: Subsystem) {
     const card = element("div", "", "subsystem glass no-active");
+    const { unit, velocityUnit } = jointOf(subsystem);
     const set = (changes: Partial<Subsystem>) => store.edit(subsystem.id, () => changes);
     const add = button("+ Add follower", "Add a motor that does the same as the leader", () => {
         store.edit(subsystem.id, ({ followers = [] }: Subsystem): Partial<Subsystem> =>
@@ -70,8 +71,12 @@ function motorsCard(subsystem: Subsystem) {
         element("h3", `${subsystem.name} motors`),
         ...(store.list("motor").length ? [] : [element("p", "Add your motors on the Hardware tab first.", "inspector-hint")]),
         motorField("Leader", subsystem.motorId, (motorId) => set({ motorId })),
-        field("Unit basis", select(UNIT_BASES.map((unit) => [unit, unit]), subsystem.unitBasis ?? "rot",
-            (unitBasis) => set({ unitBasis: unitBasis as UnitBasis }))),
+        keyed("unitBasis", field("Unit basis", select(UNIT_BASES.map((unit) => [unit, unit]), subsystem.unitBasis ?? "rot",
+            (unitBasis) => set({ unitBasis: unitBasis as UnitBasis })))),
+        keyed("positionTolerance", field(`Position tolerance (${unit})`, numberInput(subsystem.positionTolerance ?? 0, { min: 0 },
+            (positionTolerance) => set({ positionTolerance: positionTolerance || undefined })))),
+        keyed("velocityTolerance", field(`Velocity tolerance (${velocityUnit})`, numberInput(subsystem.velocityTolerance ?? 0, { min: 0 },
+            (velocityTolerance) => set({ velocityTolerance: velocityTolerance || undefined })))),
         ...(subsystem.followers ?? []).map((follower, i) => followerRow(subsystem, follower, i + 1)),
         buttonRow(ignoreHeldKeys(add)),
     );
@@ -123,7 +128,7 @@ function substateCard(subsystem: Subsystem) {
                 (id) => change((current) => withTemplate(current, id)))),
             named(`Delete ${substate.name}`, button("×", "Delete substate", () => change(() => null))),
         ], substate.source === "custom"
-            ? [field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol })))]
+            ? [keyed("symbol", field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol }))))]
             : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
                 change));
         keyed(substate.id, box);

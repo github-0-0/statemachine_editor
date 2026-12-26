@@ -23,6 +23,7 @@
 | `src/core/simulation.ts` | The constants to simulate a subsystem, and what is wrong or missing in them |
 | `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
 | `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
+| `src/core/java/` | Writes the project as a Java class for the robot library, see [below](#java-export) |
 | `src/core/motors.ts` | Models of motors, and which color a motor gets |
 | `src/core/saved-projects.ts` | Projects saved in this browser, and backups of unreadable ones |
 | `src/graph/draw-board.ts` | Draws the data of the open board |
@@ -182,6 +183,7 @@ On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsys
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 
 `color` is one of the names in `src/core/motors.ts`. A motor keeps it, so it looks the same on both tabs and after others are deleted. Loading gives motors of older projects a model and a color.
+`positionTolerance` and `velocityTolerance` of a subsystem are in its `unitBasis`, and missing until they are entered. They say when it counts as finished.
 A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`). The card shows plainer names, from `src/views/config-names.ts`. Substate templates are called like the `ControlMode` values of the robot library. Their IDs in project files keep the names of Phoenix.
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
@@ -242,6 +244,23 @@ A state machine on top chooses the target, or robot code does.
 - Other tabs can change it, so read it again before each use. Saving asks if the open project's copy was changed elsewhere.
 - A damaged entry is shown as "Unreadable" and kept as it is.
 - If all of it is unreadable, it is copied to `monophonic_graph_projects_backup` (then `_backup_2`, and so on) before the first write.
+
+## Java export
+
+`exportJava()` in `src/core/java/export.ts` gives either the file or a list of findings, never both. It changes nothing. `java-view.ts` has the button and shows the list.
+
+| File | Writes |
+|---|---|
+| `export.ts` | The class: fields, constructor, state machines from the lowest up |
+| `subsystems.ts` | The config of a motor subsystem, for `MechanismConfigs` |
+| `triggers.ts` | One method for each trigger, and the checks of "Finished" and "Arrived" |
+| `paths.ts` | Nothing. It finds the ways from state to state on a board |
+| `imports.ts`, `text.ts` | Imports, names and values |
+
+- Each use of a trigger calls its method, so it is a new `SmTrigger`: a debounce or timer remembers what it has seen. A decision is one field, because `NOT` must see the same one.
+- "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
+- Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
+- `tests/RobotExample.java` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new one before you replace it.
 
 ## Robot models
 

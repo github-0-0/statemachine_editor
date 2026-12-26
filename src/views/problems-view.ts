@@ -1,12 +1,13 @@
 // The Problems tab: what is wrong or missing, with the number in the tab itself. A click in the list goes to the place where
 // it can be fixed.
+import type { Finding } from "../core/types.ts";
 import { byId } from "../ui/by-id.ts";
 import { button, element } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { goTo, type Sides } from "./go-to.ts";
-import { allIssues, markNodes, type Issue } from "./issues.ts";
+import { allIssues, markNodes } from "./issues.ts";
 
-function section(title: string, meaning: string, className: string, list: readonly Issue[], sides: Sides) {
+export function issueSection(title: string, meaning: string, className: string, list: readonly Finding[], sides: Sides) {
     if (!list.length) return [];
     const el = keyed(title, element("section", "", className));
     const items = list.map((issue) => {
@@ -24,8 +25,8 @@ export function renderProblems(sides: Sides) {
     const [problems, unfinished] = [true, false].map((isProblem) => issues.filter((issue) => issue.isProblem === isProblem));
 
     redraw(byId("problemsList"), "", () => (issues.length ? [
-        ...section("Problems", "These do not fit together.", "is-problem", problems, sides),
-        ...section("To finish", "These are not there yet.", "", unfinished, sides),
+        ...issueSection("Problems", "These do not fit together.", "is-problem", problems, sides),
+        ...issueSection("To finish", "These are not there yet.", "", unfinished, sides),
     ] : [element("p", "Nothing to fix. Everything that the editor can check is fine.")]));
 
     const badge = byId("problemsBadge");

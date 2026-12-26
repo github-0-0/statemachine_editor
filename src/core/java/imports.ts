@@ -1,0 +1,54 @@
+// The imports of a Java file. Asking for a class gives its short name and imports it.
+const LIB = "org.redtierobotics.lib";
+const PHOENIX = "com.ctre.phoenix6";
+
+// The package of each class that the export uses, or the class that it is a part of.
+const PACKAGES = {
+    [PHOENIX]: ["CANBus"],
+    [`${PHOENIX}.configs`]: ["CurrentLimitsConfigs", "FeedbackConfigs", "MotionMagicConfigs", "MotorOutputConfigs", "Slot0Configs", "TalonFXConfiguration"],
+    [`${PHOENIX}.hardware`]: ["CANrange"],
+    [`${PHOENIX}.signals`]: ["GainSchedBehaviorValue", "GravityTypeValue", "InvertedValue", "MotorAlignmentValue", "NeutralModeValue", "StaticFeedforwardSignValue"],
+    [`${LIB}.config`]: ["MotorConfig", "SubstateConfig", "SubsystemConfig", "UnitBasis"],
+    [`${LIB}.config.MechanismConfigs`]: ["ArmConfig", "ElevatorConfig", "RollerConfig"],
+    [`${LIB}.config.MotorConfig`]: ["MotorModel"],
+    [`${LIB}.io.IMotor`]: ["ControlMode"],
+    [`${LIB}.subsystem`]: ["TalonFxSubsystem"],
+    [`${LIB}.subsystem.statemachine`]: ["SmDecision", "SmTrigger", "State", "StateMachine", "Substates", "Superstate"],
+    "java.util": ["Map", "Set"],
+    "java.util.function": ["BooleanSupplier"],
+    "org.wpilib.driverstation": ["XboxController"],
+    "org.wpilib.hardware.discrete": ["DigitalInput"],
+} as const;
+const UNITS = "org.wpilib.units.Units";
+
+export type JavaClass = (typeof PACKAGES)[keyof typeof PACKAGES][number];
+export type Unit = "Amps" | "Degrees" | "Inches" | "Meters" | "PoundSquareInches" | "Pounds" | "Seconds";
+
+const packageOf = new Map<string, string>(Object.entries(PACKAGES).flatMap(([name, classes]) => classes.map((className) => [className, name])));
+
+// What the generated class cannot be called.
+export const CLASS_NAMES: readonly string[] = [...packageOf.keys(), "RobotCode", "Boolean", "Math", "Object", "Override", "String"];
+
+export function createImports() {
+    const classes = new Set<string>();
+    const units = new Set<string>();
+    return {
+        use(name: JavaClass) {
+            classes.add(`import ${packageOf.get(name)}.${name}`);
+            return name;
+        },
+        // An amount with a unit, such as Inches.of(2).
+        amount(unit: Unit, value: string) {
+            units.add(`import static ${UNITS}.${unit}`);
+            return `${unit}.of(${value})`;
+        },
+        // A unit by itself, to read an amount in it.
+        unit(unit: Unit) {
+            units.add(`import static ${UNITS}.${unit}`);
+            return unit;
+        },
+        // In the order of google-java-format, which the robot project uses.
+        toString: () => [units, classes].filter((lines) => lines.size).map((lines) => [...lines].sort().map((line) => `${line};`).join("\n")).join("\n\n"),
+    };
+}
+export type Imports = ReturnType<typeof createImports>;

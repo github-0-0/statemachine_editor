@@ -890,6 +890,39 @@ def readable_zoom():
     assert zoom() == 100, f"a small project opens at {zoom()}%"
 
 
+def java_export():
+    """What is missing is listed with links, and once all of it is there, the class is downloaded."""
+    arm = {"id": "arm", "kind": "subsystem", "name": "ARM", "motorId": "motor"}
+    motor = {"id": "motor", "kind": "motor", "name": "ARM", "model": "X60", "color": "blue", "port": 1}
+    main = {"id": "main", "kind": "machine", "name": "MAIN"}
+    start(json.dumps({"format": "monophonic-project", "version": 6, "items": [main, motor, arm], "nodes": [], "arrows": [], "notBlocks": []}))
+    tab("saves")
+    findings = page.locator("#javaFindings")
+    assert findings.inner_text() == "", "something is listed before the first export"
+    page.click("#exportJavaBtn")
+    banner("The Java code was not written. 1 thing is missing")
+    findings.get_by_role("button", name="ARM: choose its mechanism").click()
+    mechanism = page.locator("#subsystemPane [data-key=mechanism] select")
+    wait_until(lambda: mechanism.evaluate("el => el === document.activeElement"), "the line does not lead to the field")
+
+    mechanism.select_option(label="Roller")
+    tab("saves")
+    assert "moment of inertia" in findings.inner_text(), "the list does not follow the project"
+    tab("subsystems")
+    page.fill("#subsystemPane [data-key=momentOfInertia] input", "0.5")
+    page.keyboard.press("Enter")
+    tab("saves")
+    assert "Everything is there now" in findings.inner_text(), findings.inner_text()
+
+    page.fill("#projectName", "Robot 2027")
+    with page.expect_download() as download:
+        page.click("#exportJavaBtn")
+    assert download.value.suggested_filename == "Robot2027.java", download.value.suggested_filename
+    code = pathlib.Path(download.value.path()).read_text(encoding="utf-8")
+    assert "public final class Robot2027 {" in code and "PoundSquareInches.of(0.5)" in code, code
+    assert findings.inner_text() == "", "the list stays after the export"
+
+
 run([
     ("tab links", tab_links),
     ("loading screen", loading_screen),
@@ -926,6 +959,7 @@ run([
     ("save refused", save_refused),
     ("storage full", storage_full),
     ("export and import", export_and_import),
+    ("Java export", java_export),
     ("oldest storage", oldest_storage),
     ("old config values", old_config_values),
     ("readable zoom", readable_zoom),

@@ -20,11 +20,15 @@ A `CANRANGE` works as a beam break too: it sees something that is closer than th
 
 **Color seen** compares the hue that the sensor measures with the hue of the color: red 0°, orange 30°, yellow 60°, green 120°, blue 220° or purple 280°. The tolerance says how far off it may be.
 
+**Beam break** on a DIO port sees something while the input is on (`true`). Many sensors work the other way round: check **Inverted** on the sensor's card or **Sensor inverted** in the trigger for those, but not both.
+
+**At setpoint** with a tolerance of 0 uses the tolerance of the subsystem.
+
 **Debounce** and **hold** are times in seconds. The signal must stay that long before it counts.
 
 ## Your own code
 
-For anything else, press **+ Trigger** and choose **Custom code**. Then set its **Symbol** in the inspector. That is the name it has in your robot code, such as `atSpeed`.
+For anything else, press **+ Trigger** and choose **Custom code**. Then set its **Symbol** in the inspector. That is the name it has in your robot code, such as `atSpeed`. The [Java export](../guides/java-export.md) asks for a method with this name.
 
 ## NOT
 

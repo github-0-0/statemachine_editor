@@ -14,6 +14,7 @@ import { addOnEnter, element, named } from "../ui/controls.ts";
 import { afterPress } from "../ui/press.ts";
 import { commitFocusedField, keyed, on, redraw, storeTyping, type HandlerOf } from "../ui/redraw.ts";
 import { clearError, showBanner, showRefusal, newRefusal } from "../ui/banner.ts";
+import { download } from "../ui/download.ts";
 import { confirmAction } from "../ui/modal.ts";
 
 const UNTITLED = "Untitled Project";
@@ -46,7 +47,7 @@ export function refreshDirty() {
 
 // What every way of saving stores: the project, with the text that is still being typed. If that text was refused,
 // `refusal` says why, for the message about saving.
-function finishedProject() {
+export function finishedProject() {
     storeTyping(); // can also rename the project, so this comes first
     return { name: projectName(), graph: serializeGraph(), refusal: newRefusal() };
 }
@@ -276,11 +277,7 @@ export function setupSavesView(history: History) {
     byId("exportFileBtn").addEventListener("click", () => {
         const { name, graph } = finishedProject();
         inFile = graph;
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob([inFile], { type: "application/json" }));
-        link.download = `${name}.mono.json`;
-        link.click();
-        URL.revokeObjectURL(link.href);
+        download(`${name}.mono.json`, inFile, "application/json");
     });
 
     const fileInput = byId<HTMLInputElement>("projectImportFile");

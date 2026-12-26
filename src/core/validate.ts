@@ -3,7 +3,7 @@ import { KINDS, machineIdOf } from "./store.ts";
 import { isPort } from "./devices.ts";
 import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
 import {
-    SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, isParamValue, templatesFor, type Param, type Template,
+    SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, templatesFor, type Param, type Template,
 } from "./registry.ts";
 import { MECHANISMS, isMechanism } from "./simulation.ts";
 import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
@@ -51,7 +51,7 @@ function upgradeSubstate(substate: Unchecked): Unchecked {
 // The only kind that has each of these fields. The views do not expect null, or a field on another kind.
 const OWNERS: Record<string, string> = {
     assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
-    followers: "subsystem", config: "motor", model: "motor", color: "motor", unitBasis: "subsystem", visualization: "subsystem",
+    followers: "subsystem", config: "motor", model: "motor", color: "motor", unitBasis: "subsystem", positionTolerance: "subsystem", velocityTolerance: "subsystem", visualization: "subsystem",
     swerve: "subsystem", simulation: "subsystem",
 };
 
@@ -137,7 +137,8 @@ function checkSubsystem(subsystem: Unchecked) {
     checkVisualization(subsystem);
     checkSwerve(subsystem);
     checkSimulation(subsystem);
-    const { name, motorId = "", followers = [], substates = [] } = subsystem;
+    const { name, motorId = "", followers = [], substates = [], positionTolerance = 0, velocityTolerance = 0 } = subsystem;
+    check([positionTolerance, velocityTolerance].every((tolerance) => inRange(tolerance, { min: 0 })), `tolerance of ${name}`);
     check(typeof motorId === "string", `motor of ${name}`);
     check(Array.isArray(followers) && Array.isArray(substates), "lists");
     check(followers.every((f: Unchecked) => isText(f?.id) && typeof f.motorId === "string" && ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
