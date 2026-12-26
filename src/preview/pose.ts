@@ -2,6 +2,7 @@
 // Joint values are meters (linear) or radians (rotational).
 import { SUBSTATE_TEMPLATES } from "../core/registry.ts";
 import type { Assignments, Motion, ParamValue, Substate, Subsystem, UnitBasis } from "../core/types.ts";
+import { leadOf } from "./attachments.ts";
 import type { Pose, RobotJoint, ShownJoint } from "./types.ts";
 
 // A robot model, as far as poses need it, or null for the placeholder.
@@ -27,8 +28,25 @@ export const MAX_SPIN = 9;
 // Unit conversion leaves rounding errors, so a setpoint this close to a joint's limit is at it.
 const TOLERANCE = 1e-6;
 
-// The robot model joint a subsystem is linked to. `model` is what parseRobotModel returns, if one is loaded.
-const linkOf = ({ visualization }: Pick<Subsystem, "visualization">, model?: Model) => model?.joints.find((joint) => joint.name === visualization?.jointName);
+// The robot model joint that a subsystem moves. `model` is what parseRobotModel returns, if one is loaded.
+interface Link {
+    readonly joint: RobotJoint;
+    readonly part: string; // what the user chose
+    // For a stage that follows the joint: how far it gets for each meter of the joint. The setpoint and the limits are
+    // the stage's whole distance then, as the height of an elevator is usually measured.
+    readonly reach: number;
+    readonly limits: RobotJoint["limits"];
+}
+
+function linkOf({ visualization }: Pick<Subsystem, "visualization">, model?: Model): Link | undefined {
+    const part = model?.joints.find((joint) => joint.name === visualization?.jointName);
+    if (!part) return undefined;
+    const lead = leadOf(model!.joints, part);
+    if (!lead) return { joint: part, part: part.name, reach: 1, limits: part.limits };
+    const { leader, reach } = lead;
+    const [low, high] = (leader.limits ?? [-Infinity, Infinity]).map((end) => end * reach);
+    return { joint: leader, part: part.name, reach, limits: leader.limits && [Math.min(low, high), Math.max(low, high)] };
+}
 
 // How a subsystem moves. If the motion differs from its unit (say, a winch measured in
 // rotations), `scale` gives meters or degrees per unit.
@@ -38,12 +56,12 @@ export function jointOf(subsystem: Pick<Subsystem, "unitBasis" | "visualization"
     const { unitBasis, visualization = {} } = subsystem;
     const link = linkOf(subsystem, model);
     const [natural, unit, size, velocityUnit, velocitySize] = UNITS[unitBasis!] ?? UNITS.rot;
-    const motion = link?.motion ?? visualization.motion ?? natural;
+    const motion = link?.joint.motion ?? visualization.motion ?? natural;
     const matches = motion === natural;
     const [, otherUnit, otherSize] = motion === "linear" ? UNITS.m : UNITS.deg;
     return {
         natural, motion, unit, velocityUnit,
-        axis: link?.axis ?? visualization.axis ?? (motion === "linear" ? "y" as const : "z" as const),
+        axis: link?.joint.axis ?? visualization.axis ?? (motion === "linear" ? "y" as const : "z" as const),
         scale: visualization.scale ?? 1,
         offset: visualization.offset ?? 0,
         jointUnit: matches ? unit : otherUnit,
@@ -68,13 +86,14 @@ export function poseOf(
         const jointName = subsystem.visualization?.jointName;
         return unlinked(subsystem, jointName ? `Part "${jointName}" is not in the robot model` : "Not linked to a part");
     }
-    if (link?.isStage) return unlinked(subsystem, `Part "${link.name}" slides out with ${link.parent}`);
-    if (link?.follows) return unlinked(subsystem, `Part "${link.name}" slides together with ${link.follows.name}`);
+    const moved = link?.joint;
+    if (moved?.isStage) return unlinked(subsystem, `Part "${moved.name}" slides out with ${moved.parent}`);
+    if (moved?.follows) return unlinked(subsystem, `Part "${moved.name}" slides together with ${moved.follows.name}`);
     const joint = jointOf(subsystem, model);
     const limits = link ? link.limits : joint.motion === "linear" ? LINEAR_RANGE : null;
     const rest = joint.offset * joint.size;
-    const at = (type: Pose["type"], text: string, extra?: Partial<Pose>): Pose => ({
-        type, text, motion: joint.motion, axis: joint.axis, value: clamp(Number.isFinite(rest) ? rest : 0), speed: 0, ...extra,
+    const at = (type: Pose["type"], text: string, { value = clamp(Number.isFinite(rest) ? rest : 0), ...extra }: Partial<Pose> = {}): Pose => ({
+        type, text, motion: joint.motion, axis: joint.axis, value: value / (link?.reach ?? 1), speed: 0, ...extra,
     });
     function clamp(value: number) {
         return limits ? Math.min(limits[1], Math.max(limits[0], value)) : value;
@@ -112,13 +131,14 @@ export function statePoses(subsystems: readonly Subsystem[], assignments: Assign
         const substateId = assignments[subsystem.id];
         const substate = subsystem.substates?.find((s) => s.id === substateId);
         const link = linkOf(subsystem, model);
-        const owner = link && owners.get(link.name);
-        if (link && !owner) for (const part of [link.name, ...link.linkedWith ?? []]) owners.set(part, { name: subsystem.name, part: link.name });
-        const pose = owner ? unlinked(subsystem, `Part "${link.name}" ${owner.part === link.name ? "is" : `moves with ${owner.part}, which is`} already used by ${owner.name}`)
+        const owner = link && owners.get(link.joint.name);
+        if (link && !owner) for (const part of [link.joint.name, ...link.joint.linkedWith ?? []]) owners.set(part, { name: subsystem.name, part: link.part });
+        const pose = owner ? unlinked(subsystem, `Part "${link.part}" ${owner.part === link.part ? "is" : `moves with ${owner.part}, which is`} already used by ${owner.name}`)
             : poseOf(subsystem, substate, undefined, model, substateId ? "Deleted substate" : undefined);
+        const isLinked = link && pose.type !== "unlinked";
         return {
             id: subsystem.id, name: subsystem.name, substate: substate?.name,
-            shape: shapeFor(subsystem, pose.motion), joint: link && pose.type !== "unlinked" ? link.name : null, pose,
+            shape: shapeFor(subsystem, pose.motion), joint: isLinked ? link.joint.name : null, part: isLinked ? link.part : null, pose,
         };
     });
 }

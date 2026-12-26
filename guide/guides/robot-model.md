@@ -26,7 +26,7 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 3. If the export has no joint there, choose the **Motion** and the **Axis**.
 4. Choose a **State** to see its pose. If a part moves the wrong way, use **Scale** with a minus, such as `-1`. If it starts in the wrong place, change the **Offset**.
 
-A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose the first one as the **Part**. The setpoint is then how far that stage slides. If yours is the total distance of two equal stages, use a **Scale** of `0.5`.
+A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose any of them as the **Part**, and the others follow. The setpoint is how far the chosen stage gets in total. So choose the last stage if your setpoint is the height of the carriage.
 
 In a linkage, link one subsystem to the part that the motor turns. The others follow, and the preview stops where the linkage locks.
 
@@ -35,7 +35,7 @@ In a linkage, link one subsystem to the part that the motor turns. The others fo
 The export can have the wrong part on top, even if the CAD is right. For example, the last stage of an arm hangs on the end effector, and both stay in the air when the arm turns. Correct it under **What each part sits on**:
 
 1. For each part that stays behind, choose what it is **Attached to**. Its joint stays: if you attach the end effector to the last stage, the wrist turns the end effector.
-2. For an elevator or a telescope with several stages, and no relation in the CAD, choose **Slide out further, as the next stage** for the later ones. One subsystem then moves all of them, by the same distance each. If your setpoint is the total distance of two stages, use a **Scale** of `0.5`.
+2. For an elevator or a telescope with several stages, and no relation in the CAD, choose **Slide out further, as the next stage** for the later ones. One subsystem then moves all of them, by the same distance each. Here too, the setpoint is how far the chosen stage gets in total.
 
 The parts of a telescope could look like this:
 

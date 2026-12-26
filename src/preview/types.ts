@@ -108,5 +108,6 @@ export interface ShownJoint {
     substate: string | undefined;
     readonly shape: "slide" | "wheel" | "arm";
     readonly joint: string | null; // the name of the robot model's joint that it moves
+    readonly part?: string | null; // the part that it is linked to, which can be a stage that follows that joint
     pose: Pose;
 }

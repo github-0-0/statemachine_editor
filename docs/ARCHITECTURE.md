@@ -239,10 +239,11 @@ FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
 - A component that moves with another one is attached to it, so it follows by itself.
 - FRCShaper writes one connection for each component, which can be the wrong way round or miss a joint. In a real export, the last stage of an arm hung on the end effector, which was "fastened" to the frame. So the user can change it: `attachParts()` applies the changes, and `arrangeParts()` rebuilds the loaded robot with them. If a part is put on one that sat on it, the joint between them now moves the other one.
 - A part with `isStage` slides together with the one it sits on, by the same distance again. Its `leader` has the joint and the value, so one subsystem moves all stages.
+- A subsystem can be linked to any stage. `leadOf()` finds the part that leads and the `reach`: how far the chosen stage gets for each meter of that part, with the stages that carry it. Setpoint and limits are then the chosen stage's whole distance, and the pose is that of the leading part.
 - These rules are for `mates.json`:
   - It is in robot coordinates, meters and radians. Quaternions are `[x, y, z, w]`. A mate moves its second body along or about an axis of its frame.
   - The preview calls the exported pose zero, so `parseMates()` works out where each mate was then, and shifts its limits.
-  - A linear relation gives a part `follows`: it moves in its own joint, `ratio` times as far as the part that leads. That is the one closest to the frame, and the only one that a subsystem can move. It stops when a follower reaches its limit.
+  - A linear relation gives a part `follows`: it moves in its own joint, `ratio` times as far as the part that leads. That is the one closest to the frame. It stops when a follower reaches its limit.
   - The second mate of a relation moves `ratio` times as far as the first, in its own direction. That is a guess: the only real export seen has a ratio of 1.
   - A mate that holds no part closes a loop of parts, so they are a linkage. See below.
   - Relations that are not supported are named to the user. So is a loop with a mate that moves in several ways.
