@@ -200,7 +200,7 @@ Each machine starts in its state DEFAULT, which is known by its name alone. `wit
 - Undo and redo open the machine that they change.
 - `offeredTo(machine)` lists what its states can use. Machines on top take turns, so they can share. All others run at the same time, so they cannot.
 - `machineTree()` lists the machines from the top down, each under all that run it. What is below a machine is only at its first place, so machines in a circle do not go on forever.
-- `machine-bar.ts` draws the switcher on three tabs, with the tree from `machine-tree.ts`. `machine-view.ts` has the settings of a machine, which the inspector shows while nothing is selected.
+- `machine-bar.ts` draws the switcher on three tabs, with the tree from `machine-tree.ts`. `machine-path.ts` draws the line below the tabs. `pathToOpen()` picks the machine that the user came from where several are above. `machine-view.ts` has the settings of a machine, which the inspector shows while nothing is selected.
 
 ### Decisions
 

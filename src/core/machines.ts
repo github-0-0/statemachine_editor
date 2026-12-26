@@ -7,7 +7,12 @@ export const MAIN_MACHINE: Machine = { id: "main", kind: "machine", name: "MAIN"
 
 // The machine on the board. Not part of the project, so opening another one is not an edit.
 let openId: string | null = null;
-export const setOpenMachine = (id: string | null) => { openId = id; };
+let recentIds: string[] = []; // the machines that the user opened or came through, the last one at the end
+export function setOpenMachine(id: string | null, aboveIds: readonly string[] = []) {
+    openId = id;
+    const latest = id === null ? [] : [...aboveIds, id];
+    recentIds = [...recentIds.filter((other) => !latest.includes(other)), ...latest];
+}
 export function openMachine(): Machine {
     const machines = store.list("machine");
     return machines.find(({ id }) => id === openId) ?? machines[0];
@@ -22,6 +27,17 @@ const uses = (machineId: string, id: string) => statesOf(machineId).some(({ assi
 
 // The machines that run this subsystem or machine directly.
 export const usersOf = (id: string) => store.list("machine").filter((machine) => uses(machine.id, id));
+
+// The open machine at the end, after those above it. Where several are above, it is the one that the user came from.
+export function pathToOpen(): Machine[] {
+    const path = [openMachine()];
+    for (;;) {
+        const above = usersOf(path[0].id).filter((machine) => !path.includes(machine));
+        if (!above.length) return path;
+        const lastUsed = (machine: Machine) => recentIds.indexOf(machine.id);
+        path.unshift(above.reduce((best, machine) => (lastUsed(machine) > lastUsed(best) ? machine : best)));
+    }
+}
 
 // Whether one machine is below another, over any number of levels.
 export function isBelow(lowerId: string, upperId: string, seen = new Set<string>()): boolean {

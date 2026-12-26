@@ -93,7 +93,7 @@ A [state machine on top](#several-state-machines) chooses the target, or robot c
 A project can hold several state machines, each with its own board. A state of one can choose a state of another, the way it chooses a substate of a motor. So TELEOP, and a machine for each auto routine, can all tell ROBOT where to go. ROBOT gets there along its own paths.
 
 1. Press **+** next to the machine's name, at the top left of **FSM Editor**. A new machine opens. The dropdown goes from one to another.
-2. Add its states. In the inspector, choose the state of the machine below for each one. The **Machine tree** at the top left then shows it below. Click a machine there to open it.
+2. Add its states. In the inspector, choose the state of the machine below for each one. The **Machine tree** at the top left then shows it below. Click a machine there to open it. The line below the tabs shows the open one and those above it, such as AUTO › ROBOT.
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
 4. Press **⚙** next to the name to rename or delete a machine. The inspector also shows this while nothing is selected.
 5. Every machine starts in its state **DEFAULT**. It is always on the board and cannot be renamed or deleted.

@@ -12,7 +12,7 @@ import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.ts";
 import { conflicts, nextPort, sharedMotors, strayFollowers } from "../src/core/devices.ts";
-import { allAssignments, machineTree, offeredTo } from "../src/core/machines.ts";
+import { allAssignments, machineTree, offeredTo, pathToOpen, setOpenMachine } from "../src/core/machines.ts";
 import { findProblems } from "../src/core/problems.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { presetFields } from "../src/core/new-items.ts";
@@ -1131,6 +1131,24 @@ test("the machine tree has each machine under those that run it", () => {
     store.update("place", { assignments: {} });
     store.update("drive", { assignments: {} });
     assert.deepEqual(tree(), ["AUTO", "TELEOP", "ROBOT[ARM](LIFT(ROBOT*[ARM]))"], "machines in a circle are left out, or never end");
+});
+
+test("the path to the open machine goes through the one that the user came from", () => {
+    const { state } = nested();
+    store.add("machine", { id: "lift", name: "LIFT" });
+    store.add("state", state("high", "lift"));
+    store.update("ready", { assignments: { lift: "high" } });
+    const pathAfter = (...opened) => {
+        setOpenMachine(...opened);
+        return pathToOpen().map(({ name }) => name).join(" > ");
+    };
+    assert.equal(pathAfter("lift"), "AUTO > ROBOT > LIFT", "the first one, if none was open");
+    assert.equal(pathAfter("teleop"), "TELEOP");
+    assert.equal(pathAfter("lift"), "TELEOP > ROBOT > LIFT");
+    assert.equal(pathAfter("robot", ["auto"]), "AUTO > ROBOT");
+    store.update("high", { assignments: { robot: "idle" } });
+    assert.equal(pathAfter("robot").split(" > ").at(-1), "ROBOT", "machines in a circle never end");
+    setOpenMachine(null);
 });
 
 // The default state of a project with these states and nodes: [ID, name, position].

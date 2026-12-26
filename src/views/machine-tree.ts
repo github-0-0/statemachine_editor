@@ -18,19 +18,19 @@ function notesOf(branch: Branch) {
     ];
 }
 
-function branchItem(branch: Branch): HTMLElement {
+function branchItem(branch: Branch, aboveIds: readonly string[]): HTMLElement {
     const { machine: { id, name }, below } = branch;
-    const open = button(name, `Open ${name}`, () => showMachine(id));
+    const open = button(name, `Open ${name}`, () => showMachine(id, aboveIds));
     if (id === openMachine().id) open.setAttribute("aria-current", "true");
     open.append(...notesOf(branch).map((note) => element("span", note, "machine-note")));
     const item = keyed(id, element("li"));
-    item.append(keyed("open", open), ...(below.length ? [listOf(below)] : []));
+    item.append(keyed("open", open), ...(below.length ? [listOf(below, [...aboveIds, id])] : []));
     return item;
 }
 
-function listOf(branches: readonly Branch[]) {
+function listOf(branches: readonly Branch[], aboveIds: readonly string[] = []) {
     const list = element("ul");
-    list.append(...branches.map(branchItem));
+    list.append(...branches.map((branch) => branchItem(branch, aboveIds)));
     return list;
 }
 

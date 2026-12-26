@@ -49,11 +49,13 @@ export function restoreGraph(json: string, { exact = false } = {}) {
     boards.replaceAll(project);
 }
 
-// Puts another state machine on the board.
-export function showMachine(id: string) {
-    if (id === openMachine().id || store.get(id)?.kind !== "machine") return;
-    setOpenMachine(id);
-    boards.redrawBoard();
+// Puts another state machine on the board. `aboveIds` are the machines that the user came through, from the top down.
+export function showMachine(id: string, aboveIds: readonly string[] = []) {
+    if (store.get(id)?.kind !== "machine") return;
+    const isOpen = id === openMachine().id;
+    if (isOpen && !aboveIds.length) return;
+    setOpenMachine(id, aboveIds);
+    if (!isOpen) boards.redrawBoard();
     changed(); // redraws; it is not an undo step
 }
 

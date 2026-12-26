@@ -197,6 +197,30 @@ def machine_tree():
     assert not bar().locator("details").evaluate("el => el.open"), "the closed tree opens by itself"
 
 
+def machine_path():
+    """The line below the tabs names the open machine and those above it, and opens them."""
+    start()
+    assert not page.locator("#machinePath").is_visible(), "one machine has a path"
+    start(nested())
+    line = page.locator("#machinePath")
+    before = snapshot()
+    path = lambda: line.inner_text().upper().split()
+    switch("ROBOT")
+    assert path() == ["TELEOP", "›", "ROBOT"], path()
+    for view, is_shown in (("assign", True), ("preview3d", True), ("hardware", False), ("saves", False), ("fsm", True)):
+        tab(view)
+        assert line.is_visible() == is_shown, f"the path is wrong on {view}"
+    line.locator("button").click()
+    assert opened() == "TELEOP" and path() == ["TELEOP"], path()
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "the path changed the project"
+    page.click("#leftSide button[title='Add a state machine']")
+    node("DEFAULT").click()
+    inspector("robot").locator("select").select_option(label="SCORE")
+    for upper, name in ((0, ["TELEOP"]), (1, ["MACHINE", "1"])):
+        tree_button("ROBOT").nth(upper).click()
+        assert path() == [*name, "+1", "›", "ROBOT"], f"not the way that the user came: {path()}"
+
+
 def choices():
     """Only what is free is offered, and which subsystems must be finished is stored per state."""
     start(nested())
@@ -253,6 +277,7 @@ run([
     ("undo shows the edit", undo_shows_the_edit),
     ("build one", build_one),
     ("machine tree", machine_tree),
+    ("machine path", machine_path),
     ("choices", choices),
     ("problems and deleting", problems_and_deleting),
 ])

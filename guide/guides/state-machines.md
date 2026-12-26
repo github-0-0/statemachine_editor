@@ -35,6 +35,7 @@ Press **⚙** next to the machine's name, or click the empty board. The inspecto
 
 - The dropdown at the top left opens any machine. **Substates** and **3D Preview** have it too.
 - The machine tree under it does too.
+- The line below the tabs shows where you are, such as **AUTO › ROBOT**. Click a name there to go up. If several machines share ROBOT, it shows the one you came from, and **+1** says that there is one more.
 - When a state is selected, **Open** in the inspector goes to the machine it uses.
 
 ## Wait until the machine below is there
