@@ -1,6 +1,0 @@
-{
-    // The Worker in the Cloudflare dashboard must have the same name, or its builds fail.
-    "name": "monophonic",
-    "compatibility_date": "2026-12-01",
-    "assets": { "directory": "./dist" }
-}
