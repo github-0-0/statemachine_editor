@@ -6,11 +6,13 @@ The **Hardware** tab has a card for each motor.
 
 | Field | Meaning |
 |---|---|
+| Model | Kraken X60 or X44. It changes the picture. A new motor gets the model of the last one |
 | CAN ID | From 0 to 62 |
 | CAN bus | `rio`, or the name of your CANivore. A new motor gets the bus of the last one |
 | Settings | Gains, limits of Motion Magic, gear ratio and motor direction |
 
 ↺ sets one setting back to its default. **Copy config** and **Paste config** take all settings to another motor.
+Each motor has a color. The **Subsystems** tab shows the motor in the same color. After eight motors, the colors repeat.
 A card also says which subsystem uses the motor. Press that to open the subsystem.
 
 ## Sensors

@@ -1,23 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as store from "../src/core/store.js";
-import { parseProject } from "../src/core/validate.js";
-import { createHistory } from "../src/core/history.js";
-import { changed, onGraphChange } from "../src/core/changes.js";
-import { copiedAssignments, missingReferences } from "../src/core/references.js";
-import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "../src/core/registry.js";
-import { MAX_SPIN, UNIT_BASES, jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.js";
-import { parseRobotModel } from "../src/preview/robot-model.js";
-import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/preview/model-loader.js";
+import * as store from "../src/core/store.ts";
+import { parseProject } from "../src/core/validate.ts";
+import { createHistory } from "../src/core/history.ts";
+import { changed, onGraphChange } from "../src/core/changes.ts";
+import { copiedAssignments, missingReferences } from "../src/core/references.ts";
+import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "../src/core/registry.ts";
+import { MAX_SPIN, UNIT_BASES, jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.ts";
+import { parseRobotModel } from "../src/preview/robot-model.ts";
+import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/preview/model-loader.ts";
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
-import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.js";
-import { conflicts, nextPort, sharedMotors, strayFollowers } from "../src/core/devices.js";
-import { allAssignments, offeredTo } from "../src/core/machines.js";
-import { findProblems } from "../src/core/problems.js";
-import { findUnfinished } from "../src/core/unfinished.js";
-import { presetFields } from "../src/core/new-items.js";
-import { planLayout } from "../src/layout/organize.js";
-import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.js";
+import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.ts";
+import { MOTOR_COLORS, newMotorLook } from "../src/core/motors.ts";
+import { conflicts, nextPort, sharedMotors, strayFollowers } from "../src/core/devices.ts";
+import { allAssignments, machineTree, offeredTo, pathToOpen, setOpenMachine } from "../src/core/machines.ts";
+import { findProblems } from "../src/core/problems.ts";
+import { findUnfinished } from "../src/core/unfinished.ts";
+import { presetFields } from "../src/core/new-items.ts";
+import { planLayout } from "../src/layout/organize.ts";
+import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.ts";
 
 // An early draft, from before there were versions and several state machines.
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -889,8 +890,8 @@ const goodProject = () => ({
         { ...sensor },
         { id: "confirm", kind: "trigger", name: "CONFIRM", machineId: "main", source: "template", templateId: "decision", params: {} },
         { ...MAIN },
-        { id: "arm-motor", kind: "motor", name: "ARM", port: 1, canBus: "rio", config: { "MotorOutput.NeutralMode": "Brake" } },
-        { id: "f-motor", kind: "motor", name: "F", port: 2, canBus: "rio" },
+        { id: "arm-motor", kind: "motor", name: "ARM", port: 1, canBus: "rio", config: { "MotorOutput.NeutralMode": "Brake" }, model: "X60", color: "blue" },
+        { id: "f-motor", kind: "motor", name: "F", port: 2, canBus: "rio", model: "X60", color: "orange" },
     ],
     nodes: ["idle", "go", "wait", "code"].map((itemId, i) => ({ id: `node-${i}`, itemId, position: [100 * i, 100], notSide: null })),
     arrows: [{ id: "arrow-1", startNodeId: "node-0", endNodeId: "node-2", waypoints: [[40, 60]] }],
@@ -1113,6 +1114,44 @@ test("a state of a lower machine is chosen like a substate", () => {
     assert.deepEqual(problems(), ["state PLACE of AUTO uses a deleted state of ROBOT"]);
 });
 
+test("the machine tree has each machine under those that run it", () => {
+    const { state } = nested();
+    // Such as "AUTO(ROBOT[ARM])". A * marks a place that leaves out what is below.
+    const textOf = ({ machine, subsystems, below, isRepeated }) => {
+        const [runs, lower] = [subsystems.map(({ name }) => name), below.map(textOf)];
+        return `${machine.name}${isRepeated ? "*" : ""}${runs.length ? `[${runs}]` : ""}${lower.length ? `(${lower})` : ""}`;
+    };
+    const tree = () => machineTree().map(textOf);
+    assert.deepEqual(tree(), ["AUTO(ROBOT[ARM])", "TELEOP(ROBOT[ARM])"]);
+    store.add("machine", { id: "lift", name: "LIFT" });
+    assert.deepEqual(tree().at(-1), "LIFT", "a new machine is on top");
+    store.add("state", state("high", "lift"));
+    store.update("ready", { assignments: { lift: "high" } });
+    assert.deepEqual(tree(), ["AUTO(ROBOT[ARM](LIFT))", "TELEOP(ROBOT*[ARM])"], "what is below a shared machine is shown once");
+    store.update("high", { assignments: { robot: "idle" } });
+    store.update("place", { assignments: {} });
+    store.update("drive", { assignments: {} });
+    assert.deepEqual(tree(), ["AUTO", "TELEOP", "ROBOT[ARM](LIFT(ROBOT*[ARM]))"], "machines in a circle are left out, or never end");
+});
+
+test("the path to the open machine goes through the one that the user came from", () => {
+    const { state } = nested();
+    store.add("machine", { id: "lift", name: "LIFT" });
+    store.add("state", state("high", "lift"));
+    store.update("ready", { assignments: { lift: "high" } });
+    const pathAfter = (...opened) => {
+        setOpenMachine(...opened);
+        return pathToOpen().map(({ name }) => name).join(" > ");
+    };
+    assert.equal(pathAfter("lift"), "AUTO > ROBOT > LIFT", "the first one, if none was open");
+    assert.equal(pathAfter("teleop"), "TELEOP");
+    assert.equal(pathAfter("lift"), "TELEOP > ROBOT > LIFT");
+    assert.equal(pathAfter("robot", ["auto"]), "AUTO > ROBOT");
+    store.update("high", { assignments: { robot: "idle" } });
+    assert.equal(pathAfter("robot").split(" > ").at(-1), "ROBOT", "machines in a circle never end");
+    setOpenMachine(null);
+});
+
 // The default state of a project with these states and nodes: [ID, name, position].
 function defaultStateOf(states, nodes, machine = {}) {
     const items = [{ ...MAIN, ...machine }, ...states.map(([id, name]) => ({ id, kind: "state", name, machineId: "main" }))];
@@ -1234,4 +1273,24 @@ test("loose ends are named once, at the place where something is missing", () =>
     assert.deepEqual(unfinished(["DEFAULT", "A", "B"], { go: timer, x: timer, y: timer }, "DEFAULT>go go>DEFAULT A>x x>B B>y y>DEFAULT"), ["A has no way in yet"]);
     assert.deepEqual(unfinished(["DEFAULT", "A", "B"], { go: timer, x: timer, y: timer }, "DEFAULT>go go>DEFAULT A>x x>B B>y y>A"), ["A cannot be reached from DEFAULT"]);
     assert.deepEqual(unfinished(["DEFAULT", "RUN"], { go: timer }, "DEFAULT>go go>RUN RUN>go", [{ id: "not" }]), ["A NOT block is not on a trigger"]);
+});
+
+test("each motor gets a color of its own while there are enough", () => {
+    const motor = (n, others) => ({ id: `m${n}`, kind: "motor", name: `M${n}`, port: n, ...others });
+    const load = (...motors) => parseProject(current([MAIN, ...motors])).items.filter(({ kind }) => kind === "motor");
+
+    const old = load(...MOTOR_COLORS.map((_, n) => motor(n)), motor(8));
+    assert.deepEqual(old.map(({ color }) => color), [...MOTOR_COLORS, MOTOR_COLORS[0]]);
+    assert.ok(old.every(({ model }) => model === "X60"));
+
+    const mixed = load(motor(0), motor(1, { color: MOTOR_COLORS[0], model: "X44" }));
+    assert.deepEqual(mixed.map(({ color, model }) => [color, model]), [[MOTOR_COLORS[1], "X60"], [MOTOR_COLORS[0], "X44"]]);
+
+    store.replaceAll(mixed);
+    assert.deepEqual(newMotorLook(), { color: MOTOR_COLORS[2], model: "X44" });
+    store.remove("m1");
+    assert.equal(store.get("m0").color, MOTOR_COLORS[1], "deleting a motor recolors another one");
+    assert.equal(newMotorLook().color, MOTOR_COLORS[0], "a free color is not used again");
+
+    for (const wrong of [{ color: "beige" }, { model: "X99" }, { model: "toString" }]) assert.throws(() => load(motor(0, wrong)), /Invalid project/);
 });

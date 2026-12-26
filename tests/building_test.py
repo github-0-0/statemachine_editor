@@ -111,15 +111,16 @@ def closing():
 
 
 def from_left_panel():
-    """The state card and + Trigger add a loose node or NOT block. Each is one undo step, and the focus stays for the next one."""
+    """+ State and + Trigger add a loose node or NOT block. Each is one undo step, and the focus stays for the next one."""
     start(project(("IDLE", "state", 100, 100)))
     focused = lambda: page.evaluate("document.activeElement.id")
     title = lambda: page.inner_text("#inspectorContent h3")
-    page.focus("#stateName")
+    page.focus("#addStateBtn")
     before = snapshot()
     for name in ("one", "two", "three"):
+        page.keyboard.press("Enter")
         type_name(name)
-        assert title() == name.upper() and focused() == "stateName", f"after adding {name}, {title()} is open and {focused()} has the focus"
+        assert title() == name.upper() and focused() == "addStateBtn", f"after adding {name}, {title()} is open and {focused()} has the focus"
     for _ in range(3):
         page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == before and is_new(), "three states are not three undo steps"

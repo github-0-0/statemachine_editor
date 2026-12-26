@@ -24,6 +24,8 @@
     --surface: light-dark(rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.35));
     /* Tints fields, boxes and rows. It is the opposite of the text color, so the text stays readable. */
     --shade: light-dark(#fff, #000);
+    --table: light-dark(#bcbcbc, #1c1c1c); /* behind the substates */
+    --shine: linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 8px, transparent 35px);
     --hover: light-dark(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.1));
     --gloss: light-dark(rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.15));
 }
@@ -78,12 +80,15 @@ h2 {
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 6px 12px;
-    padding: 8px 14px;
+    gap: 0 12px;
+    padding: 0 14px;
     border-bottom: 2px solid rgba(255, 255, 255, 0.7);
     background: var(--panel);
     position: relative;
 }
+
+/* The tabs fill the header from top to bottom. Everything else keeps some room. */
+.nav > :not(.nav-tabs) { margin-block: 8px; }
 
 .nav-brand {
     font-weight: 700;
@@ -125,7 +130,7 @@ h2 {
 
 .nav-tabs {
     display: flex;
-    gap: 6px;
+    align-self: stretch;
     flex-wrap: wrap;
     justify-content: center;
 }
@@ -134,18 +139,32 @@ h2 {
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 1px;
-    padding: 0 12px;
-    border-radius: 999px;
-    border: 2px solid rgba(255, 255, 255, 0.35);
-    background: color-mix(in srgb, var(--shade) 14%, transparent);
+    height: auto;
+    min-height: calc(var(--control-height) + 16px);
+    padding: 0 14px;
+    border: none;
+    border-radius: 0;
+    --tab-strength: 45%;
 }
+.nav-tab,
+.nav-tab:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--tab-color) var(--tab-strength), light-dark(#d5d5d8, #26262a));
+}
+.nav-tab:hover { --tab-strength: 75%; }
+.nav-tab.glass { box-shadow: none; } /* it would fall on the header's edge */
+.nav-tab.active {
+    --tab-strength: 100%;
+    box-shadow: inset 0 -4px var(--text);
+}
+.nav-tab:focus-visible { outline-offset: -4px; } /* the next tab would cover it */
 
-.nav-tab.active,
-.nav-tab.active:hover:not(:disabled) {
-    background: var(--select);
-    border-color: rgba(255, 255, 255, 0.8);
-    color: light-dark(#fff, #00043c);
-}
+.nav-tab[data-view-tab="fsm"] { --tab-color: light-dark(#6f95f5, #1c3780); }
+.nav-tab[data-view-tab="assign"] { --tab-color: light-dark(#c77df0, #56247a); }
+.nav-tab[data-view-tab="hardware"] { --tab-color: light-dark(#2bb5a8, #0a4540); }
+.nav-tab[data-view-tab="subsystems"] { --tab-color: light-dark(#f4775c, #7d2313); }
+.nav-tab[data-view-tab="saves"] { --tab-color: light-dark(#4fd068, #10401e); }
+.nav-tab[data-view-tab="preview3d"] { --tab-color: light-dark(#f0b92e, #574108); }
+.nav-tab[data-view-tab="problems"] { --tab-color: light-dark(#aab1c2, #353a48); }
 
 .nav-actions {
     display: flex;
@@ -199,9 +218,35 @@ h2 {
     .nav { column-gap: 8px; padding-inline: 10px; }
     .nav-brand { letter-spacing: 2px; }
     .nav-project input { width: 120px; }
-    .nav-tabs { gap: 4px; }
-    .nav-tab { padding: 0 8px; letter-spacing: 0.5px; }
+    .nav-tab { padding: 0 10px; letter-spacing: 0.5px; }
 }
+
+/* ==========================================================================
+   LOADING: the whole page, and the 3D view
+   ========================================================================== */
+.loading-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: var(--bg);
+}
+.loading-message {
+    height: 100%;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    font-size: 12px;
+    animation: loading-appear 0.2s 0.15s backwards; /* a quick start shows no flash of it */
+}
+.loading-bar {
+    width: 160px;
+    height: 4px;
+    background: linear-gradient(var(--select) 0 0) no-repeat 0 / 40% 100% color-mix(in srgb, var(--text) 20%, transparent);
+    animation: loading-slide 1s ease-in-out infinite alternate;
+}
+@keyframes loading-appear { from { opacity: 0; } }
+@keyframes loading-slide { to { background-position: 100%; } }
 
 /* ==========================================================================
    VIEW PANELS
@@ -470,6 +515,7 @@ details[open]::details-content {
 .state,
 .trigger,
 .subsystem,
+.motor,
 .sensor-block,
 .save {
     border: 2px solid rgba(255, 255, 255, 0.45);
@@ -497,6 +543,23 @@ details[open]::details-content {
     background: var(--subsystems);
 }
 
+/* The hue of each motor color. MOTOR_COLORS in src/core/motors.ts lists them. */
+[data-motor-color] {
+    --chroma: 1;
+    --motor: light-dark(oklch(0.72 calc(0.13 * var(--chroma)) var(--hue)), oklch(0.3 calc(0.08 * var(--chroma)) var(--hue)));
+    background: var(--motor);
+}
+[data-motor-color="blue"] { --hue: 260; }
+[data-motor-color="orange"] { --hue: 55; }
+[data-motor-color="green"] { --hue: 145; }
+[data-motor-color="pink"] { --hue: 350; }
+[data-motor-color="sky"] { --hue: 220; }
+[data-motor-color="yellow"] { --hue: 95; }
+[data-motor-color="purple"] { --hue: 305; }
+[data-motor-color="gray"] { --hue: 0; --chroma: 0; }
+
+.motor { border-radius: 8px; }
+
 .sensor-block {
     border-radius: 8px;
     background: var(--sensors);
@@ -504,10 +567,56 @@ details[open]::details-content {
 
 .machine-bar { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .side .machine-bar { margin: 8px; }
-.machine-path { display: flex; flex-wrap: wrap; gap: 4px; }
 .machine-row { display: flex; gap: 4px; }
 .machine-row select { flex: 1; min-width: 0; max-width: 340px; font-weight: 700; }
-.machine-bar .form-btn { padding: 0 8px; }
+.machine-row .form-btn { padding: 0 8px; }
+
+.machine-path {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 4px 14px;
+    border-bottom: 1px solid var(--muted);
+    background: var(--panel);
+}
+.machine-path[hidden],
+body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
+.machine-path .form-btn { padding: 0 10px; }
+.machine-path strong { overflow-wrap: anywhere; }
+
+.machine-tree { max-width: 400px; }
+.machine-tree summary { cursor: pointer; font-size: 12px; font-weight: 600; letter-spacing: 1px; }
+.machine-tree ul { margin: 0; padding: 0; list-style: none; }
+.machine-tree li { position: relative; padding-top: 4px; }
+/* The lines from a machine to those below it */
+.machine-tree li > ul { margin-left: 10px; }
+.machine-tree li li { padding-left: 14px; }
+.machine-tree li li::before,
+.machine-tree li li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    border-left: 2px solid var(--muted);
+}
+.machine-tree li li::before { top: 0; width: 10px; height: 18px; border-bottom: 2px solid var(--muted); }
+.machine-tree li li:not(:last-child)::after { top: 0; bottom: 0; }
+.machine-tree .form-btn {
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    min-height: var(--control-height);
+    padding: 3px 12px;
+    border-radius: 8px;
+    line-height: 1.3;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.machine-tree [aria-current] { border-color: var(--select); box-shadow: inset 4px 0 var(--select); font-weight: 700; }
+.machine-note { display: block; font-size: 11px; font-weight: 400; text-transform: none; }
+.machine-tree .inspector-hint { margin: 6px 0 0; }
 
 .awaited { margin: 12px 0 0; padding: 4px 8px 8px; border: 1px solid var(--muted); border-radius: 6px; }
 .awaited label { display: block; overflow-wrap: anywhere; }
@@ -517,14 +626,14 @@ details[open]::details-content {
     background: var(--saves);
 }
 
-/* Its own color, because the section behind it is too dark for its text */
+/* Their own colors, because the section behind them is too dark for their text */
+#addStateBtn { background: var(--states); }
 #addTriggerBtn { background: var(--triggers); }
 
 /* A card with a form, not something to press */
 .no-active { cursor: default; }
-.add-card label { margin-top: 8px; }
 
-.state:active:not(.no-active),
+.state:active,
 .trigger:active,
 .not-tile:active {
     transform: translateY(-2px);
@@ -749,14 +858,24 @@ details[open]::details-content {
     padding: 14px;
 }
 
+.assign-layout { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 14px; }
+
 /* The state names and the header stay visible while it scrolls, and must not cover a cell that gets the focus. */
 .assign-area {
     --state-width: 230px;
-    flex: 1;
-    min-height: 0;
+    min-width: 0;
+    max-height: 100%;
     overflow: auto;
     scroll-padding: 60px 8px 8px calc(var(--state-width) + 8px);
 }
+.assign-area:has(.assign-table) {
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 8px;
+    background: var(--table);
+    box-shadow: 2px 2px 2px 2px #00000020;
+}
+.assign-area > .inspector-hint { margin: 8px; }
 
 /* The columns add up to the real width. */
 .assign-table {
@@ -770,28 +889,68 @@ details[open]::details-content {
 .assign-table td {
     box-sizing: border-box;
     width: 180px;
+    height: 48px;
     padding: 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.35);
     text-align: left;
 }
 
+/* Opaque, because the rest of the table scrolls behind it. */
 .assign-table th {
     position: sticky;
     z-index: 1;
+    padding: 6px 18px;
     line-height: 1.3;
     overflow-wrap: anywhere;
-    background: var(--states);
+    background: var(--table);
 }
 
-.assign-table thead th { top: 0; background: var(--subsystems); }
-.assign-table tr > :nth-child(2) { width: 140px; }
+/* A state looks as on the board, and a subsystem as on its own tab. */
+.assign-table th::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 4px;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 8px;
+    background: var(--shine), var(--subsystems);
+}
+.assign-table tbody th::before { border-radius: 29px; background: var(--shine), var(--states); }
+
+.assign-table thead th { top: 0; }
+.assign-table tr > :nth-child(2) { width: 130px; }
 .assign-table tr > :first-child { left: 0; width: var(--state-width); }
 .assign-table thead > tr > :first-child { z-index: 2; }
-.assign-table thead > tr > :nth-child(-n + 2) { background: var(--states); }
+/* These two name no subsystem. */
+.assign-table thead > tr > :nth-child(-n + 2)::before { content: none; }
+
+.assign-table tbody tr { cursor: pointer; }
+.assign-table .previewed > td { background: color-mix(in srgb, var(--shade) 30%, transparent); }
+.assign-table .previewed > th::before { border-color: #fff; outline: 2px solid var(--select); }
+.assign-table .previewed > :last-child { border-radius: 0 8px 8px 0; }
+
 .assign-state { display: flex; align-items: center; gap: 4px; }
 .assign-state .form-btn { flex: none; min-width: 24px; padding: 0 4px; }
 .assign-table select { width: 100%; font-weight: 700; background-color: color-mix(in srgb, var(--shade) 40%, transparent); }
 .assign-table .is-unchanged { font-weight: 400; color: var(--muted); border-color: rgba(255, 255, 255, 0.2); background-color: transparent; }
+
+.assign-preview {
+    flex: 1 0 380px;
+    align-self: stretch;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.assign-preview:empty { display: none; }
+.preview-title { overflow-wrap: anywhere; }
+
+/* Too narrow for both side by side: the preview goes below. */
+@media (max-width: 1100px) {
+    .assign-view { overflow-y: auto; }
+    .assign-layout { flex: none; flex-direction: column; }
+    .assign-area { max-width: 100%; max-height: 60vh; }
+    .assign-preview { flex: none; height: 420px; }
+}
 
 /* ==========================================================================
    SAVES & EXPORT VIEW
@@ -884,8 +1043,8 @@ details[open]::details-content {
 .preview-layout { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 14px; }
 .preview-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .preview-main > .inspector-hint { margin: 0; }
-.preview-main .preview-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.preview-main .preview-host { flex: 1; height: auto; }
+:is(.preview-main, .assign-preview) .preview-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:is(.preview-main, .assign-preview) .preview-host { flex: 1; height: auto; }
 .preview-side { width: 360px; flex: none; }
 .preview-side, .preview-joints { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .robot-model { display: flex; align-items: center; gap: 6px; }
@@ -897,7 +1056,7 @@ details[open]::details-content {
 .robot-part h3 { font-size: 14px; overflow-wrap: anywhere; }
 .preview-setup .leftright > .form-input-65 { flex: none; width: 170px; }
 
-/* The 3D view and its list of poses, used in all three places */
+/* The 3D view and its list of poses, used in all four places */
 .preview-panel {
     box-sizing: border-box;
     border: 2px solid rgba(255, 255, 255, 0.45);
@@ -909,6 +1068,7 @@ details[open]::details-content {
 .preview-host canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
 .preview-host .inspector-hint { padding: 14px; }
 .preview-status { list-style: none; margin: 0; padding: 6px 12px; font-size: 12px; text-transform: none; border-top: 1px solid rgba(255, 255, 255, 0.35); }
+.preview-status a { color: inherit; }
 .preview-status .is-uncertain { opacity: 0.75; font-style: italic; }
 .inspector-body .preview-panel { margin-bottom: 12px; }
 .hw-column > .preview-panel { position: sticky; top: 0; z-index: 2; }
@@ -1198,7 +1358,7 @@ h3 { overflow-wrap: anywhere; }
     inset: 0;
     position: absolute;
     background:
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 8px, transparent 35px),
+        var(--shine),
         linear-gradient(
             120deg,
             transparent 30%,
@@ -1388,6 +1548,8 @@ h3 { overflow-wrap: anywhere; }
     --subsystems: light-dark(#c95a43, #8c3a30);
     --sensors:    light-dark(#2a8f85, #1b544f);
     --saves:      light-dark(#48a85f, #246040);
+    --table:      var(--panel);
+    --shine:      linear-gradient(transparent, transparent);
 }
 
 :root[data-style="flat"] .selection-body {
@@ -1402,7 +1564,7 @@ h3 { overflow-wrap: anywhere; }
 :root[data-style="flat"] .not-tab-gloss {
     display: none;
 }
-:root[data-style="flat"] .state:active:not(.no-active),
+:root[data-style="flat"] .state:active,
 :root[data-style="flat"] .trigger:active,
 :root[data-style="flat"] .not-tile:active {
     filter: brightness(1.12);
@@ -1433,6 +1595,9 @@ h3 { overflow-wrap: anywhere; }
 #subsystemPane .hw-name-input + select.form-input-65 { width: 210px; }
 #subsystemPane .substate-editor-row { margin-top: 8px; gap: 8px; }
 #subsystemPane .substate-editor-row .leftright { margin-top: 0; }
+#subsystemPane .motor-row { padding: 6px 8px; border: 2px solid rgba(255, 255, 255, 0.45); border-radius: 8px; }
+#subsystemPane .motor-row > .device-picture { width: 32px; height: 32px; margin-left: auto; }
+#subsystemPane .motor-row > .form-input-65 { margin-left: 0; }
 .hw-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hw-buttons + .leftright { margin-top: 12px; }
 
@@ -1444,6 +1609,8 @@ h3 { overflow-wrap: anywhere; }
 .device-adder { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 2px dashed currentColor; border-radius: 8px; }
 .device-card .leftright > .form-input-65 { flex: none; width: 130px; margin-left: auto; }
 .device-card .leftright > .hw-name-input { flex: 1; min-width: 0; margin-left: 0; font-weight: 700; }
+/* The pictures are dark, so they lie on a light tile in every color and theme. */
+.device-picture { flex: none; width: 60px; height: 60px; border-radius: 8px; background: #eef0f6; }
 .device-card details { margin-top: 8px; font-size: 12px; text-transform: none; }
 .device-card summary { cursor: pointer; font-size: 14px; }
 .device-card .device-type { font-size: 12px; font-weight: 700; }

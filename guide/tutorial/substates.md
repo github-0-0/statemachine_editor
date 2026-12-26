@@ -14,6 +14,8 @@ HOLD does the same as DEFAULT, so copy it: press **Copy from…** in the row of 
 
 ![The finished table](../pictures/substates.jpg)
 
+The 3D preview on the right shows the state whose row you used last.
+
 **Unchanged** means that the subsystem keeps doing what it did in the state before.
 
 {% hint style="info" %}

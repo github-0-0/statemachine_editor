@@ -123,10 +123,10 @@ def save_shortcut():
     page.keyboard.type("ready")
     page.keyboard.press("Control+s")
     assert set(items()) == {"WAIT", "READY", "DEFAULT", "MAIN"}, "the new name was not saved"
-    page.click("#stateName")
+    page.click("#addStateBtn")
     page.keyboard.type("next")
     page.keyboard.press("Control+s")
-    assert page.input_value("#stateName:focus") == "next", "the name for a new state is gone"
+    assert page.input_value(".add-menu input:focus") == "next", "the name for a new state is gone"
     page.keyboard.press("Enter")
     rename_on_board(node("READY"))
     page.keyboard.type("next")
@@ -196,6 +196,22 @@ def tab_links():
     assert opened() == "fsm", "an unknown address does not open the first tab"
 
 
+def loading_screen():
+    """It covers the page until the project is drawn, and says so if the editor cannot start."""
+    start()
+    held = []
+    page.route("**/src/main.ts*", lambda route: held.append(route))
+    page.reload(wait_until="commit")
+    page.wait_for_selector("#loadingScreen:has-text('Loading your project')")
+    held[0].continue_()
+    page.wait_for_selector("#loadingScreen", state="detached")
+    assert node("DEFAULT").count() == 1, "it goes away before the project is drawn"
+    page.unroute("**/src/main.ts*")
+    page.route("**/src/main.ts*", lambda route: route.abort())
+    page.reload()
+    page.wait_for_selector("#loadingScreen:has-text('could not start')")
+
+
 def new_project():
     start()
     save_as("Untitled Project")
@@ -242,7 +258,7 @@ def open_project_mark():
     first = page.current
     open_tab()
     tab("saves")
-    assert marked() == [], "a project is marked in a tab that opened none"
+    assert marked() == ["C"], "a new tab does not mark the project that it reopened"
     rename_card("C", "D")
     open_tab(first)
     wait_until(lambda: marked() == [], "the mark stays after another tab renamed the project")
@@ -548,11 +564,84 @@ def fresh_load():
     assert names() == {"NEWER"} and not badge(), "an old copy was loaded"
 
 
-def name_after_reload():
+def reopened(name, contents, when):
+    """Checks which project is open after the page loaded. An empty `contents` stands for a new project."""
+    assert page.input_value("#projectName") == name, f"{when}, {page.input_value('#projectName')} is open"
+    assert names() == contents and not badge(), f"{when}, the board has {names()}"
+    assert page.is_disabled("#undoBtn"), f"{when}, opening the project is an undo step"
+
+
+def last_project():
+    """A reload opens the project that was open, if it is saved."""
+    start()
+    for name in ("A", "B"):
+        edit(f"in {name}")
+        save_as(name)
+    reload_page()
+    reopened("B", {"IN A", "IN B"}, "after saving")
+    assert not page.is_visible("#statusBanner"), "a reload shows a message"
+    assert card("B").get_attribute("aria-current") == "true", "the project is not marked as open"
+    card("A").locator("text=Load").click()
+    banner("Loaded")
+    reload_page()
+    reopened("A", {"IN A"}, "after loading")
+    rename_card("A", "C")
+    reload_page()
+    reopened("C", {"IN A"}, "after renaming")
+    card("C").locator("text=Delete").click()
+    page.click("#confirmOkBtn")
+    wait_until(lambda: "C" not in projects(), "the project was not deleted")
+    page.once("dialog", lambda dialog: dialog.accept())
+    reload_page()
+    reopened("Untitled Project", set(), "after deleting")
+    card("B").locator("text=Load").click()
+    banner("Loaded")
+    page.click("#newProjectBtn")
+    banner("Started")
+    reload_page()
+    reopened("Untitled Project", set(), "after starting a new project")
+
+
+def last_project_discarded_changes():
+    """Changes that the user agreed to discard are gone after a reload, and the saved copy is open."""
+    start()
+    edit("one")
+    save_as("robot")
+    edit("two")
+    page.once("dialog", lambda dialog: dialog.accept())
+    reload_page()
+    reopened("robot", {"ONE"}, "after discarding changes")
+
+
+def last_project_in_tabs():
+    """Each tab reopens its own project. A new tab opens the one used last."""
+    start()
+    edit("one")
+    save_as("A")
+    first = page.current
+    open_tab()
+    reopened("A", {"ONE"}, "in a new tab")
+    edit("two")
+    save_as("B")
+    open_tab(first)
+    reload_page()
+    reopened("A", {"ONE"}, "in the first tab")
+
+
+def last_project_gone_or_damaged():
     start()
     save_as("robot")
+    store({})
+    page.once("dialog", lambda dialog: dialog.accept())
     reload_page()
-    assert page.input_value("#projectName") == "Untitled Project", "the old name is shown over an empty board"
+    reopened("Untitled Project", set(), "after another tab deleted the project")
+    save_as("robot")
+    store({"robot": {"json": "{", "savedAt": 1}})
+    page.once("dialog", lambda dialog: dialog.accept())
+    reload_page()
+    banner('The last project, "robot", could not be read')
+    reopened("Untitled Project", set(), "after the project was damaged")
+    assert projects() == {"robot": {"json": "{", "savedAt": 1}}, "the damaged project was changed"
 
 
 def builtin_names():
@@ -803,6 +892,7 @@ def readable_zoom():
 
 run([
     ("tab links", tab_links),
+    ("loading screen", loading_screen),
     ("leaving the page", leaving_the_page),
     ("leaving while typing", leaving_while_typing),
     ("save shortcut", save_shortcut),
@@ -823,7 +913,10 @@ run([
     ("other tab saves", other_tab_saves),
     ("gone projects", gone_projects),
     ("fresh load", fresh_load),
-    ("name after reload", name_after_reload),
+    ("last project", last_project),
+    ("last project, discarded changes", last_project_discarded_changes),
+    ("last project in tabs", last_project_in_tabs),
+    ("last project gone or damaged", last_project_gone_or_damaged),
     ("builtin names", builtin_names),
     ("second question", second_question),
     ("unreadable file", unreadable_file),

@@ -1,0 +1,101 @@
+// State machines: which one is open, and what each one runs. A state of one machine can choose a state of another,
+// the way it chooses a substate of a motor. The other one is then below it.
+import * as store from "./store.ts";
+import type { Machine, State, Subsystem } from "./types.ts";
+
+export const MAIN_MACHINE: Machine = { id: "main", kind: "machine", name: "MAIN" };
+
+// The machine on the board. Not part of the project, so opening another one is not an edit.
+let openId: string | null = null;
+let recentIds: string[] = []; // the machines that the user opened or came through, the last one at the end
+export function setOpenMachine(id: string | null, aboveIds: readonly string[] = []) {
+    openId = id;
+    const latest = id === null ? [] : [...aboveIds, id];
+    recentIds = [...recentIds.filter((other) => !latest.includes(other)), ...latest];
+}
+export function openMachine(): Machine {
+    const machines = store.list("machine");
+    return machines.find(({ id }) => id === openId) ?? machines[0];
+}
+
+export const statesOf = (machineId: string) => store.list("state").filter((state) => state.machineId === machineId);
+
+// What a state can choose from for this subsystem or machine.
+export const choicesOf = (entity: Subsystem | Machine) => (entity.kind === "machine" ? statesOf(entity.id) : entity.substates ?? []);
+
+const uses = (machineId: string, id: string) => statesOf(machineId).some(({ assignments = {} }) => Object.hasOwn(assignments, id));
+
+// The machines that run this subsystem or machine directly.
+export const usersOf = (id: string) => store.list("machine").filter((machine) => uses(machine.id, id));
+
+// The open machine at the end, after those above it. Where several are above, it is the one that the user came from.
+export function pathToOpen(): Machine[] {
+    const path = [openMachine()];
+    for (;;) {
+        const above = usersOf(path[0].id).filter((machine) => !path.includes(machine));
+        if (!above.length) return path;
+        const lastUsed = (machine: Machine) => recentIds.indexOf(machine.id);
+        path.unshift(above.reduce((best, machine) => (lastUsed(machine) > lastUsed(best) ? machine : best)));
+    }
+}
+
+// Whether one machine is below another, over any number of levels.
+export function isBelow(lowerId: string, upperId: string, seen = new Set<string>()): boolean {
+    return usersOf(lowerId).some(({ id }) => {
+        if (id === upperId) return true;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return isBelow(id, upperId, seen);
+    });
+}
+
+// The subsystems or machines that the states of this machine use.
+const usedBy = <K extends "subsystem" | "machine">(machine: Machine, kind: K) => store.list(kind).filter(({ id }) => uses(machine.id, id));
+
+// One place of a machine in the tree: under each machine that runs it, or on top.
+export interface Branch {
+    readonly machine: Machine;
+    readonly subsystems: readonly Subsystem[]; // those it runs directly
+    readonly below: readonly Branch[];
+    readonly isRepeated: boolean; // what is below it is only at its first place
+}
+
+// Which machine runs which, from the top down.
+export function machineTree(): Branch[] {
+    const seen = new Set<string>();
+    const branchOf = (machine: Machine): Branch => {
+        const lower = usedBy(machine, "machine");
+        const isRepeated = seen.has(machine.id) && lower.length > 0;
+        seen.add(machine.id);
+        return { machine, subsystems: usedBy(machine, "subsystem"), below: isRepeated ? [] : lower.map(branchOf), isRepeated };
+    };
+    const machines = store.list("machine");
+    const top = machines.filter(({ id }) => !usersOf(id).length).map(branchOf);
+    // Machines that run each other in a circle, which is a problem to fix, have none on top.
+    const circles = machines.flatMap((machine) => (seen.has(machine.id) ? [] : [branchOf(machine)]));
+    return [...top, ...circles];
+}
+
+// Machines on top, such as one for each auto routine and one for teleop, take turns, so they can share what they run.
+export const canShare = (machines: readonly Machine[]) => machines.length < 2 || machines.every(({ id }) => !usersOf(id).length);
+
+// The subsystems and machines that the states of this machine can use: those it has already, and those that
+// no other machine needs at the same time.
+export function offeredTo(machine: Machine) {
+    const entities = [...store.list("subsystem"), ...store.list("machine")];
+    // A machine on top that shares what it runs must stay on top.
+    const isSharing = ({ id }: { id: string }) => entities.some((entity) => uses(id, entity.id) && usersOf(entity.id).length > 1);
+    return entities.filter((entity) => {
+        const users = usersOf(entity.id);
+        if (users.includes(machine)) return true;
+        return entity !== machine && !isSharing(entity) && !isBelow(machine.id, entity.id) && canShare([...users, machine]);
+    });
+}
+
+// What each subsystem does in this state, with the states that it chooses in lower machines followed down.
+export function allAssignments(state: State | undefined, seen = new Set<string>()): Record<string, string> {
+    if (!state || seen.has(state.id)) return {};
+    seen.add(state.id);
+    return Object.assign({}, ...Object.entries(state.assignments ?? {}).map(([id, chosenId]) =>
+        (store.get(id)?.kind === "machine" ? allAssignments(store.getAs("state", chosenId), seen) : { [id]: chosenId })));
+}

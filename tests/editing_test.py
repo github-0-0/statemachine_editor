@@ -76,7 +76,7 @@ def redraw_while_typing():
     start(project(items=[SUBSYSTEM]))
 
     def redraw():
-        page.evaluate("async () => { (await import('./src/core/changes.js')).changed(); }")
+        page.evaluate("async () => { (await import('./src/core/changes.ts')).changed(); }")
 
     def rename_field():
         page.click("#subsystemsList button[title=Rename]")
@@ -733,7 +733,7 @@ def several_kinds_selected():
         start(json.dumps(text))
         objects[first]()
         objects[second](modifiers=["Shift"])
-        assert page.evaluate("async () => (await import('./src/graph/selection.js')).selection.size") == 2, f"{first} and {second} are not both selected"
+        assert page.evaluate("async () => (await import('./src/graph/selection.ts')).selection.size") == 2, f"{first} and {second} are not both selected"
         shown = page.inner_text("#inspectorContent")
         assert shown == "Select one state or trigger.", f"{first} and {second}: the inspector shows {shown[:60]!r}"
 
@@ -929,6 +929,18 @@ def motor_cards():
     assert [f["motorAlignment"] for f in subsystem("LIFT")["followers"]] == ["Opposed"], "the direction was not saved"
     assert "RIGHT is on rio, but its leader LEFT is on canivore" in texts() and not any("choose" in text for text in texts()), texts()
 
+    color = lambda area: area.evaluate("el => getComputedStyle(el).backgroundColor")
+    picture = lambda area: area.locator("img").evaluate("el => el.complete && el.naturalWidth > 0 && el.src")
+    rows = [pane("[data-key=motorId]").nth(index) for index in (0, 1)]
+    looks = [(color(area), picture(area)) for area in rows]
+    tab("hardware")
+    cards = [row(motor(name)["id"]) for name in ("LEFT", "RIGHT")]
+    assert [(color(card), picture(card)) for card in cards] == looks, "a motor looks different on the two tabs"
+    assert looks[0][0] != looks[1][0] and all(shown for _, shown in looks), looks
+    one_step(lambda: cards[1].locator("[data-key=model] select").select_option("X44"))
+    assert motor("RIGHT")["model"] == "X44" and picture(cards[1]) != looks[1][1], "another model has the same picture"
+    tab("subsystems")
+
     pane("button:text-is('Edit')").nth(1).click()
     right = row(motor("RIGHT")["id"])
     assert page.is_visible("#hardwareView") and focused().startswith(motor("RIGHT")["id"]), "Edit does not open the card of the motor"
@@ -967,14 +979,15 @@ def enter_adds():
         return [node["itemId"] for node in json.loads(snapshot())["nodes"]]
 
     start()
-    name = page.locator("#stateName")
-    name.click()
+    name = page.locator(".add-menu input")
+    page.click("#addStateBtn")
     page.keyboard.type("idle")
     page.keyboard.down("Enter")
     page.keyboard.down("Enter")  # held down
     page.keyboard.up("Enter")
-    assert len(on_board()) == 2 and name.input_value() == "", "holding Enter does more than adding"
+    assert len(on_board()) == 2 and name.count() == 0, "holding Enter does more than adding"
     before = snapshot()
+    page.keyboard.press("Enter")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
     assert item("READY") and len(on_board()) == 3, "the second name was not added"
@@ -983,11 +996,12 @@ def enter_adds():
     assert snapshot() == before, "adding is not one undo step"
     page.click("#redoBtn")
     assert snapshot() == after, "redo moved the node"
-    name.focus()
+    page.focus("#addStateBtn")
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == before, "the shortcut does not undo what Enter added"
     page.keyboard.press("ControlOrMeta+y")
     assert snapshot() == after, "the shortcut does not redo it"
+    page.keyboard.press("Enter")
     page.keyboard.type("x")
     page.keyboard.press("Backspace")
     page.keyboard.press("ControlOrMeta+z")
@@ -1030,8 +1044,8 @@ def state_and_trigger_names():
     page.locator("#board .state", has_text="FOUR").click()
     page.locator("#board .trigger", has_text="FOUR").click()
     page.keyboard.press("Escape")
-    page.evaluate("""async () => { const { graphObjects } = await import('./src/graph/board.js');
-        const { setSelected } = await import('./src/graph/selection.js');
+    page.evaluate("""async () => { const { graphObjects } = await import('./src/graph/board.ts');
+        const { setSelected } = await import('./src/graph/selection.ts');
         setSelected([...graphObjects.values()].find((o) => o.points), true); }""")
     assert "From state FOUR to trigger FOUR" in page.text_content("#inspectorContent"), page.text_content("#inspectorContent")
     after = snapshot()
@@ -1152,6 +1166,49 @@ def substates_table():
     assert "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
 
 
+def substates_preview():
+    """The preview beside the substates table shows the state whose row was last used."""
+    state = lambda name, **assignments: {"id": f"item-{name}", "kind": "state", "name": name, "assignments": assignments}
+    start(project(items=[SUBSYSTEM, state("IDLE"), state("SCORE", arm="s1")]))
+    title = lambda: page.locator("#assignPreview .preview-title").text_content()
+    status = lambda: page.locator("#assignPreview .preview-status").text_content()
+    shown = lambda: page.locator("#assignArea .previewed th").all_text_contents()
+
+    def shows(name, pose):
+        wait_until(lambda: title() == f"Preview of {name}" and status() == f"ARM: {pose}" and shown() == [name],
+                   f"not {name} with {pose}, but {title()} with {status()} and the rows {shown()}")
+
+    tab("assign")
+    page.wait_for_selector("#assignPreview canvas")
+    shows("DEFAULT", "Unchanged")
+    table, preview = (page.locator(area).bounding_box() for area in ("#assignArea", "#assignPreview"))
+    assert preview["x"] >= table["x"] + table["width"], "the preview is not to the right of the table"
+    before = snapshot()
+    page.locator("#assignArea tbody th", has_text="DEFAULT").click()
+    tab("fsm")
+    page.locator("#statesList .scrolling-name", has_text="SCORE").click()
+    tab("assign")
+    shows("DEFAULT", "Unchanged")  # the row that was used, not the state selected on the board
+    page.locator("#assignArea tbody th", has_text="SCORE").click()
+    shows("SCORE", "S1, 70 rot")
+    assert snapshot() == before, "showing a state changes the project"
+    page.get_by_label("ARM in IDLE", exact=True).focus()
+    shows("IDLE", "Unchanged")
+    page.get_by_label("ARM in IDLE", exact=True).select_option(label="S3")
+    shows("IDLE", "S3, 70 rot")
+    page.click("#undoBtn")
+    shows("IDLE", "Unchanged")
+
+    start()
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
+    tab("assign")
+    page.click("#undoBtn")
+    assert not page.is_visible("#assignPreview"), "there is a preview without subsystems"
+    page.click("#redoBtn")
+    page.wait_for_selector("#assignPreview canvas")
+
+
 def large_substates_table():
     """In a table larger than the screen, an edit keeps scroll position and focus, and the names stay in view."""
     start(project(items=[*({**SUBSYSTEM, "id": f"sub{n}", "name": f"SUB{n}", "port": n,
@@ -1254,9 +1311,9 @@ def hide_sides():
     page.keyboard.press("h")
     choose_file("start.mono.json", before)
     page.wait_for_selector("#statusBanner.visible:has-text('Loaded')")
-    page.click("#stateName")
+    page.click("#addStateBtn")
     page.keyboard.type("hf")
-    assert page.input_value("#stateName") == "hf" and width() < 900, "H in a field is not only typed"
+    assert page.input_value(".add-menu input") == "hf" and width() < 900, "H in a field is not only typed"
     page.focus("#statesList button")
     page.keyboard.press("Control+h")
     tab("saves")
@@ -1366,6 +1423,7 @@ run([
     ("copies of a trigger", copies),
     ("hide the side panels", hide_sides),
     ("substates table", substates_table),
+    ("substates preview", substates_preview),
     ("large substates table", large_substates_table),
     ("scrolling names", scrolling_names),
     ("put on the board", put_on_board),

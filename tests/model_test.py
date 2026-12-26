@@ -2,31 +2,22 @@
 
 Run from the project root: python3 tests/model_test.py [firefox] [--shots FOLDER]  (needs Playwright)
 """
-import functools
-import http.server
 import io
 import json
 import math
 import pathlib
 import struct
 import sys
-import threading
 import time
 import zipfile
 
 from playwright.sync_api import sync_playwright
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from server import serve
+
 arguments = sys.argv[1:]
 SHOTS = pathlib.Path(arguments.pop(arguments.index("--shots") + 1)) if "--shots" in arguments else None
 BROWSER = next((name for name in arguments if not name.startswith("--")), "chromium")
-
-
-class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"  # keeps connections open, instead of a new one for each of the app's many files
-
-    def log_message(self, *args):
-        pass
 
 
 def box_corners(size, center):
@@ -124,12 +115,7 @@ TURNING = project({"ON": {"TURRET": "TEN", "WHEEL": "FAST"}, "SLOW": {"WHEEL": "
 STATE = "#previewStatePicker select"
 
 
-class Server(http.server.ThreadingHTTPServer):
-    request_queue_size = 128  # with the usual 5, the browser is refused when it asks for many files at once
-
-
-server = Server(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
-threading.Thread(target=server.serve_forever, daemon=True).start()
+ADDRESS = serve()
 errors, failures, requests = [], [], []
 
 
@@ -146,7 +132,7 @@ class Editor:
         self.open(project or PROJECT)
 
     def open(self, project=PROJECT):
-        self.page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=20000)
+        self.page.goto(f"{ADDRESS}/idx.html", timeout=20000)
         self.page.set_input_files("#projectImportFile", files=[
             {"name": "robot.mono.json", "mimeType": "application/json", "buffer": project.encode()}])
         until(lambda: self.page.input_value("#projectName") == "robot", "the project did not load")
@@ -155,7 +141,7 @@ class Editor:
         self.page.click(f"[data-view-tab={name}]")
 
     def snapshot(self):
-        return self.page.evaluate("async () => (await import('./src/core/project.js')).serializeGraph()")
+        return self.page.evaluate("async () => (await import('./src/core/project.ts')).serializeGraph()")
 
     def project_state(self):
         """Everything that loading a model must leave alone."""
@@ -191,7 +177,7 @@ class Editor:
     def parts(self):
         """Where each joint's part is on screen, and its color."""
         return self.page.evaluate("""async () => {
-            const robot = (await import('./src/views/preview-view.js')).loadedRobot();
+            const robot = (await import('./src/views/preview-view.ts')).loadedRobot();
             return robot && Object.fromEntries([...robot.parts].map(([name, { node }]) =>
                 [name, [node.matrixWorld.elements.slice(12, 15), node.material.color.getHexString()]]));
         }""")
@@ -205,7 +191,7 @@ class Editor:
     def drawn(self, place="#preview3dView"):
         """How much of the 3D view the model fills, and how many pixels touch the view's edge."""
         return self.page.evaluate("""async (place) => {
-            (await import('./src/views/preview-view.js')).refreshPreview();
+            (await import('./src/views/preview-view.ts')).refreshPreview();
             await new Promise(requestAnimationFrame); // right after the 3D view has drawn
             const copy = new OffscreenCanvas(100, 100);
             const context = copy.getContext('2d');
@@ -223,19 +209,19 @@ class Editor:
 
     def camera(self):
         return self.page.evaluate("""async () => {
-            const camera = (await import('./src/views/preview-view.js')).previewCamera();
+            const camera = (await import('./src/views/preview-view.ts')).previewCamera();
             return [...camera.position.toArray(), ...camera.quaternion.toArray(), camera.near, camera.far].map((n) => Number(n.toFixed(6)));
         }""")
 
     def values(self):
         """Where each subsystem's joint is drawn now, once the 3D view has started."""
         def read():
-            return self.page.evaluate("async () => (await import('./src/views/preview-view.js')).previewInfo().values")
+            return self.page.evaluate("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
         until(read, "the 3D view did not start")
         return read()
 
     def update(self, id, fields):
-        self.page.evaluate("async ([id, fields]) => (await import('./src/core/store.js')).update(id, fields)", [id, fields])
+        self.page.evaluate("async ([id, fields]) => (await import('./src/core/store.ts')).update(id, fields)", [id, fields])
 
     def turn(self, **degrees):
         """Moves joints by their offsets and waits until they stand still."""
@@ -247,8 +233,8 @@ class Editor:
     def frames(self, action="", count=30):
         """Runs an action, and returns the joints and the camera in the frames after it, with the time drawn so far."""
         return self.page.evaluate("""async ([action, count]) => {
-            const { previewInfo, previewCamera } = await import('./src/views/preview-view.js');
-            const store = await import('./src/core/store.js');
+            const { previewInfo, previewCamera } = await import('./src/views/preview-view.ts');
+            const store = await import('./src/core/store.ts');
             await new Function('store', action)(store);
             const seen = [];
             let time = 0, last = null;
@@ -346,6 +332,19 @@ with sync_playwright() as playwright:
         assert "SPARE: Not linked to a part" in editor.status(), editor.status()
 
     check("setup cards", setup_cards)
+
+    def link_to_part():
+        """Where a subsystem has no part, its line in a preview goes to the setting for it."""
+        assert page.locator("#preview3dView .preview-status a").all_text_contents() == ["SPARE: Not linked to a part"], "wrong links"
+        before = editor.snapshot()
+        for view in ("assign", "preview3d"):
+            editor.tab(view)
+            page.locator(".view-panel.active").get_by_role("link", name="SPARE").click()
+            assert page.is_visible("#preview3dView"), f"the link in {view} does not open the 3D Preview tab"
+            until(lambda: editor.joint("SPARE").evaluate("el => el === document.activeElement"), f"the link in {view} does not go to the part")
+        assert editor.snapshot() == before, "the link changes the project"
+
+    check("link to the part", link_to_part)
     if SHOTS:
         page.wait_for_timeout(300)
         page.screenshot(path=SHOTS / "model.png")
@@ -388,7 +387,7 @@ with sync_playwright() as playwright:
     def bad_files():
         good = ("robot-model.json", model_json())
         before = editor.project_state()
-        page.evaluate("async () => { window.current = (await import('./src/views/preview-view.js')).loadedRobot(); }")
+        page.evaluate("async () => { window.current = (await import('./src/views/preview-view.ts')).loadedRobot(); }")
         renamed = [{**JOINTS[0], "node": "Elevator_Stage1"}]
         twice = [*NODES[:3], {**NODES[3], "name": "Arm"}]
         cases = [
@@ -407,7 +406,7 @@ with sync_playwright() as playwright:
         for files, message in cases:
             editor.choose(*files)
             editor.banner(message)
-            kept = page.evaluate("async () => window.current === (await import('./src/views/preview-view.js')).loadedRobot()")
+            kept = page.evaluate("async () => window.current === (await import('./src/views/preview-view.ts')).loadedRobot()")
             assert kept and editor.model_name() == "robot.glb", f"the model was replaced: {message}"
         assert editor.project_state() == before, "a bad model changed the project"
         editor.load("robot.glb")  # the same file again after an error
@@ -450,7 +449,7 @@ with sync_playwright() as playwright:
         assert "ARM: OUT, 90 deg" in editor.status() and editor.joint("ARM").count() == 0, "the placeholder is not back"
         editor.open()
         editor.tab("preview3d")
-        page.wait_for_function("async () => (await import('./src/views/preview-view.js')).previewInfo().values")
+        page.wait_for_function("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
         assert "placeholder" in editor.model_name() and editor.parts() is None, "the removed model came back"
 
     check("last action wins", last_action_wins)
@@ -458,7 +457,7 @@ with sync_playwright() as playwright:
     def broken_storage():
         editor.load()
         page.evaluate("""async () => {
-            const { writeStoredModel } = await import('./src/preview/model-storage.js');
+            const { writeStoredModel } = await import('./src/preview/model-storage.ts');
             await writeStoredModel({ name: 'old.glb', glb: new ArrayBuffer(9), json: '{}' });
         }""")
         editor.open()
@@ -620,7 +619,7 @@ with sync_playwright() as playwright:
         """Opens the 3D tab and waits until the stored model, if any, has been dealt with."""
         clear_banner(target)
         target.tab("preview3d")
-        target.page.wait_for_function("async () => (await import('./src/views/preview-view.js')).previewInfo().values")
+        target.page.wait_for_function("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
         assert "placeholder" in target.model_name() and target.parts() is None, "the placeholder is not used"
 
     def nothing_stored():
@@ -670,8 +669,8 @@ with sync_playwright() as playwright:
 
         def middle(part):
             return other.page.evaluate("""async (name) => {
-                const { loadedRobot } = await import('./src/views/preview-view.js');
-                const { boxOf } = await import('./src/preview/model-loader.js');
+                const { loadedRobot } = await import('./src/views/preview-view.ts');
+                const { boxOf } = await import('./src/preview/model-loader.ts');
                 const { min, max } = boxOf(loadedRobot().parts.get(name).node);
                 return [(min.x + max.x) / 2, (min.y + max.y) / 2, max.y - min.y].map((n) => Math.round(n * 100) / 100); }""", part)
 
@@ -693,7 +692,7 @@ with sync_playwright() as playwright:
         until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], lambda: f"the roller does not slide forward: {middle('Roller <2>')}")
 
         def colors():
-            return other.page.evaluate("""async () => (await import('./src/views/preview-view.js')).loadedRobot().meshes
+            return other.page.evaluate("""async () => (await import('./src/views/preview-view.ts')).loadedRobot().meshes
                 .map(({ mesh }) => mesh.material.color.getHexString())""")
         axis.focus()
         until(lambda: colors()[0] == colors()[1] != colors()[2], lambda: f"the part of the used card does not stand out: {colors()}")
@@ -721,6 +720,138 @@ with sync_playwright() as playwright:
 
     check("robot folder", robot_folder)
 
+    def robot_with_mates():
+        """A folder with a mates.json: a slanted slide with a second stage that goes twice as far, a gear, and a 4-bar."""
+        placed = [{"position": at, "quaternion": [0, 0, 0, 1]} for at in ([0, 0, 0], [0, 0, 0.5], [0, 0, 1])]
+        turn = math.radians(30)  # from up, toward the front
+        slanted = {"position": [0, 0, 0], "quaternion": [0, math.sin(turn / 2), 0, math.cos(turn / 2)]}
+
+        def mate(id, bodies, limits):
+            return {"id": id, "name": id, "type": "slider", "bodies": bodies, "frameInRobot": slanted, "frameInBodies": [
+                {**slanted, "position": [-n for n in placed[int(body[-1])]["position"]]} for body in bodies],
+                "degreesOfFreedom": [{"kind": "translation", "axis": "z", "limits": limits}]}
+        mates = {"formatVersion": 1, "robot": "Slant", "units": {"length": "meter", "angle": "radian"},
+                 "bodies": [
+                     {"id": "b0", "file": "model.glb", "name": "Base", "parent": None, "parentMate": None, "poseInRobot": placed[0]},
+                     {"id": "b1", "file": "model_0.glb", "name": "Stage 1", "parent": "b0", "parentMate": "first", "poseInRobot": placed[1]},
+                     {"id": "b2", "file": "model_1.glb", "name": "Stage 2", "parent": "b1", "parentMate": "second", "poseInRobot": placed[2]}],
+                 "mates": [mate("first", ["b0", "b1"], [0, 0.4]), mate("second", ["b1", "b2"], [0, None])],
+                 "relations": [{"name": "Linear 1", "type": "linear", "mates": ["first", "second"], "ratio": 2},
+                               {"name": "Gear 1", "type": "gear", "mates": ["first", "second"], "ratio": 3}]}
+        files = {
+            "config.json": json.dumps({"name": "Slant", "components": [{"zeroedPosition": [0, 0, -0.5]}, {"zeroedPosition": [0, 0, -1]}]}),
+            "mates.json": json.dumps(mates),
+            **{name: make_glb([{"name": "N", "mesh": 0}], [((0.2, 0.2, 0.2), (0, 0, height))])
+               for name, height in (("model.glb", 0), ("model_0.glb", 0.5), ("model_1.glb", 1))},
+        }
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as folder:
+            for name, contents in files.items():
+                folder.writestr(f"Robot_Slant/{name}", contents)
+        other = Editor(browser)
+        other.tab("preview3d")
+        other.choose(("Robot_Slant.zip", packed.getvalue()))
+        other.banner('Loaded "Slant"')
+
+        def is_out(first, second):
+            """Whether the stages are that far along the slant, from their places in the CAD."""
+            def moved():
+                positions = other.page.evaluate("""async () => [...(await import('./src/views/preview-view.ts')).loadedRobot().parts.values()]
+                    .map(({ node }) => node.matrixWorld.elements.slice(12, 14))""")
+                expected = [[way * math.sin(turn), way * math.cos(turn)] for way in (first, second)]
+                return all(abs(a - b) < 0.002 for pair in zip(positions, expected) for a, b in zip(*pair)) or positions
+            until(lambda: moved() is True, lambda: f"the stages are not {first} and {second} m out: {moved()}")
+
+        def check_pose():
+            assert "MOTION" not in other.page.locator("#previewSetup .subsystem").first.inner_text().upper(), "a slanted slide asks for its axis"
+            assert "past the joint's limit" in other.status(), other.status()
+            is_out(0.4, 1.2)  # LIFT is at 0.5 m, and the second stage goes 0.8 m further
+
+        other.link("LIFT", "Stage 1")
+        check_pose()
+        setup = other.page.inner_text("#previewSetup")
+        assert 'The relation "Gear 1" is not supported' in setup, "nothing says that the gear is left out"
+        assert "slides together with Stage 1: 200 mm for each 100 mm" in setup, "nothing says what the second stage follows"
+        other.link("ARM", "Stage 2")
+        assert 'ARM: OUT, Part "Stage 2" moves with Stage 1, which is already used by LIFT' in other.status(), other.status()
+        other.link("ARM", "")
+        other.link("LIFT", "Stage 2")
+        is_out(0.5 / 3, 0.5)  # the setpoint is the whole distance of the second stage
+        assert "LIFT: UP, 0.5 m\n" in other.status() + "\n", other.status()
+        other.joint("LIFT").focus()
+
+        def colors():
+            return other.page.evaluate("""async () => (await import('./src/views/preview-view.ts')).loadedRobot().meshes
+                .map(({ mesh }) => mesh.material.color.getHexString())""")  # of the base, then the stages
+        until(lambda: colors()[0] == colors()[1] != colors()[2], lambda: f"the chosen stage does not stand out: {colors()}")
+        other.joint("LIFT").blur()
+        other.link("LIFT", "Stage 1")
+        is_out(0.4, 1.2)
+        if SHOTS:
+            other.page.screenshot(path=SHOTS / "mates.png")
+
+        other.open(other.snapshot())
+        other.tab("preview3d")
+        until(lambda: other.model_name() == "Slant", "the robot was not remembered")
+        check_pose()
+
+        def choose_files():
+            other.choose(*((name, contents if isinstance(contents, bytes) else contents.encode()) for name, contents in files.items()))
+
+        # Without the relation and with an upper limit, it is a continuous elevator: the last stage slides first.
+        files["mates.json"] = json.dumps({**mates, "relations": [], "mates": [mates["mates"][0], mate("second", ["b1", "b2"], [0, 0.3])]})
+        choose_files()
+        other.banner('Loaded "Slant"')
+        other.link("LIFT", "Stage 2")
+        is_out(0.2, 0.5)
+        assert "At its upper limit, it lifts Stage 1" in other.page.inner_text("#previewSetup"), "nothing says that it lifts the first stage"
+        other.link("LIFT", "Stage 1")
+
+        files["mates.json"] = json.dumps({**mates, "formatVersion": 2})
+        choose_files()
+        other.banner("mates.json: It was made for a newer version of this editor")
+
+        # A parallel 4-bar: two links that turn about the base, and a coupler between their upper ends.
+        def hinge(id, bodies, x, z):
+            at = {"position": [x, 0, z], "quaternion": [-math.sqrt(0.5), 0, 0, math.sqrt(0.5)]}  # about Y, to the left
+            return {"id": id, "name": id, "type": "revolute", "bodies": bodies, "frameInRobot": at, "frameInBodies": [at, at],
+                    "degreesOfFreedom": [{"kind": "rotation", "axis": "z", "limits": [0, 1] if id == "back" else None}]}
+
+        def link(id, file, name, parent, mate):
+            return {"id": id, "file": file, "name": name, "parent": parent, "parentMate": mate, "poseInRobot": placed[0]}
+        files.update({
+            "config.json": json.dumps({"name": "Bars", "components": [{}, {}, {}]}),
+            "mates.json": json.dumps({**mates, "relations": [], "bodies": [
+                link("b0", "model.glb", "Base", None, None), link("b1", "model_0.glb", "Front link", "b0", "front"),
+                link("b2", "model_1.glb", "Back link", "b0", "back"), link("b3", "model_2.glb", "Coupler", "b1", "upper")],
+                "mates": [hinge("front", ["b0", "b1"], 0.5, 0), hinge("back", ["b0", "b2"], 0, 0),
+                          hinge("upper", ["b1", "b3"], 0.5, 0.4), hinge("closing", ["b2", "b3"], 0, 0.4)]}),
+            "model.glb": make_glb([{"name": "N", "mesh": 0}], [((0.7, 0.2, 0.05), (0.25, 0, -0.05))]),
+            "model_0.glb": make_glb([{"name": "N", "mesh": 0}], [((0.05, 0.05, 0.4), (0.5, 0, 0.2))]),
+            "model_1.glb": make_glb([{"name": "N", "mesh": 0}], [((0.05, 0.05, 0.4), (0, 0, 0.2))]),
+            "model_2.glb": make_glb([{"name": "N", "mesh": 0}], [((0.6, 0.1, 0.05), (0.25, 0, 0.4))]),
+        })
+        choose_files()
+        other.banner('Loaded "Bars"')
+        other.link("ARM", "Front link")  # at 90 deg, but the back link stops at 1 rad
+
+        def coupler():
+            return other.page.evaluate("""async () => {
+                const { min, max } = (await import('./src/preview/model-loader.ts'))
+                    .boxOf((await import('./src/views/preview-view.ts')).loadedRobot().parts.get('Coupler').node);
+                return [(min.x + max.x) / 2, (min.y + max.y) / 2, max.y - min.y]; }""")
+        expected = [0.25 + 0.4 * math.sin(1), 0.4 * math.cos(1), 0.05]
+        until(lambda: all(abs(a - b) < 0.002 for a, b in zip(coupler(), expected)), lambda: f"the coupler is at {coupler()}, not {expected}")
+        assert "ARM: OUT, 90 deg, past the joint's limit" in other.status(), other.status()
+        assert "It forms a linkage with" in other.page.inner_text("#previewSetup"), "nothing says that the parts form a linkage"
+        other.link("LIFT", "Coupler")
+        assert 'ARM: OUT, Part "Front link" moves with Coupler, which is already used by LIFT' in other.status(), other.status()
+        if SHOTS:
+            other.page.screenshot(path=SHOTS / "linkage.png")
+        other.page.context.close()
+
+    check("robot with mates", robot_with_mates)
+
     def without_webgl():
         plain = Editor(browser, NO_WEBGL)
         plain.tab("preview3d")
@@ -739,7 +870,7 @@ with sync_playwright() as playwright:
 
     def stays_offline():
         # The page itself asks Google Fonts for its lettering, and works without it.
-        allowed = (f"http://localhost:{server.server_port}/", "blob:", "data:",
+        allowed = (f"{ADDRESS}/", "blob:", "data:",
                    "https://fonts.googleapis.com/", "https://fonts.gstatic.com/")
         outside = {url for url in requests if not url.startswith(allowed)}
         assert not outside, f"requests left this computer: {outside}"
@@ -747,7 +878,6 @@ with sync_playwright() as playwright:
     check("offline", stays_offline)
 
     browser.close()
-server.shutdown()
 
 for problem in failures + errors:
     print("FAIL", problem)

@@ -2,11 +2,11 @@
 
 Merged from the original refactor plan, its amendments and the implementation review.
 
-`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/building_test.py` for building on the board, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/building_test.py` for building on the board, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models, `python3 tests/build_test.py` for the types and the finished build.
 
 ## Decisions
 
-- Zero build: native ES modules, no bundler and no TypeScript.
+- **Vite and TypeScript** serve, check and bundle the editor. They are needed only for development: the finished editor is static files, and still has no runtime packages besides the copy of Three.js. Until step C of [the framework trial](#look-back-then-try-a-framework), there was no build step.
 - **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library. `.mono.json` project import/export stays.
 - Trigger-to-trigger chaining stays. A chain means that all of its triggers must be true.
 - **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
@@ -100,13 +100,14 @@ Done when every template has a parameter schema, invalid values cannot enter a p
 
 ## Phase 4: 3D preview
 
-**On hold.** The unfinished version stays in the editor, but it is not developed or tried out further for now. With real robots, it falls short:
+This was on hold until an export kept the mates of the CAD. Newer exports have them in a `mates.json`, so work goes on. What real robots need:
 
-- **Slanted linear mechanisms:** they often do not point along an axis of the export, and the CAD cannot always avoid that. The editor only offers the three axes if the export has no joint there.
-- **Stages of an elevator:** they move in proportion to each other, so none of them can simply be linked to a subsystem. **Slide out further** only covers stages that all move by the same distance.
-- **Linkages,** such as a 4-bar intake: one motor moves several parts that depend on each other. Chains of single joints cannot show that.
-
-All three need the mates of the CAD: their directions, and how they depend on each other. FRCShaper does not export those today. So first find a way to keep them, for example in the export or read from Onshape, and only then go on here.
+- [x] **Slanted linear mechanisms:** they slide in the direction of their mate, whatever it is. Tested only with a made-up robot.
+- [x] **Stages of an elevator:** a linear relation moves them in proportion to each other. Tested with a real robot that has two stages at 1:1, a pivot and a wrist.
+- [x] **Linkages,** such as a 4-bar intake: one motor moves several parts that depend on each other. Tested with a real 4-bar intake. A linkage that needs two motors, such as a 5-bar, is still moved by one subsystem only.
+- [x] **Continuous elevators:** without a relation, every stage sits as low as its hardstops allow. Tested only with made-up robots.
+- [ ] **Order of a ratio:** which of the two mates it multiplies is a guess, because the only real export has 1:1. Other ratios are very rare, so this can stay.
+- [ ] **Gears, racks and screws:** these relations are named as not supported.
 
 The preview appears where you work, using one shared Three.js view that moves between places:
 
@@ -231,7 +232,7 @@ Asked for by users who tried steps 1 to 3. This takes back parts of them: the do
 
 - [x] **1. The board.** Connecting by clicking one node and then the other, without dots. A right-click opens a menu with Inspect, what comes next, Rename, NOT, a copy and Delete. The Delete key and a double-click delete. No START label, because there is always a state DEFAULT. The state and trigger rows look as they did at first, and the card that adds a state is back. No line follows the pointer, and only several selected nodes have a border. Problems have a tab of their own, with their number in its name.
 - [x] **2. A Hardware page.** One card for each motor, edited there: name, CAN ID, bus and settings. Sensors have cards there too. A subsystem chooses its leader and followers from dropdowns, on a tab of its own. Project format 6 has motors as items of their own, and older files are converted.
-- [ ] **3. Subsystems and 3D Preview on one page.** Waits, because the [3D preview is on hold](#phase-4-3d-preview).
+- [ ] **3. Subsystems and 3D Preview on one page.** Waited while the 3D preview was on hold, which is [over](#phase-4-3d-preview).
 
 ## Look back, then try a framework
 
@@ -263,7 +264,7 @@ The coders were not the largest cost. Of all tokens, 61% went into the long main
 
 - [x] **A. Give the board its own data.** Nodes, arrows, NOT blocks and their places live in plain data like states and triggers. The page only shows them. The circle of imports goes, and checks of logic move from the browser to Node. Needed with or without a framework.
 - [x] **B. A shorter test run.** While working: Node, and Chromium for what changed. Before a push: everything in Chromium. Firefox: once before a merge into `main`. 66 of 253 browser checks are gone: those that Node also covers, rare mouse gestures, and rare cases of the 3D camera. Six slow ones try fewer cases.
-- [ ] **C. A build step with types:** Vite and TypeScript, file by file, with no change to what the editor does.
+- [x] **C. A build step with types:** Vite and TypeScript, file by file, with no change to what the editor does. The types cover all of `src/`. The tests and the guide stay plain JavaScript and Python.
 - [ ] **D. Trial: the Substates table in React.** First the same table with the same tests. Then step 5 of "More intuitive" is built on it, which shows how much work a change is. Nothing is done twice.
 - [ ] **E. Decide** with the numbers of D: port all panels and tabs, or stop there. The board comes last, if at all: React Flow could replace part of its 1866 lines, but NOT blocks, waypoints and two-way arrows are our own.
 
@@ -346,7 +347,7 @@ The library's owner makes a state machine a kind of subsystem, and a superstate 
 In the editor:
 - [x] A project holds several state machines, each with its own board. Files with one machine still open (`VERSION` goes up, and old files are converted).
 - [x] A state machine is listed with the subsystems, and its states are offered as its substates, also in the substates table.
-- [x] Opening a machine from the one above and going back, with the path shown.
+- [x] Opening a machine from the one above and going back, in a tree of which machine runs which.
 - [x] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
 - [x] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
 - [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). A state chosen from above that the lower machine has no path to is no problem: the library then does nothing.

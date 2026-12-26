@@ -1,17 +1,20 @@
 # Monophonic FSM editor
 
 A browser editor for robot finite state machines: states, triggers, subsystems and sensors.
-It uses native ES modules, with no build step or runtime dependencies. It does not generate robot code.
+It is written in TypeScript and built with Vite. The finished editor is static files, so it needs no server of its own. It does not generate robot code.
 
 ## Run
 
-Serve the folder over HTTP (opening `idx.html` as a file will not load the modules):
+You need [Node](https://nodejs.org) 22.18 or newer.
 
 ```
-python3 -m http.server 8000
+npm install     # once, and again when package.json changes
+npm run dev
 ```
 
-Then open http://localhost:8000/idx.html.
+This opens http://localhost:8000/idx.html. When you change a file, the page reloads.
+
+To put the editor on a website, run `npm run build` and copy the folder `dist/` there. `npm run preview` shows what is in it, at the same address.
 
 ## Guide
 
@@ -20,9 +23,9 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 ## Use
 
 1. In **Hardware**, add your motors and sensors. Each has a card with its address and settings. In **Subsystems**, add the subsystems, and choose the motors and substates of each.
-2. In **FSM Editor**, add states and triggers in the left panel. For a state, type a name under **Add State** and press Enter, then type the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
+2. In **FSM Editor**, add states and triggers in the left panel. For a state, press **+ State**, type a name and press Enter. Press Enter again for the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
-4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
+4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. The 3D preview beside the table shows the state whose row you used last. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
 6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
 7. In **3D Preview**, choose a state to see how the robot stands in it.
@@ -31,7 +34,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 |---|---|
 | Add on the board | Double-click an empty place for a state, or right-click it for a state or trigger |
 | Add what comes next | Right-click a node, click it and then an empty place, or select it and press N |
-| Add from the sidebar | Use **Add State** or **+ Trigger**. NOT blocks are under **+ Trigger** |
+| Add from the sidebar | Use **+ State** or **+ Trigger**. NOT blocks are under **+ Trigger** |
 | Add a copy of a trigger | Press **==>** in its row in the sidebar, right-click it on the board, or select it there and press Ctrl/Cmd+D |
 | Connect two nodes | Click one, which then pulses, and click the other. Press Escape, or click the first one again, to stop |
 | Connect with the keyboard | Tab to a node and press Enter, then do the same on the next one |
@@ -90,7 +93,7 @@ A [state machine on top](#several-state-machines) chooses the target, or robot c
 A project can hold several state machines, each with its own board. A state of one can choose a state of another, the way it chooses a substate of a motor. So TELEOP, and a machine for each auto routine, can all tell ROBOT where to go. ROBOT gets there along its own paths.
 
 1. Press **+** next to the machine's name, at the top left of **FSM Editor**. A new machine opens. The dropdown goes from one to another.
-2. Add its states. In the inspector, choose the state of the machine below for each one. The buttons at the top left go down to it (↓) and back (›).
+2. Add its states. In the inspector, choose the state of the machine below for each one. The **Machine tree** at the top left then shows it below. Click a machine there to open it. The line below the tabs shows the open one and those above it, such as AUTO › ROBOT.
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
 4. Press **⚙** next to the name to rename or delete a machine. The inspector also shows this while nothing is selected.
 5. Every machine starts in its state **DEFAULT**. It is always on the board and cannot be renamed or deleted.
@@ -101,13 +104,13 @@ Projects from before this have one machine, called MAIN.
 
 ## 3D preview
 
-Unfinished, and on hold: see [what is missing](docs/PLAN.md#phase-4-3d-preview).
+Unfinished: see [what is missing](docs/PLAN.md#phase-4-3d-preview).
 
-The **3D Preview** tab shows every subsystem in the pose of the chosen state, and sets which part of the robot each one moves. The same view appears in the inspector when a state is selected, and in the subsystem editor. Without a robot model it uses simple shapes.
+The **3D Preview** tab shows every subsystem in the pose of the chosen state, and sets which part of the robot each one moves. The same view appears in **Substates**, in the inspector when a state is selected, and in the subsystem editor. If a line below it says that a subsystem is not linked to a part, click it to choose the part. Without a robot model it uses simple shapes.
 
 To use your own robot:
 
-1. Export it from Onshape with FRCShaper, which gives a `.zip`. Any other AdvantageScope robot folder works too.
+1. Export it from Onshape with FRCShaper, which gives a `.zip`. If it has a `mates.json`, elevator stages (cascade and continuous) and linkages, such as a 4-bar, move as in the CAD. Any other AdvantageScope robot folder works too.
 2. In the **3D Preview** tab, press **Load robot** and choose the `.zip`.
 3. Under **What each subsystem moves**, choose a part for each subsystem. While you use its settings, its part is red.
 4. If a part stays behind when another one moves, choose what it is attached to under **What each part sits on**.
@@ -124,10 +127,11 @@ Browser saves live in this browser's `localStorage`, so export a file for backup
 
 ## Test
 
-On Windows, use `py` instead of `python3`.
+Run `npm install` first. On Windows, use `py` instead of `python3`.
 
 ```
 npm test                        # store, validation, history (Node)
+npm run check                   # the types
 python3 tests/guide_pictures.py # follows the tutorial and renews the guide's pictures (needs Playwright and Chromium)
 python3 tests/browser_test.py   # undo and the main features (needs Playwright and Chromium)
 python3 tests/editing_test.py   # fields, clicks and shortcuts (needs the same)
@@ -137,6 +141,7 @@ python3 tests/board_test.py     # dragging, selecting and connecting on the boar
 python3 tests/files_test.py     # odd and damaged project files (needs the same)
 python3 tests/access_test.py    # contrast, keyboard use and names for screen readers (needs the same)
 python3 tests/model_test.py     # robot models in the 3D preview (needs the same)
+python3 tests/build_test.py     # the types and the finished build (needs the same)
 ```
 
 Add `firefox` to a browser test to run it in Firefox. The commands do not depend on each other, so they can run at the same time.

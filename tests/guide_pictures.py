@@ -3,25 +3,18 @@
 Run from the project root: python3 tests/guide_pictures.py  (needs Playwright and Chromium)
 Run it again when the editor looks different, then look at the changed pictures in guide/pictures.
 """
-import functools
-import http.server
 import pathlib
-import threading
 
 from playwright.sync_api import sync_playwright
+
+from server import serve
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PICTURES = ROOT / "guide" / "pictures"
 WINDOW = {"width": 1400, "height": 800}
 
 
-class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-
-server = http.server.ThreadingHTTPServer(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
-threading.Thread(target=server.serve_forever, daemon=True).start()
+ADDRESS = serve()
 playwright = sync_playwright().start()
 browser = playwright.chromium.launch()
 
@@ -29,7 +22,7 @@ browser = playwright.chromium.launch()
 def open_editor():
     context = browser.new_context(viewport=WINDOW, device_scale_factor=2, color_scheme="light", reduced_motion="reduce")
     editor = context.new_page()
-    editor.goto(f"http://localhost:{server.server_port}/idx.html")
+    editor.goto(f"{ADDRESS}/idx.html")
     return editor
 
 
@@ -86,8 +79,9 @@ def add_subsystem(name, unit, template, substates):
 
 
 def add_state(name):
-    page.fill("#stateName", name)
-    page.press("#stateName", "Enter")
+    page.click("#addStateBtn")
+    page.fill(".add-menu input", name)
+    page.keyboard.press("Enter")
 
 
 def add_trigger(preset, name):
@@ -135,13 +129,13 @@ def window_place(x, y):
 
 
 def problems():
-    return page.evaluate("async () => (await import('./src/core/problems.js')).findProblems().map(({ text }) => text)")
+    return page.evaluate("async () => (await import('./src/core/problems.ts')).findProblems().map(({ text }) => text)")
 
 
 def arrows():
     """Every arrow on the board, as 'FROM > TO'."""
     return page.evaluate("""async () => {
-        const project = JSON.parse((await import('./src/core/project.js')).serializeGraph());
+        const project = JSON.parse((await import('./src/core/project.ts')).serializeGraph());
         const nameOf = (nodeId) => {
             const { itemId } = project.nodes.find(({ id }) => id === nodeId);
             return project.items.find(({ id }) => id === itemId).name;
@@ -213,7 +207,8 @@ for state, lift, arm, rollers in (("DEFAULT", "DOWN", "IN", "STOPPED"), ("INTAKE
         continue
     for subsystem, substate in (("LIFT", lift), ("ARM", arm), ("ROLLERS", rollers)):
         page.select_option(f"select[aria-label='{subsystem} in {state}']", label=substate)
-picture("substates", ".nav, #assignView table")
+page.wait_for_timeout(1500)
+picture("substates")
 
 # --- Tutorial 5: look at it, check it, save it ---
 tab("3D Preview")
