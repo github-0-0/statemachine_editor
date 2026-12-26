@@ -28,7 +28,7 @@ Your parts should now look like this:
 2. Type `LIFT` and press <kbd>Enter</kbd>. Its **Leader** is the motor `LIFT` already, because it has the same name.
 3. Set **Unit basis** to `m`, so that you can give heights in meters.
 4. Under **LIFT substates**, press **+ Add substate**. Name it `DOWN`.
-5. Set its template to **Position (Motion Magic)**. Leave the setpoint at `0`.
+5. Set its template to **Position voltage trapezoidal**. Leave the setpoint at `0`.
 6. Add another substate called `UP`, with the same template and the setpoint `1.2`.
 
 ![The lift with its two substates](../pictures/subsystem.jpg)
@@ -41,8 +41,8 @@ Do the same for the other two:
 
 | Subsystem | Unit basis | Substate | Template | Setpoint |
 |---|---|---|---|---|
-| ARM | `deg` | IN | Position (Motion Magic) | 80 |
-| | | OUT | Position (Motion Magic) | 0 |
+| ARM | `deg` | IN | Position voltage trapezoidal | 80 |
+| | | OUT | Position voltage trapezoidal | 0 |
 | ROLLERS | `rot` | STOPPED | Neutral | |
 | | | GRAB | Duty cycle | 0.6 |
 | | | SPIT | Duty cycle | -0.6 |

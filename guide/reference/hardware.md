@@ -9,11 +9,31 @@ The **Hardware** tab has a card for each motor.
 | Model | Kraken X60 or X44. It changes the picture. A new motor gets the model of the last one |
 | CAN ID | From 0 to 62 |
 | CAN bus | `rio`, or the name of your CANivore. A new motor gets the bus of the last one |
-| Settings | Gains, limits of Motion Magic, gear ratio, motor direction and current limits. The stator limit is for the current in the motor, the supply limit for the current from the battery |
+| Settings | Direction and braking, gear ratio, limits of the motion, gains and current limits. See [below](#motor-settings) |
 
 ↺ sets one setting back to its default. **Copy config** and **Paste config** take all settings to another motor.
 Each motor has a color. The **Subsystems** tab shows the motor in the same color. After eight motors, the colors repeat.
 A card also says which subsystem uses the motor. Press that to open the subsystem.
+
+### Motor settings
+
+Most settings have a plainer name here than in Phoenix and Tuner X. Gains such as `kP` are called the same.
+
+| Here | In Phoenix |
+|---|---|
+| Positive direction | `Inverted` |
+| When neutral | `NeutralMode` |
+| Gear ratio | `SensorToMechanismRatio` |
+| Trapezoidal max velocity | `MotionMagicCruiseVelocity` |
+| Trapezoidal max acceleration | `MotionMagicAcceleration` |
+| Trapezoidal max jerk | `MotionMagicJerk` |
+| Exponential kV, kA | `MotionMagicExpo_kV`, `MotionMagicExpo_kA` |
+| Gravity type | `GravityType` |
+| kS direction from | `StaticFeedforwardSign` |
+| Arm gravity offset | `GravityArmPositionOffset` |
+| Gains near the target | `GainSchedBehavior` |
+| Motor current limit | `StatorCurrentLimit`: the current in the motor |
+| Battery current limit | `SupplyCurrentLimit`: the current from the battery |
 
 ## Sensors
 
@@ -44,12 +64,17 @@ A [swerve drive](../guides/swerve-drive.md) is another kind of subsystem, with i
 
 | Template | Asks for |
 |---|---|
-| Neutral | Nothing. The motor coasts or brakes, as set in MotorOutput |
+| Neutral | Nothing. The motor coasts or brakes, as set in **When neutral** on its card |
 | Duty cycle | A part of full power, from -1 to 1 |
 | Voltage | A voltage |
-| Torque current (FOC) | A current |
-| Velocity | A speed |
+| Current | A current |
 | Position | A position |
+| Velocity | A speed |
 | Custom code | Your own code, by its Java symbol |
 
-Velocity and position come in several kinds, such as **Motion Magic**. They differ in how the motor gets there.
+Position and velocity come in several kinds, named as in the robot library, such as **Position voltage trapezoidal**:
+
+- **Voltage** or **current** is what the motor is controlled with. Current is `TorqueCurrentFOC` in Phoenix.
+- **Trapezoidal** speeds up and slows down evenly, within the limits on the motor's card. It is Motion Magic in Phoenix.
+- **Exponential** follows the motor's own curve, set by its exponential kV and kA. It is Motion Magic Expo in Phoenix.
+- Without either, the motor goes straight for the target.

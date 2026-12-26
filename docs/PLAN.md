@@ -70,6 +70,8 @@ Supported Phoenix 6 subset (target Java 26.3.1):
 | Slot0 | `kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG`, `GravityType`, `StaticFeedforwardSign`, `GravityArmPositionOffset`, `GainSchedBehavior` |
 | CurrentLimits | `StatorCurrentLimit`, `StatorCurrentLimitEnable`, `SupplyCurrentLimit`, `SupplyCurrentLimitEnable` |
 
+The card shows plainer names for them, such as "Gear ratio" (`src/views/config-names.ts`).
+
 Followers inherit the leader's configuration.
 
 Verified:

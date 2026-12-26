@@ -843,8 +843,8 @@ def old_config_values():
     assert motor("ARM")["config"] == good and not badge(), f"loaded {motor('ARM')['config']}"
     assert projects()["old"]["json"] == old, "loading changed the save"
     tab("hardware")
-    page.click("#motorCards summary:text-is('Feedback')")
-    assert page.input_value("#motorCards label:has-text('SensorToMechanismRatio') input") == "1", "the default is not shown"
+    page.click("#motorCards summary:text-is('Gearing')")
+    assert page.input_value("#motorCards label:has-text('Gear ratio') input") == "1", "the default is not shown"
     tab("saves")
     page.click("#closeBannerBtn")
     page.click("#saveProjectBtn")

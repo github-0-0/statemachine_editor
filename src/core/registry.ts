@@ -31,24 +31,26 @@ const closedLoop = (unit: string): Param[] => [
     ["slot", "Gain slot", "number", 0, { min: 0, max: 2, integer: true }],
 ];
 
+// Labels and order are those of ControlMode in the robot library, such as POSITION_VOLTAGE_TRAPEZOIDAL.
+// "Trapezoidal" is Motion Magic in Phoenix, "exponential" is Motion Magic Expo, and "current" is torque current FOC.
 export const TALONFX_TEMPLATES: Readonly<Record<string, Template>> = {
     "talonfx.neutral": { label: "Neutral", params: [] },
     "talonfx.duty_cycle": { label: "Duty cycle", params: [setpoint("-1 to 1", { min: -1, max: 1 }), FOC] },
     "talonfx.voltage": { label: "Voltage", params: [setpoint("V"), FOC] },
-    "talonfx.torque_current_foc": { label: "Torque current (FOC)", params: [setpoint("A")] },
-    "talonfx.velocity_voltage": { label: "Velocity (voltage)", params: [setpoint("velocity"), FOC, ...closedLoop("V")] },
-    "talonfx.velocity_torque_current_foc": { label: "Velocity (torque current FOC)", params: [setpoint("velocity"), ...closedLoop("A")] },
-    "talonfx.velocity_motion_magic": { label: "Velocity (Motion Magic)", params: [setpoint("velocity"), FOC, ...closedLoop("V")] },
-    "talonfx.velocity_motion_magic_torque_current_foc": {
-        label: "Velocity (Motion Magic, torque current FOC)", params: [setpoint("velocity"), ...closedLoop("A")] },
-    "talonfx.position_voltage": { label: "Position (voltage)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
-    "talonfx.position_torque_current_foc": { label: "Position (torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
-    "talonfx.position_motion_magic": { label: "Position (Motion Magic)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+    "talonfx.torque_current_foc": { label: "Current", params: [setpoint("A")] },
+    "talonfx.position_voltage": { label: "Position voltage", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+    "talonfx.position_motion_magic": { label: "Position voltage trapezoidal", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+    "talonfx.position_motion_magic_expo": { label: "Position voltage exponential", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+    "talonfx.position_torque_current_foc": { label: "Position current", params: [setpoint("position"), ...closedLoop("A")] },
     "talonfx.position_motion_magic_torque_current_foc": {
-        label: "Position (Motion Magic, torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
-    "talonfx.position_motion_magic_expo": { label: "Position (Motion Magic Expo)", params: [setpoint("position"), FOC, ...closedLoop("V")] },
+        label: "Position current trapezoidal", params: [setpoint("position"), ...closedLoop("A")] },
     "talonfx.position_motion_magic_expo_torque_current_foc": {
-        label: "Position (Motion Magic Expo, torque current FOC)", params: [setpoint("position"), ...closedLoop("A")] },
+        label: "Position current exponential", params: [setpoint("position"), ...closedLoop("A")] },
+    "talonfx.velocity_voltage": { label: "Velocity voltage", params: [setpoint("velocity"), FOC, ...closedLoop("V")] },
+    "talonfx.velocity_motion_magic": { label: "Velocity voltage trapezoidal", params: [setpoint("velocity"), FOC, ...closedLoop("V")] },
+    "talonfx.velocity_torque_current_foc": { label: "Velocity current", params: [setpoint("velocity"), ...closedLoop("A")] },
+    "talonfx.velocity_motion_magic_torque_current_foc": {
+        label: "Velocity current trapezoidal", params: [setpoint("velocity"), ...closedLoop("A")] },
 };
 
 // What a swerve drive can do. Paths are drawn in PathPlanner, and its library also finds the way to a point.

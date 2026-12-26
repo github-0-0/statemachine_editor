@@ -23,6 +23,7 @@ import { addMissingDevices, applyTunerConstants } from "../src/core/swerve-devic
 import { parseTunerConstants } from "../src/core/tuner-constants.ts";
 import { planLayout } from "../src/layout/organize.ts";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.ts";
+import { GROUP_NAMES, optionLabel, settingLabel } from "../src/views/config-names.ts";
 
 // An early draft, from before there were versions and several state machines.
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -1480,4 +1481,29 @@ test("a damaged drive is refused, and so are templates that do not fit", () => {
     assert.throws(() => load({ swerve: { ...swerve, params: { ...swerve.params, driveOutput: "Magic" } } }), /parameter driveOutput of DRIVE/);
     assert.throws(() => load({ swerve: undefined }), /template of GO/);
     assert.throws(() => load(driveWith({ source: "template", templateId: "talonfx.neutral", params: {} })), /template of GO/);
+});
+
+test("every motor setting has its own name on the card", () => {
+    assert.deepEqual(Object.keys(GROUP_NAMES), Object.keys(TALON_FX_CONFIG_SCHEMA));
+    const keys = Object.entries(TALON_FX_CONFIG_SCHEMA).flatMap(([group, fields]) => fields.map(([name]) => `${group}.${name}`));
+    assert.equal(new Set(keys.map(settingLabel)).size, keys.length, "two settings have the same name");
+    assert.equal(settingLabel("Slot0.kP"), "kP");
+    assert.equal(settingLabel("Feedback.SensorToMechanismRatio"), "Gear ratio");
+    for (const [group, fields] of Object.entries(TALON_FX_CONFIG_SCHEMA)) {
+        for (const [name, , allowed] of fields.filter(([, , options]) => Array.isArray(options))) {
+            for (const option of allowed) assert.doesNotMatch(optionLabel(`${group}.${name}`, option), /_|^Use[A-Z]/, `${name} ${option}`);
+        }
+    }
+});
+
+test("control modes are called the same as in the robot library", () => {
+    // ControlMode in IMotor.java of github-0-0/states
+    const CONTROL_MODES = [
+        "NEUTRAL", "DUTY_CYCLE", "VOLTAGE", "CURRENT",
+        "POSITION_VOLTAGE", "POSITION_VOLTAGE_TRAPEZOIDAL", "POSITION_VOLTAGE_EXPONENTIAL",
+        "POSITION_CURRENT", "POSITION_CURRENT_TRAPEZOIDAL", "POSITION_CURRENT_EXPONENTIAL",
+        "VELOCITY_VOLTAGE", "VELOCITY_VOLTAGE_TRAPEZOIDAL", "VELOCITY_CURRENT", "VELOCITY_CURRENT_TRAPEZOIDAL",
+    ];
+    const labels = Object.values(TALONFX_TEMPLATES).map(({ label }) => label.toUpperCase().replaceAll(" ", "_"));
+    assert.deepEqual(labels, CONTROL_MODES);
 });
