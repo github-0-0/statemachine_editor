@@ -79,12 +79,25 @@ export function machineTree(): Branch[] {
 // Machines on top, such as one for each auto routine and one for teleop, take turns, so they can share what they run.
 export const canShare = (machines: readonly Machine[]) => machines.length < 2 || machines.every(({ id }) => !usersOf(id).length);
 
+// The machines that use something that this one uses too.
+const sharersWith = (machine: Machine) => [...usedBy(machine, "subsystem"), ...usedBy(machine, "machine")]
+    .flatMap(({ id }) => usersOf(id)).filter((user) => user !== machine);
+
+// Why a new machine cannot be above this one. Nothing if it can.
+export function whyNotAbove(machine: Machine) {
+    const [sharer] = sharersWith(machine);
+    if (sharer) return `${machine.name} shares what it runs with ${sharer.name}, so both must stay on top.`;
+    const users = usersOf(machine.id);
+    if (users.every(({ id }) => !usersOf(id).length)) return "";
+    return `${machine.name} is already below ${users[0].name}, and only machines on top can share one.`;
+}
+
 // The subsystems and machines that the states of this machine can use: those it has already, and those that
 // no other machine needs at the same time.
 export function offeredTo(machine: Machine) {
     const entities = [...store.list("subsystem"), ...store.list("machine")];
     // A machine on top that shares what it runs must stay on top.
-    const isSharing = ({ id }: { id: string }) => entities.some((entity) => uses(id, entity.id) && usersOf(entity.id).length > 1);
+    const isSharing = (entity: Subsystem | Machine) => entity.kind === "machine" && sharersWith(entity).length > 0;
     return entities.filter((entity) => {
         const users = usersOf(entity.id);
         if (users.includes(machine)) return true;

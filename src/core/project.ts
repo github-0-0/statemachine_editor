@@ -3,7 +3,7 @@ import * as boards from "./boards.ts";
 import { changed } from "./changes.ts";
 import { isDefaultState, withDefaultStates } from "./default-state.ts";
 import { keepOnBoard, snap } from "./grid.ts";
-import { MAIN_MACHINE, openMachine, setOpenMachine } from "./machines.ts";
+import { MAIN_MACHINE, openMachine, pathToOpen, setOpenMachine, statesOf } from "./machines.ts";
 import * as store from "./store.ts";
 import type { Entity, Point, ProjectContents, Size, State } from "./types.ts";
 import { FORMAT, VERSION, parseProject } from "./validate.ts";
@@ -59,12 +59,39 @@ export function showMachine(id: string, aboveIds: readonly string[] = []) {
     changed(); // redraws; it is not an undo step
 }
 
-// Adds a state machine that has only its default state.
-export function addMachine(name: string) {
+const defaultStateOf = (machineId: string) => statesOf(machineId).find(isDefaultState)!;
+
+// Puts one machine below another: while the upper one is in its default state, so is the lower one.
+function link(upperId: string, lowerId: string) {
+    store.edit(defaultStateOf(upperId).id, ({ assignments }: State) => ({ assignments: { ...assignments, [lowerId]: defaultStateOf(lowerId).id } }));
+}
+
+// Removes what link() added, before the lower machine is deleted. What the user chose stays, to be shown as a problem.
+function unlink(lowerId: string) {
+    const { id: stateId } = defaultStateOf(lowerId);
+    for (const { id, assignments } of store.list("state").filter(isDefaultState)) {
+        if (assignments?.[lowerId] !== stateId) continue;
+        store.edit(id, ({ assignments: { [lowerId]: _, ...others } = {}, notAwaited = [] }: State) => {
+            const awaited = notAwaited.filter((other) => other !== lowerId);
+            return { assignments: others, notAwaited: awaited.length ? awaited : undefined };
+        });
+    }
+}
+
+// Where a new machine goes in the tree.
+export interface Place {
+    readonly side: "above" | "below";
+    readonly machineId: string;
+}
+
+// Adds a state machine that has only its default state. Without a place, it is not linked to another one.
+export function addMachine(name: string, place?: Place) {
     const machine = store.add("machine", { name });
     const { items, nodes: [node] } = withDefaultStates<ProjectContents>({ items: [machine], ...boards.emptyBoard() });
     const { id: itemId } = store.add("state", items.find(isDefaultState) as State);
     boards.add("nodes", { ...node, itemId });
+    if (place?.side === "above") link(machine.id, place.machineId);
+    if (place?.side === "below") link(place.machineId, machine.id);
     return machine;
 }
 
@@ -78,7 +105,8 @@ export function removeEntity(id: string) {
 export function removeMachine(id: string) {
     const [next] = store.list("machine").filter((machine) => machine.id !== id);
     if (!next) return;
-    if (openMachine().id === id) showMachine(next.id);
+    if (openMachine().id === id) showMachine((pathToOpen().at(-2) ?? next).id);
+    unlink(id);
     boards.remove(...boards.boardOf(id).notBlocks.map((block) => block.id));
     for (const { id: ownId, machineId } of store.list("state", "trigger")) if (machineId === id) removeEntity(ownId);
     store.remove(id);
