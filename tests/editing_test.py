@@ -672,7 +672,7 @@ def names_in_use():
 def fitting_sensors():
     """A trigger offers the sensors that fit it. A stored link to another one stays, with a warning."""
     sensors = [{"id": name, "kind": "sensor", "name": name.upper(), "port": 0, "deviceType": kind} for name, kind in (
-        ("beam", "DIO_DIGITAL_INPUT"), ("coder", "CANCODER"), ("gyro", "PIGEON2"), ("camera", "VISION"))]
+        ("beam", "DIO_DIGITAL_INPUT"), ("range", "CANRANGE"), ("coder", "CANCODER"), ("gyro", "PIGEON2"), ("camera", "VISION"))]
     robot = json.loads(project(("SEEN", "trigger", 100, 100), ("AIMED", "trigger", 500, 100), items=sensors))
     robot["items"][0].update(templateId="beam_break", params={"sensorId": "camera", "inverted": False})
     robot["items"][1].update(templateId="vision_aligned", params={"sensorId": "", "maxDistM": 3, "yawTolDeg": 2})
@@ -680,17 +680,19 @@ def fitting_sensors():
     sensor = page.locator("#inspectorContent [data-key=sensorId] select")
     offered = lambda: sensor.locator("option").all_inner_texts()
     warnings = lambda: page.locator("#triggersList .missing-link").count()
-    problem = "SEEN uses CAMERA, which is not a DIO_DIGITAL_INPUT sensor"
+    problem = "SEEN uses CAMERA, which is not a DIO_DIGITAL_INPUT or CANRANGE sensor"
     node("AIMED").click()
     assert offered() == ["Choose…", "CAMERA"], f"offered for a camera: {offered()}"
     page.keyboard.press("Escape")
     node("SEEN").click()
-    assert offered() == ["Choose…", "BEAM", "⚠ CAMERA does not fit"], f"offered for a beam break: {offered()}"
+    assert offered() == ["Choose…", "BEAM", "RANGE", "⚠ CAMERA does not fit"], f"offered for a beam break: {offered()}"
     assert sensor.input_value() == "camera" and item("SEEN")["params"]["sensorId"] == "camera", "the link was changed"
     assert warnings() == 1 and problem in page.text_content("#problemsList"), "no warning"
     before = snapshot()
-    sensor.select_option("beam")
-    assert warnings() == 0 and offered() == ["Choose…", "BEAM"], "the warning stays"
+    for fitting in ("beam", "range"):
+        sensor.select_option(fitting)
+        assert warnings() == 0 and offered() == ["Choose…", "BEAM", "RANGE"], f"the warning stays with {fitting}"
+    page.click("#undoBtn")
     page.click("#undoBtn")
     assert snapshot() == before and sensor.input_value() == "camera", "one undo does not bring the link back"
 

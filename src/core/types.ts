@@ -72,7 +72,7 @@ export interface Motor {
     readonly config?: MotorConfig;
 }
 
-export type DeviceType = "DIO_DIGITAL_INPUT" | "CANRANGE" | "CANCODER" | "PIGEON2" | "VISION";
+export type DeviceType = "DIO_DIGITAL_INPUT" | "CANRANGE" | "CANANDCOLOR" | "CANCODER" | "PIGEON2" | "VISION";
 
 export interface Sensor {
     readonly id: string;
