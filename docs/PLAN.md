@@ -68,6 +68,7 @@ Supported Phoenix 6 subset (target Java 26.3.1):
 | Feedback | `SensorToMechanismRatio` |
 | MotionMagic | `MotionMagicCruiseVelocity`, `MotionMagicAcceleration`, `MotionMagicJerk`, `MotionMagicExpo_kV`, `MotionMagicExpo_kA` |
 | Slot0 | `kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG`, `GravityType`, `StaticFeedforwardSign`, `GravityArmPositionOffset`, `GainSchedBehavior` |
+| CurrentLimits | `StatorCurrentLimit`, `StatorCurrentLimitEnable`, `SupplyCurrentLimit`, `SupplyCurrentLimitEnable` |
 
 Followers inherit the leader's configuration.
 
@@ -321,7 +322,8 @@ In the library, first, because the generated code relies on it:
 
 In the editor:
 - [ ] **Travel per rotation:** a field of subsystems in `m`, `cm` or `in`, for one turn of the drum after the gearbox. Its hint says that this is 2π × radius for a drum. The export converts setpoints and tolerances to angles with it.
-- [ ] **TalonFX settings:** `CurrentLimits` with `StatorCurrentLimit`, `StatorCurrentLimitEnable`, `SupplyCurrentLimit` and `SupplyCurrentLimitEnable`, and `Voltage` with `PeakForwardVoltage` and `PeakReverseVoltage`. They start with the defaults of Phoenix, and are also written to followers.
+- [x] **Current limits:** `CurrentLimits` with `StatorCurrentLimit`, `StatorCurrentLimitEnable`, `SupplyCurrentLimit` and `SupplyCurrentLimitEnable`. They start with the defaults of Phoenix. The export also writes them to followers.
+- [ ] **Voltage limits:** `Voltage` with `PeakForwardVoltage` and `PeakReverseVoltage`, in the same way.
 - [ ] **Order:** the inspector of a state with several ways out has a numbered list of them, which can be reordered. The first true one wins. Until it is changed, paths with a decision come first, then the others in the order in which they were drawn.
 - [ ] **Finished is a kind of trigger:** the editor writes the check into the generated class, and the library does not change for it. The check of a state is `positionIsNear` or `velocityIsNear` for each subsystem that must be finished.
   - A new preset "Finished" is true when the state it leads out of is finished. "Arrived" uses the same checks for the machine below.
@@ -385,7 +387,7 @@ Generating the Java needs Phase 6. The mapping:
 To settle before that:
 - **PathPlanner's commands without a scheduler:** the robot library uses no commands, but PathPlanner is built on Commands v2 (also its branch for 2027, checked on 2026-12-26). The substate can run PathPlanner's command itself: `initialize` in `onEnter`, `execute` in `periodic`, `end` in `onExit`, and `isFinished` for "Finished". The robot project then needs `CommandsV2.json` in `vendordeps` instead of `CommandsV3.json`, which nothing uses, because WPILib does not allow both.
 - **Where an auto starts:** following the first path needs a known position on the field, so a routine has to reset it.
-- **What the editor does not read** from `TunerConstants.java`: current limits, settings of the Pigeon 2 and simulation. Current limits come with Phase 6.
+- **What the editor does not read** from `TunerConstants.java`: settings of the Pigeon 2 and simulation.
 
 ## Work order
 

@@ -3,8 +3,8 @@ import { maxPort, nextPort, usesOf, type DeviceUse } from "../core/devices.ts";
 import { MOTOR_MODELS, newMotorLook } from "../core/motors.ts";
 import { removeEntity } from "../core/project.ts";
 import * as store from "../core/store.ts";
-import { TALON_FX_CONFIG_SCHEMA, changeConfig, type ConfigChanges } from "../core/talonfx-config.ts";
-import type { DeviceType, Motor, MotorConfig, MotorModel, Sensor } from "../core/types.ts";
+import { TALON_FX_CONFIG_SCHEMA, changeConfig, isChoice, type ConfigChanges, type ConfigField } from "../core/talonfx-config.ts";
+import type { ConfigValue, DeviceType, Motor, MotorConfig, MotorModel, Sensor } from "../core/types.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import {
@@ -43,6 +43,12 @@ function portField(label: string, device: Motor | Sensor) {
 
 const busField = ({ id, canBus }: Motor | Sensor) => keyed("canBus", field("CAN bus", textInput(canBus ?? "rio", (next) => setter(id)({ canBus: next }))));
 
+function configControl(allowed: ConfigField[2], value: ConfigValue, save: (next: ConfigValue) => void) {
+    if (typeof value === "boolean") return checkbox(value, save);
+    if (isChoice(allowed)) return select(allowed.map((option) => [String(option), String(option)]), value as string, save);
+    return numberInput(value as number, allowed, save);
+}
+
 function configGroups(motor: Motor) {
     const config = motor.config ?? {};
     const set = (changes: ConfigChanges) => store.edit(motor.id, (current: Motor) => changeConfig(current.config, { ...current.config, ...changes }));
@@ -57,11 +63,7 @@ function configGroups(motor: Motor) {
         for (const [name, fallback, allowed] of fields) {
             const key = `${group}.${name}`;
             const value = config[key] ?? fallback;
-            const save = (next: string | number) => set({ [key]: next });
-            const control = isChoice(allowed)
-                ? select(allowed.map((o) => [o, o]), value as string, save)
-                : numberInput(value as number, allowed, save);
-            const row = field(name, named(`${group} ${name}`, control));
+            const row = field(name, named(`${group} ${name}`, configControl(allowed, value, (next) => set({ [key]: next }))));
             row.append(named(`Reset ${group} ${name}`, button("↺", `Reset ${name}`, () => reset([key]))));
             details.append(row);
         }
@@ -70,8 +72,6 @@ function configGroups(motor: Motor) {
         return details;
     });
 }
-
-const isChoice = (allowed: object): allowed is readonly string[] => Array.isArray(allowed);
 
 // Which subsystems use the motor or sensor. A click opens the subsystem.
 function useLine(uses: readonly DeviceUse[]) {
@@ -105,6 +105,8 @@ function motorCard(motor: Motor) {
         portField("CAN ID", motor),
         busField(motor),
         useLine(uses),
+        ...(uses.some(({ path }) => path[1] === "driveMotorId")
+            ? [element("p", "The slip current of the swerve drive replaces its StatorCurrentLimit.", "inspector-hint")] : []),
         ...(isOnlyFollower ? [element("p", "It has the settings of its leader.", "inspector-hint")] : settings(motor)),
     ]));
 }

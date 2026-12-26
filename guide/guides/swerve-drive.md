@@ -9,14 +9,14 @@ A swerve drive is a subsystem with 8 motors, 4 CANcoders and a Pigeon 2. Its sub
 
 ![A swerve drive after loading its file](../pictures/swerve-drive.jpg)
 
-The motors and sensors now have cards on the **Hardware** tab, with their CAN IDs, bus and gains. A motor or sensor that you had added at the same CAN ID before is used, unless another subsystem has it.
+The motors and sensors now have cards on the **Hardware** tab, with their CAN IDs, bus, gains and current limits. A motor or sensor that you had added at the same CAN ID before is used, unless another subsystem has it.
 
 The file and its class can have another name, and gains can be calculated from other constants in the same file, such as those from SysId. If a value cannot be worked out, a message names it, and you enter it yourself.
 
 You can load the file again after a change in Tuner X. The names of the motors and sensors stay.
 
 {% hint style="info" %}
-Not read are current limits, settings of the Pigeon 2, and values for simulation. Files from 2024 have to be generated again.
+Not read are settings of the Pigeon 2 and values for simulation. Phoenix uses the slip current as the stator current limit of the drive motors, so another limit for them in the file has no effect, and is not read either. Files from 2024 have to be generated again.
 {% endhint %}
 
 ## Set it up by hand
