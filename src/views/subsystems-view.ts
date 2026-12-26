@@ -12,7 +12,7 @@ import {
 } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
-import { goToDevice } from "./go-to.ts";
+import { ADD_SUBSTATE, goToDevice } from "./go-to.ts";
 import { paramFields, withLinked } from "./param-fields.ts";
 import { chooseSubstate, chosenSubstate, followSubstate, previewPanel, previewedSubstate } from "./preview-view.ts";
 import { selectSubsystem, selectedSubsystem } from "./selected-subsystem.ts";
@@ -90,11 +90,11 @@ function nameInput(subsystemId: string, { id, name: value }: Substate) {
     return named(`Name of ${value}`, input);
 }
 
-export const templateOptions = (subsystem: Subsystem): readonly SelectOption[] => [
+const templateOptions = (subsystem: Subsystem): readonly SelectOption[] => [
     ...Object.entries(templatesFor(subsystem)).map(([key, { label }]) => [key, label] as const), ["custom", "Custom code"],
 ];
 
-export function substateLabel(subsystem: Subsystem, [, label]: Param) {
+function substateLabel(subsystem: Subsystem, [, label]: Param) {
     const { unit, velocityUnit } = jointOf(subsystem);
     return label.replace("(position)", `(${unit})`).replace("(velocity)", `(${velocityUnit})`);
 }
@@ -140,7 +140,7 @@ function substateCard(subsystem: Subsystem) {
         }] }));
         clearError();
     });
-    card.append(buttonRow(ignoreHeldKeys(add)));
+    card.append(keyed(ADD_SUBSTATE, buttonRow(ignoreHeldKeys(add))));
     return card;
 }
 

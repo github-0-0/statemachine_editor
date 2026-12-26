@@ -58,17 +58,12 @@ function describeLimits({ min, max, integer, notZero }: Limits) {
     return `a ${integer ? "whole " : ""}number${range}${notZero ? ", but not 0" : ""}`;
 }
 
-// Why a text cannot be used as the number called `name`, or undefined if it can.
-export function numberProblem(name: string, text: string, limits: Limits = {}) {
-    if (text === "" || !inRange(Number(text), limits)) return `${name} must be ${describeLimits(limits)}.`;
-}
-
 // An empty or out of range value is refused.
 export function numberInput(value: number, limits: Limits = {}, onChange: (value: number) => void) {
     const input = textInput(value, (text, field) => {
-        const problem = numberProblem(labelOf(field), text, limits);
-        if (problem) return problem;
-        onChange(Number(text));
+        const next = Number(text);
+        if (text === "" || !inRange(next, limits)) return `${labelOf(field)} must be ${describeLimits(limits)}.`;
+        onChange(next);
     }, "number");
     // Otherwise Chromium changes the value of a focused field instead of scrolling.
     input.addEventListener("wheel", ({ currentTarget }) => (currentTarget as HTMLElement).blur(), { passive: true });

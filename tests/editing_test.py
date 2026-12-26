@@ -1006,9 +1006,12 @@ def swerve_drive():
 
     tab("assign")
     page.click("[aria-label='Add a substate to DRIVETRAIN']")
-    page.locator("#formFields input").first.fill("to feeder")
-    page.locator("#formFields input").last.fill("Feeder")
-    page.click("#formOkBtn")
+    page.click("text=+ Add substate")
+    new = page.locator("#subsystemPane .substate-editor-row").last
+    new.locator("select").first.select_option(label="Follow path")
+    enter(new.locator(".hw-name-input"), "to feeder")
+    enter(new.locator("[data-param=pathName] input"), "Feeder")
+    tab("assign")
     page.select_option("select[aria-label='DRIVETRAIN in DEFAULT']", label="TO FEEDER")
     assert item("DRIVETRAIN")["substates"][2]["params"]["pathName"] == "Feeder", item("DRIVETRAIN")
     saved = snapshot()
@@ -1242,54 +1245,45 @@ def substates_table():
     assert "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
 
 
-def add_substates_in_table():
-    """The + of a subsystem in the Substates tab adds a substate, which each state can then choose."""
-    dialog = lambda: page.locator("#formDialogue")
-    row = lambda label: dialog().locator("label", has_text=label).locator("input, select")
-    problem = lambda: page.locator("#formProblem").text_content()
-    substates = lambda: item("ARM")["substates"]
-    start(project(items=[{**SUBSYSTEM, "unitBasis": "deg"}]))
+def add_from_substates_table():
+    """The Substates tab adds states itself, and leads to the place that adds a substate."""
+    field = lambda: page.get_by_label("New state name", exact=True)
+    rows = lambda: page.locator("#assignArea tbody th").all_text_contents()
+    start(project(items=[SUBSYSTEM, {**SUBSYSTEM, "id": "lift", "name": "LIFT", "port": 2, "substates": []}]))
     tab("assign")
     before = snapshot()
-    add = page.locator("button[aria-label='Add a substate to ARM']")
-
-    add.press("Enter")
-    page.wait_for_selector("#formDialogue")
-    assert row("Name").evaluate("el => el === document.activeElement"), "the name does not have the focus"
-    assert row("Template").input_value() == "talonfx.position_voltage", "it does not start with the template of the last substate"
-    assert row("Setpoint (deg)").count() == 1, "the setpoint has no unit"
-    page.keyboard.press("Escape")
-    assert snapshot() == before and not dialog().is_visible(), "Escape does not cancel"
-    assert add.evaluate("el => el === document.activeElement"), "closing the dialog loses the focus"
-
-    add.click()
-    for name, setpoint, expected in (("", "5", "cannot be empty"), ("s1", "5", '"S1" already exists'), ("out", "", "must be a number")):
-        row("Name").fill(name)
-        row("Setpoint").fill(setpoint)
-        row("Setpoint").press("Enter")
-        assert expected in problem() and snapshot() == before, f"'{name}' with '{setpoint}' says '{problem()}'"
-    row("Setpoint").fill("45")
-    page.click("#formOkBtn")
-    page.wait_for_selector("#formDialogue", state="hidden")
-    added = substates()[-1]
-    assert (added["name"], added["templateId"], added["params"]["setpoint"]) == ("OUT", "talonfx.position_voltage", 45), added
-    page.get_by_label("ARM in DEFAULT", exact=True).select_option(label="OUT")
-    assert "OUT, 45 deg" in page.inner_text("#assignPreview .preview-status"), "the preview does not show it"
+    field().fill("idle")
+    field().press("Enter")
+    assert rows() == ["DEFAULT", "IDLE"] and field().input_value() == "", rows()
+    assert field().evaluate("el => el === document.activeElement"), "the field is not ready for the next name"
     page.click("#undoBtn")
-    page.click("#undoBtn")
-    assert snapshot() == before, "adding is not one undo step"
+    assert snapshot() == before, "adding a state is not one undo step"
+    page.click("#redoBtn")
+    field().fill("Idle")
+    field().press("Enter")
+    assert "already exists" in page.inner_text("#statusBanner") and rows() == ["DEFAULT", "IDLE"], "a name can be used twice"
+    field().fill("score")
+    page.get_by_label("ARM in IDLE", exact=True).select_option(label="S3")
+    assert field().input_value() == "score", "an edit in the table drops the name being typed"
+    page.click("#assignArea button[title='Add a state']")
+    for number in range(30):
+        field().fill(f"a rather long state name {number}")
+        field().press("Enter")
+    assert len(rows()) == 33 and field().is_visible(), "the last row is not there"
+    tab("fsm")
+    boxes = [found.bounding_box() for found in page.locator("#board .node").all()]
+    assert len(boxes) == 33, "the new states are not on the board"
+    apart = lambda a, b: a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"] or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"]
+    assert all(apart(a, b) for i, a in enumerate(boxes) for b in boxes[:i]), "new states cover each other on the board"
 
-    for template, label, text in (("talonfx.neutral", None, None), ("custom", "Java symbol", "Arm.HOME")):
-        add.click()
-        row("Name").fill(template)
-        row("Template").select_option(template)
-        assert dialog().locator("#formFields label:visible").count() == (3 if label else 2), f"wrong fields for {template}"
-        if label:
-            row(label).fill(text)
-        page.click("#formOkBtn")
-        page.wait_for_selector("#formDialogue", state="hidden")
-    neutral, custom = substates()[-2:]
-    assert neutral["params"] == {} and custom["source"] == "custom" and custom["symbol"] == "Arm.HOME", (neutral, custom)
+    tab("assign")
+    before = snapshot()
+    page.get_by_label("Add a substate to LIFT", exact=True).click()
+    assert page.is_visible("#subsystemsView") and page.is_visible("text=LIFT substates"), "it does not go to the subsystem"
+    wait_until(lambda: page.evaluate("document.activeElement.title") == "Add a substate", "the button that adds one does not have the focus")
+    assert snapshot() == before, "going there changes the project"
+    page.keyboard.press("Enter")
+    assert len(item("LIFT")["substates"]) == 1, "Enter does not add a substate"
 
 
 def substates_preview():
@@ -1591,7 +1585,7 @@ run([
     ("copies of a trigger", copies),
     ("hide the side panels", hide_sides),
     ("substates table", substates_table),
-    ("add substates in the table", add_substates_in_table),
+    ("add from the substates table", add_from_substates_table),
     ("substates preview", substates_preview),
     ("other subsystems", other_subsystems),
     ("large substates table", large_substates_table),

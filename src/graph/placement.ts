@@ -1,5 +1,5 @@
 // Finds a free place on the board for a new node or NOT block, so that nothing has to be moved after adding it.
-import { GRID, keepOnBoard, snap } from "../core/grid.ts";
+import { BOARD_SIZE, GRID, keepOnBoard, snap } from "../core/grid.ts";
 import type { Box, Point, Size } from "../core/types.ts";
 import { board, graphObjects } from "./board.ts";
 import { isSelectable, type Selectable } from "./selection.ts";
@@ -11,6 +11,7 @@ const COLUMN = 260;
 const ROW = 160;
 const TRIGGER_DROP = 80;
 const NOT_STEP = 100;
+const UNSEEN_SIZE: Size = [240, 60]; // of a node on the hidden board, where it cannot be measured
 const GAP = 40; // free on all sides, which leaves room for a NOT tab
 
 const isTooClose = (a: Box, b: Box, gap = GAP) =>
@@ -72,8 +73,24 @@ export function placeNear([x, y]: Point, item: Selectable): Point {
     return free ? [free.left, free.top] : keepOnBoard([left, top], [width, height]);
 }
 
+// A place on the hidden board: below what is at the top left, or else in the next columns for states.
+function findUnseenPlace(item: Selectable): Point {
+    const [width, height] = UNSEEN_SIZE;
+    const taken = [...graphObjects.values()].filter(isSelectable).filter((other) => other !== item)
+        .map(({ box: { left, top } }): Box => ({ left, top, width, height }));
+    const firstLeft = Math.min(...taken.map(({ left }) => left));
+    const firstTop = Math.min(...taken.map(({ top }) => top));
+    for (let left = firstLeft; left + width <= BOARD_SIZE[0]; left += 2 * COLUMN) {
+        for (let top = firstTop; top + height <= BOARD_SIZE[1]; top += ROW) {
+            if (!taken.some((box) => isTooClose({ left, top, width, height }, box))) return [left, top];
+        }
+    }
+    return [GRID, GRID];
+}
+
 // A place for a node or NOT block: in view if possible, otherwise close to it.
 export function findPlace(item: Selectable): Point {
+    if (!board.offsetWidth) return findUnseenPlace(item);
     const taken = takenBoxes(item);
     const places = listPlaces(item.kind, [item.box.width, item.box.height]);
     const free = places.filter((place) => !taken.some((box) => isTooClose(place, box)));
@@ -81,5 +98,5 @@ export function findPlace(item: Selectable): Point {
         .map((box) => ({ box, distance: Math.hypot(...getOffsetFromView(box)) }))
         .sort((a, b) => a.distance - b.distance)[0]?.box;
     const place = closest(free) ?? closest(places);
-    return place ? [place.left, place.top] : [GRID, GRID]; // the board is hidden, so nothing can be measured
+    return place ? [place.left, place.top] : [GRID, GRID];
 }

@@ -1,17 +1,22 @@
 // The Substates tab: a table of the states of the open machine against the subsystems and lower machines. The inspector shows one of its rows.
 import { byId } from "../ui/by-id.ts";
-import { element, field, select, button, checkbox, ignoreHeldKeys, named, type SelectOption } from "../ui/controls.ts";
+import { addOnEnter, element, emptyField, field, select, button, checkbox, ignoreHeldKeys, named, type SelectOption } from "../ui/controls.ts";
 import { chooseOne } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
-import { addSubstate } from "./add-substate.ts";
 import { missingMark, scrollingName } from "./entity-lists.ts";
+import { goToNewSubstate } from "./go-to.ts";
 import { withLinked } from "./param-fields.ts";
 import { followState, movingSubsystems, previewPanel, previewedState } from "./preview-view.ts";
+import { addNamed } from "../core/new-items.ts";
 import { copiedAssignments } from "../core/references.ts";
 import { choicesOf, offeredTo, openMachine, statesOf, usersOf } from "../core/machines.ts";
 import { showMachine } from "../core/project.ts";
 import * as store from "../core/store.ts";
 import type { Machine, State, Subsystem } from "../core/types.ts";
+import { addNode } from "../graph/edit-board.ts";
+import { selectAdded } from "../graph/selection.ts";
+import { frameBoard } from "../graph/viewport.ts";
+import { clearError, showRefusal } from "../ui/banner.ts";
 
 function assign(stateId: string, subsystemId: string, substateId: string) {
     store.edit(stateId, ({ assignments = {}, notAwaited }: State) => {
@@ -112,7 +117,7 @@ function headerCell(scope: "row" | "col", ...content: (HTMLElement | string)[]) 
 function subsystemTitle({ id, kind, name }: Subsystem | Machine) {
     if (kind === "machine") return headerCell("col", name);
     const title = element("div", "", "assign-title");
-    const add = button("+", "Add a substate", () => addSubstate(id));
+    const add = button("+", "Add a substate on the Subsystems tab", () => goToNewSubstate(id));
     title.append(element("span", name), named(`Add a substate to ${name}`, ignoreHeldKeys(add)));
     return headerCell("col", title);
 }
@@ -141,6 +146,28 @@ function stateRow(state: State, subsystems: readonly (Subsystem | Machine)[]) {
     return keyed(state.id, row);
 }
 
+// The last row, with a field for the name of a new state. It also puts the state on the board.
+function stateAdder() {
+    const input = named("New state name", element("input"));
+    input.type = "text";
+    input.placeholder = "New state";
+    const add = button("+", "Add a state", () => {
+        const { entity, reason } = addNamed("state", input.value);
+        if (!entity) return showRefusal(reason);
+        selectAdded(addNode(entity));
+        frameBoard(); // when it is next visible
+        emptyField(input);
+        clearError();
+    });
+    addOnEnter(named("Add state", add), input);
+    const form = element("div", "", "assign-title");
+    form.dataset.keep = ""; // a name that is being typed stays
+    form.append(input, add);
+    const row = element("tr");
+    row.append(headerCell("row", form));
+    return row;
+}
+
 function assignmentTable() {
     const machine = openMachine();
     const states = statesOf(machine.id);
@@ -152,10 +179,11 @@ function assignmentTable() {
         ...subsystems.map((subsystem) => keyed(subsystem.id, subsystemTitle(subsystem))));
     const table = element("table", "", "assign-table");
     table.setAttribute("aria-labelledby", "assignTitle");
-    const [head, body] = [element("thead"), element("tbody")];
+    const [head, body, foot] = [element("thead"), element("tbody"), element("tfoot")];
     head.append(titles);
     body.append(...states.map((state) => stateRow(state, subsystems)));
-    table.append(head, body);
+    foot.append(stateAdder());
+    table.append(head, body, foot);
     return [table, ...takenNote(machine)];
 }
 

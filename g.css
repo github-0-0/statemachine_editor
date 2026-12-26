@@ -863,7 +863,7 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
     min-width: 0;
     max-height: 100%;
     overflow: auto;
-    scroll-padding: 60px 8px 8px calc(var(--state-width) + 8px);
+    scroll-padding: 60px 8px 60px calc(var(--state-width) + 8px);
 }
 .assign-area:has(.assign-table) {
     box-sizing: border-box;
@@ -914,6 +914,10 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .assign-table tbody th::before { border-radius: 29px; background: var(--shine), var(--states); }
 
 .assign-table thead th { top: 0; }
+/* The row that adds a state stays in view too. */
+.assign-table tfoot th { bottom: 0; padding: 6px 10px 6px 12px; }
+.assign-table tfoot th::before { border-radius: 29px; border-style: dashed; background: none; }
+.assign-title input { flex: 1; min-width: 0; border-color: transparent; background: none; font-weight: 700; }
 .assign-table tr > :nth-child(2) { width: 130px; }
 .assign-table tr > :first-child { left: 0; width: var(--state-width); }
 .assign-table thead > tr > :first-child { z-index: 2; }
@@ -1509,10 +1513,6 @@ h3 { overflow-wrap: anywhere; }
 .add-menu-form input::placeholder { color: rgba(255, 255, 255, 0.75); }
 .add-menu-form button { color: inherit; }
 
-.form-panel { color-scheme: dark; } /* its fields too, in both themes */
-.form-panel [hidden] { display: none; }
-.form-panel #formFields { min-height: 110px; } /* the buttons stay in place without a third field */
-.form-problem { min-height: 20px; margin: 8px 0; color: #ffb4b4; }
 .choice-panel { display: flex; flex-direction: column; }
 .choice-list {
     display: flex;
