@@ -4,7 +4,9 @@
 import type { Vector } from "../core/types.ts";
 import type { PartChange, PartChanges, RobotJoint } from "./types.ts";
 
-const NO_JOINT = { motion: null, axis: null, pivot: null };
+// What belongs to the joint, and not to the part that it moves.
+type Joint = Pick<RobotJoint, "motion" | "axis" | "pivot" | "limits" | "follows">;
+const NO_JOINT: Joint = { motion: null, axis: null, pivot: null, limits: null, follows: null };
 
 // Parts that would sit on themselves in the end are put on the frame.
 export function withoutCircles(joints: readonly RobotJoint[]): RobotJoint[] {
@@ -31,18 +33,33 @@ export function attachParts(joints: readonly RobotJoint[], changes: PartChanges)
     };
     const isTurnedRound = ({ name, parent }: RobotJoint) => parent !== null && changeOf(parent!)?.parent === name;
 
+    // Whose joint in the export moves a part now, if any.
+    const sourceOf = (joint: RobotJoint) => {
+        const other = inExport.get(changeOf(joint.name)?.parent as string);
+        if (other?.parent === joint.name) return other;
+        return isTurnedRound(joint) ? null : joint;
+    };
+
     const next = joints.map((joint) => {
         const change = changeOf(joint.name);
-        const other = inExport.get(change?.parent as string);
-        let own: Pick<RobotJoint, "motion" | "axis" | "pivot"> = joint;
-        if (other?.parent === joint.name) own = { motion: other.motion, axis: other.axis && turnRound(other.axis), pivot: other.pivot };
-        else if (isTurnedRound(joint)) own = NO_JOINT;
-        const { motion, axis, pivot } = own;
+        const source = sourceOf(joint);
+        const { motion, axis, pivot, limits, follows }: Joint = source === joint ? joint : turnedRound(source);
         const parent = change ? change.parent : isTurnedRound(joint) ? null : joint.parent;
-        return { ...joint, parent, motion, axis, pivot, isStage: Boolean(change?.isStage && parent) };
+        return { ...joint, parent, motion, axis, pivot, limits, follows, isStage: Boolean(change?.isStage && parent) };
     });
-    return withoutCircles(next).map((joint) => ({ ...joint, isStage: joint.isStage && joint.parent !== null }));
+    const movers = new Map(joints.map((joint) => [sourceOf(joint)?.name, joint.name]));
+    const leaderOf = ({ follows }: RobotJoint) => (follows ? movers.get(follows.name) : undefined);
+    const leaders = new Set(next.map(leaderOf));
+    return withoutCircles(next).map((joint) => {
+        // A part that leads others cannot follow another one, or they could wait for each other.
+        const isStage = Boolean(joint.isStage && joint.parent) && !leaders.has(joint.name);
+        const leader = leaderOf(joint);
+        return { ...joint, isStage, follows: leader && !isStage ? { ...joint.follows!, name: leader } : null };
+    });
 }
+
+// A joint, seen from its other side.
+const turnedRound = (joint: Joint | null): Joint => (joint ? { ...joint, axis: joint.axis && turnRound(joint.axis) } : NO_JOINT);
 
 // Adding 0 avoids -0.
 const turnRound = ([x, y, z]: Vector): Vector => [-x + 0, -y + 0, -z + 0];

@@ -69,6 +69,7 @@ export function poseOf(
         return unlinked(subsystem, jointName ? `Part "${jointName}" is not in the robot model` : "Not linked to a part");
     }
     if (link?.isStage) return unlinked(subsystem, `Part "${link.name}" slides out with ${link.parent}`);
+    if (link?.follows) return unlinked(subsystem, `Part "${link.name}" slides together with ${link.follows.name}`);
     const joint = jointOf(subsystem, model);
     const limits = link ? link.limits : joint.motion === "linear" ? LINEAR_RANGE : null;
     const rest = joint.offset * joint.size;

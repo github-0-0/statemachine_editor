@@ -9,6 +9,7 @@ import { jointOf, poseOf, statePoses } from "../preview/pose.ts";
 import { readStoredModel, writeStoredModel } from "../preview/model-storage.ts";
 import { readRobotFiles, type FilesByName, type PairFiles, type RobotFiles } from "../preview/robot-files.ts";
 import { CONFIG, NOTES, parseRobotFolder } from "../preview/robot-folder.ts";
+import { MATES } from "../preview/mates.ts";
 import type { FolderRobot } from "../preview/model-loader.ts";
 import { parseRobotModel } from "../preview/robot-model.ts";
 import type { PreviewScene } from "../preview/scene.ts";
@@ -26,11 +27,13 @@ interface PairRobot extends Robot {
     readonly unknownKeys: readonly string[]; // in its robot-model.json
     readonly name?: undefined;
     readonly exported?: undefined;
+    readonly gaps?: undefined;
 }
 type ConnectableRobot = FolderRobot & {
     readonly unknownKeys: readonly string[];
     readonly name: string;
     readonly exported: readonly RobotJoint[]; // the joints without the user's changes
+    readonly gaps: readonly string[]; // what the preview cannot show
 };
 type LoadedRobot = PairRobot | ConnectableRobot;
 
@@ -177,10 +180,11 @@ async function readRobot(model: RobotFiles): Promise<LoadedRobot> {
 
 async function readFolder(files: FilesByName): Promise<ConnectableRobot> {
     const text = (name: string) => new TextDecoder().decode(files[name] ?? new ArrayBuffer(0));
-    const folder = parseRobotFolder(text(CONFIG), text(NOTES));
+    const folder = parseRobotFolder(text(CONFIG), text(NOTES), text(MATES));
     const joints = attachParts(folder.joints, readChanges(folder.name));
     const { loadRobotFolder } = await import("../preview/model-loader.ts");
-    return Object.assign(await loadRobotFolder(files, { ...folder, joints }), { name: folder.name, exported: folder.joints, unknownKeys: [] });
+    const { name, gaps, joints: exported } = folder;
+    return Object.assign(await loadRobotFolder(files, { ...folder, joints }), { name, exported, gaps, unknownKeys: [] });
 }
 
 // Changes what parts of a robot folder sit on. See attachments.ts for `changes`.
@@ -285,9 +289,10 @@ export function setupRobotModel() {
 // Which part of the robot model the subsystem moves.
 function partSelect({ id, visualization }: Subsystem, joints: readonly RobotJoint[], save: (name: string) => void) {
     const chosen = visualization?.jointName;
-    const options = joints.map(({ name, parent, isStage }): SelectOption => {
+    const options = joints.map(({ name, parent, isStage, follows }): SelectOption => {
         const owner = store.list("subsystem").find((other) => other.visualization?.jointName === name);
-        const notes = [parent && `${isStage ? "slides out" : "moves"} with ${parent}`, owner && owner.id !== id && `used by ${owner.name}`].filter(Boolean);
+        const movement = follows ? `slides together with ${follows.name}` : parent && `${isStage ? "slides out" : "moves"} with ${parent}`;
+        const notes = [movement, owner && owner.id !== id && `used by ${owner.name}`].filter(Boolean);
         return [name, notes.length ? `${name} (${notes.join(", ")})` : name];
     });
     if (chosen && !options.some(([name]) => name === chosen)) options.push([chosen, `⚠ Missing: ${chosen}`]);
@@ -326,7 +331,7 @@ function setupCard(subsystem: Subsystem) {
     card.append(element("h3", subsystem.name));
     followCard(card, subsystem.id);
     if (robot) card.append(keyed("part", field("Part", partSelect(subsystem, robot.joints, (name) => set("jointName", name, "")))));
-    if (robot && (!link || link.isStage)) return keyed(subsystem.id, card); // it moves nothing
+    if (robot && (!link || link.isStage || link.follows)) return keyed(subsystem.id, card); // it moves nothing
     if (link && !link.motion) card.append(element("p", "The export has no joint here, so choose how it moves.", "inspector-hint"));
     const axisNames = link ? ROBOT_AXES : PLACEHOLDER_AXES;
     const autoAxis = jointOf({ ...subsystem, visualization: { motion: joint.motion } }).axis as AxisName; // no vector without a model
@@ -354,7 +359,8 @@ function connections() {
         followCard(card, joint.name);
         return keyed(`part ${joint.name}`, card);
     });
-    return [keyed("connections", element("h2", "What each part sits on", "hw-section-title")), ...cards];
+    const gaps = connected.gaps.map((gap) => keyed(`gap ${gap}`, element("p", gap, "inspector-hint")));
+    return [keyed("connections", element("h2", "What each part sits on", "hw-section-title")), ...gaps, ...cards];
 }
 
 export function renderPreviewTab() {
