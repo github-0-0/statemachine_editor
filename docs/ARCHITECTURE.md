@@ -31,6 +31,7 @@
 | `src/preview/robot-files.ts`, `zip.ts` | Finds a robot model in the chosen files, unpacks a `.zip` |
 | `src/preview/robot-folder.ts` | Reads the description of an AdvantageScope or FRCShaper robot folder, no graphics |
 | `src/preview/mates.ts` | Reads the mates of the CAD from a robot folder's `mates.json`, no graphics |
+| `src/preview/linkages.ts` | Moves the parts of a linkage together, works without WebGL |
 | `src/preview/attachments.ts` | Changes which part of a robot folder sits on which, no graphics |
 | `src/preview/robot-model.ts` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.ts` | Reads `.glb` files and moves their parts, works without WebGL |
@@ -243,9 +244,20 @@ FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
   - The preview calls the exported pose zero, so `parseMates()` works out where each mate was then, and shifts its limits.
   - A linear relation gives a part `follows`: it moves in its own joint, `ratio` times as far as the part that leads. That is the one closest to the frame, and the only one that a subsystem can move. It stops when a follower reaches its limit.
   - The second mate of a relation moves `ratio` times as far as the first, in its own direction. That is a guess: the only real export seen has a ratio of 1.
-  - A mate that holds no part closes a linkage, which cannot be shown. The user is told, and also about relations that are not supported.
+  - A mate that holds no part closes a loop of parts, so they are a linkage. See below.
+  - Relations that are not supported are named to the user. So is a loop with a mate that moves in several ways.
   - A damaged file, or one of a newer format, is refused with the reason.
 - These changes describe the robot, not the project, so they are not part of the project file or of undo. They are in localStorage (`monophonic_robot_parts`), by the names of the robot and its parts, and are used again for later exports.
+
+#### Linkages
+
+The parts of a 4-bar depend on each other. The export gives a chain of joints and one more mate, a `Loop`, that has to keep fitting. `findLinkages()` groups loops that share a joint, and `pose()` says where all parts are if one of them is at a value.
+
+- There is no formula for every linkage, so it is solved in steps: from the exported pose, the driving part moves a little, and the others are corrected with Newton's method until the mate fits again. This also keeps the linkage on the side that it is assembled on.
+- The whole travel is worked out once, when the model is loaded, for each part as the driving one. A frame then needs only a small correction, far below a millisecond.
+- The travel ends where the linkage locks or where any of its parts is at its limit. That becomes the `limits` of the driving part. A crank that can turn all the way has none.
+- Any part can drive, but only one at a time: the first subsystem that is linked to one gets the whole linkage.
+- Mates may be up to 0.1 mm off, because exports are rounded.
 
 ### robot-model.json
 

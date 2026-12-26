@@ -708,7 +708,7 @@ with sync_playwright() as playwright:
     check("robot folder", robot_folder)
 
     def robot_with_mates():
-        """A folder with a mates.json: a slanted slide with a second stage that goes twice as far, and a mate that closes a linkage."""
+        """A folder with a mates.json: a slanted slide with a second stage that goes twice as far, a gear, and a 4-bar."""
         placed = [{"position": at, "quaternion": [0, 0, 0, 1]} for at in ([0, 0, 0], [0, 0, 0.5], [0, 0, 1])]
         turn = math.radians(30)  # from up, toward the front
         slanted = {"position": [0, 0, 0], "quaternion": [0, math.sin(turn / 2), 0, math.cos(turn / 2)]}
@@ -722,8 +722,9 @@ with sync_playwright() as playwright:
                      {"id": "b0", "file": "model.glb", "name": "Base", "parent": None, "parentMate": None, "poseInRobot": placed[0]},
                      {"id": "b1", "file": "model_0.glb", "name": "Stage 1", "parent": "b0", "parentMate": "first", "poseInRobot": placed[1]},
                      {"id": "b2", "file": "model_1.glb", "name": "Stage 2", "parent": "b1", "parentMate": "second", "poseInRobot": placed[2]}],
-                 "mates": [mate("first", ["b0", "b1"], [0, 0.4]), mate("second", ["b1", "b2"], [0, None]), mate("loop", ["b2", "b0"], None)],
-                 "relations": [{"name": "Linear 1", "type": "linear", "mates": ["first", "second"], "ratio": 2}]}
+                 "mates": [mate("first", ["b0", "b1"], [0, 0.4]), mate("second", ["b1", "b2"], [0, None])],
+                 "relations": [{"name": "Linear 1", "type": "linear", "mates": ["first", "second"], "ratio": 2},
+                               {"name": "Gear 1", "type": "gear", "mates": ["first", "second"], "ratio": 3}]}
         files = {
             "config.json": json.dumps({"name": "Slant", "components": [{"zeroedPosition": [0, 0, -0.5]}, {"zeroedPosition": [0, 0, -1]}]}),
             "mates.json": json.dumps(mates),
@@ -756,7 +757,7 @@ with sync_playwright() as playwright:
         other.link("LIFT", "Stage 1")
         check_pose()
         setup = other.page.inner_text("#previewSetup")
-        assert '"loop" closes a linkage' in setup, "nothing says that the linkage cannot move"
+        assert 'The relation "Gear 1" is not supported' in setup, "nothing says that the gear is left out"
         assert "slides together with Stage 1: 200 mm for each 100 mm" in setup, "nothing says what the second stage follows"
         other.link("ARM", "Stage 2")
         assert 'ARM: OUT, Part "Stage 2" slides together with Stage 1' in other.status(), other.status()
@@ -771,6 +772,44 @@ with sync_playwright() as playwright:
         files["mates.json"] = json.dumps({**mates, "formatVersion": 2})
         other.choose(*((name, contents if isinstance(contents, bytes) else contents.encode()) for name, contents in files.items()))
         other.banner("mates.json: It was made for a newer version of this editor")
+
+        # A parallel 4-bar: two links that turn about the base, and a coupler between their upper ends.
+        def hinge(id, bodies, x, z):
+            at = {"position": [x, 0, z], "quaternion": [-math.sqrt(0.5), 0, 0, math.sqrt(0.5)]}  # about Y, to the left
+            return {"id": id, "name": id, "type": "revolute", "bodies": bodies, "frameInRobot": at, "frameInBodies": [at, at],
+                    "degreesOfFreedom": [{"kind": "rotation", "axis": "z", "limits": [0, 1] if id == "back" else None}]}
+
+        def link(id, file, name, parent, mate):
+            return {"id": id, "file": file, "name": name, "parent": parent, "parentMate": mate, "poseInRobot": placed[0]}
+        files.update({
+            "config.json": json.dumps({"name": "Bars", "components": [{}, {}, {}]}),
+            "mates.json": json.dumps({**mates, "relations": [], "bodies": [
+                link("b0", "model.glb", "Base", None, None), link("b1", "model_0.glb", "Front link", "b0", "front"),
+                link("b2", "model_1.glb", "Back link", "b0", "back"), link("b3", "model_2.glb", "Coupler", "b1", "upper")],
+                "mates": [hinge("front", ["b0", "b1"], 0.5, 0), hinge("back", ["b0", "b2"], 0, 0),
+                          hinge("upper", ["b1", "b3"], 0.5, 0.4), hinge("closing", ["b2", "b3"], 0, 0.4)]}),
+            "model.glb": make_glb([{"name": "N", "mesh": 0}], [((0.7, 0.2, 0.05), (0.25, 0, -0.05))]),
+            "model_0.glb": make_glb([{"name": "N", "mesh": 0}], [((0.05, 0.05, 0.4), (0.5, 0, 0.2))]),
+            "model_1.glb": make_glb([{"name": "N", "mesh": 0}], [((0.05, 0.05, 0.4), (0, 0, 0.2))]),
+            "model_2.glb": make_glb([{"name": "N", "mesh": 0}], [((0.6, 0.1, 0.05), (0.25, 0, 0.4))]),
+        })
+        other.choose(*((name, contents if isinstance(contents, bytes) else contents.encode()) for name, contents in files.items()))
+        other.banner('Loaded "Bars"')
+        other.link("ARM", "Front link")  # at 90 deg, but the back link stops at 1 rad
+
+        def coupler():
+            return other.page.evaluate("""async () => {
+                const { min, max } = (await import('./src/preview/model-loader.ts'))
+                    .boxOf((await import('./src/views/preview-view.ts')).loadedRobot().parts.get('Coupler').node);
+                return [(min.x + max.x) / 2, (min.y + max.y) / 2, max.y - min.y]; }""")
+        expected = [0.25 + 0.4 * math.sin(1), 0.4 * math.cos(1), 0.05]
+        until(lambda: all(abs(a - b) < 0.002 for a, b in zip(coupler(), expected)), lambda: f"the coupler is at {coupler()}, not {expected}")
+        assert "ARM: OUT, 90 deg, past the joint's limit" in other.status(), other.status()
+        assert "It forms a linkage with" in other.page.inner_text("#previewSetup"), "nothing says that the parts form a linkage"
+        other.link("LIFT", "Coupler")
+        assert 'ARM: OUT, Part "Front link" moves with Coupler, which is already used by LIFT' in other.status(), other.status()
+        if SHOTS:
+            other.page.screenshot(path=SHOTS / "linkage.png")
         other.page.context.close()
 
     check("robot with mates", robot_with_mates)

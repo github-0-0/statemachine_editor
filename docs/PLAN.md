@@ -104,7 +104,7 @@ This was on hold until an export kept the mates of the CAD. Newer exports have t
 
 - [x] **Slanted linear mechanisms:** they slide in the direction of their mate, whatever it is. Tested only with a made-up robot.
 - [x] **Stages of an elevator:** a linear relation moves them in proportion to each other. Tested with a real robot that has two stages at 1:1, a pivot and a wrist.
-- [ ] **Linkages,** such as a 4-bar intake: one motor moves several parts that depend on each other. Chains of single joints cannot show that. The editor names the mates that close a linkage, but does not move them. This needs a real export with a linkage to test with.
+- [x] **Linkages,** such as a 4-bar intake: one motor moves several parts that depend on each other. Tested with a real 4-bar intake. A linkage that needs two motors, such as a 5-bar, is still moved by one subsystem only.
 - [ ] **Check the order of a ratio:** which of the two mates it multiplies is a guess, because the only real export has 1:1. The same goes for relations in opposite directions, which the file has not shown yet.
 - [ ] **Gears, racks and screws:** these relations are named as not supported.
 

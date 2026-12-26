@@ -6,9 +6,10 @@ import {
 import { GLTFLoader } from "../../vendor/three/GLTFLoader.js";
 import type { Motion, Unchecked, Vector } from "../core/types.ts";
 import { readJson } from "../core/validate.ts";
+import { findLinkages } from "./linkages.ts";
 import type { FilesByName } from "./robot-files.ts";
 import { BODY, partFile, type Placement, type RobotFolder } from "./robot-folder.ts";
-import type { ColoredMesh, Disposable3D, Part, Robot, RobotJoint, Section } from "./types.ts";
+import type { ColoredMesh, Disposable3D, Loop, Part, Robot, RobotJoint, Section } from "./types.ts";
 
 export type FolderRobot = Robot & Required<Pick<Robot, "nodes" | "middles">>;
 
@@ -128,7 +129,7 @@ function matrixOf({ turns, position }: Placement) {
 
 // Reads the .glb files of a robot folder, by name, with what parseRobotFolder says about them, or throws. Each moving
 // part has a file of its own, and all of them are drawn where they are in the CAD. arrangeParts() can change the joints.
-export async function loadRobotFolder(files: FilesByName, { body, joints }: Pick<RobotFolder, "body" | "joints">): Promise<FolderRobot> {
+export async function loadRobotFolder(files: FilesByName, { body, joints, loops = [] }: Pick<RobotFolder, "body" | "joints"> & Partial<Pick<RobotFolder, "loops">>): Promise<FolderRobot> {
     const names = [BODY, ...joints.map((_, index) => partFile(index))];
     const [fixed, ...nodes] = await Promise.all(names.map(async (name) => {
         try {
@@ -148,7 +149,7 @@ export async function loadRobotFolder(files: FilesByName, { body, joints }: Pick
     }
     root.updateMatrixWorld(true);
     const middles = nodes.map(middleOf);
-    return Object.assign(createRobot(root, attachNodes(root, joints, nodes, middles), nodes), { nodes, middles });
+    return Object.assign(createRobot(root, attachNodes(root, joints, nodes, middles), nodes, loops), { nodes, middles });
 }
 
 // Attaches the parts of a robot folder to each other as the joints say, with every part at rest.
@@ -173,7 +174,7 @@ function middleOf(node: Object3D): Vector {
 }
 
 // `nodes` are what the joints move, in the same order.
-function createRobot(root: Group, joints: readonly RobotJoint[], nodes: readonly Object3D[]) {
+function createRobot(root: Group, joints: readonly RobotJoint[], nodes: readonly Object3D[], loops: readonly Loop[] = []) {
     const meshes: ColoredMesh[] = [];
     root.traverse((object) => {
         const mesh = object as Mesh;
@@ -182,7 +183,7 @@ function createRobot(root: Group, joints: readonly RobotJoint[], nodes: readonly
         if (material.metalness > MAX_METALNESS) material.metalness = MAX_METALNESS;
         meshes.push({ mesh, material });
     });
-    const robot = { root, meshes, resources: collectResources(root), version: 0 } as unknown as Robot; // setParts() adds the rest
+    const robot = { root, meshes, resources: collectResources(root), loops, version: 0 } as unknown as Robot; // setParts() adds the rest
     setParts(robot, joints, nodes);
     return robot;
 }
@@ -192,7 +193,7 @@ function setParts(robot: Robot, joints: readonly RobotJoint[], nodes: readonly O
     const parts = new Map<string, Part>(joints.map((joint, index) => {
         const node = nodes[index];
         const fromParent = node.parent!.matrixWorld.clone().invert();
-        return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone(), leader: null, ratio: 1, followers: [] }];
+        return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone(), leader: null, ratio: 1, followers: [], linkage: null }];
     }));
     for (const part of parts.values()) {
         part.node.matrixAutoUpdate = false;
@@ -202,7 +203,15 @@ function setParts(robot: Robot, joints: readonly RobotJoint[], nodes: readonly O
         part.ratio = isStage ? 1 : follows!.ratio;
         part.leader.followers.push(part);
     }
-    Object.assign(robot, { joints, parts });
+    robot.linkages = findLinkages(parts, robot.loops, (name, values) => displacementOf(name, values, parts));
+    for (const linkage of robot.linkages) {
+        for (const [name, part] of linkage.parts) {
+            part.linkage = linkage;
+            const linkedWith = [...linkage.parts.keys()].filter((other) => other !== name);
+            part.joint = { ...part.joint, limits: linkage.limitsOf(name), linkedWith };
+        }
+    }
+    Object.assign(robot, { joints: [...parts.values()].map(({ joint }) => joint), parts });
     robot.box = measure(robot);
     robot.sections = findSections(robot);
     robot.version += 1;
@@ -214,6 +223,23 @@ const jointFor = (part: Part): RobotJoint => (part.joint.isStage ? jointFor(part
 // Where a part is when the joints are at `values`. Only parts without a leader have one there.
 const valueOf = (part: Part, values: ReadonlyMap<string, number>): number =>
     (part.leader ? valueOf(part.leader, values) * part.ratio : values.get(part.joint.name) ?? 0);
+
+// How far a part of a robot folder is from its rest position, or the frame if there is no name.
+function displacementOf(name: string | null, values: ReadonlyMap<string, number>, parts: ReadonlyMap<string, Part>): Matrix4 {
+    const part = parts.get(name!);
+    if (!part) return new Matrix4();
+    return movePart(new Matrix4(), part, valueOf(part, values)).premultiply(displacementOf(part.joint.parent ?? null, values, parts));
+}
+
+// Adds where the other parts of the linkages are.
+function withLinkages(linkages: Robot["linkages"], values: ReadonlyMap<string, number>) {
+    const all = new Map(values);
+    for (const { parts, pose } of linkages) {
+        const driver = [...parts.keys()].find((name) => values.has(name));
+        if (driver) for (const [name, value] of pose(driver, values.get(driver)!)) all.set(name, value);
+    }
+    return all;
+}
 
 // The space the model takes up now. Box3 alone would miss that a joint attached to a moved part moved too.
 export function boxOf(root: Object3D) {
@@ -268,7 +294,8 @@ function findSections({ root, parts }: Robot): Section[] {
 
 // Points around the model with its joints at `values` (joint name to value), without moving it. With
 // thousands of parts this is far faster than boxOf, which looks at each of them.
-export function posedCorners({ sections }: Robot, values: ReadonlyMap<string, number>) {
+export function posedCorners({ sections, linkages }: Robot, driven: ReadonlyMap<string, number>) {
+    const values = withLinkages(linkages, driven);
     const moved = ({ part, outer }: Section): Matrix4 => {
         if (!part) return new Matrix4();
         const own = movePart(new Matrix4(), part, valueOf(part, values));
@@ -308,11 +335,17 @@ export function setMotion(part: Part, chosen: { motion: Motion; axis: Vector }) 
 // Moves a part to a joint value in meters or radians. Zero is the part as exported.
 // The axis and pivot are in the model's coordinates with every joint at rest, so the motion goes
 // between the part's and its parent's rest positions. Attached parts then come along by themselves, and followers move too.
-export function placePart(part: Part, value: number) {
+function placeAlone(part: Part, value: number) {
     const { node, fromParent, rest, followers } = part;
     node.matrix.multiplyMatrices(fromParent, movePart(motion, part, value)).multiply(rest);
     node.matrixWorldNeedsUpdate = true;
-    for (const follower of followers) placePart(follower, value * follower.ratio);
+    for (const follower of followers) placeAlone(follower, value * follower.ratio);
+}
+
+// The same, together with the other parts of its linkage. `parts` are those of the robot.
+export function placePart(part: Part, value: number) {
+    if (!part.linkage) return placeAlone(part, value);
+    for (const [name, own] of part.linkage.pose(part.joint.name, value)) placeAlone(part.linkage.parts.get(name)!, own);
 }
 
 export function disposeRobot({ resources }: Robot) {

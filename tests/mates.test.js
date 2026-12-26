@@ -85,15 +85,21 @@ test("stages follow the one closest to the frame, in proportion", () => {
 });
 
 test("what the preview cannot show is named", () => {
-    const linkage = contents([body(0, "f", "crank"), body(1, "b0", "rod")], [
+    const bodies = [body(0, "f", "crank"), body(1, "b0", "rod")];
+    const mates = [
         mate("crank", ["f", "b0"], "rotation", frame([0, 0, 0], LEFT)), mate("rod", ["b0", "b1"], "rotation", frame([1, 0, 0], LEFT)),
         mate("loop", ["b1", "f"], "rotation", frame([2, 0, 0], LEFT)),
-    ], [relation(["crank", "rod"], 2, "gear")]);
-    const { gaps, parts } = parse(linkage, 2);
-    assert.equal(gaps.length, 2);
-    assert.match(gaps[0], /"loop" closes a linkage/);
-    assert.match(gaps[1], /relation "R crank,rod" is not supported/);
-    assert.deepEqual(parts.map(({ follows }) => follows), [null, null]);
+    ];
+    const geared = parse(contents(bodies, mates, [relation(["crank", "rod"], 2, "gear")]), 2);
+    assert.equal(geared.gaps.length, 1);
+    assert.match(geared.gaps[0], /relation "R crank,rod" is not supported/);
+    assert.deepEqual(geared.parts.map(({ follows }) => follows), [null, null]);
+    assert.deepEqual(geared.loops.map(({ parts }) => parts), [[1, null]]);
+
+    mates[1].degreesOfFreedom.push({ kind: "translation", axis: "z", limits: null });
+    const loose = parse(contents(bodies, mates), 2);
+    assert.match(loose.gaps[0], /"loop" closes a linkage with a mate that moves in several ways/);
+    assert.deepEqual(loose.loops, []);
 });
 
 test("a part that is fastened, or free in several ways, has no joint", () => {
@@ -129,8 +135,8 @@ function glb() {
     bytes.set(new TextEncoder().encode(json), 20);
     return bytes.buffer;
 }
-const load = (joints) => loadRobotFolder(
-    Object.fromEntries(["model.glb", ...files(joints.length)].map((name) => [name, glb()])), { body: { turns: [], position: [0, 0, 0] }, joints });
+const load = (joints, loops) => loadRobotFolder(
+    Object.fromEntries(["model.glb", ...files(joints.length)].map((name) => [name, glb()])), { body: { turns: [], position: [0, 0, 0] }, joints, loops });
 // In the view's coordinates, which have Y up.
 const positionsOf = (robot) => {
     robot.root.updateMatrixWorld();
@@ -178,4 +184,87 @@ test("stages still follow, or stop following, when the user changes what a part 
         for (const part of robot.parts.values()) placePart(part, 0.1);
         assert.ok(positionsOf(robot).flat().every(Number.isFinite));
     }
+});
+
+// A 4-bar in the plane that is seen from the left, by its pivots [x, z]. Part A turns about `a` and holds the coupler,
+// part C, at `b`. Part B turns about `d` and holds the other end of the coupler at `c`.
+function fourBar([a, b, c, d], limits = {}) {
+    const hinge = (id, bodies, [x, z]) => mate(id, bodies, "rotation", frame([x, 0, z], LEFT), limits[id] ?? null);
+    return contents([body(0, "f", "a"), body(1, "f", "d"), body(2, "b0", "b")],
+        [hinge("a", ["f", "b0"], a), hinge("b", ["b0", "b2"], b), hinge("c", ["b1", "b2"], c), hinge("d", ["f", "b1"], d)]);
+}
+const loadFolder = (value, count) => {
+    const { joints, loops } = folderOf(value, count);
+    return load(attachParts(joints, {}), loops);
+};
+// Where a part carries a point of the CAD, given as [x, z].
+function carried(robot, name, [x, z]) {
+    robot.root.updateMatrixWorld();
+    const { elements } = robot.parts.get(name).node.matrixWorld;
+    // The parts are turned from Z up to Y up, so the columns are those of the CAD.
+    return [0, 1].map((row) => elements[row] * x + elements[8 + row] * z + elements[12 + row]);
+}
+const near = (actual, expected, message, tolerance = 1e-6) =>
+    actual.forEach((n, index) => assert.ok(Math.abs(n - expected[index]) < tolerance, `${message}: ${actual} is not ${expected}`));
+
+test("a 4-bar moves as one, whichever part drives it", async () => {
+    const pivots = [[0, 0], [0.1, 0.4], [0.6, 0.5], [0.5, 0]];
+    const robot = await loadFolder(fourBar(pivots), 3);
+    assert.deepEqual(robot.joints.map(({ linkedWith }) => linkedWith.length), [2, 2, 2]);
+    assert.equal(robot.joints[0].limits, null); // the shortest link can turn all the way
+    for (const { name, limits: ends } of robot.joints) {
+        const limits = ends ?? [-6, 6];
+        assert.ok(limits[1] - limits[0] > 1, `${name} moves only in ${limits}`);
+        for (const share of [0, 0.2, 0.5, 0.8, 1]) {
+            placePart(robot.parts.get(name), limits[0] + share * (limits[1] - limits[0]));
+            const place = `${name} at ${share}`;
+            near(carried(robot, "Part A", pivots[0]), pivots[0], `${place}, first pivot`);
+            near(carried(robot, "Part C", pivots[1]), carried(robot, "Part A", pivots[1]), `${place}, second pivot`);
+            near(carried(robot, "Part C", pivots[2]), carried(robot, "Part B", pivots[2]), `${place}, third pivot`, 2e-4);
+            near(carried(robot, "Part B", pivots[3]), pivots[3], `${place}, last pivot`);
+        }
+        placePart(robot.parts.get(name), 0);
+        near(positionsOf(robot).flat(), Array(9).fill(0), "at rest");
+    }
+});
+
+test("the links of a parallel 4-bar turn alike, and its coupler stays level", async () => {
+    const robot = await loadFolder(fourBar([[0, 0], [0, 0.4], [0.5, 0.4], [0.5, 0]], { d: [0, 1] }), 3);
+    const [a, b, c] = robot.joints;
+    near(a.limits, [0, 1], "the limit of the other link", 1e-3);
+    near(b.limits, [0, 1], "its own limit", 1e-3);
+    near(c.limits, [-1, 0], "the coupler turns back", 1e-3);
+    const pose = robot.linkages[0].pose("Part B", 0.7);
+    near([pose.get("Part A"), pose.get("Part C")], [0.7, -0.7], "the other parts");
+});
+
+test("a crank turns all the way, and pushes a slide", async () => {
+    // A crank of 0.1 m and a rod of 0.3 m move a slide along X.
+    const flat = (id, bodies, x) => mate(id, bodies, "rotation", frame([x, 0, 0], LEFT));
+    const robot = await loadFolder(contents([body(0, "f", "crank"), body(1, "b0", "rod"), body(2, "f", "slide")], [
+        flat("crank", ["f", "b0"], 0), flat("rod", ["b0", "b1"], 0.1), mate("slide", ["f", "b2"], "translation", frame([0.4, 0, 0], AHEAD)), flat("pin", ["b1", "b2"], 0.4),
+    ]), 3);
+    const [crank, , slide] = robot.joints;
+    assert.equal(crank.limits, null);
+    near(slide.limits, [-0.2, 0], "the slide's travel", 1e-3);
+    for (const angle of [0.5, 2, Math.PI, 4, 6, 8, 100, -1, -50]) {
+        const expected = 0.1 * Math.cos(angle) + Math.sqrt(0.09 - (0.1 * Math.sin(angle)) ** 2) - 0.4;
+        near([robot.linkages[0].pose("Part A", angle).get("Part C")], [expected], `the slide with the crank at ${angle}`);
+    }
+});
+
+test("a second hinge on the same axis changes nothing", async () => {
+    const hinge = (id) => mate(id, ["f", "b0"], "rotation", frame([0, 0, 1], LEFT), [-1, 2]);
+    const robot = await loadFolder(contents([body(0, "f", "left")], [hinge("left"), hinge("right")]), 1);
+    assert.deepEqual(robot.joints[0].linkedWith, []);
+    near(robot.joints[0].limits, [-1, 2], "the limits");
+});
+
+test("one subsystem moves a linkage, and others are told so", async () => {
+    const robot = await loadFolder(fourBar([[0, 0], [0.1, 0.4], [0.6, 0.5], [0.5, 0]]), 3);
+    const subsystem = (id, jointName) => ({ id, name: id, kind: "subsystem", unitBasis: "deg", visualization: { jointName } });
+    const [first, second, third] = statePoses([subsystem("x", "Part B"), subsystem("y", "Part C"), subsystem("z", "Part B")], {}, robot);
+    assert.deepEqual([first.joint, second.joint, third.joint], ["Part B", null, null]);
+    assert.equal(second.pose.text, 'Part "Part C" moves with Part B, which is already used by x');
+    assert.equal(third.pose.text, 'Part "Part B" is already used by x');
 });

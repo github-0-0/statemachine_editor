@@ -3,7 +3,7 @@
 The 3D preview starts with simple shapes. You can show your own robot instead.
 
 {% hint style="warning" %}
-The 3D preview is unfinished. It cannot move linkages yet, such as a 4-bar intake. This changes nothing about your state machine.
+The 3D preview is unfinished. Gears and other relations between turning parts do not work yet. This changes nothing about your state machine.
 {% endhint %}
 
 ## Export it with FRCShaper
@@ -12,6 +12,7 @@ Export the robot from Onshape with FRCShaper. You get a `.zip` with the robot, i
 
 - **Give each moving part a joint** in Onshape: a revolute mate if it turns, a slider if it slides. The export then knows where it turns and in which direction.
 - **For an elevator or a telescope,** add a linear relation between the sliders in Onshape. One subsystem then moves all stages.
+- **For a linkage,** such as a 4-bar intake, add a revolute mate at every pivot. Check that it moves when you drag it in Onshape. The part that is mounted to the robot must be the one that stays still in the export.
 - **A part that is only fastened** can still be moved. You choose how in the editor. It turns around its own middle, which is right for rollers, but not for arms.
 
 Newer exports have a `mates.json` in the `.zip`, with the directions, limits and relations from your CAD. Older ones do not, so export and load your robot again to get them.
@@ -26,6 +27,8 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 4. Choose a **State** to see its pose. If a part moves the wrong way, use **Scale** with a minus, such as `-1`. If it starts in the wrong place, change the **Offset**.
 
 A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose the first one as the **Part**. The setpoint is then how far that stage slides. If yours is the total distance of two equal stages, use a **Scale** of `0.5`.
+
+In a linkage, link one subsystem to the part that the motor turns. The others follow, and the preview stops where the linkage locks.
 
 ## If the robot comes apart
 
