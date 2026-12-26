@@ -1,7 +1,8 @@
 // Zoom, scrolling and coordinate helpers. The board is scaled with a CSS transform. #boardSizer takes the scaled
 // size, so the scrollbars match what is on screen. Everything else works in board space (pixels at 100%).
 import { isDefaultState } from "../core/default-state.js";
-import { scale, board, graphObjects } from "./board.js";
+import { GRID } from "../core/grid.js";
+import { board, drawnNodes } from "./board.js";
 
 export const viewport = document.getElementById('viewport');
 const boardSizer = document.getElementById('boardSizer');
@@ -31,16 +32,6 @@ export function clientToBoard(clientX, clientY) {
     return [(clientX - rect.left) / zoom, (clientY - rect.top) / zoom];
 }
 
-// An item's box in board space (read from its style, so it ignores zoom and transforms)
-export function getBoardBox(el) {
-    return {
-        left: Number.parseFloat(el.style.left) || 0,
-        top: Number.parseFloat(el.style.top) || 0,
-        width: el.offsetWidth,
-        height: el.offsetHeight
-    };
-}
-
 // The part of the board currently scrolled into view, in board space
 export function getVisibleBoardBox() {
     const left = viewport.scrollLeft / zoom;
@@ -62,13 +53,13 @@ export function getOffsetFromView({ left, top, width, height }) {
     const offset = (start, end, viewStart, viewEnd) =>
         start < viewStart ? start - viewStart : clamp(end - viewEnd, 0, start - viewStart);
     return [
-        offset(left, left + width, view.left + scale, view.left + view.width - scale),
-        offset(top, top + height, view.top + scale, view.top + view.height - scale),
+        offset(left, left + width, view.left + GRID, view.left + view.width - GRID),
+        offset(top, top + height, view.top + GRID, view.top + view.height - GRID),
     ];
 }
 
-export function scrollIntoView(el) {
-    const [x, y] = getOffsetFromView(getBoardBox(el));
+export function scrollIntoView(box) {
+    const [x, y] = getOffsetFromView(box);
     if (x || y) viewport.scrollBy(x * zoom, y * zoom);
 }
 
@@ -163,22 +154,22 @@ let isWaitingToFrame = false;
 export function frameBoard() {
     isWaitingToFrame = !viewport.offsetWidth;
     if (isWaitingToFrame) return;
-    const start = [...graphObjects.values()].find(({ data }) => isDefaultState(data));
+    const start = drawnNodes().find(({ data }) => isDefaultState(data));
     fitBoard({ smallestZoom: READABLE_ZOOM, first: start?.el });
 }
 export function frameIfWaiting() {
     if (isWaitingToFrame) frameBoard();
 }
 
-// Moves the view only if one of these is out of it, or under something that lies over the board.
-export function showOnBoard(elements) {
+// Moves the view only if one of these nodes or NOT blocks is out of it, or under something that lies over the board.
+export function showOnBoard(items) {
     finishSlides();
-    const isShown = (el) => {
+    const isShown = ({ el, box }) => {
         const { left, top, width, height } = el.getBoundingClientRect();
-        return getOffsetFromView(getBoardBox(el)).every((offset) => offset === 0)
+        return getOffsetFromView(box).every((offset) => offset === 0)
             && el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
     };
-    if (!elements.every(isShown)) fit(elements, zoom);
+    if (!items.every(isShown)) fit(items.map(({ el }) => el), zoom);
 }
 
 viewport.addEventListener('wheel', (e) => {

@@ -1,21 +1,18 @@
 // The menu that adds to the board. It opens where an arrow was dropped, where the board was clicked while an arrow waited,
 // or below + State and + Trigger in the left panel. The chosen item gets its name here too, so that node, name and arrow
 // are one edit.
-import { changed } from "../core/changes.js";
 import { openMachine, statesOf } from "../core/machines.js";
 import { addNamed, freeTriggerName, presetFields } from "../core/new-items.js";
 import { TRIGGER_TEMPLATES } from "../core/registry.js";
 import * as store from "../core/store.js";
 import { clearError, showRefusal } from "../ui/banner.js";
 import { addOnEnter, element, ignoreHeldKeys, named } from "../ui/controls.js";
-import { Arrow } from "./arrow.js";
-import { board } from "./board.js";
-import { cancelConnecting, waitAt } from "./connect.js";
-import { Node, nodesOf } from "./node.js";
-import { NotBlock } from "./not-block.js";
-import { placeNear } from "./placement.js";
+import { board, nodesOf } from "./board.js";
+import { addArrow, addNode, addNotBlock } from "./edit-board.js";
+import { bottomOf } from "./route.js";
 import { selectAdded } from "./selection.js";
-import { clientToBoard, scrollIntoView, viewport } from "./viewport.js";
+import { clientToBoard, viewport } from "./viewport.js";
+import { cancelConnecting, setMenu, waitAt } from "./waiting.js";
 
 const POINTER_GAP = 8;  // px beside the pointer, so that a second click does not choose something
 const BUTTON_GAP = 4;   // px below the button in the left panel
@@ -24,13 +21,13 @@ const STRAIGHTEN = 40;  // px beside the start of an arrow that still count as s
 
 // The open one: { el, corner, nameForm }, with { opener } for the button in the left panel, or { from, to, place } on the board.
 let menu = null;
-export const isAddMenuOpen = () => menu !== null;
+setMenu({ isOpen: () => menu !== null, close: closeAddMenu });
 
-// Adds from the left panel: `create` makes a node or NOT block, which finds a free place itself.
-function placeLoose(create, { goesOn }) {
+// Adds from the left panel, in a free place. `add` puts a node or NOT block on the board.
+function placeLoose(add, { goesOn }) {
     const { opener } = menu;
     cancelConnecting(); // also closes the menu
-    selectAdded(create());
+    selectAdded(add());
     clearError();
     if (goesOn) opener.focus(); // ready for the next one
 }
@@ -38,16 +35,12 @@ function placeLoose(create, { goesOn }) {
 // Puts the entity on the board, connected to the nodes that the menu was opened for.
 function place(entity, { goesOn }) {
     const { opener, from, to, place: point } = menu;
-    if (opener) return placeLoose(() => new Node(entity), { goesOn });
+    if (opener) return placeLoose(() => addNode(entity), { goesOn });
     cancelConnecting(); // also closes the menu
-    const node = new Node(entity, [0, 0]);
-    node.refreshLabel();
-    node.moveToBoardPos(...placeNear(point, node.size, node.el));
-    if (from) new Arrow(from.id, [], node.id);
-    if (to) new Arrow(node.id, [], to.id);
+    const node = addNode(entity, point);
+    if (from) addArrow(from, node);
+    if (to) addArrow(node, to);
     selectAdded(node);
-    scrollIntoView(node.el);
-    changed();
     clearError();
     if (!goesOn) return;
     node.handle.focus({ preventScroll: true });
@@ -101,7 +94,7 @@ const useAgain = (entity) => item(entity.name, () => place(entity, { goesOn: tru
 function showTriggers(title) {
     const askName = (fields, label) => () => show(heading("Name this trigger"), nameForm("trigger", fields, freeTriggerName(label)));
     const presets = Object.entries(TRIGGER_TEMPLATES).map(([id, { label }]) => item(label, askName(presetFields(id), label)));
-    const notBlock = item("NOT block", () => placeLoose(() => new NotBlock(), { goesOn: true }));
+    const notBlock = item("NOT block", () => placeLoose(addNotBlock, { goesOn: true }));
     const existing = store.list("trigger").filter(({ machineId }) => machineId === openMachine().id);
     show(heading(title), ...presets, item("Custom code", askName({ source: "custom", symbol: "" }, "Custom")),
         ...(menu.opener ? [notBlock] : []),
@@ -119,7 +112,7 @@ function showStatesAfter({ name }) {
         heading("Or it must also wait for"), item("Another trigger…", () => showTriggers(`${name}, and also…`)));
 }
 
-export function closeAddMenu() {
+function closeAddMenu() {
     if (!menu) return;
     const { el, opener } = menu;
     menu = null; // before the focus leaves it
@@ -179,7 +172,7 @@ function createMenu(options) {
 // Opens on the board, at `corner` in the window. The new node goes to `point` on the board, which is the middle of its top.
 // `from` is the node before it, and `to` the state after it, if there are any.
 export function openAddMenu({ from = null, to = null, point: [x, y], corner }) {
-    const startX = from && !to ? Arrow.getBottom(from)[0] : x;
+    const startX = from && !to ? bottomOf(from.box)[0] : x;
     createMenu({ from, to, place: [Math.abs(x - startX) <= STRAIGHTEN ? startX : x, y], corner });
     if (to) showTriggers(`From ${from.name} to ${to.name} when…`);
     else if (!from) show(heading("New state"), nameForm("state"));

@@ -6,27 +6,17 @@ import { issueMark, startMark } from "./issues.js";
 import * as store from "../core/store.js";
 import { isDefaultState } from "../core/default-state.js";
 import { openMachine } from "../core/machines.js";
-import { changed } from "../core/changes.js";
-import { Node, nodesOf } from "../graph/node.js";
+import { removeEntity } from "../core/project.js";
+import { nodesOf } from "../graph/board.js";
+import { addNode } from "../graph/edit-board.js";
 import { selectAdded, selectNodes, selectOffBoard, selectedEntity } from "../graph/selection.js";
 import { showOnBoard } from "../graph/viewport.js";
-import { startInlineRename } from "../ui/inline-rename.js";
-import { afterPress } from "../ui/press.js";
+import { renameEntity, startInlineRename } from "../ui/inline-rename.js";
 import { keyed, on, redraw } from "../ui/redraw.js";
-import { clearError, showBanner, showRefusal } from "../ui/banner.js";
+import { clearError, showBanner } from "../ui/banner.js";
 import { addOnEnter, emptyField, ignoreHeldKeys, named } from "../ui/controls.js";
 
 const byId = (id) => document.getElementById(id);
-
-export function renameEntity(entity, value) {
-    if (!store.get(entity?.id)) return;
-    const name = value.toUpperCase();
-    if (store.isNameTaken({ ...entity, name })) return showRefusal(`"${name}" already exists.`);
-    store.update(entity.id, { name });
-    clearError();
-    // Measured when the rename field is gone.
-    afterPress(() => Node.refreshLabels(nodesOf(entity.id)));
-}
 
 function button(label, title, onClick) {
     const el = document.createElement("button");
@@ -42,7 +32,7 @@ function selectInInspector(id) {
     const nodes = nodesOf(id);
     if (!nodes.length) return selectOffBoard(id);
     selectNodes(nodes);
-    showOnBoard(nodes.map(({ el }) => el));
+    showOnBoard(nodes);
 }
 
 // Clicking a row, or pressing Enter on its name, opens it: in the inspector, or in the editor of the Hardware tab.
@@ -86,8 +76,7 @@ function placeButton(entity, fullName, isOnBoard) {
     const place = button(isOnBoard ? "Copy" : "Place", isOnBoard ? "Add a copy to the board" : "Put on the board", () => {
         const current = store.get(entity.id);
         if (!current || (current.kind === "state" && nodesOf(current.id).length)) return;
-        selectAdded(new Node(current));
-        changed();
+        selectAdded(addNode(current));
         clearError();
     });
     place.classList.add("add-to-board");
@@ -101,10 +90,7 @@ function renameButton(entity, fullName) {
 }
 
 function deleteButton(entity, fullName) {
-    return named(`Delete ${fullName}`, button("×", "Delete", () => {
-        for (const node of nodesOf(entity.id)) node.remove();
-        store.remove(entity.id);
-    }));
+    return named(`Delete ${fullName}`, button("×", "Delete", () => removeEntity(entity.id)));
 }
 
 // A state or trigger in the left panel. CSS shows its buttons only while they are needed.

@@ -1,6 +1,7 @@
 // The source of truth for states, triggers, subsystems, sensors and state machines, keyed by ID.
 // Entities are frozen: change them through update().
 import { changed } from "./changes.js";
+import { freeze } from "./freeze.js";
 
 export const KINDS = ["state", "trigger", "subsystem", "sensor", "machine"];
 const entities = new Map();
@@ -23,11 +24,6 @@ export function freeName(prefix, names, first = 1) {
 
 // The name itself if it is free, or else with a number, such as "BEAM BREAK", then "BEAM BREAK 2".
 export const nameOrNext = (name, names) => (names.includes(name) ? freeName(name, names, 2) : name);
-
-function freeze(value) {
-    if (value && typeof value === "object") Object.values(value).forEach(freeze);
-    return Object.freeze(value);
-}
 
 function put(entity) {
     if (!KINDS.includes(entity.kind)) throw new Error(`Unknown kind: ${entity.kind}`);

@@ -1,5 +1,4 @@
-import { graphObjects } from "../graph/board.js";
-import { Arrow } from "../graph/arrow.js";
+import { graphObjects, nodesOf } from "../graph/board.js";
 // Right sidebar for what is selected, or else for the open state machine, and the substate editor in the hardware view.
 import { element, field, textInput, numberInput, select, checkbox, button, ignoreHeldKeys, named } from "../ui/controls.js";
 import { clearError } from "../ui/banner.js";
@@ -16,7 +15,6 @@ import { isDefaultState } from "../core/default-state.js";
 import { BUTTONS, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
 import { jointOf } from "../preview/pose.js";
 import { selectedEntity, selection } from "../graph/selection.js";
-import { nodesOf } from "../graph/node.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -120,7 +118,7 @@ function edgeFields(arrow) {
 function renderInspector() {
     const area = byId("inspectorContent");
     const [only] = selection;
-    if (selection.size === 1 && only instanceof Arrow) return redraw(area, only.id, () => edgeFields(only));
+    if (selection.size === 1 && only.kind === "arrow") return redraw(area, only.id, () => edgeFields(only));
     const selected = selectedEntity();
     if (!selected && !selection.size) return redraw(area, `settings ${openMachine().id}`, () => machineFields(openMachine()));
     if (!selected) return redraw(area, "", () => [element("p", "Select one state or trigger.", "inspector-hint")]);

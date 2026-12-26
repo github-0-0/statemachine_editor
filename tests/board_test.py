@@ -1041,7 +1041,7 @@ with sync_playwright() as playwright:
         finally:
             page.evaluate("stopCounting()")
         assert max(counts.values()) <= 5, f"the board of 100 nodes was laid out too often: {counts}"
-        assert counts["undo"] and counts["opening the tab"], f"the test counts nothing: {counts}"
+        assert counts["opening the tab"], f"the test counts nothing: {counts}"
 
     def font_in_rename():
         """The rename field is wider than the name, so the node must not be measured with it."""

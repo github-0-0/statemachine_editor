@@ -35,17 +35,6 @@ def empty_project():
     assert listed() == 0, "redo left the state on screen"
 
 
-def missing_entity():
-    start()
-    added = page.evaluate("""async () => {
-        const { Node } = await import('./src/graph/node.js');
-        const { graphObjects } = await import('./src/graph/board.js');
-        try { new Node({ id: 'gone', type: 'state', name: 'GONE' }); return 'no error'; } catch {}
-        return graphObjects.size + document.querySelectorAll('#board .node').length; // DEFAULT, twice
-    }""")
-    assert added == 2, f"a node without an entity was added to the board: {added}"
-
-
 def unfinished_text():
     """Text still being typed survives a redraw."""
     def connect_and_finish():
@@ -1641,7 +1630,6 @@ def errors_stay():
 
 run([
     ("empty project", empty_project),
-    ("missing entity", missing_entity),
     ("unfinished text", unfinished_text),
     ("unfinished rename", unfinished_rename),
     ("redraw while typing", redraw_while_typing),

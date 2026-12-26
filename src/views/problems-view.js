@@ -1,8 +1,7 @@
 // The button in the header with the number of problems and unfinished things, and the list that it opens. A click in the
 // list goes to the place where it can be fixed.
 import * as store from "../core/store.js";
-import { graphObjects } from "../graph/board.js";
-import { nodesOf } from "../graph/node.js";
+import { graphObjects, nodesOf } from "../graph/board.js";
 import { deselectAll, selectNodes } from "../graph/selection.js";
 import { finishSlides, showOnBoard } from "../graph/viewport.js";
 import { button, element, ignoreHeldKeys } from "../ui/controls.js";
@@ -62,7 +61,7 @@ function goToPlace({ machineId = null, id }, nodeId) {
     const object = graphObjects.get(nodeId);
     if (!object) return;
     selectNodes([object]);
-    showOnBoard([object.el]);
+    showOnBoard([object]);
     if (object.handle) afterDrawing(() => goToControl(object.handle, object.el));
 }
 
@@ -84,7 +83,7 @@ function goTo({ entityId, nodeId, path }, { leftSide, rightSide }) {
         return afterDrawing(() => goToRow(entity));
     }
     selectNodes(nodes);
-    showOnBoard(nodes.map(({ el }) => el));
+    showOnBoard(nodes);
     openInspector(rightSide, path);
 }
 

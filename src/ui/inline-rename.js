@@ -1,4 +1,5 @@
-import { showRefusal } from "./banner.js";
+import * as store from "../core/store.js";
+import { clearError, showRefusal } from "./banner.js";
 import { afterPress } from "./press.js";
 import { STORE_TYPING } from "./redraw.js";
 
@@ -80,4 +81,13 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
     input.focus();
     input.select();
     dropSecondPress();
+}
+
+// Gives a state, trigger, subsystem or sensor the name that was typed.
+export function renameEntity(entity, value) {
+    if (!store.get(entity?.id)) return;
+    const name = value.toUpperCase();
+    if (store.isNameTaken({ ...entity, name })) return showRefusal(`"${name}" already exists.`);
+    store.update(entity.id, { name });
+    clearError();
 }

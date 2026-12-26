@@ -6,18 +6,24 @@
 |---|---|
 | `src/main.js` | Startup and event wiring |
 | `src/core/store.js` | Entities by ID, the source of truth |
+| `src/core/boards.js` | Nodes, arrows and NOT blocks of all state machines, the source of truth for the boards |
+| `src/core/grid.js` | Size of the board and its grid |
 | `src/core/validate.js`, `references.js` | Checking loaded projects, finding links to deleted entities or unfit sensors |
 | `src/core/problems.js` | The one list of problems, and where to fix each |
 | `src/core/unfinished.js` | The one list of what is still missing, and where to add it |
 | `src/core/machines.js` | State machines: which is open, which is below which |
 | `src/core/default-state.js` | The state DEFAULT that each state machine has |
-| `src/core/project.js` | Boards to JSON and back, opening and deleting a state machine |
+| `src/core/project.js` | The project to JSON and back, opening and deleting a state machine |
 | `src/core/old-formats.js` | Converts older projects |
 | `src/core/history.js`, `changes.js` | Undo/redo and change notification |
 | `src/core/registry.js`, `talonfx-config.js` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.js`, `storage.js` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/saved-projects.js` | Projects saved in this browser, and backups of unreadable ones |
-| `src/graph/` | Nodes, arrows, connecting, NOT blocks, free places for new nodes, dragging, selection, viewport |
+| `src/graph/draw-board.js` | Draws the data of the open board |
+| `src/graph/edit-board.js`, `placement.js` | Adding to the board, free places for new nodes, deleting |
+| `src/graph/route.js` | Works out the path of an arrow, no graphics |
+| `src/graph/connect.js`, `waiting.js`, `add-menu.js` | Connecting nodes, the arrow that waits, the menu for what comes next |
+| `src/graph/` | Nodes, arrows and NOT blocks on the page, dragging, selection, viewport |
 | `src/layout/` | Works out a tidy board for the Organize button, no graphics |
 | `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
 | `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
@@ -41,12 +47,22 @@
 
 ## Data flow
 
-1. An edit goes through the store or a graph object.
-2. It calls `changed()`. Calls made in the same task are merged.
+1. An edit goes to the data: `store.js` for entities, `boards.js` for what is on the boards.
+2. A change in `boards.js` draws the open board at once. Every edit calls `changed()`. Calls made in the same task are merged.
 3. `main.js` commits a history snapshot at once, and redraws the lists and inspector, after the click if the mouse button is down.
 
 Entities are frozen. Change them with `store.update(id, fields)`. A node keeps only an entity ID.
 Code that adds a new kind of edit must call `changed()`, or it cannot be undone.
+`src/core/` never imports from `src/graph/` or `src/views/`, and no modules import each other in a circle. A check in `boards.test.js` finds circles.
+
+### The board
+
+`boards.js` has the nodes, arrows and NOT blocks of all state machines, with the fields of the project file. They are frozen too. Nothing about them is ever read back from the page, so logic about them can be tested in Node.
+
+- `boards.add()`, `update()` and `remove()` are edits. `move()` is not one yet: a drag calls it many times, and `changed()` once at its end.
+- `drawBoard()` in `draw-board.js` compares the data with `graphObjects`, the objects on the page. It creates and erases what differs, and calls `draw()` on the rest. So an undo keeps the elements that stay, with their focus and selection.
+- A `Node`, `Arrow` or `NotBlock` holds elements and handlers, and reads its data with `item`. Its methods change the data, never its own element alone.
+- Only the page knows how wide a name is. So a node has a `size`, measured by `Node.refreshLabels()`, and `box` puts it together with the position.
 
 ### Copies of a trigger
 
@@ -87,15 +103,15 @@ An Escape that does something else calls `preventDefault()` or stops there, so t
 
 ### Connecting nodes
 
-`connect.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.
+`waiting.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.
 
 - `add-menu.js` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, or with **+ State** and **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
 - Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
-- Undo, redo, loading and opening another state machine all go through `clearBoard()` in `project.js`. It closes the menu with `dropAddMenu()`, because what the menu lists may be gone. A typed name is dropped.
+- Undo, redo, loading and opening another state machine close the menu with `dropAddMenu()`, because what the menu lists may be gone. `drawBoard()` does that. A typed name is dropped.
 - `placeNear()` in `placement.js` puts the new node at the place that was clicked, or at the free one closest to it.
 - The first click of a double-click can finish an arrow. `takeBackClicks()` removes it and calls `changed({ replaces: arrow })`. The new snapshot then takes the place of the one from `changed({ edit: arrow })`, so the double-click is one undo step. After any other edit in between, it is a normal undo step.
 - Double-clicks on a node count only if both presses were plain clicks (`isDoubleClick()`). The browser also reports them after a drag.
-- When A→B and B→A both exist, each arrow knows the other as `reverse`, and one of them is drawn around both nodes (`getLane()`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
+- When A→B and B→A both exist, one of them is drawn around both nodes (`laneOf()` in `route.js`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
 
 ### Assigning substates
 
@@ -153,8 +169,8 @@ Each machine starts in its state DEFAULT, which is known by its name alone. `wit
 `machines.js` answers what is open, and what runs what. A machine is below another if a state of that one chooses one of its states.
 
 - Each state, trigger and NOT block belongs to one machine. Nodes and arrows belong to the machine of their item. A project has at least one machine.
-- Only the open machine is on the board (`graphObjects`). `closedBoards` in `board.js` holds the others as plain data. `boardOf(machineId)` in `project.js` gives either. So `nodesOf()` finds only nodes of the open machine.
-- `showMachine()` opens another one. This must leave `serializeGraph()` exactly the same, or it becomes an undo step. So loading draws every board once, which puts everything on the grid.
+- `boardOf(machineId)` in `boards.js` gives what is on the board of a machine. Only the open one is on the page (`graphObjects`), so `nodesOf()` finds only its nodes. `placesOf()` finds those of any machine.
+- `showMachine()` opens another one. This must leave `serializeGraph()` exactly the same, or it becomes an undo step.
 - Undo and redo open the machine that they change.
 - `offeredTo(machine)` lists what its states can use. Machines on top take turns, so they can share. All others run at the same time, so they cannot.
 - `machine-bar.js` draws the switcher on three tabs, and remembers the way back. `machine-view.js` has the settings of a machine, which the inspector shows while nothing is selected.

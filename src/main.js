@@ -7,13 +7,18 @@ import * as store from "./core/store.js";
 import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.js";
 import { renderMachineBars } from "./views/machine-bar.js";
-import { copySelectedTriggers, selection } from "./graph/selection.js";
+import "./graph/draw-board.js";
+import "./graph/marquee.js";
+import { selection } from "./graph/selection.js";
 import { openAddMenu } from "./graph/add-menu.js";
-import { cancelConnecting, chooseNextBelow, waitingNode } from "./graph/connect.js";
+import { isNode } from "./graph/board.js";
+import { chooseNextBelow } from "./graph/connect.js";
+import { copySelectedTriggers, removeFromBoard } from "./graph/edit-board.js";
+import { cancelConnecting, waitingNode } from "./graph/waiting.js";
 import { findIssues } from "./views/issues.js";
 import { closeProblems, goToSettings, renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
-import { Node, removeFromBoard } from "./graph/node.js";
+import { Node } from "./graph/node.js";
 import { organizeBoard } from "./graph/organize.js";
 import { clientToBoard, fitToScreen, frameIfWaiting, viewport } from "./graph/viewport.js";
 import { closeError, hideBanner } from "./ui/banner.js";
@@ -63,6 +68,7 @@ const history = createHistory({
 });
 const drawMachineBars = () => renderMachineBars((machineId) => goToSettings(machineId, rightSide));
 function redrawViews() {
+    Node.refreshChangedLabels();
     findIssues();
     drawMachineBars();
     renderLists();
@@ -95,7 +101,7 @@ setupRobotModel();
 // Adds what comes after the waiting or selected node, or a state if there is none.
 function addNext() {
     const [only] = selection;
-    const from = waitingNode() ?? (selection.size === 1 && only instanceof Node ? only : null);
+    const from = waitingNode() ?? (selection.size === 1 && isNode(only) ? only : null);
     if (from) return chooseNextBelow(from);
     const { left, top, width, height } = viewport.getBoundingClientRect();
     const middle = [left + width / 2, top + height / 2];

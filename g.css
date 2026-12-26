@@ -254,7 +254,7 @@ h2 {
 }
 
 .workspace-board {
-    height: 3900px;
+    height: 3900px; /* also in src/core/grid.js */
     width: 3200px;
 }
 

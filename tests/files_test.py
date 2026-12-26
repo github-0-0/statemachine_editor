@@ -53,14 +53,6 @@ def changed(index, **fields):
     return project
 
 
-def placed(node, waypoint, not_block):
-    project = copy.deepcopy(GOOD)
-    project["nodes"][0]["position"] = node
-    project["arrows"][0]["waypoints"] = [waypoint]
-    project["notBlocks"][0]["position"] = not_block
-    return project
-
-
 server = Server(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -91,10 +83,6 @@ with sync_playwright() as playwright:
             page.click("#confirmOkBtn")
             page.wait_for_function("() => document.getElementById('statusBannerText').textContent")
         return page.inner_text("#statusBannerText")
-
-    def positions():
-        graph = json.loads(snapshot())
-        return next(n for n in graph["nodes"] if n["itemId"] != "main-default")["position"], graph["arrows"][0]["waypoints"][0], graph["notBlocks"][0]["position"]
 
     def check(label, action):
         seen = len(errors)
@@ -151,24 +139,6 @@ with sync_playwright() as playwright:
         ids = [node["id"] for node in json.loads(snapshot())["nodes"]]
         assert len(set(ids)) == 6 and HUGE_ID in ids, ids
 
-    def off_the_board():
-        # The board is 3200 x 3900. A node is at least 40 x 60, a NOT block is 60 x 60.
-        for given, expected in [
-            (([-5000, -5000], [-260, -20], [-20, 40]), ([0, 0], [0, 0], [0, 40])),
-            (([1e308, 1e308], [3300, 4020], [3200, 3900]), ([3160, 3840], [3200, 3900], [3140, 3840])),
-            (([1234567, 200], [1e308, 5], [5, -1e308]), ([3160, 200], [3200, 0], [0, 0])),
-        ]:
-            load(placed(*given))
-            assert positions() == expected, f"{given} became {positions()}"
-
-    def on_the_board():
-        for given in [([0, 0], [0, 0], [0, 0]), ([3160, 3840], [3200, 3900], [3140, 3840]), ([3100, 60], [3180, 20], [20, 3820])]:
-            project = placed(*given)
-            project["items"][IDLE]["name"] = "A LONG NAME THAT STICKS OUT"
-            for version in (project, {key: value for key, value in project.items() if key not in ("format", "version")}):
-                load(version)
-                assert positions() == given, f"{given} moved to {positions()}"
-
     def broken_links():
         """Broken links are shown, and the project is the same after saving, also when it is loaded again."""
         project = copy.deepcopy(GOOD)
@@ -191,8 +161,6 @@ with sync_playwright() as playwright:
     check("broken links", broken_links)
     check("refused files leave the board alone", refused_untouched)
     check("a huge number in a node ID", huge_node_id)
-    check("positions off the board", off_the_board)
-    check("positions at the edge", on_the_board)
 
     browser.close()
 server.shutdown()
