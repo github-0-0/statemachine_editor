@@ -1,4 +1,5 @@
 // Goes to the place where something can be changed: opens its tab, selects it and puts the focus on the right field.
+import { showMachine } from "../core/project.ts";
 import * as store from "../core/store.ts";
 import type { Entity, Finding } from "../core/types.ts";
 import { byId } from "../ui/by-id.ts";
@@ -8,7 +9,6 @@ import { finishSlides, showOnBoard } from "../graph/viewport.ts";
 import { ignoreHeldKeys } from "../ui/controls.ts";
 import { afterPress } from "../ui/press.ts";
 import { showView, type Sidebar } from "../ui/shell.ts";
-import { openFromList } from "./machine-bar.ts";
 import { selectSubsystem } from "./selected-subsystem.ts";
 
 export interface Sides {
@@ -52,14 +52,14 @@ export function openInspector(rightSide: Sidebar, path: readonly string[] = []) 
 
 // The settings of a state machine, which the inspector shows while nothing is selected.
 export function goToSettings(machineId: string, rightSide: Sidebar, path: readonly string[] = ["name"]) {
-    openFromList(machineId);
+    showMachine(machineId);
     deselectAll();
     openInspector(rightSide, path);
 }
 
 // One place on the board: a NOT block, or a node that lacks an arrow. A node gets the focus, to go on from there.
 function goToPlace(entity: Entity, nodeId: string) {
-    openFromList(store.machineIdOf(entity) ?? entity.id);
+    showMachine(store.machineIdOf(entity) ?? entity.id);
     showView("fsm");
     const object = graphObjects.get(nodeId);
     if (!object || !isSelectable(object)) return;
@@ -99,7 +99,7 @@ export function goTo({ entityId, nodeId, path }: Finding, { leftSide, rightSide 
     if (entity.kind === "machine") return goToSettings(entityId, rightSide, path);
     if (entity.kind === "subsystem") return goToSubsystem(entityId, path);
     if (entity.kind === "motor" || entity.kind === "sensor") return goToDevice(entityId, path);
-    openFromList(entity.machineId);
+    showMachine(entity.machineId);
     showView("fsm");
     const nodes = nodesOf(entityId);
     if (!nodes.length) {

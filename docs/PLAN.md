@@ -332,7 +332,7 @@ The library's owner makes a state machine a kind of subsystem, and a superstate 
 In the editor:
 - [x] A project holds several state machines, each with its own board. Files with one machine still open (`VERSION` goes up, and old files are converted).
 - [x] A state machine is listed with the subsystems, and its states are offered as its substates, also in the substates table.
-- [x] Opening a machine from the one above and going back, with the path shown.
+- [x] Opening a machine from the one above and going back, in a tree of which machine runs which.
 - [x] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
 - [x] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
 - [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). A state chosen from above that the lower machine has no path to is no problem: the library then does nothing.

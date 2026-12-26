@@ -524,10 +524,56 @@ details[open]::details-content {
 
 .machine-bar { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .side .machine-bar { margin: 8px; }
-.machine-path { display: flex; flex-wrap: wrap; gap: 4px; }
 .machine-row { display: flex; gap: 4px; }
 .machine-row select { flex: 1; min-width: 0; max-width: 340px; font-weight: 700; }
-.machine-bar .form-btn { padding: 0 8px; }
+.machine-row .form-btn { padding: 0 8px; }
+
+.machine-path {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 4px 14px;
+    border-bottom: 1px solid var(--muted);
+    background: var(--panel);
+}
+.machine-path[hidden],
+body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
+.machine-path .form-btn { padding: 0 10px; }
+.machine-path strong { overflow-wrap: anywhere; }
+
+.machine-tree { max-width: 400px; }
+.machine-tree summary { cursor: pointer; font-size: 12px; font-weight: 600; letter-spacing: 1px; }
+.machine-tree ul { margin: 0; padding: 0; list-style: none; }
+.machine-tree li { position: relative; padding-top: 4px; }
+/* The lines from a machine to those below it */
+.machine-tree li > ul { margin-left: 10px; }
+.machine-tree li li { padding-left: 14px; }
+.machine-tree li li::before,
+.machine-tree li li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    border-left: 2px solid var(--muted);
+}
+.machine-tree li li::before { top: 0; width: 10px; height: 18px; border-bottom: 2px solid var(--muted); }
+.machine-tree li li:not(:last-child)::after { top: 0; bottom: 0; }
+.machine-tree .form-btn {
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    min-height: var(--control-height);
+    padding: 3px 12px;
+    border-radius: 8px;
+    line-height: 1.3;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.machine-tree [aria-current] { border-color: var(--select); box-shadow: inset 4px 0 var(--select); font-weight: 700; }
+.machine-note { display: block; font-size: 11px; font-weight: 400; text-transform: none; }
+.machine-tree .inspector-hint { margin: 6px 0 0; }
 
 .awaited { margin: 12px 0 0; padding: 4px 8px 8px; border: 1px solid var(--muted); border-radius: 6px; }
 .awaited label { display: block; overflow-wrap: anywhere; }

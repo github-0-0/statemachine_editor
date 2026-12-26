@@ -17,6 +17,16 @@ A new project has one state machine, called MAIN.
 
 ROBOT does not jump to SCORE. It goes there along its own arrows, by the path with the fewest states.
 
+## The machine tree
+
+With two or more machines, the **Machine tree** at the top left shows which machine controls which. Each machine is under the ones that choose its states, with the subsystems it runs. The open one is marked.
+
+- Click a machine to open it.
+- A machine that several others share, such as ROBOT, is under each of them. What is below it is shown only the first time.
+- A new machine is **Not linked to another machine** until a state chooses one of its states, or one of its own states chooses a state of another machine.
+
+The tree only shows the links. To change them, change what the states choose.
+
 ## Settings of a machine
 
 Press **⚙** next to the machine's name, or click the empty board. The inspector then shows the machine's name and **Delete**.
@@ -24,7 +34,8 @@ Press **⚙** next to the machine's name, or click the empty board. The inspecto
 ## Go from one machine to another
 
 - The dropdown at the top left opens any machine. **Substates** and **3D Preview** have it too.
-- Under the dropdown, a button with **↓** goes down to a machine below. A button with **›** brings you back.
+- The machine tree under it does too.
+- The line below the tabs shows where you are, such as **AUTO › ROBOT**. Click a name there to go up. If several machines share ROBOT, it shows the one you came from, and **+1** says that there is one more.
 - When a state is selected, **Open** in the inspector goes to the machine it uses.
 
 ## Wait until the machine below is there
