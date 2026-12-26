@@ -273,6 +273,7 @@ for state in ("IDLE", "SCORE"):
     for subsystem in ("ARM", "CLAW"):
         field(subsystem, "#inspectorContent").select_option(label="SUBSTATE 1")
 page.click("#leftSide button[title='Add a state machine']")
+page.get_by_role("menuitem", name="Above ROBOT").click()
 name_machine("TELEOP")
 for state in ("DRIVE", "PLACE"):
     add_state(state)

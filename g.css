@@ -597,9 +597,11 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 }
 .machine-tree li li::before { top: 0; width: 10px; height: 18px; border-bottom: 2px solid var(--muted); }
 .machine-tree li li:not(:last-child)::after { top: 0; bottom: 0; }
-.machine-tree .form-btn {
-    box-sizing: border-box;
-    width: 100%;
+.tree-row { display: flex; gap: 4px; }
+.tree-row .form-btn { padding: 0 8px; border-radius: 8px; }
+.tree-row .tree-open {
+    flex: 1;
+    min-width: 0;
     height: auto;
     min-height: var(--control-height);
     padding: 3px 12px;
