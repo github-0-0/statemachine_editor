@@ -1,6 +1,7 @@
 // Parses a saved project, or throws. Pure: it never touches the store or board.
 import { KINDS, machineIdOf } from "./store.ts";
 import { isPort } from "./devices.ts";
+import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, type Template } from "./registry.ts";
 import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.ts";
 import { UNIT_BASES } from "../preview/pose.ts";
@@ -46,7 +47,7 @@ function upgradeSubstate(substate: Unchecked): Unchecked {
 // The only kind that has each of these fields. The views do not expect null, or a field on another kind.
 const OWNERS: Record<string, string> = {
     assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
-    followers: "subsystem", config: "motor", unitBasis: "subsystem", visualization: "subsystem",
+    followers: "subsystem", config: "motor", model: "motor", color: "motor", unitBasis: "subsystem", visualization: "subsystem",
 };
 
 function upgrade(source: Record<string, unknown>): Unchecked {
@@ -96,6 +97,9 @@ function checkOldMotors({ followers, substates }: Unchecked) {
 // A motor or sensor.
 function checkDevice(device: Unchecked) {
     check(isAddress(device), `address of ${device.name}`);
+    const { model, color } = device;
+    check(model === undefined || (isText(model) && Object.hasOwn(MOTOR_MODELS, model)), `model of ${device.name}`);
+    check(color === undefined || MOTOR_COLORS.includes(color), `color of ${device.name}`);
     for (const [key, value] of Object.entries(device.config ?? {})) {
         const allowed = Object.hasOwn(fields, key) && fields[key];
         check(allowed && (isChoice(allowed) ? allowed.includes(value as string) : inRange(value, allowed)),
@@ -210,5 +214,5 @@ export function parseProject(json: string): Project {
     }
     check(unique(arrows.map((a: Unchecked) => `${a.startNodeId}>${a.endNodeId}`)), "duplicate arrow");
 
-    return withDefaultStates({ ...graph, items });
+    return withDefaultStates({ ...graph, items: withMotorLooks(items as Entity[]) });
 }

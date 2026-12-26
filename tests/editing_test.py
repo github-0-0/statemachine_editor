@@ -929,6 +929,18 @@ def motor_cards():
     assert [f["motorAlignment"] for f in subsystem("LIFT")["followers"]] == ["Opposed"], "the direction was not saved"
     assert "RIGHT is on rio, but its leader LEFT is on canivore" in texts() and not any("choose" in text for text in texts()), texts()
 
+    color = lambda area: area.evaluate("el => getComputedStyle(el).backgroundColor")
+    picture = lambda area: area.locator("img").evaluate("el => el.complete && el.naturalWidth > 0 && el.src")
+    rows = [pane("[data-key=motorId]").nth(index) for index in (0, 1)]
+    looks = [(color(area), picture(area)) for area in rows]
+    tab("hardware")
+    cards = [row(motor(name)["id"]) for name in ("LEFT", "RIGHT")]
+    assert [(color(card), picture(card)) for card in cards] == looks, "a motor looks different on the two tabs"
+    assert looks[0][0] != looks[1][0] and all(shown for _, shown in looks), looks
+    one_step(lambda: cards[1].locator("[data-key=model] select").select_option("X44"))
+    assert motor("RIGHT")["model"] == "X44" and picture(cards[1]) != looks[1][1], "another model has the same picture"
+    tab("subsystems")
+
     pane("button:text-is('Edit')").nth(1).click()
     right = row(motor("RIGHT")["id"])
     assert page.is_visible("#hardwareView") and focused().startswith(motor("RIGHT")["id"]), "Edit does not open the card of the motor"

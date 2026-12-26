@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+    <title>Beam break sensor</title>
+    <path d="M26 48H70" stroke="#e02424" stroke-width="3" stroke-dasharray="6 4"/>
+    <path d="M16 72V88M80 72V88" stroke="#20232b" stroke-width="4" stroke-linecap="round"/>
+    <rect x="6" y="24" width="20" height="48" rx="5" fill="#262932" stroke="#6c7282" stroke-width="1.5"/>
+    <rect x="70" y="24" width="20" height="48" rx="5" fill="#262932" stroke="#6c7282" stroke-width="1.5"/>
+    <circle cx="16" cy="34" r="3" fill="#eef0f6"/>
+    <circle cx="80" cy="34" r="3" fill="#eef0f6"/>
+    <path d="M26 42a6 6 0 0 1 0 12Z" fill="#ff8a8a"/>
+    <path d="M70 42a6 6 0 0 0 0 12Z" fill="#8a90a0"/>
+</svg>
