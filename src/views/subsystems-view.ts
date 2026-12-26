@@ -10,6 +10,7 @@ import {
     addOnEnter, button, buttonRow, element, emptyField, field, ignoreHeldKeys, named, select, textInput, type SelectOption,
 } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
+import { devicePicture, inMotorColor } from "./device-look.ts";
 import { goToDevice } from "./go-to.ts";
 import { paramFields, withLinked } from "./param-fields.ts";
 import { followSubstate, previewPanel, previewedSubstate } from "./preview-view.ts";
@@ -25,14 +26,19 @@ function editorRow(header: readonly HTMLElement[], fields: readonly HTMLElement[
     return box;
 }
 
-// The row to choose a motor from all motors, and to go to its card.
+// The row to choose a motor from all motors, and to go to its card. It has the color and picture of the motor.
 function motorField(label: string, motorId: string | undefined, onChange: (motorId: string) => void) {
     const options = store.list("motor").map(({ id, name }): SelectOption => {
         const owners = id === motorId ? [] : usesOf(id).map(({ subsystem }) => subsystem.name);
         return [id, owners.length ? `${name} (used by ${owners.join(", ")})` : name];
     });
     const row = field(label, select(withLinked([["", "Choose…"], ...options], motorId, "motor"), motorId, onChange));
-    if (motorId && store.get(motorId)) row.append(named(`Edit the motor of ${label}`, button("Edit", "Open this motor on the Hardware tab", () => goToDevice(motorId))));
+    const motor = store.getAs("motor", motorId);
+    if (motor) {
+        row.lastElementChild!.before(devicePicture(motor));
+        row.append(named(`Edit the motor of ${label}`, button("Edit", "Open this motor on the Hardware tab", () => goToDevice(motor.id))));
+        inMotorColor(motor, row).classList.add("motor-row");
+    }
     return keyed("motorId", row);
 }
 

@@ -1,9 +1,10 @@
 // The Hardware tab: a card for each motor and sensor.
 import { maxPort, nextPort, usesOf, type MotorUse } from "../core/devices.ts";
+import { MOTOR_MODELS, newMotorLook } from "../core/motors.ts";
 import { removeEntity } from "../core/project.ts";
 import * as store from "../core/store.ts";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig, type ConfigChanges } from "../core/talonfx-config.ts";
-import type { DeviceType, Motor, MotorConfig, Sensor } from "../core/types.ts";
+import type { DeviceType, Motor, MotorConfig, MotorModel, Sensor } from "../core/types.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import {
@@ -11,6 +12,7 @@ import {
 } from "../ui/controls.ts";
 import { keyed, on, redraw } from "../ui/redraw.ts";
 import { afterDrawing, goToSubsystem } from "./go-to.ts";
+import { devicePicture, inMotorColor } from "./device-look.ts";
 import { issueMark } from "./issues.ts";
 
 const openGroups = new Set<string>(); // stays open across re-renders
@@ -22,12 +24,12 @@ function nameInput({ id, kind, name: value }: Motor | Sensor) {
     return named(`Name of ${kind} ${value}`, input);
 }
 
-// The card of a motor or sensor: a line with its name, then its fields.
+// The card of a motor or sensor: a line with its picture and name, then its fields.
 function deviceCard(device: Motor | Sensor, className: string, fields: readonly HTMLElement[]) {
     const card = element("div", "", `device-card ${className} glass no-active`);
     const header = element("div", "", "leftright");
     const remove = named(`Delete ${device.kind} ${device.name}`, button("×", "Delete", () => removeEntity(device.id)));
-    header.append(...[nameInput(device), issueMark(device.id), remove].filter((el) => el !== null));
+    header.append(...[devicePicture(device), nameInput(device), issueMark(device.id), remove].filter((el) => el !== null));
     card.append(header, ...fields);
     return keyed(device.id, card);
 }
@@ -98,12 +100,14 @@ function settings(motor: Motor) {
 function motorCard(motor: Motor) {
     const uses = usesOf(motor.id);
     const isOnlyFollower = uses.length > 0 && uses.every(({ followerId }) => followerId);
-    return deviceCard(motor, "subsystem", [
+    const models = Object.entries(MOTOR_MODELS);
+    return inMotorColor(motor, deviceCard(motor, "motor", [
+        keyed("model", field("Model", select(models, motor.model, (model) => store.edit(motor.id, () => ({ model: model as MotorModel }))))),
         portField("CAN ID", motor),
         busField(motor),
         useLine(uses),
         ...(isOnlyFollower ? [element("p", "It has the settings of its leader.", "inspector-hint")] : settings(motor)),
-    ]);
+    ]));
 }
 
 function sensorCard(sensor: Sensor) {
@@ -139,7 +143,7 @@ export function setupHardwareAdders() {
     }
     byId("addMotorBtn").addEventListener("click", () => {
         const canBus = store.list("motor").at(-1)?.canBus ?? "rio"; // most robots have all motors on one bus
-        addDevice("motor", byId("motorName"), (name) => store.add("motor", { port: nextPort(canBus, false), canBus, name }));
+        addDevice("motor", byId("motorName"), (name) => store.add("motor", { port: nextPort(canBus, false), canBus, name, ...newMotorLook() }));
     });
     byId("addSensorBtn").addEventListener("click", () => {
         const deviceType = byId<HTMLSelectElement>("sensorTypeSelect").value as DeviceType;

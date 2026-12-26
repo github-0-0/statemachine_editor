@@ -11,6 +11,7 @@ import { parseRobotModel } from "../src/preview/robot-model.ts";
 import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/preview/model-loader.ts";
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.ts";
+import { MOTOR_COLORS, newMotorLook } from "../src/core/motors.ts";
 import { conflicts, nextPort, sharedMotors, strayFollowers } from "../src/core/devices.ts";
 import { allAssignments, offeredTo } from "../src/core/machines.ts";
 import { findProblems } from "../src/core/problems.ts";
@@ -889,8 +890,8 @@ const goodProject = () => ({
         { ...sensor },
         { id: "confirm", kind: "trigger", name: "CONFIRM", machineId: "main", source: "template", templateId: "decision", params: {} },
         { ...MAIN },
-        { id: "arm-motor", kind: "motor", name: "ARM", port: 1, canBus: "rio", config: { "MotorOutput.NeutralMode": "Brake" } },
-        { id: "f-motor", kind: "motor", name: "F", port: 2, canBus: "rio" },
+        { id: "arm-motor", kind: "motor", name: "ARM", port: 1, canBus: "rio", config: { "MotorOutput.NeutralMode": "Brake" }, model: "X60", color: "blue" },
+        { id: "f-motor", kind: "motor", name: "F", port: 2, canBus: "rio", model: "X60", color: "orange" },
     ],
     nodes: ["idle", "go", "wait", "code"].map((itemId, i) => ({ id: `node-${i}`, itemId, position: [100 * i, 100], notSide: null })),
     arrows: [{ id: "arrow-1", startNodeId: "node-0", endNodeId: "node-2", waypoints: [[40, 60]] }],
@@ -1234,4 +1235,24 @@ test("loose ends are named once, at the place where something is missing", () =>
     assert.deepEqual(unfinished(["DEFAULT", "A", "B"], { go: timer, x: timer, y: timer }, "DEFAULT>go go>DEFAULT A>x x>B B>y y>DEFAULT"), ["A has no way in yet"]);
     assert.deepEqual(unfinished(["DEFAULT", "A", "B"], { go: timer, x: timer, y: timer }, "DEFAULT>go go>DEFAULT A>x x>B B>y y>A"), ["A cannot be reached from DEFAULT"]);
     assert.deepEqual(unfinished(["DEFAULT", "RUN"], { go: timer }, "DEFAULT>go go>RUN RUN>go", [{ id: "not" }]), ["A NOT block is not on a trigger"]);
+});
+
+test("each motor gets a color of its own while there are enough", () => {
+    const motor = (n, others) => ({ id: `m${n}`, kind: "motor", name: `M${n}`, port: n, ...others });
+    const load = (...motors) => parseProject(current([MAIN, ...motors])).items.filter(({ kind }) => kind === "motor");
+
+    const old = load(...MOTOR_COLORS.map((_, n) => motor(n)), motor(8));
+    assert.deepEqual(old.map(({ color }) => color), [...MOTOR_COLORS, MOTOR_COLORS[0]]);
+    assert.ok(old.every(({ model }) => model === "X60"));
+
+    const mixed = load(motor(0), motor(1, { color: MOTOR_COLORS[0], model: "X44" }));
+    assert.deepEqual(mixed.map(({ color, model }) => [color, model]), [[MOTOR_COLORS[1], "X60"], [MOTOR_COLORS[0], "X44"]]);
+
+    store.replaceAll(mixed);
+    assert.deepEqual(newMotorLook(), { color: MOTOR_COLORS[2], model: "X44" });
+    store.remove("m1");
+    assert.equal(store.get("m0").color, MOTOR_COLORS[1], "deleting a motor recolors another one");
+    assert.equal(newMotorLook().color, MOTOR_COLORS[0], "a free color is not used again");
+
+    for (const wrong of [{ color: "beige" }, { model: "X99" }, { model: "toString" }]) assert.throws(() => load(motor(0, wrong)), /Invalid project/);
 });
