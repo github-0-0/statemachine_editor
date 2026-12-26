@@ -98,7 +98,9 @@ async function loadTunerConstants(subsystemId: string, file: File) {
         return showBanner(`"${file.name}" was not loaded. ${(error as Error).message}`);
     }
     applyTunerConstants(subsystemId, constants);
-    showBanner(`Loaded "${file.name}": 8 motors, 4 CANcoders and a Pigeon 2.`, true);
+    const { skipped } = constants;
+    const note = skipped.length ? ` The editor could not work out these values, so check them: ${skipped.join(", ")}.` : "";
+    showBanner(`Loaded "${file.name}": 8 motors, 4 CANcoders and a Pigeon 2.${note}`, !note);
 }
 
 export function setupTunerFile() {

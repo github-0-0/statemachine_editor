@@ -21,6 +21,7 @@
 | `src/core/devices.ts`, `storage.ts` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/swerve.ts`, `swerve-devices.ts` | The settings and device slots of a swerve drive, creating and updating its devices |
 | `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
+| `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
 | `src/core/motors.ts` | Models of motors, and which color a motor gets |
 | `src/core/saved-projects.ts` | Projects saved in this browser, and backups of unreadable ones |
 | `src/graph/draw-board.ts` | Draws the data of the open board |
@@ -204,7 +205,7 @@ A subsystem with `swerve` is a swerve drive. Ask with `isSwerve()`, not with `cl
 - Gains and directions of motors are in the `config` of each motor, as for other subsystems.
 - `templatesFor(subsystem)` gives the substate templates that fit. A project with others is refused.
 - It has no joint, so the 3D preview leaves it out (`movingSubsystems()`), and triggers that measure a motor do not offer it.
-- `parseTunerConstants()` finds the constants by name. It does not run or fully parse Java: a value has to be a number, a unit such as `Inches.of(20.75 / 2)`, or the name of another constant. Anything else is refused with the name of the constant, and nothing is changed.
+- `parseTunerConstants()` finds the constants by name, whatever the class is called. `java-numbers.ts` works out calculations with the file's own constants and WPILib's units, such as `kV_sysid * Constants.TAU * kWheelRadius.in(Meters) / kDriveGearRatio`. A gain or setting that it cannot work out is in `skipped`, is named to the user, and keeps its value. A CAN ID, bus or direction that is not clear refuses the file, and nothing is changed.
 
 `VERSION` was not raised for it, because nothing needs converting. Older copies of the editor refuse such a project.
 

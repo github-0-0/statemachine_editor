@@ -1343,14 +1343,40 @@ test("a TunerConstants.java that was edited by hand is read, or refused with the
     assert.equal(edited("MetersPerSecond.of(4.54)", "FeetPerSecond.of(10)")().params.speedAt12Volts, 3.048);
     assert.equal(edited('new CANBus("canivore", "./logs/example.hoot")', "new CANBus()")().canBus, "rio");
     assert.throws(edited("kPigeonId = 1", "kPigeonId = 70"), /kPigeonId is 70, which is not a CAN ID/);
-    assert.throws(edited("kWheelRadius = Inches.of(2.167)", "kWheelRadius = RobotSize.wheel()"), /kWheelRadius is "RobotSize.wheel\(\)"/);
-    assert.throws(edited("kWheelRadius = Inches", "kWheelRadius = Amps"), /kWheelRadius is/);
     assert.throws(edited("kBackLeftEncoderId = 3", "kOther = 3"), /kBackLeftEncoderId is missing/);
     assert.throws(edited("DriveMotorArrangement.TalonFX_Integrated", "DriveMotorArrangement.TalonFXS_NEO_JST"), /only motors with a TalonFX/);
-    assert.throws(edited("SteerFeedbackType.FusedCANcoder", "SteerFeedbackType.FusedCANdiPWM1"), /Steer feedback cannot be FusedCANdiPWM1/);
-    assert.throws(edited("withKP(100)", "withKP(gain())"), /kP of steerGains/);
-    assert.throws(() => parseTunerConstants("public class Robot {}"), /not a TunerConstants.java/);
+    assert.throws(edited('new CANBus("canivore"', "new CANBus(Ports.BUS"), /kCANBus is/, "an unknown bus counts as the one of the roboRIO");
+    assert.throws(() => parseTunerConstants("public class Robot {}"), /does not have the constants/);
     assert.throws(() => parseTunerConstants('{"Version":"1.0.0.0"}'), /not its project file/);
+});
+
+test("gains and settings that a team calculates are worked out", () => {
+    const calculated = TUNER_FILE.replace("TunerConstants", "CompDriveConstants")
+        .replace(".withKP(0.1)", ".withKP(kP_drive)").replace(".withKV(0.124)", ".withKV(2.5 * toRotations)")
+        .replace("kPigeonId = 1;", `kPigeonId = 1;
+    public static final double kP_sysid = 2.0; // from sysid
+    public static final double toRotations =
+            Constants.TAU * kWheelRadius.in(Meters) / kDriveGearRatio;
+    public static final double kP_drive = -(1 - 2) * kP_sysid * toRotations;`);
+    const { modules, skipped } = parseTunerConstants(calculated);
+    const toRotations = 2 * Math.PI * 2.167 * 0.0254 / 7.363636363636365;
+    const { driveConfig } = modules.frontLeft;
+    assert.ok(Math.abs(driveConfig["Slot0.kP"] - 2 * toRotations) < 1e-9, driveConfig["Slot0.kP"]);
+    assert.ok(Math.abs(driveConfig["Slot0.kV"] - 2.5 * toRotations) < 1e-9, driveConfig["Slot0.kV"]);
+    assert.deepEqual(skipped, []);
+});
+
+test("what cannot be worked out is left out and named, and keeps its value", () => {
+    const unclear = TUNER_FILE.replace("withKP(0.1)", "withKP(Gains.drive())").replace("Inches.of(2.167)", "Amps.of(2.167)")
+        .replace("kDriveGearRatio = 7.363636363636365", "kDriveGearRatio = LOOP; static final double LOOP = kDriveGearRatio")
+        .replace("SteerFeedbackType.FusedCANcoder", "SteerFeedbackType.FusedCANdiPWM1").replace("Inches.of(10)", "Robot.LENGTH / 2");
+    const constants = parseTunerConstants(unclear);
+    assert.deepEqual(constants.skipped, ["kP of driveGains", "kFrontLeftXPos", "kDriveGearRatio", "kWheelRadius", "kSteerFeedbackType"]);
+    loadDrive();
+    applyTunerConstants("d", parseTunerConstants(TUNER_FILE));
+    const before = JSON.stringify(store.list());
+    applyTunerConstants("d", constants);
+    assert.equal(JSON.stringify(store.list()), before);
 });
 
 const loadDrive = (items = []) => store.replaceAll([MAIN, ...items, { id: "d", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive", swerve: newSwerve(), substates: [] }]);

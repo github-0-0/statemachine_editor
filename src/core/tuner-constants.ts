@@ -1,10 +1,13 @@
 // Reads the TunerConstants.java that the swerve generator of CTRE's Tuner X writes. Pure: it never touches the store.
-// It finds each constant by its name, so it does not matter what else the file has.
+// It finds each constant by its name, so it does not matter what else the file has, or what the class is called.
+// Teams edit these files. So a gain or setting that cannot be worked out is left out and named, and only a device that is
+// not clear refuses the file.
 import { isPort } from "./devices.ts";
+import { numberIn } from "./java-numbers.ts";
 import { inRange, isParamValue, type Limits, type Param } from "./registry.ts";
 import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA } from "./talonfx-config.ts";
-import type { Corner, MotorConfig, Params } from "./types.ts";
+import type { Corner, MotorConfig, Params, ParamValue } from "./types.ts";
 
 export interface TunerModule {
     readonly driveMotorPort: number;
@@ -19,25 +22,11 @@ export interface TunerConstants {
     readonly gyroPort: number;
     readonly params: Params;
     readonly modules: Readonly<Record<Corner, TunerModule>>;
+    readonly skipped: readonly string[]; // the names of the gains and settings that could not be read
 }
-
-// How much one of each unit is, in the unit that the editor uses.
-type Units = Readonly<Record<string, number>>;
-const INCHES: Units = { Inches: 1, Feet: 12, Meters: 1 / 0.0254, Centimeters: 1 / 2.54, Millimeters: 1 / 25.4 };
-const ROTATIONS: Units = { Rotations: 1, Degrees: 1 / 360, Radians: 1 / (2 * Math.PI) };
-const METERS_PER_SECOND: Units = { MetersPerSecond: 1, FeetPerSecond: 0.3048, InchesPerSecond: 0.0254 };
-const AMPS: Units = { Amps: 1 };
-const NO_UNIT: Units = {};
 
 const COMMENT_OR_TEXT = /"(?:\\.|[^"\\\n])*"|\/\/.*|\/\*[\s\S]*?\*\//g;
 const withoutComments = (java: string) => java.replace(COMMENT_OR_TEXT, (found) => (found.startsWith('"') ? found : " "));
-
-// Numbers with * and / between them, such as "20.75 / 2".
-function calculate(text: string) {
-    const [first, ...others] = text.replace(/[()\s]/g, "").split(/(?=[*/])/);
-    return others.reduce((result, part) => (part[0] === "*" ? result * toNumber(part.slice(1)) : result / toNumber(part.slice(1))), toNumber(first));
-}
-const toNumber = (text: string) => (/^[-+]?[\d.]+(e[-+]?\d+)?[df]?$/i.test(text) ? Number(text.replace(/[df]$/i, "")) : NaN);
 
 // Reads the values of the constants of a file, and throws a message that names one that is missing or not understood.
 function readerOf(java: string) {
@@ -50,12 +39,10 @@ function readerOf(java: string) {
     }
     const notUnderstood = (name: string) => new Error(`${name} is "${textOf(name)}", which the editor does not understand.`);
 
-    function number(name: string, units: Units = NO_UNIT) {
-        const [, unit, amount] = /^(?:Units\.)?(\w+)\.of\((.+)\)$/s.exec(textOf(name)) ?? [];
-        const size = unit === undefined ? 1 : units[unit];
-        const value = calculate(amount ?? textOf(name)) * size;
-        if (!Number.isFinite(value)) throw notUnderstood(name);
-        return size === 1 ? value : Number(value.toFixed(6)); // converting leaves rounding errors
+    function number(name: string, unit?: string) {
+        const value = numberIn(textOf(name), (other) => constants.get(other), unit);
+        if (value === null) throw notUnderstood(name);
+        return value;
     }
     function boolean(name: string) {
         const text = textOf(name);
@@ -69,22 +56,36 @@ function readerOf(java: string) {
     }
     // The last part of an enum value, such as "Voltage" of ClosedLoopOutputType.Voltage.
     const choice = (name: string) => textOf(name).split(".").at(-1)!;
-    // new CANBus("canivore", "./logs/example.hoot")
-    const canBus = (name: string) => /"([^"]*)"/.exec(textOf(name))?.[1] || "rio";
-    return { has: (name: string) => constants.has(name), textOf, number, boolean, port, choice, canBus };
+    // new CANBus("canivore", "./logs/example.hoot"), or without a name for the roboRIO's bus
+    function canBus(name: string) {
+        const [, argument] = /\(\s*([^,)]*)/.exec(textOf(name)) ?? [];
+        const text = constants.get(argument) ?? argument;
+        if (text === "") return "rio";
+        const [, bus] = /^"([^"]*)"$/.exec(text ?? "") ?? [];
+        if (bus === undefined) throw notUnderstood(name);
+        return bus || "rio";
+    }
+    const calculate = (code: string) => numberIn(code, (name) => constants.get(name));
+    return { has: (name: string) => constants.has(name), textOf, number, boolean, port, choice, canBus, calculate };
 }
 type Reader = ReturnType<typeof readerOf>;
 
 // new Slot0Configs().withKP(100).withStaticFeedforwardSign(StaticFeedforwardSignValue.UseClosedLoopSign)
-function readGains({ textOf }: Reader, name: string): MotorConfig {
-    const calls = new Map([...textOf(name).matchAll(/\.with(\w+)\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, setting, value]) => [setting.toLowerCase(), value.trim()]));
-    return Object.fromEntries(TALON_FX_CONFIG_SCHEMA.Slot0.flatMap(([setting, , allowed]) => {
+// Gains that the file does not mention have their default.
+function readGains({ has, textOf, calculate }: Reader, name: string, skipped: string[]): MotorConfig {
+    const code = has(name) ? textOf(name) : "";
+    if (!code.startsWith("new Slot0Configs()")) {
+        skipped.push(name);
+        return {};
+    }
+    const calls = new Map([...code.matchAll(/\.with(\w+)\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, setting, value]) => [setting.toLowerCase(), value.trim()]));
+    return Object.fromEntries(TALON_FX_CONFIG_SCHEMA.Slot0.flatMap(([setting, fallback, allowed]) => {
         const text = calls.get(setting.toLowerCase());
-        if (text === undefined) return [];
-        const value = Array.isArray(allowed) ? text.split(".").at(-1)! : calculate(text);
+        const value = text === undefined ? fallback : Array.isArray(allowed) ? text.split(".").at(-1)! : calculate(text);
         const isAllowed = Array.isArray(allowed) ? allowed.includes(value) : inRange(value, allowed as Limits);
-        if (!isAllowed) throw new Error(`${setting} of ${name} is "${text}", which the editor does not understand.`);
-        return [[`Slot0.${setting}`, value]];
+        if (isAllowed) return [[`Slot0.${setting}`, value!]];
+        skipped.push(`${setting} of ${name}`);
+        return [];
     }));
 }
 
@@ -93,32 +94,49 @@ const motorConfig = (gains: MotorConfig, isInverted: boolean): MotorConfig => ({
     ...gains, "MotorOutput.NeutralMode": "Brake", "MotorOutput.Inverted": isInverted ? "Clockwise_Positive" : "CounterClockwise_Positive",
 });
 
-function checkParams(schema: readonly Param[], params: Params, place = "") {
-    for (const param of schema) {
-        const [key, label] = param;
-        if (!isParamValue(param, params[key])) throw new Error(`${place}${label} cannot be ${params[key]}.`);
-    }
-    return params;
+// Reads the settings of `schema` that can be worked out.
+function readParams(schema: readonly Param[], readers: Readonly<Record<string, readonly [name: string, read: (name: string) => ParamValue]>>, skipped: string[]): Params {
+    return Object.fromEntries(schema.flatMap((param) => {
+        const [key] = param;
+        const [name, read] = readers[key];
+        try {
+            const value = read(name);
+            if (isParamValue(param, value)) return [[key, value]];
+        } catch {
+            // it is missing or not understood
+        }
+        skipped.push(name);
+        return [];
+    }));
 }
 
-function readDriveSettings({ number, choice }: Reader): Params {
-    return checkParams(SWERVE_SETTINGS, {
-        driveGearRatio: number("kDriveGearRatio"),
-        steerGearRatio: number("kSteerGearRatio"),
-        coupleRatio: number("kCoupleRatio"),
-        wheelRadius: number("kWheelRadius", INCHES),
-        speedAt12Volts: number("kSpeedAt12Volts", METERS_PER_SECOND),
-        slipCurrent: number("kSlipCurrent", AMPS),
-        driveOutput: choice("kDriveClosedLoopOutput"),
-        steerOutput: choice("kSteerClosedLoopOutput"),
-        steerFeedback: choice("kSteerFeedbackType"),
-    });
+function readDriveSettings({ number, choice }: Reader, skipped: string[]) {
+    return readParams(SWERVE_SETTINGS, {
+        driveGearRatio: ["kDriveGearRatio", number],
+        steerGearRatio: ["kSteerGearRatio", number],
+        coupleRatio: ["kCoupleRatio", number],
+        wheelRadius: ["kWheelRadius", (name) => number(name, "Inches")],
+        speedAt12Volts: ["kSpeedAt12Volts", (name) => number(name, "MetersPerSecond")],
+        slipCurrent: ["kSlipCurrent", (name) => number(name, "Amps")],
+        driveOutput: ["kDriveClosedLoopOutput", choice],
+        steerOutput: ["kSteerClosedLoopOutput", choice],
+        steerFeedback: ["kSteerFeedbackType", choice],
+    }, skipped);
+}
+
+function readModuleSettings({ number, boolean }: Reader, name: string, skipped: string[]) {
+    return readParams(MODULE_SETTINGS, {
+        x: [`k${name}XPos`, (constant) => number(constant, "Inches")],
+        y: [`k${name}YPos`, (constant) => number(constant, "Inches")],
+        encoderOffset: [`k${name}EncoderOffset`, (constant) => number(constant, "Rotations")],
+        encoderInverted: [`k${name}EncoderInverted`, boolean],
+    }, skipped);
 }
 
 function checkFile(java: string, { has, choice }: Reader) {
     if (java.trimStart().startsWith("{")) throw new Error("Choose the TunerConstants.java that Tuner X generates, not its project file.");
     if (has("kFrontLeftXPosInches")) throw new Error("It is from Tuner X of 2024. Generate it again with a newer one.");
-    if (!has("kFrontLeftDriveMotorId")) throw new Error("It is not a TunerConstants.java of the swerve generator in Tuner X.");
+    if (!has("kFrontLeftDriveMotorId")) throw new Error("It does not have the constants that the swerve generator of Tuner X writes, such as kFrontLeftDriveMotorId.");
     for (const name of ["kDriveMotorType", "kSteerMotorType"]) {
         if (has(name) && choice(name) !== "TalonFX_Integrated") throw new Error(`${name} is ${choice(name)}. The editor knows only motors with a TalonFX.`);
     }
@@ -127,25 +145,22 @@ function checkFile(java: string, { has, choice }: Reader) {
 export function parseTunerConstants(java: string): TunerConstants {
     const reader = readerOf(java);
     checkFile(java, reader);
-    const { number, boolean, port, canBus } = reader;
-    const [driveGains, steerGains] = [readGains(reader, "driveGains"), readGains(reader, "steerGains")];
+    const { boolean, port, canBus } = reader;
+    const skipped: string[] = [];
+    const driveGains = readGains(reader, "driveGains", skipped);
+    const steerGains = readGains(reader, "steerGains", skipped);
 
-    const moduleAt = (name: string, isLeft: boolean, label: string): TunerModule => ({
+    const moduleAt = (name: string, isLeft: boolean): TunerModule => ({
         driveMotorPort: port(`k${name}DriveMotorId`),
         steerMotorPort: port(`k${name}SteerMotorId`),
         encoderPort: port(`k${name}EncoderId`),
         driveConfig: motorConfig(driveGains, boolean(isLeft ? "kInvertLeftSide" : "kInvertRightSide")),
         steerConfig: motorConfig(steerGains, boolean(`k${name}SteerMotorInverted`)),
-        params: checkParams(MODULE_SETTINGS, {
-            x: number(`k${name}XPos`, INCHES),
-            y: number(`k${name}YPos`, INCHES),
-            encoderOffset: number(`k${name}EncoderOffset`, ROTATIONS),
-            encoderInverted: boolean(`k${name}EncoderInverted`),
-        }, `${label}: `),
+        params: readModuleSettings(reader, name, skipped),
     });
-    const modules = CORNERS.map(({ corner, label, left }) => [corner, moduleAt(corner[0].toUpperCase() + corner.slice(1), left === 1, label)]);
+    const modules = CORNERS.map(({ corner, left }) => [corner, moduleAt(corner[0].toUpperCase() + corner.slice(1), left === 1)]);
     return {
-        canBus: canBus("kCANBus"), gyroPort: port("kPigeonId"), params: readDriveSettings(reader),
-        modules: Object.fromEntries(modules),
+        canBus: canBus("kCANBus"), gyroPort: port("kPigeonId"), params: readDriveSettings(reader, skipped),
+        modules: Object.fromEntries(modules), skipped,
     };
 }

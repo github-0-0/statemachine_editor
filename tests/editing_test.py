@@ -983,6 +983,9 @@ def swerve_drive():
     load(TUNER_FILE.replace("kPigeonId", "kOther"))
     banner("kPigeonId is missing")
     assert snapshot() == before, "a file that cannot be read changed the project"
+    load(TUNER_FILE.replace("withKP(0.1)", "withKP(Gains.drive())"))
+    banner("could not work out these values, so check them: kP of driveGains")
+    page.click("#undoBtn")
     one_step(load_and_wait)
     assert page.input_value("label:has-text('Drive gear ratio') input") == "7.363636363636365"
     assert shown(page.get_by_label("Back right steer motor", exact=True)) == "BR STEER"

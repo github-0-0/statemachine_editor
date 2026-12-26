@@ -11,6 +11,8 @@ A swerve drive is a subsystem with 8 motors, 4 CANcoders and a Pigeon 2. Its sub
 
 The motors and sensors now have cards on the **Hardware** tab, with their CAN IDs, bus and gains. A motor or sensor that you had added at the same CAN ID before is used, unless another subsystem has it.
 
+The file and its class can have another name, and gains can be calculated from other constants in the same file, such as those from SysId. If a value cannot be worked out, a message names it, and you enter it yourself.
+
 You can load the file again after a change in Tuner X. The names of the motors and sensors stay.
 
 {% hint style="info" %}

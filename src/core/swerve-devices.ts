@@ -39,12 +39,6 @@ function findUnused({ deviceType }: DeviceSlot, port: number, canBus: string) {
     return devices.find((device) => isSameAddress(device, { port, canBus }) && !usesOf(device.id).length);
 }
 
-// Everything in Slot0 is replaced. Settings that the file does not have stay.
-function withTunerConfig(config: MotorConfig = {}, next: MotorConfig) {
-    const others = Object.fromEntries(Object.entries(config).filter(([key]) => !key.startsWith("Slot0.")));
-    return changeConfig(config, { ...others, ...next });
-}
-
 function wantedFor({ path: [place, device] }: DeviceSlot, { gyroPort, modules }: TunerConstants): { port: number; config?: MotorConfig } {
     if (place === "gyroId") return { port: gyroPort };
     const { driveMotorPort, steerMotorPort, encoderPort, driveConfig, steerConfig } = modules[place];
@@ -53,7 +47,7 @@ function wantedFor({ path: [place, device] }: DeviceSlot, { gyroPort, modules }:
     return { port: encoderPort };
 }
 
-// Gives a drive what a TunerConstants.java says. Its devices keep their names, so a file can be loaded again.
+// Gives a drive what a TunerConstants.java says. What could not be read stays as it is. Its devices keep their names, so a file can be loaded again.
 export function applyTunerConstants(subsystemId: string, constants: TunerConstants) {
     let swerve = swerveOf(subsystemId);
     if (!swerve) return;
@@ -61,10 +55,10 @@ export function applyTunerConstants(subsystemId: string, constants: TunerConstan
     for (const slot of slotsOf(swerve)) {
         const { port, config } = wantedFor(slot, constants);
         const { id } = deviceIn(slot) ?? findUnused(slot, port, canBus) ?? addDevice(slot, port, canBus);
-        store.edit(id, (device: Motor | Sensor) => ({ port, canBus, ...(config && withTunerConfig((device as Motor).config, config)) }));
+        store.edit(id, (device: Motor | Sensor) => ({ port, canBus, ...(config && changeConfig((device as Motor).config, { ...(device as Motor).config, ...config })) }));
         swerve = withDevice(swerve, slot.path, id);
         save(subsystemId, swerve); // so that the next one does not use the same device
     }
-    for (const { corner } of CORNERS) swerve = withModule(swerve, corner, { params: constants.modules[corner].params });
-    save(subsystemId, { ...swerve, params: constants.params });
+    for (const { corner } of CORNERS) swerve = withModule(swerve, corner, { params: { ...swerve.modules[corner].params, ...constants.modules[corner].params } });
+    save(subsystemId, { ...swerve, params: { ...swerve.params, ...constants.params } });
 }
