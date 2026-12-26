@@ -123,7 +123,7 @@ The model is kept in this browser, not in the project file.
 
 ## Saving
 
-The project's name is at the top of every tab, with an **Unsaved** mark when there are changes. Saving under the name of another saved project asks before replacing it. **Saves & Export** marks the project that is open.
+The project's name is at the top of every tab, with an **Unsaved** mark when there are changes. Saving under the name of another saved project asks before replacing it. An imported file is saved at once, and gets a number if its name is taken. **Saves & Export** marks the project that is open.
 
 Browser saves live in this browser's `localStorage`, so export a file for backups or to move machines.
 

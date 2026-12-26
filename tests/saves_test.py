@@ -85,7 +85,7 @@ def save_shortcut():
     page.fill("#projectName", "robot")
     page.press("#projectName", "Enter")
     banner("Project saved")
-    assert list(projects()) == ["robot"] and not badge(), "Enter in the name field does not save"
+    assert "robot" in projects() and not badge(), "Enter in the name field does not save"
 
     node("WAIT").click()
     before = snapshot()
@@ -283,7 +283,7 @@ def leaving_after_import():
     tab("saves")
     choose_file("robot.mono.json", TWO_NODES)
     banner("Loaded")
-    assert badge(), "an import counts as stored in this browser"
+    assert not badge() and projects()["robot"]["json"] == snapshot(), "an import is not saved"
     check_leaving(False, "asked although nothing changed since the import")
     choose_file("robot.mono.json", TWO_NODES)
     banner("Loaded")
@@ -733,10 +733,10 @@ def cleaned_names():
         banner(f'Loaded "{name}"')
     tab("saves")
     page.click("#saveProjectBtn")
-    title = page.locator(".save-project-card strong")
+    title = card("n" * 80).locator("strong")
     assert title.evaluate("el => el.scrollWidth <= el.clientWidth && el.offsetWidth < el.parentElement.offsetWidth"), "a long name runs out of its card"
     rename_card("n" * 80, "  " + "m" * 90)
-    assert list(projects()) == ["m" * 80], "a renamed project keeps a long name"
+    assert "m" * 80 in projects(), "a renamed project keeps a long name"
 
 
 def replacing_projects():
@@ -815,6 +815,35 @@ def export_and_import():
         page.click("#closeBannerBtn")
         tab("saves")
         page.click("#saveProjectBtn")
+
+
+def import_keeps_saves():
+    """An import is saved at once, but never replaces a saved project."""
+    start()
+    edit("mine")
+    save_as("robot")
+    mine = projects()["robot"]
+    choose_file("robot.mono", TWO_NODES)
+    banner('Loaded "robot 2" and saved it in this browser. Another project is already called "robot".')
+    assert projects()["robot"] == mine, "the import replaced a saved project"
+    assert projects()["robot 2"]["json"] == snapshot() and not badge(), "the import is not saved"
+    assert page.input_value("#projectName") == "robot 2" and card("robot 2").get_attribute("aria-current") == "true", "the import is not the open project"
+    reload_page()
+    assert names() == {"WAIT", "IDLE"}, "a reload does not open the import"
+    choose_file("robot 2.mono", snapshot())
+    banner('Loaded "robot 2" and saved')
+    assert set(projects()) == {"robot", "robot 2"}, "importing the same project again adds a copy"
+
+
+def import_not_saved():
+    """If the browser refuses, the import is open, and the message says that it is not saved."""
+    start()
+    tab("saves")
+    page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('no', 'SecurityError'); }; }")
+    choose_file("robot.mono", TWO_NODES)
+    banner("refused")
+    assert names() == {"WAIT", "IDLE"} and page.input_value("#projectName") == "robot", "the import is not open"
+    assert badge() and stored() is None, "a refused import counts as saved"
 
 
 def oldest_storage():
@@ -965,6 +994,8 @@ run([
     ("save refused", save_refused),
     ("storage full", storage_full),
     ("export and import", export_and_import),
+    ("import keeps saves", import_keeps_saves),
+    ("import not saved", import_not_saved),
     ("Java export", java_export),
     ("oldest storage", oldest_storage),
     ("old config values", old_config_values),

@@ -18,6 +18,7 @@ import { download } from "../ui/download.ts";
 import { confirmAction } from "../ui/modal.ts";
 
 const UNTITLED = "Untitled Project";
+const BACKUP_KEPT = "A backup of the unreadable saves was kept.";
 const nameField = () => byId<HTMLInputElement>("projectName");
 const projectName = () => nameField().value.trim() || UNTITLED;
 
@@ -102,15 +103,21 @@ function reopenLast(history: History) {
     }
 }
 
-async function load(name: string, text: string | null, history: History, isFile = false) {
+// Whether the project was opened. If its text is damaged, or the user keeps what is open, nothing changes.
+async function openIfAgreed(name: string, text: string | null, history: History) {
     try {
         parseProject(text!); // null is refused too, for a damaged entry
     } catch (error) {
-        return showBanner(`That project could not be read. ${(error as Error).message}`);
+        showBanner(`That project could not be read. ${(error as Error).message}`);
+        return false;
     }
-    if (!(await canReplace(`load "${name}"`))) return;
+    if (!(await canReplace(`load "${name}"`))) return false;
     openChecked(name, text!, history);
-    if (isFile) inFile = serializeGraph();
+    return true;
+}
+
+async function load(name: string, text: string | null, history: History) {
+    if (!(await openIfAgreed(name, text, history))) return;
     renderProjects(history);
     showBanner(`Loaded "${name}".`, true);
 }
@@ -219,8 +226,32 @@ export async function saveProject(history: History) {
     saved = { name, graph, text: graph };
     rememberOpen();
     renderProjects(history);
-    const message = wasUnreadable ? "Project saved. A backup of the unreadable saves was kept." : "Project saved.";
+    const message = wasUnreadable ? `Project saved. ${BACKUP_KEPT}` : "Project saved.";
     showBanner(`${message} ${refusal}`.trim(), !refusal);
+}
+
+// Opens a project from a file and saves it in this browser. It never replaces a saved project: if another one has the
+// name, the import gets the next free one, such as "robot 2".
+async function importProject(fileName: string, text: string, history: History) {
+    const wanted = cleanName(fileName);
+    if (!(await openIfAgreed(wanted, text, history))) return;
+    const graph = serializeGraph();
+    inFile = graph;
+    const projects = readProjects();
+    const isStored = textOf(projects.get(wanted)) === graph; // the same project, so a second copy is of no use
+    const name = isStored ? wanted : nameOrNext(wanted, [...projects.keys()]);
+    const wasUnreadable = isUnreadable();
+    if (!isStored && !store(projects.set(name, { json: graph, savedAt: Date.now() }))) return renderProjects(history);
+    nameField().value = name;
+    saved = { name, graph, text: graph };
+    rememberOpen();
+    renderProjects(history);
+    const notes = [
+        `Loaded "${name}" and saved it in this browser.`,
+        name === wanted ? "" : `Another project is already called "${wanted}".`,
+        wasUnreadable ? BACKUP_KEPT : "",
+    ];
+    showBanner(notes.filter(Boolean).join(" "), true);
 }
 
 function button(label: string, onClick: HandlerOf<HTMLButtonElement, "click">) {
@@ -292,7 +323,7 @@ export function setupSavesView(history: History) {
         } catch (error) {
             return showBanner(`"${file.name}" could not be read. ${(error as Error).message}`);
         }
-        load(cleanName(file.name), text, history, true);
+        importProject(file.name, text, history);
     });
 
     nameField().addEventListener("input", refreshDirty);
