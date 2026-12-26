@@ -1,18 +1,29 @@
 # Export Java
 
-The editor can write your project as one Java class for the robot library. It holds the motors, subsystems, state machines and triggers.
+The editor can write your project as Java for the robot library: one file for each subsystem, and one class with the state machines and triggers.
 
 1. In **Saves & Export**, press **Export Java**.
 2. If something is missing, it is listed below the button. Press a line to go there, then export again.
-3. Put the file into `src/main/java/org/redtierobotics/generated/` of your robot project.
+3. Unpack the `.zip` into `src/main/java/org/redtierobotics/generated/` of your robot project. If you exported this project before, delete its old folder there first.
+
+A project called ROBOT 2027 with the subsystems ARM and ROLLER becomes:
+
+```
+generated/
+  robot2027/
+    Robot2027.java       the state machines and triggers
+    mechanisms/
+      Arm.java           motors, settings and substates of ARM
+      Roller.java
+```
 
 {% hint style="warning" %}
-Do not change the file by hand. The next export replaces it.
+Do not change these files by hand. The next export replaces them.
 {% endhint %}
 
 ## Use it in the robot code
 
-The class is called like your project. This is for a project called ROBOT 2027 with the state machine TELEOP on top:
+The class with the state machines is called like your project. This is for ROBOT 2027 with the state machine TELEOP on top:
 
 ```java
 private final Robot2027 robot = new Robot2027();

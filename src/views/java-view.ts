@@ -1,8 +1,9 @@
-// The button that writes the project as Java, on the Saves & Export tab. If something is missing for that, it is listed
+// The button that writes the project as Java files in a .zip, on the Saves & Export tab. If something is missing for that, it is listed
 // below the button until it is all there. A click in the list goes to the place where it can be fixed.
 import { boardOf } from "../core/boards.ts";
 import { exportJava } from "../core/java/export.ts";
 import type { Finding } from "../core/types.ts";
+import { packZip } from "../preview/zip.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import { element } from "../ui/controls.ts";
@@ -29,12 +30,14 @@ export function renderJava(sides: Sides) {
 export function setupJavaExport(sides: Sides) {
     byId("exportJavaBtn").addEventListener("click", () => {
         const { name, refusal } = finishedProject();
-        const { file, findings = [] } = exportJava(name, boardOf);
-        isListed = !file;
+        const java = exportJava(name, boardOf);
+        const { files, findings = [] } = java;
+        isListed = !files;
         drawFindings(findings, sides);
-        if (!file) return showBanner(`The Java code was not written. ${findings.length} ${findings.length === 1 ? "thing is" : "things are"} missing, see the list.`);
-        download(file.name, file.code, "text/x-java");
+        if (!files) return showBanner(`The Java code was not written. ${findings.length} ${findings.length === 1 ? "thing is" : "things are"} missing, see the list.`);
+        const zipName = `${java.className}.zip`;
+        download(zipName, packZip(files.map(({ path, code }) => ({ path, text: code }))), "application/zip");
         clearError();
-        showBanner(`Exported ${file.name}. ${refusal}`.trim(), !refusal);
+        showBanner(`Exported ${zipName} with ${files.length} Java ${files.length === 1 ? "file" : "files"}. ${refusal}`.trim(), !refusal);
     });
 }

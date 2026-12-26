@@ -287,22 +287,22 @@ Target: the robot library at [github-0-0/states](https://github.com/github-0-0/s
 The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
 
 - [ ] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
-- [ ] **Save writes both files**, with Ctrl+S or the save button:
+- [ ] **Save writes the project and its Java**, with Ctrl+S or the save button:
   - the project, as `monophonic/<name>.mono.json` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
-  - one generated Java class that builds a `StateMachine`, in a `generated` package. It is never edited by hand, and says so at the top.
-- [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java file stays.
-- [x] **Java as a download:** **Export Java** in Saves & Export writes the class for the package `org.redtierobotics.generated`. This is also what Firefox and Safari keep.
-- [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the two files instead.
+  - the generated Java, in a `generated` package: one file per subsystem, like `mechanisms/Arm.java` of the robot project, and one class that builds the `StateMachine`s. They are never edited by hand, and say so at the top.
+- [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java files stay.
+- [x] **Java as a download:** **Export Java** in Saves & Export writes the files for the package `org.redtierobotics.generated` as a `.zip`. This is also what Firefox and Safari keep.
+- [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the files instead.
 - [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
 - [x] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
-- [ ] **Test:** the generated code of an example project compiles against the library. Done by hand on 2026-12-26 for `tests/RobotExample.java`, with the sources of WPILib 2027 alpha 7 and DogLog and a stand-in for Phoenix, whose downloads were blocked. Still to do with the real Phoenix.
+- [ ] **Test:** the generated code of an example project compiles against the library. Done by hand on 2026-12-26 for `tests/java-expected/`, with the sources of WPILib 2027 alpha 7 and DogLog and a stand-in for Phoenix, whose downloads were blocked. Still to do with the real Phoenix.
 - [ ] **Try it with a mock robot,** once the export works: the generated state machine runs in a simulated robot project.
 
 How the project maps to the library:
 
 | Editor | Java |
 |---|---|
-| Subsystem | `ElevatorConfig`, `ArmConfig` or `RollerConfig` with a `SubsystemConfig`: motor, followers, changed TalonFX settings, units and substates. `createSubsystem()` builds it |
+| Subsystem | `ElevatorConfig`, `ArmConfig` or `RollerConfig` with a `SubsystemConfig`: motor, followers, changed TalonFX settings, units and substates. It is the `CONFIG` of a class of its own, and `createSubsystem()` builds it |
 | Substate from a template | `SubstateConfig.of(name, mode, setpoint)`, with `withFoc` and `withFeedforward`. The 14 templates match the 14 `ControlMode` values |
 | Custom substate or trigger | A method with the name of the symbol, in the interface `RobotCode` of the generated class. Robot code implements it, so Java itself says what is missing |
 | Subsystem and all its substates | `registerSubsystem(subsystem, subsystem.getSubstates())` |

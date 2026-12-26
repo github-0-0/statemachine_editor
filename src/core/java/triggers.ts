@@ -3,7 +3,8 @@ import * as store from "../store.ts";
 import { statesOf } from "../machines.ts";
 import type { Machine, Params, Sensor, State, Subsystem, Trigger } from "../types.ts";
 import type { Step } from "./paths.ts";
-import { isNear, measuredBy, type JavaContext } from "./subsystems.ts";
+import type { JavaContext } from "./java-file.ts";
+import { isNear, measuredBy } from "./subsystems.ts";
 import { isMethodName, number, pascalCase, text } from "./text.ts";
 
 // The methods of WPILib's XboxController. Back and Start are called View and Menu there since 2027.

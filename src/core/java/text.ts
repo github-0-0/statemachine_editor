@@ -28,13 +28,13 @@ export function camelCase(text: string, fallback: string) {
     return name[0].toLowerCase() + name.slice(1);
 }
 
-// Gives names that nothing else in the file has.
-export function createNames(taken: Iterable<string> = []) {
-    const used = new Set(taken);
+// Gives names that nothing else has. Two names with the same key count as the same.
+export function createNames(taken: Iterable<string> = [], keyOf = (name: string) => name) {
+    const used = new Set([...taken].map(keyOf));
     return (name: string) => {
         let free = name;
-        for (let n = 2; used.has(free) || RESERVED.has(free); n++) free = `${name}${n}`;
-        used.add(free);
+        for (let n = 2; used.has(keyOf(free)) || RESERVED.has(free); n++) free = `${name}${n}`;
+        used.add(keyOf(free));
         return free;
     };
 }
@@ -49,8 +49,8 @@ export function number(value: number) {
     return Number.isInteger(value) && Math.abs(value) >= 2 ** 31 && /^-?\d+$/.test(digits) ? `${digits}.0` : digits;
 }
 
-// Text in a comment. A line break would end it, and Java reads \u even there.
-export const comment = (value: string) => value.replace(/[\s\\]+/g, " ").trim();
+// Text in a comment. A line break or */ would end it, and Java reads \u even there.
+export const comment = (value: string) => value.replace(/[\s\\]+/g, " ").replaceAll("*/", "* /").trim();
 
 // Moves lines to the right by this many tabs. Text values never contain a line break.
 export const indent = (code: string, tabs = 1) => code.replace(/^(?=.)/gm, "\t".repeat(tabs));

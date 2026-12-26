@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { boardOf } from "../src/core/boards.ts";
 import { exportJava } from "../src/core/java/export.ts";
 import { camelCase, comment, createNames, number, text } from "../src/core/java/text.ts";
 import { restoreGraph } from "../src/core/project.ts";
 import { TALON_FX_CONFIG_SCHEMA } from "../src/core/talonfx-config.ts";
+import { listZip, packZip } from "../src/preview/zip.ts";
 import { TALONFX_TEMPLATES, defaultParams } from "../src/core/registry.ts";
 import * as store from "../src/core/store.ts";
 import { javaProject } from "./java-project.js";
@@ -13,7 +14,7 @@ import { javaProject } from "./java-project.js";
 const load = () => restoreGraph(javaProject);
 const exported = (name = "Robot Example") => exportJava(name, boardOf);
 const findings = () => (exported().findings ?? []).map((finding) => finding.text);
-const code = () => exported().file.code;
+const code = () => exported().files.map((file) => file.code).join("\n");
 // Changes one item of the project, exports, and puts the project back.
 function withChange(id, fields, check) {
     load();
@@ -21,12 +22,22 @@ function withChange(id, fields, check) {
     check();
 }
 
-test("a project becomes the Java class that was compiled with the robot library", () => {
+test("a project becomes the Java files that were compiled with the robot library", () => {
     load();
-    const { file } = exported();
-    assert.equal(file.name, "RobotExample.java");
-    // After a change on purpose: write the new code to this file, and compile it with the library again.
-    assert.equal(file.code, readFileSync(new URL("RobotExample.java", import.meta.url), "utf8").replaceAll("\r\n", "\n"));
+    const { files } = exported();
+    const folder = new URL("java-expected/", import.meta.url);
+    const expected = readdirSync(folder, { recursive: true }).map((path) => path.replaceAll("\\", "/")).filter((path) => path.endsWith(".java"));
+    assert.deepEqual(files.map(({ path }) => path).sort(), expected.sort());
+    // After a change on purpose: write the new code to these files, and compile them with the library again.
+    for (const { path, code } of files) assert.equal(code, readFileSync(new URL(path, folder), "utf8").replaceAll("\r\n", "\n"), path);
+});
+
+test("the .zip of the files has them all", async () => {
+    load();
+    const { files } = exported();
+    const zip = await packZip(files.map(({ path, code }) => ({ path, text: code }))).arrayBuffer();
+    const unpacked = await Promise.all(listZip(zip).map(async ({ path, read }) => ({ path, code: new TextDecoder().decode(await read()) })));
+    assert.deepEqual(unpacked, files);
 });
 
 test("Java names and values", () => {
@@ -36,13 +47,23 @@ test("Java names and values", () => {
     assert.deepEqual([next("arm"), next("arm"), next("switch")], ["arm2", "arm3", "switch2"]);
     assert.deepEqual([0.1, -0, 1e-7, 3.4e38, 5e9].map(number), ["0.1", "0", "1e-7", "3.4e+38", "5000000000.0"]);
     assert.equal(text('a "b"\n\\u'), '"a \\"b\\"\\n\\\\u"');
-    assert.equal(comment("a\nb \\u000a c"), "a b u000a c", "a name could end its comment");
+    assert.equal(comment("a\nb \\u000a */ c"), "a b u000a * / c", "a name could end its comment");
 });
 
 test("the class has a name that Java accepts and that no import uses", () => {
     load();
-    assert.deepEqual(["2027 robot", "State Machine", "", "Kalle's bot"].map((name) => exported(name).file.name),
-        ["Project2027Robot.java", "StateMachine2.java", "Project.java", "KalleSBot.java"]);
+    assert.deepEqual(["2027 robot", "State Machine", "", "Kalle's bot"].map((name) => exported(name).files[0].path),
+        ["project2027robot/Project2027Robot.java", "statemachine2/StateMachine2.java", "project/Project.java", "kallesbot/KalleSBot.java"]);
+    assert.equal(exported("switch").files[0].path, "switch2/Switch.java", "Java keeps the word switch for itself");
+});
+
+test("two subsystems never get the same file, also where capital letters make no difference", () => {
+    load();
+    store.update("elevator", { name: "Tele Op" });
+    store.update("arm", { name: "TELEOP" });
+    store.update("roller", { name: "robot example" });
+    assert.deepEqual(exported().files.map(({ path }) => path.split("/").at(-1)),
+        ["RobotExample.java", "TeleOp.java", "Teleop2.java", "RobotExample2.java"]);
 });
 
 test("every template and motor setting can be written", () => {
@@ -78,8 +99,8 @@ test("the export names what is missing instead of writing code that fails", () =
     ];
     for (const [id, fields, expected] of cases) {
         withChange(id, fields, () => {
-            const { file, findings: list } = exported();
-            assert.equal(file, undefined, String(expected));
+            const { files, findings: list } = exported();
+            assert.equal(files, undefined, String(expected));
             assert.ok(list.some((finding) => expected.test(finding.text) && store.get(finding.entityId)), `${expected} is not in ${list.map((f) => f.text)}`);
         });
     }

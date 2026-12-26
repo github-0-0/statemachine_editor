@@ -5,6 +5,7 @@ Run from the project root: python3 tests/saves_test.py [firefox] [--times] [word
 import json
 import pathlib
 import sys
+import zipfile
 
 sys.dont_write_bytecode = True
 from pages import *
@@ -891,7 +892,7 @@ def readable_zoom():
 
 
 def java_export():
-    """What is missing is listed with links, and once all of it is there, the class is downloaded."""
+    """What is missing is listed with links, and once all of it is there, the files are downloaded."""
     arm = {"id": "arm", "kind": "subsystem", "name": "ARM", "motorId": "motor"}
     motor = {"id": "motor", "kind": "motor", "name": "ARM", "model": "X60", "color": "blue", "port": 1}
     main = {"id": "main", "kind": "machine", "name": "MAIN"}
@@ -917,9 +918,14 @@ def java_export():
     page.fill("#projectName", "Robot 2027")
     with page.expect_download() as download:
         page.click("#exportJavaBtn")
-    assert download.value.suggested_filename == "Robot2027.java", download.value.suggested_filename
-    code = pathlib.Path(download.value.path()).read_text(encoding="utf-8")
-    assert "public final class Robot2027 {" in code and "PoundSquareInches.of(0.5)" in code, code
+    assert download.value.suggested_filename == "Robot2027.zip", download.value.suggested_filename
+    banner("Exported Robot2027.zip with 2 Java files.")
+    with zipfile.ZipFile(download.value.path()) as files:
+        assert files.testzip() is None, "a checksum is wrong"
+        code = {name: files.read(name).decode("utf-8") for name in files.namelist()}
+    assert list(code) == ["robot2027/Robot2027.java", "robot2027/mechanisms/Arm.java"], list(code)
+    assert "public final class Robot2027 {" in code["robot2027/Robot2027.java"], code
+    assert "PoundSquareInches.of(0.5)" in code["robot2027/mechanisms/Arm.java"], code
     assert findings.inner_text() == "", "the list stays after the export"
 
 

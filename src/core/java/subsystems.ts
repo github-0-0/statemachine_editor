@@ -1,19 +1,12 @@
-// The config of a motor subsystem as Java code, for MechanismConfigs of the robot library.
+// The file of a motor subsystem: its config for MechanismConfigs of the robot library.
 import { UNIT_BASES } from "../../preview/pose.ts";
 import { busOf } from "../devices.ts";
 import { MECHANISMS } from "../simulation.ts";
 import * as store from "../store.ts";
 import type { MechanismType, Motor, MotorConfig, MotorModel, Params, Substate, Subsystem, UnitBasis } from "../types.ts";
-import type { Imports, JavaClass, Unit } from "./imports.ts";
-import { call, indent, isMethodName, number, text } from "./text.ts";
-
-// What code of a subsystem or trigger needs from the file that it is in.
-export interface JavaContext {
-    readonly imports: Imports;
-    // Something that the export cannot write. It then writes nothing at all.
-    report(entityId: string, path: readonly string[], text: string): void;
-    busName(bus: string): string; // the constant of a CAN bus
-}
+import type { JavaClass, Unit } from "./imports.ts";
+import { createJavaFile, type JavaContext, type Report } from "./java-file.ts";
+import { call, comment, indent, isMethodName, number, text } from "./text.ts";
 
 /* ---- Control modes ---- */
 type Measured = "position" | "velocity";
@@ -117,7 +110,7 @@ function substateCode(subsystem: Subsystem, substate: Substate, context: JavaCon
 
 /* ---- Mechanisms ---- */
 const MECHANISM_CLASSES = { elevator: "ElevatorConfig", arm: "ArmConfig", roller: "RollerConfig" } as const satisfies Record<MechanismType, JavaClass>;
-export const mechanismClass = ({ simulation }: Subsystem) => MECHANISM_CLASSES[simulation?.mechanism ?? "roller"];
+const mechanismClass = ({ simulation }: Subsystem) => MECHANISM_CLASSES[simulation?.mechanism ?? "roller"];
 
 // The constants of each mechanism in the order of the library's constructors, which is that of the editor.
 const CONSTANT_UNITS: Readonly<Record<string, Unit>> = {
@@ -128,7 +121,7 @@ const constantsOf = (mechanism: MechanismType, params: Params, { imports }: Java
     MECHANISMS[mechanism].params.map(([key]) => imports.amount(CONSTANT_UNITS[key], number(Number(params[key]))));
 
 // Null if the leader or the mechanism is missing. A missing leader is already named as unfinished.
-export function subsystemConfig(subsystem: Subsystem, context: JavaContext) {
+function subsystemConfig(subsystem: Subsystem, context: JavaContext) {
     const { id, name, motorId, simulation, substates = [] } = subsystem;
     const { imports } = context;
     const leader = store.getAs("motor", motorId);
@@ -151,3 +144,19 @@ export function subsystemConfig(subsystem: Subsystem, context: JavaContext) {
     return call(`new ${imports.use(mechanismClass(subsystem))}`, [config, ...constantsOf(simulation.mechanism, simulation.params, context)]);
 }
 
+/* ---- The file ---- */
+// Robot code makes the state of a custom substate, so the config of such a subsystem needs it.
+export const needsRobotCode = ({ substates = [] }: Subsystem) => substates.some(({ source }) => source === "custom");
+
+// `robotCode` is the full name of the interface for robot code.
+export function subsystemFile(subsystem: Subsystem, packageName: string, className: string, robotCode: string, report: Report) {
+    const { context, constantCode, fileCode } = createJavaFile(report);
+    const config = subsystemConfig(subsystem, context);
+    if (!config) return "";
+    const type = mechanismClass(subsystem);
+    const configCode = needsRobotCode(subsystem)
+        ? `public static ${type} config(${context.imports.useOwn(robotCode)} robotCode) {\n${indent(`return ${config};`)}\n}`
+        : `public static final ${type} CONFIG =\n${indent(config, 2)};`;
+    const body = [constantCode(), configCode, `private ${className}() {}`].join("\n\n");
+    return fileCode(packageName, `/** The motors and substates of ${comment(subsystem.name)}. */`, className, body);
+}

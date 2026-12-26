@@ -1,4 +1,5 @@
-// Writes a project as one Java class for the robot library, or says what is missing for that.
+// Writes a project as Java for the robot library, or says what is missing for that: a class with the state machines, and
+// a file for each subsystem.
 import { isDefaultState } from "../default-state.ts";
 import { busOf } from "../devices.ts";
 import { isBelow, statesOf } from "../machines.ts";
@@ -7,23 +8,35 @@ import * as store from "../store.ts";
 import { isSwerve } from "../swerve.ts";
 import type { Boards, Finding, Machine, State, Subsystem } from "../types.ts";
 import { findUnfinished } from "../unfinished.ts";
-import { CLASS_NAMES, createImports } from "./imports.ts";
+import { CLASS_NAMES } from "./imports.ts";
+import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
-import { mechanismClass, subsystemConfig } from "./subsystems.ts";
+import { needsRobotCode, subsystemFile } from "./subsystems.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
 import { isDecision, stepCode, type TriggerContext } from "./triggers.ts";
 
 export const JAVA_PACKAGE = "org.redtierobotics.generated";
 
 export interface JavaFile {
-    readonly name: string;
+    readonly path: string; // from the folder of JAVA_PACKAGE
     readonly code: string;
 }
-// Either the file, or what is still to be fixed.
-export type JavaExport = { readonly file: JavaFile; readonly findings?: undefined } | { readonly file?: undefined; readonly findings: readonly Finding[] };
+// Either the files, with the class of the state machines first, or what is still to be fixed.
+export type JavaExport =
+    | { readonly className: string; readonly files: readonly JavaFile[]; readonly findings?: undefined }
+    | { readonly files?: undefined; readonly findings: readonly Finding[] };
 type BoardOf = (machineId: string) => Boards;
 
-const classNameOf = (projectName: string) => createNames(CLASS_NAMES)(pascalCase(projectName, "Project"));
+// Each project has a package of its own, so that two projects can both have an "Arm".
+function namesOf(projectName: string) {
+    // Windows and macOS see no difference between Arm.java and ARM.java.
+    const newClass = createNames(CLASS_NAMES, (name) => name.toLowerCase());
+    const className = newClass(pascalCase(projectName, "Project"));
+    const folder = createNames()(className.toLowerCase());
+    return { newClass, className, folder, packageName: `${JAVA_PACKAGE}.${folder}` };
+}
+type Names = ReturnType<typeof namesOf>;
+const MECHANISMS_FOLDER = "mechanisms"; // as in the robot project
 
 // What the states of a machine choose something for: subsystems and lower machines.
 const usedBy = (machine: Machine) => {
@@ -54,27 +67,19 @@ function knownFindings(boardOf: BoardOf) {
 
 /* ---- Parts of the class ---- */
 // Collects what is declared at the top of the class, what the constructor does, and the methods.
-function createClass(findings: Finding[]) {
-    const imports = createImports();
+function createClass(report: Report) {
+    const { context: fileContext, constantCode, fileCode } = createJavaFile(report);
+    const { imports, busName } = fileContext;
     const newField = createNames(["robotCode"]);
     const newMethod = createNames();
     const fields = new Map<string, string>(); // entity ID to field
-    const constants = new Map<string, string>(); // CAN bus to its constant
-    const newConstant = createNames();
     const controllers = new Map<number, string>();
     const methods = new Map<string, string>(); // the code after the name, to the name
     const declarations: string[][] = []; // in groups with a blank line between them
     const sensors: string[] = []; // also controllers
 
     const context: TriggerContext = {
-        imports,
-        report(entityId, path, message) {
-            if (!findings.some((finding) => finding.text === message)) findings.push({ entityId, path, text: message });
-        },
-        busName(bus) {
-            if (!constants.has(bus)) constants.set(bus, newConstant(`${camelCase(bus, "can").replace(/(?=[A-Z])/g, "_").toUpperCase()}_BUS`));
-            return constants.get(bus)!;
-        },
+        ...fileContext,
         fieldOf(entityId) {
             const field = fields.get(entityId);
             if (field) return field;
@@ -84,7 +89,7 @@ function createClass(findings: Finding[]) {
             const name = newField(camelCase(sensor.name, "sensor"));
             fields.set(entityId, name);
             const [type, args] = sensor.deviceType === "CANRANGE"
-                ? [imports.use("CANrange"), `${sensor.port}, ${context.busName(busOf(sensor.canBus))}`]
+                ? [imports.use("CANrange"), `${sensor.port}, ${busName(busOf(sensor.canBus))}`]
                 : [imports.use("DigitalInput"), String(sensor.port)];
             sensors.push(`public final ${type} ${name} = new ${type}(${args});`);
             return name;
@@ -109,8 +114,7 @@ function createClass(findings: Finding[]) {
         const [, type, body] = /^(\S+) \S+ (.*)$/s.exec(key)!;
         return `private ${type} ${name}() {\n${indent(body)}\n}`;
     });
-    const constantCode = () => [...constants].map(([bus, name]) => `private static final ${imports.use("CANBus")} ${name} = new CANBus(${text(bus)});`);
-    return { context, nameField, declarations, sensors, methodCode, constantCode };
+    return { context, nameField, declarations, sensors, methodCode, constantCode, fileCode };
 }
 type JavaClassParts = ReturnType<typeof createClass>;
 
@@ -130,14 +134,21 @@ function robotCode({ context: { imports, fieldOf } }: JavaClassParts, triggerIds
     return `/** What the project leaves to robot code, by the symbols of its custom triggers and substates. */\npublic interface RobotCode {\n${indent(all.join("\n\n"))}\n}`;
 }
 
-function subsystemParts(parts: JavaClassParts, subsystem: Subsystem) {
-    const { context, nameField, declarations } = parts;
+// Declares a subsystem, and returns its file and what the constructor does for it.
+function subsystemParts(parts: JavaClassParts, subsystem: Subsystem, names: Names) {
+    const { context: { imports, report }, nameField, declarations } = parts;
     const field = nameField(subsystem.id, camelCase(subsystem.name, "subsystem"));
-    const config = subsystemConfig(subsystem, context);
-    if (!config) return [];
-    declarations[0].push(`public final ${context.imports.use("TalonFxSubsystem")} ${field};`);
-    const method = context.method(`${field}Config`, mechanismClass(subsystem), `return ${config};`);
-    return [`${field} = ${method}().createSubsystem();`];
+    const className = names.newClass(pascalCase(subsystem.name, "Subsystem"));
+    const packageName = `${names.packageName}.${MECHANISMS_FOLDER}`;
+    const mechanism = imports.useOwn(`${packageName}.${className}`);
+    const declaration = `public final ${imports.use("TalonFxSubsystem")} ${field}`;
+    const isCustom = needsRobotCode(subsystem);
+    declarations[0].push(isCustom ? `${declaration};` : `${declaration} = ${mechanism}.CONFIG.createSubsystem();`);
+    const code = subsystemFile(subsystem, packageName, className, `${names.packageName}.${names.className}.RobotCode`, report);
+    return {
+        file: { path: `${names.folder}/${MECHANISMS_FOLDER}/${className}.java`, code },
+        creation: isCustom ? [`${field} = ${mechanism}.config(robotCode).createSubsystem();`] : [],
+    };
 }
 
 /* ---- State machines ---- */
@@ -223,9 +234,7 @@ function machineParts(parts: JavaClassParts, machine: Machine, paths: readonly P
     ].join("\n");
 }
 
-/* ---- The file ---- */
-const HEADER = `// Generated by the Monophonic state machine editor.
-// Do not edit this file, because the next export replaces it. Change the project in the editor instead.`;
+/* ---- The files ---- */
 const ABOUT = `/**
  * The motor subsystems and state machines of the project. Call {@code start()} of a machine on top when its mode begins,
  * then its {@code periodic()} and {@code log()} in every loop. It runs the machines below it.
@@ -237,27 +246,30 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
     const machines = store.list("machine");
     if (machines.some(({ id }) => isBelow(id, id))) return { findings }; // the machines have no order
 
-    const parts = createClass(findings);
-    const { context, declarations, sensors } = parts;
+    const names = namesOf(projectName);
+    const parts = createClass((entityId, path, message) => {
+        if (!findings.some((finding) => finding.text === message)) findings.push({ entityId, path, text: message });
+    });
+    const { declarations, sensors } = parts;
     const pathsOf = new Map(machines.map(({ id }) => [id, pathsOn(boardOf(id), (itemId) => store.get(itemId)?.kind === "state")]));
     const usedTriggers = new Set([...pathsOf.values()].flat().flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
 
     declarations.push([]); // of the subsystems
-    const subsystems = store.list("subsystem").filter((subsystem) => !isSwerve(subsystem)).flatMap((subsystem) => subsystemParts(parts, subsystem));
+    const subsystems = store.list("subsystem").filter((subsystem) => !isSwerve(subsystem)).map((subsystem) => subsystemParts(parts, subsystem, names));
     const machineCode = machinesFromBelow().map((machine) => machineParts(parts, machine, pathsOf.get(machine.id)!));
     if (findings.length) return { findings };
 
-    const className = classNameOf(projectName);
+    const { className, folder, packageName } = names;
     const robotInterface = robotCode(parts, usedTriggers);
-    const constructor = [...(robotInterface ? ["this.robotCode = robotCode;"] : []), ...subsystems].join("\n");
+    const constructor = [...(robotInterface ? ["this.robotCode = robotCode;"] : []), ...subsystems.flatMap(({ creation }) => creation)].join("\n");
     const body = [
         robotInterface,
-        parts.constantCode().join("\n"),
+        parts.constantCode(),
         robotInterface && "private final RobotCode robotCode;",
         ...[declarations[0], sensors, ...declarations.slice(1)].map((lines) => lines.join("\n")),
         `public ${className}(${robotInterface ? "RobotCode robotCode" : ""}) {\n${indent([constructor, ...machineCode].filter(Boolean).join("\n\n"))}\n}`,
         ...parts.methodCode(),
     ].filter(Boolean).join("\n\n");
-    const code = [`${HEADER}\npackage ${JAVA_PACKAGE};`, String(context.imports), `${ABOUT}\npublic final class ${className} {\n${indent(body)}\n}\n`].join("\n\n");
-    return { file: { name: `${className}.java`, code } };
+    const code = parts.fileCode(packageName, ABOUT, className, body);
+    return { className, files: [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)] };
 }

@@ -1,4 +1,4 @@
-// A project that uses everything the Java export can write. tests/RobotExample.java is what it becomes.
+// A project that uses everything the Java export can write. tests/java-expected/ is what it becomes.
 import { defaultParams, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "../src/core/registry.ts";
 
 const motor = (id, name, port, others) => ({ id, kind: "motor", name, model: "X60", color: "blue", port, canBus: "CV", ...others });

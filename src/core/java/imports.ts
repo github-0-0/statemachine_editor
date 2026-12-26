@@ -26,7 +26,7 @@ export type Unit = "Amps" | "Degrees" | "Inches" | "Meters" | "PoundSquareInches
 
 const packageOf = new Map<string, string>(Object.entries(PACKAGES).flatMap(([name, classes]) => classes.map((className) => [className, name])));
 
-// What the generated class cannot be called.
+// What the generated classes cannot be called.
 export const CLASS_NAMES: readonly string[] = [...packageOf.keys(), "RobotCode", "Boolean", "Math", "Object", "Override", "String"];
 
 export function createImports() {
@@ -36,6 +36,11 @@ export function createImports() {
         use(name: JavaClass) {
             classes.add(`import ${packageOf.get(name)}.${name}`);
             return name;
+        },
+        // A class that the export writes itself, by its full name.
+        useOwn(fullName: string) {
+            classes.add(`import ${fullName}`);
+            return fullName.slice(fullName.lastIndexOf(".") + 1);
         },
         // An amount with a unit, such as Inches.of(2).
         amount(unit: Unit, value: string) {
