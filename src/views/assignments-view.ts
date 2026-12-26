@@ -159,7 +159,7 @@ function stateAdder() {
         emptyField(input);
         clearError();
     });
-    addOnEnter(add, input);
+    addOnEnter(named("Add state", add), input);
     const form = element("div", "", "assign-title");
     form.dataset.keep = ""; // a name that is being typed stays
     form.append(input, add);
