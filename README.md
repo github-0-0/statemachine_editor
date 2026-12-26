@@ -101,6 +101,8 @@ Projects from before this have one machine, called MAIN.
 
 ## 3D preview
 
+Unfinished, and on hold: see [what is missing](docs/PLAN.md#phase-4-3d-preview).
+
 The **3D Preview** tab shows every subsystem in the pose of the chosen state, and sets which part of the robot each one moves. The same view appears in the inspector when a state is selected, and in the subsystem editor. Without a robot model it uses simple shapes.
 
 To use your own robot:

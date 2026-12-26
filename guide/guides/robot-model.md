@@ -2,6 +2,10 @@
 
 The 3D preview starts with simple shapes. You can show your own robot instead.
 
+{% hint style="warning" %}
+The 3D preview is unfinished. It cannot show every robot yet: linear parts that move at a slant, elevator stages that move by different distances, and linkages such as a 4-bar intake can be wrong. This changes nothing about your state machine.
+{% endhint %}
+
 ## Export it with FRCShaper
 
 Export the robot from Onshape with FRCShaper. You get a `.zip` with the robot, its moving parts and how they move.
