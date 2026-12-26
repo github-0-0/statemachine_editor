@@ -16,6 +16,7 @@ import { ADD_SUBSTATE, goToDevice } from "./go-to.ts";
 import { paramFields, withLinked } from "./param-fields.ts";
 import { chooseSubstate, chosenSubstate, followSubstate, previewPanel, previewedSubstate } from "./preview-view.ts";
 import { selectSubsystem, selectedSubsystem } from "./selected-subsystem.ts";
+import { simulationCard } from "./simulation-view.ts";
 import { setupTunerFile, swerveCards } from "./swerve-view.ts";
 
 
@@ -169,7 +170,7 @@ function column(...cards: HTMLElement[]) {
 function columns(subsystem: Subsystem | undefined) {
     if (!subsystem) return [column(element("p", "Add a subsystem to start.", "inspector-hint"))];
     if (isSwerve(subsystem)) return [column(...swerveCards(subsystem)), column(substateCard(subsystem))];
-    return [column(motorsCard(subsystem), ...othersCard(subsystem)), column(previewPanel(), substateCard(subsystem))];
+    return [column(motorsCard(subsystem), simulationCard(subsystem), ...othersCard(subsystem)), column(previewPanel(), substateCard(subsystem))];
 }
 
 export function renderSubsystem() {

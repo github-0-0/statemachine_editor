@@ -59,6 +59,22 @@ The **Subsystems** tab puts the motors to use.
 
 A [swerve drive](../guides/swerve-drive.md) is another kind of subsystem, with its own settings and substates.
 
+### Simulation
+
+A simulated robot moves without real hardware. For that, the **simulation** card of a subsystem asks for what the motors do not say. Choose a **Mechanism**, then enter its constants:
+
+| Mechanism | For | Asks for |
+|---|---|---|
+| Elevator | Something that slides up and down | Sprocket radius, lowest and highest height, mass of what it carries |
+| Arm | Something that turns about a pivot and has to hold its weight | Smallest and largest angle, distance from the pivot to the center of gravity, moment of inertia |
+| Roller | Wheels and rollers that spin freely | Moment of inertia |
+
+- The units are always those next to each field, whatever the **Unit basis** is.
+- The gear ratio, and the model and number of motors, come from the motors. The card shows them.
+- An arm is horizontal at 0 degrees. Its moment of inertia is the one about its pivot. CAD programs can calculate it.
+
+The editor stores these constants. It does not run a simulation itself.
+
 ## Substate templates
 
 | Template | Asks for |

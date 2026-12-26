@@ -144,8 +144,12 @@ def item(name):
     return next((item for item in json.loads(snapshot())["items"] if item["name"] == name), None)
 
 
+def item_of_kind(kind, name):
+    return next((item for item in json.loads(snapshot())["items"] if item["kind"] == kind and item["name"] == name), None)
+
+
 def motor(name):
-    return next((item for item in json.loads(snapshot())["items"] if item["kind"] == "motor" and item["name"] == name), None)
+    return item_of_kind("motor", name)
 
 
 def type_unfinished(field, text):

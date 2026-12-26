@@ -320,10 +320,11 @@ In the library, first, because the generated code relies on it:
 - [x] **Triggers with a memory** (timer, debounce, edges): the machine resets all ways out of the state it enters, and combined triggers pass the reset on. `and` and `or` always read both sides. `SmTrigger.timer(duration)` counts from the moment its state is entered.
 - [ ] **A target that cannot be reached:** that a state has no way to another is intentional, so asking for it is a mistake and throws. At `e32a654`, the library ignores it and stays where it is.
 - [ ] **Change of mode:** when a machine on top starts, it first asks a machine below that already runs whether it can reach the chosen state (`canReach`). If not, it clears the target there instead of throwing (see [Phase 7](#phase-7-nested-state-machines)).
-- [ ] **Simulation:** a motor can be created without one, because the editor does not know the mass, inertia and travel. Robot code can pass one to the generated class.
+- [ ] **Gravity of a simulated arm:** `SingleJointedArmSimulation` gives the distance to the center of gravity to `SingleJointedArmSim`, which expects the length of the arm (checked on 2026-12-26). WPILib takes the arm as an even rod, so the simulated gravity is twice as strong as it should be for one. Passing twice the distance fixes that.
 
 In the editor:
-- [ ] **Travel per rotation:** a field of subsystems in `m`, `cm` or `in`, for one turn of the drum after the gearbox. Its hint says that this is 2π × radius for a drum. The export converts setpoints and tolerances to angles with it.
+- [x] **Simulation:** a card of each subsystem has the constants of an elevator, arm or roller, see below. The library stays as it is.
+- [ ] **Travel per rotation:** a field of subsystems in `m`, `cm` or `in`, for one turn of the drum after the gearbox. Its hint says that this is 2π × radius for a drum. The export converts setpoints and tolerances to angles with it. A subsystem that is simulated as an elevator needs no such field, because its sprocket radius says the same.
 - [x] **Current limits:** `CurrentLimits` with `StatorCurrentLimit`, `StatorCurrentLimitEnable`, `SupplyCurrentLimit` and `SupplyCurrentLimitEnable`. They start with the defaults of Phoenix. The export also writes them to followers.
 - [ ] **Voltage limits:** `Voltage` with `PeakForwardVoltage` and `PeakReverseVoltage`, in the same way.
 - [ ] **Order:** the inspector of a state with several ways out has a numbered list of them, which can be reordered. The first true one wins. Until it is changed, paths with a decision come first, then the others in the order in which they were drawn.
@@ -336,6 +337,17 @@ The export refuses, and names the place:
 - [ ] A gain slot, FOC or feedforward other than the default. The library can take them as options once a mechanism needs one.
 - [ ] A state DEFAULT that leaves a subsystem unchanged, because nothing came before it.
 - [ ] A subsystem in `m`, `cm` or `in` without its travel per rotation, if a substate has a position or velocity.
+- [ ] A subsystem without a simulation, because the library cannot create a motor without one in a simulated robot.
+
+The simulation of a subsystem maps to `MechanismConfigs`. The gear ratio is the leader's `SensorToMechanismRatio`, and `DCMotor.getKrakenX60(count)` or `getKrakenX44(count)` comes from the leader's model and the number of motors:
+
+| Editor | Java |
+|---|---|
+| Elevator | `new ElevatorConfig(gearRatio, sprocketRadius, minHeight, maxHeight, carriageMass)`, starts at `minHeight` |
+| Arm | `new ArmConfig(gearRatio, minAngle, maxAngle, cogDistance, moi)`, starts at `minAngle` |
+| Roller | `new RollerConfig(gearRatio, moi)` |
+
+Lengths are `Inches`, angles `Degrees`, the mass is `Pounds` and the moment of inertia `PoundSquareInches`, as in the `Mechanisms` of the library.
 
 ## Phase 7: nested state machines
 

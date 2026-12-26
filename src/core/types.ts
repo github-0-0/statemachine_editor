@@ -120,6 +120,14 @@ export interface Swerve {
     readonly modules: Readonly<Record<Corner, SwerveModule>>;
 }
 
+export type MechanismType = "elevator" | "arm" | "roller";
+
+// What a simulated robot needs to know about a subsystem, besides its motors.
+export interface Simulation {
+    readonly mechanism: MechanismType;
+    readonly params: Params; // see MECHANISMS in simulation.ts
+}
+
 export interface Subsystem {
     readonly id: string;
     readonly kind: "subsystem";
@@ -130,6 +138,7 @@ export interface Subsystem {
     readonly unitBasis?: UnitBasis;
     readonly substates?: readonly Substate[];
     readonly visualization?: Visualization;
+    readonly simulation?: Simulation;
     readonly swerve?: Swerve; // only a swerve drive has it, instead of a leader and followers
 }
 

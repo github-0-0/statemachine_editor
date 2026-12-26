@@ -978,6 +978,31 @@ def current_limits():
     assert config() is None and page.get_by_label("Current limits StatorCurrentLimitEnable", exact=True).is_checked(), config()
 
 
+def simulation():
+    """The constants of a simulation are entered on the Subsystems tab, next to what comes from the motors."""
+    start(project(items=[SUBSYSTEM]))
+    tab("subsystems")
+    card = page.locator("#subsystemPane [data-key=simulation]")
+    mechanism = card.locator("[data-key=mechanism] select")
+    stored = lambda: item_of_kind("subsystem", "ARM").get("simulation")
+    assert shown(mechanism) == "No simulation" and card.locator("input").count() == 0, "there are fields without a simulation"
+
+    one_step(lambda: mechanism.select_option(label="Elevator"))
+    assert "1 × Kraken X60, gear ratio 1." in card.inner_text(), card.inner_text()
+    tab("problems")
+    page.click("#problemsList button:has-text('for its simulation')")
+    radius = card.locator("[data-key=sprocketRadius] input")
+    assert radius.evaluate("el => el === document.activeElement"), "the problem does not lead to the first missing constant"
+    one_step(lambda: enter(radius, "1"))
+    for key, value in (("maxHeight", "60"), ("carriageMass", "10")):
+        enter(card.locator(f"[data-key={key}] input"), value)
+    assert stored() == {"mechanism": "elevator", "params": {"sprocketRadius": 1, "minHeight": 0, "maxHeight": 60, "carriageMass": 10}}, stored()
+    assert "simulation" not in page.text_content("#problemsList"), page.text_content("#problemsList")
+
+    one_step(lambda: mechanism.select_option(label="No simulation"))
+    assert stored() is None, stored()
+
+
 def swerve_drive():
     """A drive gets its devices from a file of Tuner X, and a machine on top tells it what to do."""
     start()
@@ -1596,6 +1621,7 @@ run([
     ("one confirm for two paths", one_confirm_for_two_paths),
     ("motor cards", motor_cards),
     ("current limits", current_limits),
+    ("simulation", simulation),
     ("swerve drive", swerve_drive),
     ("swerve drive by hand", drive_by_hand),
     ("one subsystem open", one_subsystem_open),
