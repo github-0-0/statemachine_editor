@@ -19,7 +19,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 ## Use
 
-1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates.
+1. In **Hardware**, add your motors and sensors. Each has a card with its address and settings. In **Subsystems**, add the subsystems, and choose the motors and substates of each.
 2. In **FSM Editor**, add states and triggers in the left panel. For a state, type a name under **Add State** and press Enter, then type the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.

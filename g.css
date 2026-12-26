@@ -552,7 +552,7 @@ details[open]::details-content {
 }
 
 /* ==========================================================================
-   HARDWARE & SUBSYSTEMS VIEW
+   SUBSYSTEMS VIEW
    ========================================================================== */
 .hw-view {
     flex-direction: column;
@@ -1412,7 +1412,7 @@ h3 { overflow-wrap: anywhere; }
 .hw-list-item { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 /* Subsystem editor: motors and settings on the left, substates on the right */
-#hwDetailPane {
+#subsystemPane {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 520px));
     gap: 14px;
@@ -1424,21 +1424,30 @@ h3 { overflow-wrap: anywhere; }
 .hw-list-item { cursor: pointer; }
 .hw-list-item .hw-item-name { flex: 1; max-width: 100%; font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 1100px) {
-    #hwDetailPane { display: block; overflow-y: auto; }
+    #subsystemPane { display: block; overflow-y: auto; }
     .hw-column { overflow: visible; margin-bottom: 14px; }
 }
-#hwDetailPane h3 { margin: 0 0 8px; }
-#hwDetailPane .leftright > .form-input-65 { flex: none; width: 170px; }
-#hwDetailPane .leftright > .hw-name-input { flex: 1; min-width: 0; }
-#hwDetailPane .hw-name-input + select.form-input-65 { width: 210px; }
-#hwDetailPane summary { cursor: pointer; }
-#hwDetailPane details { margin-top: 8px; font-size: 12px; text-transform: none; }
-#hwDetailPane summary { font-size: 14px; }
-#hwDetailPane details .leftright > .form-input-65 { width: 160px; margin-left: auto; }
-#hwDetailPane .substate-editor-row { margin-top: 8px; gap: 8px; }
-#hwDetailPane .substate-editor-row .leftright { margin-top: 0; }
+#subsystemPane h3 { margin: 0 0 8px; }
+#subsystemPane .leftright > .form-input-65 { flex: none; width: 170px; }
+#subsystemPane .leftright > .hw-name-input { flex: 1; min-width: 0; }
+#subsystemPane .hw-name-input + select.form-input-65 { width: 210px; }
+#subsystemPane .substate-editor-row { margin-top: 8px; gap: 8px; }
+#subsystemPane .substate-editor-row .leftright { margin-top: 0; }
 .hw-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hw-buttons + .leftright { margin-top: 12px; }
+
+/* Hardware tab: a card for each motor and sensor */
+.hardware-view { flex-direction: column; gap: 14px; padding: 14px; overflow-y: auto; }
+.hardware-view > * { flex-shrink: 0; }
+.device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 14px; align-items: start; }
+.device-cards { display: contents; } /* the card that adds one comes right after them */
+.device-adder { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 2px dashed currentColor; border-radius: 8px; }
+.device-card .leftright > .form-input-65 { flex: none; width: 130px; margin-left: auto; }
+.device-card .leftright > .hw-name-input { flex: 1; min-width: 0; margin-left: 0; font-weight: 700; }
+.device-card details { margin-top: 8px; font-size: 12px; text-transform: none; }
+.device-card summary { cursor: pointer; font-size: 14px; }
+.device-card .device-type { font-size: 12px; font-weight: 700; }
+.motor-use { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
 
 /* State and trigger rows in the sidebar */
 .board-row { display: flex; align-items: center; gap: 3px; }

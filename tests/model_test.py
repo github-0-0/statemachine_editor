@@ -382,9 +382,9 @@ with sync_playwright() as playwright:
         editor.at(**SCORE)
         plain = editor.colors()["arm"]
 
-        editor.tab("hardware")
+        editor.tab("subsystems")
         page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
-        page.wait_for_selector("#hwDetailPane canvas")
+        page.wait_for_selector("#subsystemPane canvas")
         editor.at(elevator=SCORE["elevator"], arm=(0.25, 1.3, 0))
         colors = editor.colors()
         assert colors["elevator"] != plain and colors["elevator"] != colors["arm"], f"the part does not stand out: {colors}"
@@ -392,15 +392,15 @@ with sync_playwright() as playwright:
         if SHOTS:
             page.wait_for_timeout(300)
             page.screenshot(path=SHOTS / "model_editor.png")
-        page.locator("#hwDetailPane .substate-editor-row").nth(1).locator("[data-param=setpoint] input").click()
-        assert "past the joint's limit" in editor.status("#hwDetailPane"), "no warning at the limit"
+        page.locator("#subsystemPane .substate-editor-row").nth(1).locator("[data-param=setpoint] input").click()
+        assert "past the joint's limit" in editor.status("#subsystemPane"), "no warning at the limit"
         editor.at(elevator=(0, 1.6, 0))
-        assert editor.drawn("#hwDetailPane")[1] == 0, "a part at its limit is out of view"
+        assert editor.drawn("#subsystemPane")[1] == 0, "a part at its limit is out of view"
         page.locator(".hw-list-item .hw-item-name", has_text="SPARE").click()
-        assert "SPARE: ON, Not linked to a part" in editor.status("#hwDetailPane"), editor.status("#hwDetailPane")
+        assert "SPARE: ON, Not linked to a part" in editor.status("#subsystemPane"), editor.status("#subsystemPane")
         until(lambda: set(editor.colors().values()) == {plain}, "an unlinked subsystem dims the robot")
-        page.click("#hwDetailPane button[title='Delete substate']")
-        assert "Not linked to a part" in editor.status("#hwDetailPane"), "having no substates hides the unlinked message"
+        page.click("#subsystemPane button[title='Delete substate']")
+        assert "Not linked to a part" in editor.status("#subsystemPane"), "having no substates hides the unlinked message"
         page.click("#undoBtn")
         editor.tab("preview3d")
         editor.at(**SCORE)
@@ -589,10 +589,10 @@ with sync_playwright() as playwright:
         offset(0)
         assert free.camera() == zoomed, "going back 5 cm lost the zoom"
 
-        free.tab("hardware")
+        free.tab("subsystems")
         free.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
         free.at(elevator=(0, 0.9, 0))
-        setpoint = free.page.locator("#hwDetailPane .substate-editor-row").first.locator("[data-param=setpoint] input")
+        setpoint = free.page.locator("#subsystemPane .substate-editor-row").first.locator("[data-param=setpoint] input")
         setpoint.fill("0")
         free.at(elevator=(0, 0.4, 0))
         usual = free.camera()
@@ -839,9 +839,9 @@ with sync_playwright() as playwright:
         rest = Editor(browser, project=project({"DEFAULT": {"LIFT": "gone"}}, lift))
         rest.tab("preview3d")
         assert "LIFT: Deleted substate, past the end" in rest.status(), rest.status()
-        rest.tab("hardware")
+        rest.tab("subsystems")
         rest.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
-        assert "LIFT: No substates yet, past the end" in rest.status("#hwDetailPane"), rest.status("#hwDetailPane")
+        assert "LIFT: No substates yet, past the end" in rest.status("#subsystemPane"), rest.status("#subsystemPane")
 
     check("rest warnings", rest_warnings)
 
@@ -868,11 +868,11 @@ with sync_playwright() as playwright:
         """The wheel zooms in the 3D tab only. Elsewhere it scrolls."""
         small = Editor(browser)
         small.page.set_viewport_size({"width": 1400, "height": 500})
-        small.tab("hardware")
+        small.tab("subsystems")
         small.page.locator(".hw-list-item .hw-item-name", has_text="LIFT").click()
         small.values()
-        small.page.locator("#hwDetailPane canvas").scroll_into_view_if_needed()
-        small.page.locator("#hwDetailPane canvas").hover()
+        small.page.locator("#subsystemPane canvas").scroll_into_view_if_needed()
+        small.page.locator("#subsystemPane canvas").hover()
         before = small.camera()
         scrolled = "[...document.querySelectorAll('*')].reduce((sum, item) => sum + item.scrollTop, 0)"
         top = small.page.evaluate(scrolled)

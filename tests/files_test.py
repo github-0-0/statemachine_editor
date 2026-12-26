@@ -100,10 +100,9 @@ with sync_playwright() as playwright:
         for name in ("IDLE", "SEEN"):
             page.locator("#board .node", has_text=name).click()
         page.keyboard.press("Escape")
-        tab("hardware")
-        for name in ("BEAM", "ARM"):
-            page.locator("#hardwareView .hw-item-name", has_text=name).click()
-        assert "null" not in page.inner_text("#hwDetailPane"), "a label shows null"
+        for view, area in (("hardware", "#hardwareView"), ("subsystems", "#subsystemsView")):
+            tab(view)
+            assert "null" not in page.inner_text(area), f"a label shows null in {view}"
         tab("preview3d")
 
     odd = {f"{field} null on item {index}": changed(index, **{field: None}) for index in (ARM, BEAM, IDLE, SEEN)
@@ -152,8 +151,8 @@ with sync_playwright() as playwright:
         assert titles == ["Uses a deleted sensor"], titles
         saved = snapshot()
         items = [{key: value for key, value in item.items() if key not in ("type", "machineId")}
-                 for item in json.loads(saved)["items"] if item["kind"] != "machine" and item["name"] != "DEFAULT"]
-        assert items == project["items"], "the items changed"
+                 for item in json.loads(saved)["items"] if item["kind"] in ("state", "trigger") and item["name"] != "DEFAULT"]
+        assert items == [item for item in project["items"] if item["kind"] in ("state", "trigger")], "the items changed"
         load(saved)
         assert snapshot() == saved, "loading it again changed it"
 

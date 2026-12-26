@@ -12,7 +12,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 - **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
 - The right sidebar is an inspector for the selected state, trigger or edge.
 - TalonFX configuration covers only the subset listed under Phase 2.
-- Per-follower overrides are deferred. Remote sensor selection is out of scope unless the schema grows.
+- Settings of its own for a follower are deferred. Remote sensor selection is out of scope unless the schema grows.
 
 ## Architecture
 
@@ -24,7 +24,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 | `src/preview/` | Joint poses, robot models, 3D scene |
 | `src/ui/` | Shared controls, modals, banner, inline rename, app shell |
 
-The app has four tabs: FSM Editor, Hardware & Subsystems, Saves & Export, and 3D Preview. The hardware tab lists subsystems and sensors, and edits the selected one. State machines have their settings in the inspector of the FSM Editor. The store holds states, triggers, subsystems, sensors and state machines by stable ID. Board nodes and references use IDs, never names.
+The app has seven tabs: FSM Editor, Substates, Hardware, Subsystems, Saves & Export, 3D Preview and Problems. The Hardware tab has a card for each motor and sensor. The Subsystems tab lists the subsystems, and edits the selected one. State machines have their settings in the inspector of the FSM Editor. The store holds states, triggers, subsystems, sensors and state machines by stable ID. Board nodes and references use IDs, never names.
 
 ## Phase 0: core reliability
 
@@ -55,7 +55,7 @@ Done when invalid projects cannot partly replace the workspace, invalid edits fa
 ## Phase 2: hardware and TalonFX
 
 Implemented:
-- [x] Subsystems with unit basis, leader CAN ID and bus, followers (aligned or opposed)
+- [x] Motors with CAN ID and bus, subsystems with unit basis, a leader and followers (aligned or opposed)
 - [x] Sensors: DIO, CANrange, CANcoder, Pigeon 2, vision camera
 - [x] Duplicate CAN ID (per bus and device type) and DIO port warnings
 - [x] TalonFX editor with per-field and per-group reset, copy and paste
@@ -69,7 +69,7 @@ Supported Phoenix 6 subset (target Java 26.3.1):
 | MotionMagic | `MotionMagicCruiseVelocity`, `MotionMagicAcceleration`, `MotionMagicJerk`, `MotionMagicExpo_kV`, `MotionMagicExpo_kA` |
 | Slot0 | `kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG`, `GravityType`, `StaticFeedforwardSign`, `GravityArmPositionOffset`, `GainSchedBehavior` |
 
-Followers inherit the leader's configuration. `configOverrides` is stored but has no editor.
+Followers inherit the leader's configuration.
 
 Verified:
 - [x] Test conflicts across leaders, followers and CAN sensors, and DIO ports
@@ -222,7 +222,7 @@ Not included: saving by itself (Phase 6 changes how saving works), touch support
 Asked for by users who tried steps 1 to 3. This takes back parts of them: the dots, the START label and the slim rows.
 
 - [x] **1. The board.** Connecting by clicking one node and then the other, without dots. A right-click opens a menu with Inspect, what comes next, Rename, NOT, a copy and Delete. The Delete key and a double-click delete. No START label, because there is always a state DEFAULT. The state and trigger rows look as they did at first, and the card that adds a state is back. No line follows the pointer, and only several selected nodes have a border. Problems have a tab of their own, with their number in its name.
-- [ ] **2. A Hardware page.** One card for each motor, edited there: name, CAN ID, bus and settings. A subsystem then chooses its leader and followers from dropdowns. Today a motor exists only inside its subsystem, so this needs project format 6, and older files are converted.
+- [x] **2. A Hardware page.** One card for each motor, edited there: name, CAN ID, bus and settings. Sensors have cards there too. A subsystem chooses its leader and followers from dropdowns, on a tab of its own. Project format 6 has motors as items of their own, and older files are converted.
 - [ ] **3. Subsystems and 3D Preview on one page.**
 
 ## Look back, then try a framework

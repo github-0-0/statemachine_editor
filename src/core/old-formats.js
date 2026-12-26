@@ -42,3 +42,32 @@ export function convertDecisions({ items, ...others }) {
     const kept = items.filter(({ kind }) => !OLD_KINDS.includes(kind));
     return { ...others, items: [...kept.map((item) => (OLD_TEMPLATES.includes(item.templateId) ? { ...item, ...decision } : item)), ...unused] };
 }
+
+const partOf = (object, keys) => Object.fromEntries(Object.entries(object).filter(([key]) => keys.includes(key)));
+
+// Up to format 5, a motor was only a part of its subsystem, and a follower had the settings of its leader. Now each motor is
+// an item of its own, with the name that the subsystem or follower had.
+export function separateMotors({ items, ...others }) {
+    const ids = new Set(items.flatMap(({ id, followers, substates }) => [id, ...[...followers ?? [], ...substates ?? []].map((item) => item?.id)]));
+    const names = items.filter(({ kind }) => kind === "subsystem").map(({ name }) => name);
+    const motors = [];
+    // Returns the ID of the new motor.
+    function addMotor(owner, name, keys) {
+        let id = `${owner.id}-motor`;
+        while (ids.has(id)) id += "-2";
+        ids.add(id);
+        motors.push({ id, kind: "motor", name, ...partOf(owner, keys) });
+        return id;
+    }
+    function convertFollower(follower) {
+        const name = nameOrNext(follower.name, names);
+        names.push(name);
+        return { id: follower.id, motorId: addMotor(follower, name, ["port", "canBus"]), motorAlignment: follower.motorAlignment };
+    }
+    function convertSubsystem(subsystem) {
+        const { port, canBus, config, ...kept } = subsystem;
+        const motorId = addMotor(subsystem, subsystem.name, ["port", "canBus", "config"]);
+        return { ...kept, motorId, followers: (subsystem.followers ?? []).map(convertFollower) };
+    }
+    return { ...others, items: [...items.map((item) => (item.kind === "subsystem" ? convertSubsystem(item) : item)), ...motors] };
+}

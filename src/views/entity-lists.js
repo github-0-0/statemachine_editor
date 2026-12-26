@@ -1,9 +1,6 @@
+// Draws the lists of states, triggers and subsystems from the store.
 import { missingReferences } from "../core/references.js";
-import { nextPort } from "../core/devices.js";
 import { addNamed } from "../core/new-items.js";
-import { selectHardware, selectedHardware } from "./hardware-view.js";
-import { issueMark } from "./issues.js";
-// Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
 import { isDefaultState } from "../core/default-state.js";
 import { openMachine } from "../core/machines.js";
@@ -14,8 +11,10 @@ import { selectAdded, selectNodes, selectOffBoard, selectedEntity } from "../gra
 import { showOnBoard } from "../graph/viewport.js";
 import { renameEntity, startInlineRename } from "../ui/inline-rename.js";
 import { keyed, on, redraw } from "../ui/redraw.js";
-import { clearError, showBanner, showRefusal } from "../ui/banner.js";
+import { clearError, showRefusal } from "../ui/banner.js";
 import { addOnEnter, emptyField, ignoreHeldKeys, named } from "../ui/controls.js";
+import { issueMark } from "./issues.js";
+import { selectSubsystem, selectedSubsystem } from "./selected-subsystem.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -36,7 +35,7 @@ function selectInInspector(id) {
     showOnBoard(nodes);
 }
 
-// Clicking a row, or pressing Enter on its name, opens it: in the inspector, or in the editor of the Hardware tab.
+// Clicking a row, or pressing Enter on its name, opens it: in the inspector, or in the Subsystems tab.
 function makeSelectable(el, name, isSelected, open) {
     el.classList.toggle("active", isSelected);
     name.tabIndex = 0;
@@ -72,6 +71,11 @@ export function missingMark(entity) {
     return [warning];
 }
 
+function marksOf(entity) {
+    const missing = missingMark(entity);
+    return missing.length ? missing : [issueMark(entity.id)].filter(Boolean);
+}
+
 // Puts a state on the board, or one more copy of a trigger.
 function placeButton(entity, fullName, isOnBoard) {
     const place = button("==>", isOnBoard ? "Add a copy to the board" : "Put on the board", () => {
@@ -101,32 +105,30 @@ function boardRow(entity) {
     const el = document.createElement("div");
     el.className = `board-row ${entity.kind} ${entity.kind}s glass`;
     const name = named(fullName, scrollingName(entity.name));
-    const missing = missingMark(entity);
-    const marks = missing.length ? missing : [issueMark(entity.id)].filter(Boolean);
-    el.append(name, ...marks);
+    el.append(name, ...marksOf(entity));
     if (!isDefaultState(entity)) el.append(renameButton(entity, fullName), deleteButton(entity, fullName));
     if (entity.kind === "trigger" || !isOnBoard) el.append(placeButton(entity, fullName, isOnBoard));
     makeSelectable(el, name, selectedEntity()?.entity.id === entity.id, () => selectInInspector(entity.id));
     return keyed(entity.id, el);
 }
 
-// A subsystem or sensor on the Hardware tab.
-function hardwareRow(entity) {
+// A subsystem on the Subsystems tab.
+function subsystemRow(entity) {
     const fullName = `${entity.kind} ${entity.name}`;
     const el = document.createElement("div");
     el.className = "hw-list-item";
     const name = document.createElement("span");
     name.className = "hw-item-name";
     name.textContent = entity.name;
-    el.append(named(fullName, name), ...missingMark(entity), renameButton(entity, fullName), deleteButton(entity, fullName));
-    makeSelectable(el, name, selectedHardware()?.id === entity.id, () => selectHardware(entity.id));
+    el.append(named(fullName, name), ...marksOf(entity), renameButton(entity, fullName), deleteButton(entity, fullName));
+    makeSelectable(el, name, selectedSubsystem()?.id === entity.id, () => selectSubsystem(entity.id));
     return keyed(entity.id, el);
 }
 
 export function renderLists() {
     const lists = {
         statesList: ["state", boardRow], triggersList: ["trigger", boardRow],
-        hwSubsystemsList: ["subsystem", hardwareRow], hwSensorsList: ["sensor", hardwareRow],
+        subsystemsList: ["subsystem", subsystemRow],
     };
     const isInView = ({ machineId }) => !machineId || machineId === openMachine().id;
     for (const [id, [kind, row]] of Object.entries(lists)) redraw(byId(id), "", () => store.list(kind).filter(isInView).map(row));
@@ -143,27 +145,4 @@ export function setupStateAdder() {
         clearError();
     });
     addOnEnter(byId("addStateBtn"), input);
-}
-
-export function setupHardwareAdders() {
-    byId("hwPresetSelect").replaceChildren(new Option("TalonFxSubsystem"));
-    const types = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANCODER", "PIGEON2", "VISION"];
-    byId("hwSensorTypeSelect").replaceChildren(...types.map((type) => new Option(type)));
-
-    function addHardware(kind, inputId, fields = {}) {
-        const input = byId(inputId);
-        const name = input.value.trim().toUpperCase() || store.freeName(kind.toUpperCase(), store.list(kind).map((e) => e.name));
-        if (store.isNameTaken({ kind, name })) return showBanner(`"${name}" already exists.`);
-        selectHardware(store.add(kind, { ...fields, name }).id);
-        emptyField(input);
-        clearError();
-    }
-    byId("hwAddSubsystemBtn").addEventListener("click", () =>
-        addHardware("subsystem", "hwNewSubsystemName", { classId: "TalonFxSubsystem", port: nextPort("rio", false) }));
-    byId("hwAddSensorBtn").addEventListener("click", () => {
-        const deviceType = byId("hwSensorTypeSelect").value;
-        addHardware("sensor", "hwNewSensorName", { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT") });
-    });
-    addOnEnter(byId("hwAddSubsystemBtn"), byId("hwNewSubsystemName"));
-    addOnEnter(byId("hwAddSensorBtn"), byId("hwNewSensorName"));
 }

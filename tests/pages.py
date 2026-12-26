@@ -161,6 +161,10 @@ def item(name):
     return next((item for item in json.loads(snapshot())["items"] if item["name"] == name), None)
 
 
+def motor(name):
+    return next((item for item in json.loads(snapshot())["items"] if item["kind"] == "motor" and item["name"] == name), None)
+
+
 def type_unfinished(field, text):
     """Types like a person who has not left the field yet."""
     field.click()

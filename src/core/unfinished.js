@@ -52,6 +52,15 @@ function looseEnds({ nodes, arrows }) {
     return loose;
 }
 
+// A subsystem or follower whose motor is still to be chosen.
+function missingMotors() {
+    return store.list("subsystem").flatMap(({ id, name, motorId, followers = [] }) => [
+        ...(motorId ? [] : [{ text: `${name}: choose its motor`, entityId: id, path: ["motorId"] }]),
+        ...followers.filter((follower) => !follower.motorId).map((follower) =>
+            ({ text: `${name}: choose a motor for its follower`, entityId: id, path: [follower.id, "motorId"] })),
+    ]);
+}
+
 function unfinishedIn(machineId, board) {
     const used = new Set(board.nodes.map(({ itemId }) => itemId));
     const triggers = store.list("trigger").filter((trigger) => used.has(trigger.id)); // others are only kept for later
@@ -66,6 +75,6 @@ function unfinishedIn(machineId, board) {
 // nodes, arrows and NOT blocks of a state machine.
 export function findUnfinished(boardOf) {
     const machines = store.list("machine");
-    return machines.flatMap(({ id, name }) => unfinishedIn(id, boardOf(id))
-        .map((item) => (machines.length < 2 ? item : { ...item, text: `${item.text} (${name})` })));
+    return [...missingMotors(), ...machines.flatMap(({ id, name }) => unfinishedIn(id, boardOf(id))
+        .map((item) => (machines.length < 2 ? item : { ...item, text: `${item.text} (${name})` })))];
 }

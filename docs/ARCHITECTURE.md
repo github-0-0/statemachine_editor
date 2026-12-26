@@ -33,7 +33,7 @@
 | `src/preview/model-loader.js` | Reads `.glb` files and moves their parts, works without WebGL |
 | `src/preview/model-storage.js` | Keeps the robot model in IndexedDB |
 | `src/preview/scene.js` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
-| `src/views/` | Sidebar lists, inspector, table of substates, hardware editor, problems, saves, preview placement |
+| `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
 | `src/ui/redraw.js` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.js` | Holds drawing back while the mouse button is down |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
@@ -95,7 +95,7 @@ Zoom, scroll position and hidden side panels are not part of the project, so cha
 
 ### Problems and messages
 
-`findProblems()` in `problems.js` is the only list of problems, and `findUnfinished()` in `unfinished.js` the only list of what is missing. Each item names the entity to open and the `path` to its field: the `data-key` of the field in the inspector or hardware editor. So a field that can have a problem needs a key. An item about one place on the board also has a `nodeId`.
+`findProblems()` in `problems.js` is the only list of problems, and `findUnfinished()` in `unfinished.js` the only list of what is missing. Each item names the entity to open and the `path` to its field: the `data-key` of the field in the inspector, on a card or in the subsystem editor. So a field that can have a problem needs a key. An item about one place on the board also has a `nodeId`.
 A thing is a problem when it contradicts something else, and unfinished when it only is not there yet. An item is in one list, not in both.
 `views/issues.js` works out both lists once for each redraw. The Problems tab, the nodes and the rows read them from there.
 `problems-view.js` draws the Problems tab and the number in its name, and goes to an item. This selects and scrolls, but changes no project data.
@@ -137,7 +137,7 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 ```json
 {
   "format": "monophonic-project",
-  "version": 5,
+  "version": 6,
   "items": [{ "id": "main", "kind": "machine", "name": "MAIN" }, { "id": "…", "kind": "state", "name": "DEFAULT", "machineId": "main", "assignments": {} }],
   "nodes": [{ "id": "…", "itemId": "…", "position": [0, 0], "notSide": null }],
   "arrows": [{ "id": "…", "startNodeId": "…", "endNodeId": "…", "waypoints": [] }],
@@ -149,14 +149,16 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 |---|---|
 | `state` | `machineId`, `assignments`: subsystem ID to substate ID, or machine ID to state ID. `notAwaited`: IDs of those that need not be finished |
 | `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
-| `subsystem` | `port`, `canBus`, `unitBasis`, `followers`, `substates`, `config`, `visualization` |
+| `motor` | `port`, `canBus`, `config` |
+| `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization` |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 
+A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`).
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
-Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.js` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board.
+Raise `VERSION` in `validate.js` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.js` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board. Up to version 5, motors were part of their subsystem: each leader and follower becomes a motor of its own, with the name of its subsystem or follower.
 
 A project is validated in full before the board is replaced. Links to deleted entities, and to sensors that do not fit the trigger, are kept and shown as warnings.
 Loading corrects what cannot matter: optional lists and settings that are `null` or belong to another kind are dropped, as are empty assignments, an unknown `unitBasis` becomes `rot`, and anything off the board moves to its nearest edge. Undo and redo use `restoreGraph(json, { exact: true })`, which moves nothing.

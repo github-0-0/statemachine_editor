@@ -24,5 +24,5 @@
 
 * [Words used here](reference/words.md)
 * [Triggers](reference/triggers.md)
-* [Subsystems and sensors](reference/hardware.md)
+* [Motors, sensors and subsystems](reference/hardware.md)
 * [Shortcuts](reference/shortcuts.md)

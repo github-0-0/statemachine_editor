@@ -86,8 +86,7 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
 // Gives a state, trigger, subsystem or sensor the name that was typed.
 export function renameEntity(entity, value) {
     if (!store.get(entity?.id)) return;
-    const name = value.toUpperCase();
-    if (store.isNameTaken({ ...entity, name })) return showRefusal(`"${name}" already exists.`);
-    store.update(entity.id, { name });
+    const reason = store.rename(entity.id, value);
+    if (reason) return showRefusal(reason);
     clearError();
 }

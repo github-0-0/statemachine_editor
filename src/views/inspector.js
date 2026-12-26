@@ -1,18 +1,15 @@
+// Right sidebar for what is selected, or else for the open state machine.
 import { graphObjects, nodesOf } from "../graph/board.js";
-// Right sidebar for what is selected, or else for the open state machine, and the substate editor in the hardware view.
-import { element, field, textInput, numberInput, select, checkbox, button, ignoreHeldKeys, named } from "../ui/controls.js";
-import { clearError } from "../ui/banner.js";
+import { element, field, textInput, checkbox, button } from "../ui/controls.js";
 import { keyed, redraw } from "../ui/redraw.js";
-import {
-    motorCard, configCard, sensorCard, selectedHardware, nameInput, buttonRow, editorRow, withLinked,
-} from "./hardware-view.js";
 import { machineFields } from "./machine-view.js";
 import { assignmentFields } from "./assignments-view.js";
-import { followSubstate, previewPanel, previewedSubstate, refreshPreview, renderPreviewTab } from "./preview-view.js";
+import { paramFields } from "./param-fields.js";
+import { previewPanel } from "./preview-view.js";
 import * as store from "../core/store.js";
-import { offeredTo, openMachine } from "../core/machines.js";
+import { openMachine } from "../core/machines.js";
 import { isDefaultState } from "../core/default-state.js";
-import { BUTTONS, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams } from "../core/registry.js";
+import { TRIGGER_TEMPLATES } from "../core/registry.js";
 import { jointOf } from "../preview/pose.js";
 import { selectedEntity, selection } from "../graph/selection.js";
 
@@ -22,49 +19,8 @@ function stateFields(state) {
     const rows = assignmentFields(state);
     return [
         ...(isDefaultState(state) ? [element("p", "The state machine starts in this state.", "inspector-hint")] : []),
-        ...(rows.length ? rows : [element("p", "Add a subsystem in Hardware & Subsystems first.", "inspector-hint")]),
+        ...(rows.length ? rows : [element("p", "Add a subsystem on the Subsystems tab first.", "inspector-hint")]),
     ];
-}
-
-// A name from an old file that is no button stays, until another one is chosen.
-function buttonSelect(value, save) {
-    const options = Object.entries(BUTTONS);
-    return select(Object.hasOwn(BUTTONS, value) ? options : [[value, value ? `⚠ ${value}` : "Choose…"], ...options], value, save);
-}
-
-// What a parameter that holds an ID can link to, or null for one that holds a value.
-function linkTargets([, , type, , limits]) {
-    if (!store.KINDS.includes(type)) return null;
-    // The inspector shows only triggers of the open state machine.
-    if (type === "machine") return offeredTo(openMachine()).filter(({ kind }) => kind === "machine");
-    return store.list(type).filter((entity) => !limits || limits.includes(entity.deviceType));
-}
-
-function paramControl(param, params, save) {
-    const [key, , type, , limits] = param;
-    const value = params[key];
-    const targets = linkTargets(param);
-    if (targets) {
-        const options = [["", "Choose…"], ...targets.map(({ id, name }) => [id, name])];
-        return select(withLinked(options, value, type === "machine" ? "state machine" : type), value, save);
-    }
-    if (type === "boolean") return checkbox(value, save);
-    if (type === "button") return buttonSelect(value, save);
-    return type === "number" ? numberInput(value, limits, save) : textInput(value, save);
-}
-
-// One labelled control per template parameter. `change` gets a function from the trigger or substate as it is now to the new one.
-function paramFields({ params, templateId }, template, labelOf, change) {
-    return template.params.map((param) => {
-        const [key] = param;
-        const save = (value) => change((current) => {
-            if (current.templateId !== templateId || current.params[key] === value) return current;
-            return { ...current, params: { ...current.params, [key]: value } };
-        });
-        const row = field(labelOf(param), paramControl(param, params, save));
-        row.dataset.param = key;
-        return keyed(key, row);
-    });
 }
 
 // The tolerance is measured in the chosen subsystem's unit. The trigger does not say if it is for a position or a velocity.
@@ -73,11 +29,6 @@ function triggerLabel(trigger, [key, label]) {
     if (key !== "tolerance" || !subsystem) return label;
     const { unit, velocityUnit } = jointOf(subsystem);
     return `${label} (${unit}, or ${velocityUnit} for velocity)`;
-}
-
-function substateLabel(subsystem, [, label]) {
-    const { unit, velocityUnit } = jointOf(subsystem);
-    return label.replace("(position)", `(${unit})`).replace("(velocity)", `(${velocityUnit})`);
 }
 
 // Without a node, when several copies are selected or it is not on the board: only what they share.
@@ -115,7 +66,7 @@ function edgeFields(arrow) {
     ];
 }
 
-function renderInspector() {
+export function renderInspector() {
     const area = byId("inspectorContent");
     const [only] = selection;
     if (selection.size === 1 && only.kind === "arrow") return redraw(area, only.id, () => edgeFields(only));
@@ -129,67 +80,4 @@ function renderInspector() {
         const place = nodesOf(entity.id).length ? [] : [element("p", "Not on the board.", "inspector-hint")];
         return [element("h3", entity.name), ...place, ...preview, ...fields];
     });
-}
-
-// Switching keeps the ID and name, plus any parameter both templates share.
-function withTemplate({ id, name, templateId, params }, nextId) {
-    if (nextId === "custom") return { id, name, source: "custom", symbol: "" };
-    return {
-        id, name, source: "template", templateId: nextId,
-        params: defaultParams(SUBSTATE_TEMPLATES[nextId], SUBSTATE_TEMPLATES[templateId], params),
-    };
-}
-
-function substateCard(subsystem) {
-    const substates = subsystem.substates ?? [];
-    const templates = [...Object.entries(SUBSTATE_TEMPLATES).map(([key, t]) => [key, t.label]), ["custom", "Custom code"]];
-
-    const card = element("div", "", "subsystem glass no-active");
-    card.append(element("h3", `${subsystem.name} substates`));
-    for (const substate of substates) {
-        const change = (next) => store.editItem(subsystem.id, "substates", substate.id, next);
-        const edit = (changes) => change((current) => ({ ...current, ...changes }));
-        const isCustom = substate.source === "custom";
-        const box = editorRow([
-            nameInput(subsystem.id, "substates", substate),
-            named(`Template of ${substate.name}`, select(templates, isCustom ? "custom" : substate.templateId,
-                (id) => change((current) => withTemplate(current, id)))),
-            named(`Delete ${substate.name}`, button("×", "Delete substate", () => change(() => null))),
-        ], isCustom
-            ? [field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol })))]
-            : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
-                change));
-        keyed(substate.id, box).classList.toggle("previewed", previewedSubstate(subsystem) === substate);
-        followSubstate(box, substate);
-        card.append(box);
-    }
-    const add = button("+ Add substate", "Add a substate", () => {
-        store.edit(subsystem.id, ({ substates: current = [] }) => ({ substates: [...current, {
-            id: crypto.randomUUID(), name: store.freeName("SUBSTATE", current.map((s) => s.name)),
-            source: "template", templateId: "talonfx.neutral", params: {},
-        }] }));
-        clearError();
-    });
-    card.append(buttonRow(ignoreHeldKeys(add)));
-    return card;
-}
-
-function column(...cards) {
-    const el = element("div", "", "hw-column");
-    el.append(...cards);
-    return el;
-}
-
-function hardwareColumns() {
-    const entity = selectedHardware();
-    if (!entity) return [column(element("p", "Add a subsystem or sensor to start.", "inspector-hint"))];
-    if (entity.kind === "sensor") return [column(sensorCard(entity))];
-    return [column(motorCard(entity), configCard(entity)), column(previewPanel(), substateCard(entity))];
-}
-
-export function renderDetails() {
-    renderInspector();
-    redraw(byId("hwDetailPane"), selectedHardware()?.id ?? "", hardwareColumns);
-    renderPreviewTab();
-    refreshPreview();
 }

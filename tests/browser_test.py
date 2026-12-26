@@ -176,34 +176,31 @@ with sync_playwright() as playwright:
     if any("/vendor/three" in url for url in requests):
         failures.append("Three.js was loaded before a preview was needed")
     tab("hardware")
-    step("add subsystem", lambda: page.click("#hwAddSubsystemBtn"))
-    step("add sensor", lambda: page.click("#hwAddSensorBtn"))
+    for _ in range(2):
+        step("add motor", lambda: page.click("#addMotorBtn"))
+    step("add sensor", lambda: page.click("#addSensorBtn"))
+    step("CAN ID", lambda: type_into("#motorCards label:has-text('CAN ID') >> nth=0 >> input", "12"))
+    page.locator("#motorCards summary:text-is('Slot0')").first.click()
+    step("config value", lambda: type_into("#motorCards label:text-matches('^kP') >> nth=0 >> input", "3"))
 
-    def open_hardware(name):
+    def open_subsystem(name):
         page.locator(".hw-list-item .hw-item-name", has_text=name).click()
 
-    def select_hardware():
-        before = snapshot()
-        assert page.locator("#hwDetailPane h3").all_inner_texts() == ["SENSOR 1"], "a new sensor is not opened"
-        open_hardware("SUBSYSTEM 1")
-        assert page.locator("#hwDetailPane .hw-column").count() == 2, "the editor is not split"
-        assert page.locator(".hw-list-item.active").inner_text().startswith("SUBSYSTEM 1"), "the open item is not marked"
-        page.wait_for_timeout(50)
-        assert snapshot() == before and page.is_disabled("#redoBtn"), "selecting changed the project"
-
-    check("select hardware", select_hardware)
+    tab("subsystems")
+    step("add subsystem", lambda: page.click("#addSubsystemBtn"))
+    step("leader", lambda: page.select_option("#subsystemPane [data-key=motorId] select", label="MOTOR 1"))
     step("add follower", lambda: page.click("text=+ Add follower"))
-    step("leader CAN ID", lambda: type_into("label:has-text('Leader CAN ID') input", "12"))
-    step("unit basis", lambda: page.select_option("#hwDetailPane label:has-text('Unit basis') select", "deg"))
-    page.click("summary:text-is('Slot0')")
-    step("config value", lambda: type_into("#hwDetailPane label:text-matches('^kP') input", "3"))
+    step("follower", lambda: page.locator("#subsystemPane [data-key=motorId] select").nth(1).select_option(label="MOTOR 2"))
+    step("unit basis", lambda: page.select_option("#subsystemPane label:has-text('Unit basis') select", "deg"))
     step("add substate", lambda: page.click("text=+ Add substate"))
 
-    def config_of(name):
-        items = json.loads(snapshot())["items"]
-        return next(item for item in items if item["name"] == name).get("config", {})
+    def motor(name):
+        return next(item for item in json.loads(snapshot())["items"] if item["kind"] == "motor" and item["name"] == name)
 
-    substates = page.locator("#hwDetailPane .subsystem", has_text="substates").first
+    def config_of(name):
+        return motor(name).get("config", {})
+
+    substates = page.locator("#subsystemPane .subsystem", has_text="substates").first
 
     def param(label):
         return substates.locator(f"label:has-text('{label}') input")
@@ -221,53 +218,50 @@ with sync_playwright() as playwright:
         before = snapshot()
         set_param("Gain slot", "3")
         assert snapshot() == before and param("Gain slot").input_value() == "2", "slot 3 was accepted"
-        type_into("#hwDetailPane label:text-matches('^kV') input", "-1")
+        tab("hardware")
+        gain = "#motorCards label:text-matches('^kV') >> nth=0 >> input"
+        type_into(gain, "-1")
         assert snapshot() == before, "a negative kV was accepted"
-        assert page.input_value("#hwDetailPane label:text-matches('^kV') input") == "0", "kV still shows -1"
+        assert page.input_value(gain) == "0", "kV still shows -1"
 
     check("value limits", value_limits)
 
     def port_limits():
         before = snapshot()
-        for item, selector in (("SUBSYSTEM 1", "label:has-text('Leader CAN ID') input"),
-                               ("SUBSYSTEM 1", ".substate-editor-row label:has-text('CAN ID') input"),
-                               ("SENSOR 1", "label:has-text('DIO port') input")):
-            open_hardware(item)
+        for selector in ("#motorCards label:has-text('CAN ID') >> nth=0 >> input", "#sensorCards label:has-text('DIO port') input"):
             type_into(selector, "63")
             assert snapshot() == before, f"{selector} accepted 63"
             assert page.input_value(selector) != "63", f"{selector} still shows 63"
-        open_hardware("SUBSYSTEM 1")
 
     check("port limits", port_limits)
 
     def paste_config():
-        kp = "label:text-matches('^kP') input"
-        page.fill("#hwNewSubsystemName", "other")
-        page.click("#hwAddSubsystemBtn")
+        tab("hardware")
+        page.fill("#motorName", "other")
+        page.click("#addMotorBtn")
+        card_of = lambda name: f"#motorCards [data-key='{motor(name)['id']}']"
 
         def set_kp(name, value):
-            open_hardware(name)
+            kp = f"{card_of(name)} label:text-matches('^kP') input"
             if not page.locator(kp).is_visible():
-                page.click("summary:text-is('Slot0')")
+                page.click(f"{card_of(name)} summary:text-is('Slot0')")
             type_into(kp, value)
 
-        def paste():
-            open_hardware("OTHER")
-            page.click("text=Paste config")
-
-        open_hardware("SUBSYSTEM 1")
-        page.click("text=Copy config")
+        paste = lambda: page.click(f"{card_of('OTHER')} >> text=Paste config")
+        page.click(f"{card_of('MOTOR 1')} >> text=Copy config")
         paste()
         assert config_of("OTHER") == {"Slot0.kP": 3}, "paste did not copy the config"
         set_kp("OTHER", "5")
-        assert config_of("SUBSYSTEM 1") == {"Slot0.kP": 3}, "editing the paste changed the source"
-        set_kp("SUBSYSTEM 1", "7")
+        assert config_of("MOTOR 1") == {"Slot0.kP": 3}, "editing the paste changed the source"
+        set_kp("MOTOR 1", "7")
         assert config_of("OTHER") == {"Slot0.kP": 5}, "editing the source changed the paste"
         paste()
         assert config_of("OTHER") == {"Slot0.kP": 3}, "editing the source changed the copied config"
 
     check("paste config", paste_config)
-    open_hardware("SUBSYSTEM 1")
+    tab("subsystems")
+    page.fill("#subsystemName", "other")
+    page.click("#addSubsystemBtn")
 
     tab("fsm")
     node("READY").click()
@@ -293,7 +287,7 @@ with sync_playwright() as playwright:
         assert not scales, "the arrowhead grows with the line, so it is huge when selected"
 
     def layout():
-        for name in ("fsm", "hardware", "saves", "preview3d"):
+        for name in ("fsm", "hardware", "subsystems", "saves", "preview3d"):
             tab(name)
             page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
             page.wait_for_timeout(300)  # sections animate open
@@ -302,16 +296,18 @@ with sync_playwright() as playwright:
                 .filter((el) => el.offsetParent).map((el) => [el.offsetHeight, el.id || el.title || el.textContent])""")
             odd = [entry for entry in heights if entry[0] != 28]
             assert heights and not odd, f"controls in {name} are not 28px high: {odd[:5]}"
-        tab("hardware")
         page.evaluate("async () => { await document.fonts.ready; }")
-        cards = page.evaluate("""() => [...document.querySelectorAll('#hwDetailPane .glass')]
+        measured = """(area) => [...document.querySelectorAll(area + ' .glass')]
             .map((card) => {
                 const right = card.getBoundingClientRect().right - 14;
                 const clipped = [...card.querySelectorAll('button, input, select')]
                     .filter((el) => el.getBoundingClientRect().right > right).map((el) => el.title || el.value);
                 return [card.offsetWidth, clipped];
-            })""")
-        assert cards and all(width <= 520 and not clipped for width, clipped in cards), f"wide or clipped cards: {cards}"
+            })"""
+        for name, area in (("subsystems", "#subsystemPane"), ("hardware", "#hardwareView")):
+            tab(name)
+            cards = page.evaluate(measured, area)
+            assert cards and all(width <= 520 and not clipped for width, clipped in cards), f"wide or clipped cards in {name}: {cards}"
         tab("fsm")
 
     check("board shapes", board_shapes)
@@ -331,17 +327,17 @@ with sync_playwright() as playwright:
                 page.wait_for_timeout(50)
             return False
 
-        tab("hardware")
-        open_hardware("SUBSYSTEM 1")
-        page.wait_for_selector("#hwDetailPane .preview-host canvas")
+        tab("subsystems")
+        open_subsystem("SUBSYSTEM 1")
+        page.wait_for_selector("#subsystemPane .preview-host canvas")
         assert info()["failure"] == "", info()["failure"]
-        assert "90 deg/s" in page.inner_text("#hwDetailPane .preview-status"), "the substate is not shown"
+        assert "90 deg/s" in page.inner_text("#subsystemPane .preview-status"), "the substate is not shown"
         substates.locator("select").select_option("talonfx.position_voltage")
         page.wait_for_timeout(50)
         before = snapshot()
         param("Setpoint").fill("90")
         assert snapshot() == before, "typing changed the project before it was finished"
-        assert "90 deg" in page.inner_text("#hwDetailPane .preview-status") and settled(1.5708), "typing did not move the joint"
+        assert "90 deg" in page.inner_text("#subsystemPane .preview-status") and settled(1.5708), "typing did not move the joint"
         param("Setpoint").blur()
 
         tab("fsm")
@@ -381,14 +377,14 @@ with sync_playwright() as playwright:
     def deleted_links():
         warning = page.locator("#statesList .missing-link")
         assert warning.count() == 0, "warning shown for a good link"
-        tab("hardware")
-        page.click("#hwDetailPane button[title='Delete substate']")
-        assert "READY uses a deleted substate" in page.text_content("#problemsList"), "not reported in the hardware view"
+        tab("subsystems")
+        page.click("#subsystemPane button[title='Delete substate']")
+        assert "READY uses a deleted substate" in page.text_content("#problemsList"), "not reported"
         tab("fsm")
         assert warning.count() == 1, "no warning in the sidebar"
         assert "Deleted substate" in page.locator("#inspectorContent select").first.text_content(), "not shown in the inspector"
-        tab("hardware")
-        page.locator("#hwSubsystemsList button[title=Delete]").first.click()
+        tab("subsystems")
+        page.locator("#subsystemsList button[title=Delete]").first.click()
         tab("fsm")
         page.click("#inspectorContent >> text=Remove")
         assert warning.count() == 0, "removing the link left the warning"

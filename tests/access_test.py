@@ -190,12 +190,17 @@ def readable():
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     measure("hardware")
-    for name, root in (("open item", ".hw-list-item.active"), ("item", ".hw-list-item:not(.active)"), ("item's button", ".hw-list-item.active button"),
-                       ("add button", "#hwAddSubsystemBtn"), ("sensor button", "#hwAddSensorBtn"), ("substate button", ".substate-editor-row button")):
+    for name, root in (("motor button", ".device-card button"), ("add button", "#addMotorBtn")):
         page.locator(root).first.hover()
         measure(f"{name} under the pointer", root)
-    page.click(".hw-list-item:has-text('CAMERA') .hw-item-name")
-    measure("a camera", "#hwDetailPane")
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
+    page.click("text=+ Add follower")
+    measure("subsystems")
+    for name, root in (("open item", ".hw-list-item.active"), ("item", ".hw-list-item:not(.active)"), ("item's button", ".hw-list-item.active button"),
+                       ("add button", "#addSubsystemBtn"), ("substate button", ".substate-editor-row button")):
+        page.locator(root).first.hover()
+        measure(f"{name} under the pointer", root)
     tab("preview3d")
     measure("the 3D tab", "#preview3dView")
     save_as("robot")
@@ -227,7 +232,7 @@ def readable():
 FOCUSED = """() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
-    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .problems-view, .hw-sidebar, .hw-column, .saves-shell, .preview-main, '
+    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .problems-view, .hw-sidebar, .hw-column, .device-card, .device-adder, .saves-shell, .preview-main, '
         + '.preview-side, .inline-banner';
     const { left, top, right, bottom } = el.getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
@@ -291,7 +296,7 @@ def keyboard():
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     assert "expandLeftTab" in walk("collapsed"), "Tab does not reach a collapsed side"
-    for view in ("assign", "hardware", "preview3d", "problems", "saves"):
+    for view in ("assign", "hardware", "subsystems", "preview3d", "problems", "saves"):
         if view == "saves":
             save_as("robot")
             banner("Project saved")
@@ -394,8 +399,11 @@ def names_of_controls():
     check("ARM in READY", "Copy to READY from another state", "Remove the deleted subsystem from SPARE")
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
-    check("Rename subsystem ARM", "Delete sensor BEAM", "Subsystem type", "Sensor type", "New subsystem name", "New sensor name", "Name of F1", "Delete F1",
-          "Name of S1", "Template of S1", "Delete S1", "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0")
+    check("Name of motor F1", "Delete motor F1", "New motor name", "Delete sensor BEAM", "Sensor type", "New sensor name",
+          "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0")
+    tab("subsystems")
+    check("Rename subsystem ARM", "Subsystem type", "New subsystem name", "Edit the motor of Leader", "Delete Follower 1",
+          "Name of S1", "Template of S1", "Delete S1")
     tab("preview3d")
     check()
     assert page.locator("#preview3dView").get_by_role("img", name="3D preview").count() == 1, "the 3D view has no role"
@@ -414,7 +422,7 @@ def headings():
     """Every section has a heading, and the page title shows the project and unsaved changes."""
     start()
     for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("assign", {"Substate of each subsystem in each state"}), ("saves", {"Saved in This Browser"}),
-                           ("hardware", {"SUBSYSTEMS (TalonFxSubsystem)", "SENSORS (NON-SUBSYSTEM)"}), ("preview3d", {"Robot model"})):
+                           ("hardware", {"Motors (TalonFX)", "Sensors"}), ("subsystems", {"SUBSYSTEMS (TalonFxSubsystem)"}), ("preview3d", {"Robot model"})):
         tab(view)
         found = {text.strip().lower() for text in page.locator("h1:visible, h2:visible").all_text_contents()}
         missing = {text for text in expected if text.lower() not in found}
@@ -475,38 +483,38 @@ def long_names():
     side, box = page.locator("#inspectorContent").bounding_box(), dropdown.bounding_box()
     assert box["width"] >= 100 and box["x"] + box["width"] <= side["x"] + side["width"], f"the dropdown is at {box}"
     fits = lambda area: page.locator(area).evaluate("el => el.scrollWidth <= el.clientWidth")
-    for view, area in (("fsm", "#inspectorContent"), ("hardware", "#hwDetailPane .hw-column >> nth=0"), ("preview3d", "#previewSetup")):
+    for view, area in (("fsm", "#inspectorContent"), ("hardware", "#hardwareView"), ("subsystems", "#subsystemPane .hw-column >> nth=0"), ("preview3d", "#previewSetup")):
         tab(view)
         assert fits(area), f"{view} must be scrolled sideways"
-    tab("hardware")
-    page.click("[data-key=beam] .hw-item-name")
-    assert fits("#hwDetailPane .hw-column") and fits(".hw-sidebar"), "a sensor must be scrolled sideways"
+    tab("subsystems")
+    assert fits(".hw-sidebar"), "the list of subsystems must be scrolled sideways"
     tab("fsm")
     dropdown.select_option(label="S1")
     assert item("IDLE")["assignments"] == {"arm": "s1"}, "choosing a substate does not work"
 
 
 def narrow_hardware():
-    """In a narrow window, the labels on the Hardware tab still break between words only."""
+    """In a narrow window, the labels of motors and subsystems still break between words only."""
     start(LINKED)
-    tab("hardware")
-    page.evaluate("for (const el of document.querySelectorAll('#hwDetailPane details')) el.open = true;")
-    for width in (600, 683, 1101):
-        page.set_viewport_size({"width": width, "height": 768})
-        count, broken = page.evaluate("""() => {
-            const words = [];
-            for (const label of document.querySelectorAll('#hwDetailPane label')) {
-                const text = label.firstChild;
-                for (const { 0: word, index } of text.data.matchAll(/\\S+/g)) {
-                    const range = document.createRange();
-                    range.setStart(text, index);
-                    range.setEnd(text, index + word.length);
-                    words.push([word, new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size]);
+    for view in ("hardware", "subsystems"):
+        tab(view)
+        page.evaluate("for (const el of document.querySelectorAll('.view-panel.active details')) el.open = true;")
+        for width in (600, 683, 1101):
+            page.set_viewport_size({"width": width, "height": 768})
+            count, broken = page.evaluate("""() => {
+                const words = [];
+                for (const label of document.querySelectorAll('.view-panel.active label')) {
+                    const text = label.firstChild;
+                    for (const { 0: word, index } of text.data.matchAll(/\\S+/g)) {
+                        const range = document.createRange();
+                        range.setStart(text, index);
+                        range.setEnd(text, index + word.length);
+                        words.push([word, new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size]);
+                    }
                 }
-            }
-            return [words.length, words.filter(([, lines]) => lines > 1).map(([word]) => word)];
-        }""")
-        assert count > 40 and not broken, f"{len(broken)} of {count} words are broken at {width}px, such as {broken[:4]}"
+                return [words.length, words.filter(([, lines]) => lines > 1).map(([word]) => word)];
+            }""")
+            assert count > 15 and not broken, f"{len(broken)} of {count} words are broken at {width}px in {view}, such as {broken[:4]}"
 
 
 run([

@@ -34,7 +34,8 @@
             <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
                 <button type="button" class="nav-tab active" data-view-tab="fsm" data-link="fsm-editor" role="tab" aria-selected="true">FSM Editor</button>
                 <button type="button" class="nav-tab" data-view-tab="assign" data-link="substates" role="tab" aria-selected="false">Substates</button>
-                <button type="button" class="nav-tab" data-view-tab="hardware" data-link="hardware" role="tab" aria-selected="false">Hardware &amp; Subsystems</button>
+                <button type="button" class="nav-tab" data-view-tab="hardware" data-link="hardware" role="tab" aria-selected="false">Hardware</button>
+                <button type="button" class="nav-tab" data-view-tab="subsystems" data-link="subsystems" role="tab" aria-selected="false">Subsystems</button>
                 <button type="button" class="nav-tab" data-view-tab="saves" data-link="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
                 <button type="button" class="nav-tab" data-view-tab="preview3d" data-link="3d-preview" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
                 <button type="button" class="nav-tab" data-view-tab="problems" data-link="problems" role="tab" aria-selected="false" title="What is wrong or missing in this project">Problems <span class="problems-badge" id="problemsBadge" aria-live="polite"></span></button>
@@ -134,35 +135,46 @@
             <div class="assign-area" id="assignArea"></div>
         </section>
 
-        <!-- =================== VIEW 3: HARDWARE & SUBSYSTEMS =================== -->
-        <section class="view-panel hw-view" data-view-panel="hardware" id="hardwareView">
+        <!-- ========================= VIEW 3: HARDWARE ========================= -->
+        <section class="view-panel hardware-view" data-view-panel="hardware" id="hardwareView">
+            <h2 class="hw-section-title">Motors (TalonFX)</h2>
+            <div class="device-grid">
+                <div id="motorCards" class="device-cards"></div>
+                <div class="device-adder">
+                    <input id="motorName" type="text" aria-label="New motor name" placeholder="Optional name">
+                    <button type="button" id="addMotorBtn">+ Add Motor</button>
+                </div>
+            </div>
+            <h2 class="hw-section-title">Sensors</h2>
+            <div class="device-grid">
+                <div id="sensorCards" class="device-cards"></div>
+                <div class="device-adder">
+                    <select id="sensorTypeSelect" aria-label="Sensor type"></select>
+                    <input id="sensorName" type="text" aria-label="New sensor name" placeholder="Optional name">
+                    <button type="button" id="addSensorBtn">+ Add Sensor</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================== VIEW 4: SUBSYSTEMS ======================== -->
+        <section class="view-panel hw-view" data-view-panel="subsystems" id="subsystemsView">
             <div class="hw-layout">
                 <aside class="hw-sidebar">
                     <div class="hw-sidebar-block subsystem glass no-active">
                         <h2 class="hw-sidebar-title">SUBSYSTEMS (TalonFxSubsystem)</h2>
                         <div class="hw-add-row">
-                            <select id="hwPresetSelect" aria-label="Subsystem type"></select>
-                            <input id="hwNewSubsystemName" type="text" aria-label="New subsystem name" placeholder="Optional name">
-                            <button type="button" id="hwAddSubsystemBtn">+ Add Subsystem</button>
+                            <select id="subsystemTypeSelect" aria-label="Subsystem type"></select>
+                            <input id="subsystemName" type="text" aria-label="New subsystem name" placeholder="Optional name">
+                            <button type="button" id="addSubsystemBtn">+ Add Subsystem</button>
                         </div>
-                        <div id="hwSubsystemsList" class="hw-list"></div>
-                    </div>
-
-                    <div class="hw-sidebar-block sensor-block glass no-active">
-                        <h2 class="hw-sidebar-title">SENSORS (NON-SUBSYSTEM)</h2>
-                        <div class="hw-add-row">
-                            <select id="hwSensorTypeSelect" aria-label="Sensor type"></select>
-                            <input id="hwNewSensorName" type="text" aria-label="New sensor name" placeholder="Optional name">
-                            <button type="button" id="hwAddSensorBtn">+ Add Sensor</button>
-                        </div>
-                        <div id="hwSensorsList" class="hw-list"></div>
+                        <div id="subsystemsList" class="hw-list"></div>
                     </div>
                 </aside>
-                <div class="hw-detail-pane" id="hwDetailPane"></div>
+                <div class="hw-detail-pane" id="subsystemPane"></div>
             </div>
         </section>
 
-        <!-- ===================== VIEW 4: SAVES & EXPORT ====================== -->
+        <!-- ===================== VIEW 5: SAVES & EXPORT ====================== -->
         <section class="view-panel saves-view" data-view-panel="saves" id="savesView">
             <div class="saves-shell">
                 <div class="saves-toolbar save saves glass">
@@ -180,11 +192,11 @@
             </div>
         </section>
 
-        <!-- ======================== VIEW 5: 3D PREVIEW ======================= -->
+        <!-- ======================== VIEW 6: 3D PREVIEW ======================= -->
         <section class="view-panel preview3d-view" data-view-panel="preview3d" id="preview3dView">
             <div class="preview-layout">
                 <div class="preview-main" id="previewMain">
-                    <p class="inspector-hint" id="previewEmpty">Add a subsystem in Hardware &amp; Subsystems to see it here.</p>
+                    <p class="inspector-hint" id="previewEmpty">Add a subsystem on the Subsystems tab to see it here.</p>
                 </div>
                 <aside class="preview-side">
                     <h2 class="hw-section-title">Robot model</h2>
@@ -204,7 +216,7 @@
             </div>
         </section>
 
-        <!-- ======================== VIEW 6: PROBLEMS ======================== -->
+        <!-- ======================== VIEW 7: PROBLEMS ======================== -->
         <section class="view-panel problems-view" data-view-panel="problems" id="problemsView">
             <div id="problemsList"></div>
         </section>

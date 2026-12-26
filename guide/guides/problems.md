@@ -19,6 +19,8 @@ States and triggers in the list also have a **!** on the board and in the list o
 |---|---|
 | Two devices have the same CAN ID or DIO port | Give one of them another number |
 | A follower is on another CAN bus than its leader | Set the same bus for both |
+| A motor is used several times | Choose another motor for all but one |
+| A subsystem uses a deleted motor | Choose another motor |
 | A state uses a deleted subsystem or substate | Choose another substate, or remove the assignment |
 | A trigger uses something deleted | Choose something else in its settings |
 | Several state machines use something at once | Let only one of them use it |
@@ -29,6 +31,7 @@ States and triggers in the list also have a **!** on the board and in the list o
 
 | Missing | How to finish it |
 |---|---|
+| A subsystem or follower has no motor | Choose one in the Subsystems tab |
 | A trigger has no sensor, subsystem or state machine | Choose one in its settings |
 | A trigger uses a button that does not exist | Choose one from the list |
 | A state or trigger leads nowhere | Click it, then click the node it leads to |

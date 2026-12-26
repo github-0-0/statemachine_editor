@@ -1,14 +1,35 @@
 # 1. Add the robot's parts
 
-First tell the editor what the robot is made of. Open the **Hardware & Subsystems** tab.
+First tell the editor what the robot is made of: its motors and sensors, and then the subsystems that use them.
+
+## Add the motors
+
+1. Open the **Hardware** tab.
+2. Under **Motors**, type `LIFT` and press <kbd>Enter</kbd>.
+3. Type `ARM` and press <kbd>Enter</kbd>, then do the same with `ROLLERS`.
+
+Each motor gets a card with its name, CAN ID, bus and settings.
+
+{% hint style="info" %}
+Each motor gets the next free CAN ID. On a real robot, set **CAN ID** to the ID of your motor.
+{% endhint %}
+
+## Add the sensor
+
+Under **Sensors**, choose `DIO_DIGITAL_INPUT`, type `PIECE SENSOR` and press <kbd>Enter</kbd>.
+
+Your parts should now look like this:
+
+![Three motors and one sensor](../pictures/hardware.jpg)
 
 ## Add the lift
 
-1. Under **Subsystems**, type `LIFT` and press <kbd>Enter</kbd>.
-2. Set **Unit basis** to `m`, so that you can give heights in meters.
-3. Under **LIFT substates**, press **+ Add substate**. Name it `DOWN`.
-4. Set its template to **Position (Motion Magic)**. Leave the setpoint at `0`.
-5. Add another substate called `UP`, with the same template and the setpoint `1.2`.
+1. Open the **Subsystems** tab.
+2. Type `LIFT` and press <kbd>Enter</kbd>. Its **Leader** is the motor `LIFT` already, because it has the same name.
+3. Set **Unit basis** to `m`, so that you can give heights in meters.
+4. Under **LIFT substates**, press **+ Add substate**. Name it `DOWN`.
+5. Set its template to **Position (Motion Magic)**. Leave the setpoint at `0`.
+6. Add another substate called `UP`, with the same template and the setpoint `1.2`.
 
 ![The lift with its two substates](../pictures/subsystem.jpg)
 
@@ -25,15 +46,3 @@ Do the same for the other two:
 | ROLLERS | `rot` | STOPPED | Neutral | |
 | | | GRAB | Duty cycle | 0.6 |
 | | | SPIT | Duty cycle | -0.6 |
-
-{% hint style="info" %}
-Each subsystem gets the next free CAN ID. On a real robot, set **Leader CAN ID** to the ID of your motor.
-{% endhint %}
-
-## Add the sensor
-
-Under **Sensors**, choose `DIO_DIGITAL_INPUT`, type `PIECE SENSOR` and press <kbd>Enter</kbd>.
-
-Your list should now look like this:
-
-![Three subsystems and one sensor](../pictures/hardware-list.jpg)

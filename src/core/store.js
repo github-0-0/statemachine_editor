@@ -1,9 +1,9 @@
-// The source of truth for states, triggers, subsystems, sensors and state machines, keyed by ID.
+// The source of truth for states, triggers, motors, subsystems, sensors and state machines, keyed by ID.
 // Entities are frozen: change them through update().
 import { changed } from "./changes.js";
 import { freeze } from "./freeze.js";
 
-export const KINDS = ["state", "trigger", "subsystem", "sensor", "machine"];
+export const KINDS = ["state", "trigger", "motor", "subsystem", "sensor", "machine"];
 const entities = new Map();
 
 export const get = (id) => entities.get(id);
@@ -53,6 +53,14 @@ export function update(id, fields) {
 export function edit(id, change) {
     const current = entities.get(id);
     if (current) update(id, change(current));
+}
+
+// Gives an entity the name that was typed, or returns the reason why it cannot have it.
+export function rename(id, text) {
+    const name = text.toUpperCase();
+    if (!name) return "A name cannot be empty.";
+    if (isNameTaken({ ...entities.get(id), name })) return `"${name}" already exists.`;
+    edit(id, () => ({ name }));
 }
 
 // The same for one item of a list in an entity, such as a follower. `change` returns the new item, or null to delete it.

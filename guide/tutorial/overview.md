@@ -24,7 +24,7 @@ In this tutorial you build the state machine of a small robot. It picks up a gam
 
 ![The empty editor](../pictures/start.jpg)
 
-The tabs at the top are the places you will visit: **FSM Editor**, **Substates**, **Hardware & Subsystems**, **Saves & Export** and **3D Preview**.
+The tabs at the top are the places you will visit: **FSM Editor**, **Substates**, **Hardware**, **Subsystems**, **Saves & Export**, **3D Preview** and **Problems**.
 
 {% hint style="success" %}
 You cannot break anything. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd> on a Mac) to undo any step.

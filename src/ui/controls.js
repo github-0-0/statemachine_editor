@@ -131,3 +131,9 @@ export function button(label, title, onClick) {
     on(el, "click", onClick);
     return keyed(title, el);
 }
+
+export function buttonRow(...buttons) {
+    const row = element("div", "", "hw-buttons");
+    row.append(...buttons);
+    return row;
+}

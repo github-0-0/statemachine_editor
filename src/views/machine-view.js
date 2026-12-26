@@ -2,18 +2,10 @@
 import * as store from "../core/store.js";
 import { offeredTo, usersOf } from "../core/machines.js";
 import { removeMachine } from "../core/project.js";
-import { button, element, field, named, textInput } from "../ui/controls.js";
+import { buttonRow, button, element, field, named, textInput } from "../ui/controls.js";
 import { keyed } from "../ui/redraw.js";
-import { buttonRow } from "./hardware-view.js";
 
 const namesOf = (entities) => entities.map(({ name }) => name).join(", ");
-
-function rename({ id, kind }, text) {
-    const name = text.toUpperCase();
-    if (!name) return "A name cannot be empty.";
-    if (store.isNameTaken({ id, kind, name })) return `"${name}" already exists.`;
-    store.edit(id, () => ({ name }));
-}
 
 export function machineFields(machine) {
     const { id, name } = machine;
@@ -23,7 +15,7 @@ export function machineFields(machine) {
     remove.disabled = store.list("machine").length < 2;
     return [
         element("h3", "State machine"),
-        keyed("name", field("Name", textInput(name, (text) => rename(machine, text)))),
+        keyed("name", field("Name", textInput(name, (text) => store.rename(id, text)))),
         element("p", above.length ? `Its target is chosen by: ${namesOf(above)}` : "On top: no other state machine chooses its target.", "inspector-hint"),
         element("p", below.length ? `Runs: ${namesOf(below)}` : "Runs nothing yet.", "inspector-hint"),
         buttonRow(remove),

@@ -1,5 +1,5 @@
 // The one list of problems that the editor shows.
-import { conflicts, strayFollowers } from "./devices.js";
+import { conflicts, sharedMotors, strayFollowers } from "./devices.js";
 import { canShare, isBelow, usersOf } from "./machines.js";
 import { brokenLinks } from "./references.js";
 import * as store from "./store.js";
@@ -8,7 +8,7 @@ const namesOf = (entities) => entities.map(({ name }) => name).join(", ");
 
 function describe({ kind, name, machineId }) {
     if (kind === "machine") return `state machine ${name}`;
-    return `${kind} ${name}${store.list("machine").length > 1 ? ` of ${store.get(machineId)?.name}` : ""}`;
+    return `${kind} ${name}${machineId && store.list("machine").length > 1 ? ` of ${store.get(machineId)?.name}` : ""}`;
 }
 
 function machineProblems() {
@@ -23,7 +23,7 @@ function machineProblems() {
 // Each problem has its `text`, the entity to open for it, and the `path` to the field in that entity's editor:
 // the `data-key` of the field, after that of the follower it is in, if any.
 export function findProblems() {
-    const broken = store.list("state", "trigger").flatMap((entity) => brokenLinks(entity, store.get)
-        .map(({ key, text }) => ({ text: `${describe(entity)} uses ${text}`, entityId: entity.id, path: [key] })));
-    return [...conflicts(), ...strayFollowers(), ...broken, ...machineProblems()];
+    const broken = store.list("state", "trigger", "subsystem").flatMap((entity) => brokenLinks(entity, store.get)
+        .map(({ path, text }) => ({ text: `${describe(entity)} uses ${text}`, entityId: entity.id, path })));
+    return [...conflicts(), ...strayFollowers(), ...sharedMotors(), ...broken, ...machineProblems()];
 }

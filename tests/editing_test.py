@@ -12,11 +12,11 @@ from pages import *
 def empty_project():
     """Nothing deleted stays on screen when the project becomes empty."""
     def listed():
-        return page.locator("#statesList > *, #hwSubsystemsList > *, #hwDetailPane h3").count() - 1  # DEFAULT stays
+        return page.locator("#statesList > *, #subsystemsList > *, #subsystemPane h3").count() - 1  # DEFAULT stays
 
     start()
-    tab("hardware")
-    page.click("#hwAddSubsystemBtn")
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
     page.click("#undoBtn")
     assert listed() == 0, "undo left the subsystem on screen"
     assert page.is_disabled("#undoBtn") and page.is_enabled("#redoBtn"), "redrawing added an undo step"
@@ -79,14 +79,14 @@ def redraw_while_typing():
         page.evaluate("async () => { (await import('./src/core/changes.js')).changed(); }")
 
     def rename_field():
-        page.click("#hwSubsystemsList button[title=Rename]")
-        return page.locator("#hwSubsystemsList .inline-rename-input")
+        page.click("#subsystemsList button[title=Rename]")
+        return page.locator("#subsystemsList .inline-rename-input")
 
     for view, find, text, saved in (
-            ("hardware", lambda: page.locator("label:has-text('Leader CAN ID') input"), "12", lambda: item("ARM")["port"] == 12),
+            ("hardware", lambda: page.locator("#motorCards label:has-text('CAN ID') input"), "12", lambda: motor("ARM")["port"] == 12),
             ("preview3d", lambda: page.locator("#previewSetup label:has-text('Offset') input"), "5",
              lambda: item("ARM")["visualization"] == {"offset": 5}),
-            ("hardware", rename_field, "lift", lambda: item("LIFT"))):
+            ("subsystems", rename_field, "lift", lambda: item("LIFT"))):
         tab(view)
         before = snapshot()
         type_unfinished(find(), text)
@@ -104,14 +104,14 @@ def shortcuts_on_tabs():
     start(TWO_NODES)
     node("IDLE").click()
     before = snapshot()
-    for name in ("hardware", "saves", "preview3d"):
+    for name in ("hardware", "subsystems", "saves", "preview3d"):
         tab(name)
         for key in ("Delete", "Backspace", "F2"):
             page.keyboard.press(key)
             assert snapshot() == before, f"{key} changed the hidden board from {name}"
             assert page.locator(".inline-rename-row").count() == 0, f"{key} renamed on the hidden board from {name}"
     tab("hardware")
-    page.click("#hwAddSubsystemBtn")
+    page.click("#addMotorBtn")
     after = snapshot()
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == before, "undo does not work on the hardware tab"
@@ -147,9 +147,9 @@ def shortcuts_in_dialogue():
 
 def wheel_over_number():
     start(project(items=[SUBSYSTEM]))
-    tab("hardware")
+    tab("subsystems")
     for typed in ("", "45"):
-        column = page.locator("#hwDetailPane .hw-column").nth(1)
+        column = page.locator("#subsystemPane .hw-column").nth(1)
         column.evaluate("el => { el.scrollTop = 0; }")
         field = column.locator("[data-param=setpoint] input").first
         field.click()
@@ -157,7 +157,7 @@ def wheel_over_number():
             type_unfinished(field, typed)
         for _ in range(3):
             page.mouse.wheel(0, 100)
-        page.wait_for_function("() => document.querySelectorAll('#hwDetailPane .hw-column')[1].scrollTop > 0")
+        page.wait_for_function("() => document.querySelectorAll('#subsystemPane .hw-column')[1].scrollTop > 0")
         value = item("ARM")["substates"][0]["params"]["setpoint"]
         assert value == int(typed or 70) and field.input_value() == str(value), f"the wheel changed the setpoint to {value}"
 
@@ -244,19 +244,20 @@ ROBOT = project(("WAIT", "trigger", 100, 100), ("IDLE", "state", 100, 300), ("BU
 
 
 def pane(selector):
-    return page.locator("#hwDetailPane").locator(selector)
+    return page.locator("#subsystemPane").locator(selector)
 
 
 def row(key, inside=""):
     return page.locator(f"[data-key='{key}'] {inside}")
 
 
-def follower(index, label):
-    return row(f"f{index}", f"label:has-text('{label}') input")
+def leader(label="CAN ID"):
+    """A field on the card of the motor of ARM."""
+    return row("arm-motor", f"label:has-text('{label}') input")
 
 
-def leader(label="Leader CAN ID"):
-    return pane(f"label:has-text('{label}') input")
+def motors():
+    return [item for item in json.loads(snapshot())["items"] if item["kind"] == "motor"]
 
 
 def list_button(name, title):
@@ -292,52 +293,58 @@ def click_after_typing():
     def hardware():
         tab("hardware")
 
+    def subsystems():
+        tab("subsystems")
+
     def edited():
         hardware()
         type_unfinished(leader(), "5")
         page.keyboard.press("Enter")
 
     def config(name):
-        return (item("ARM").get("config") or {}).get(name)
+        return motor("ARM").get("config", {}).get(name)
 
     def open_slot():
         hardware()
-        pane("summary:text-is('Slot0')").click()
+        row("arm-motor", "summary:text-is('Slot0')").click()
         page.wait_for_timeout(400)  # it opens slowly
 
-    kp = lambda: pane("label:text-matches('^kP') input")
+    kp = lambda: row("arm-motor", "label:text-matches('^kP') input")
     arm = lambda: item("ARM")
     # The view to open, the field, its text, whether the text is saved, what to click, whether the click worked, undo steps
     cases = {
-        # This ID is taken, so a message appears above and moves everything down.
-        "a button that moves": (hardware, leader, "10", lambda: arm()["port"] == 10, lambda: pane("text=+ Add follower"),
-                                lambda: len(arm()["followers"]) == 4, 2),
-        "the same list": (hardware, lambda: follower(1, "CAN ID"), "33", lambda: arm()["followers"][1]["port"] == 33,
-                          lambda: pane("text=+ Add follower"), lambda: len(arm()["followers"]) == 4, 2),
-        "delete in the same list": (hardware, lambda: follower(1, "CAN ID"), "33", lambda: arm()["followers"][0]["port"] == 33,
-                                    lambda: row("f0", "button"), lambda: len(arm()["followers"]) == 2, 2),
-        "add a substate": (hardware, lambda: row("s0", ".hw-name-input"), "up", lambda: arm()["substates"][0]["name"] == "UP",
+        "add to the same list": (hardware, leader, "10", lambda: motor("ARM")["port"] == 10, lambda: page.locator("#addMotorBtn"),
+                                 lambda: len(motors()) == 6, 2),
+        "delete in the same list": (hardware, leader, "33", lambda: motor("ARM")["port"] == 33,
+                                    lambda: row("f0-motor", "button[title=Delete]"), lambda: len(motors()) == 4, 2),
+        "add a substate": (subsystems, lambda: row("s0", ".hw-name-input"), "up", lambda: arm()["substates"][0]["name"] == "UP",
                            lambda: pane("text=+ Add substate"), lambda: len(arm()["substates"]) == 9, 2),
-        "a dropdown": (hardware, lambda: follower(1, "CAN ID"), "33", lambda: arm()["followers"][1]["port"] == 33,
-                       lambda: row("f1", "select"), lambda: focused() == "f1 Direction", 1),
-        "a checkbox": (hardware, lambda: row("s0", "[data-key=setpoint] input"), "45", lambda: arm()["substates"][0]["params"]["setpoint"] == 45,
+        "add a follower": (subsystems, lambda: row("s0", ".hw-name-input"), "up", lambda: arm()["substates"][0]["name"] == "UP",
+                           lambda: pane("text=+ Add follower"), lambda: len(arm()["followers"]) == 4, 2),
+        "a dropdown": (subsystems, lambda: row("s0", ".hw-name-input"), "up", lambda: arm()["substates"][0]["name"] == "UP",
+                       lambda: row("f1", "[data-key=motorId] select"), lambda: focused() == "f1 Motor", 1),
+        "a checkbox": (subsystems, lambda: row("s0", "[data-key=setpoint] input"), "45", lambda: arm()["substates"][0]["params"]["setpoint"] == 45,
                        lambda: row("s0", "[data-key=enableFOC] input"), lambda: arm()["substates"][0]["params"]["enableFOC"] is False, 2),
-        "a field": (hardware, leader, "12", lambda: arm()["port"] == 12, lambda: leader("Leader CAN bus"),
-                    lambda: focused() == "Leader CAN bus", 1),
-        "a field in another row": (hardware, leader, "10", lambda: arm()["port"] == 10, lambda: row("s1", ".hw-name-input"),
+        "a field": (hardware, leader, "12", lambda: motor("ARM")["port"] == 12, lambda: leader("CAN bus"),
+                    lambda: focused() == "arm-motor CAN bus", 1),
+        "a field on another card": (hardware, leader, "10", lambda: motor("ARM")["port"] == 10, lambda: row("f0-motor", ".hw-name-input"),
+                                    lambda: focused().startswith("f0-motor"), 1),
+        "a field in another row": (subsystems, lambda: row("s0", "[data-key=setpoint] input"), "45", lambda: arm()["substates"][0]["params"]["setpoint"] == 45,
+                                   lambda: row("s1", ".hw-name-input"),
                                    lambda: focused().startswith("s1") and "previewed" in row("s1").get_attribute("class"), 1),
-        "a group": (hardware, leader, "12", lambda: arm()["port"] == 12, lambda: pane("summary:text-is('Slot0')"),
-                    lambda: pane("details").nth(3).get_attribute("open") is not None, 1),
-        "a hardware row": (hardware, leader, "12", lambda: arm()["port"] == 12, lambda: page.locator(".hw-list-item", has_text="LIFT"),
-                           lambda: pane("h3").first.text_content() == "LIFT motors", 1),
-        "a list button": (hardware, leader, "12", lambda: arm()["port"] == 12, lambda: page.locator("[data-key=beam] button[title=Delete]"),
-                          lambda: item("BEAM") is None, 2),
-        "a tab": (hardware, leader, "12", lambda: arm()["port"] == 12, lambda: page.locator("[data-view-tab=saves]"),
+        "a group": (hardware, leader, "12", lambda: motor("ARM")["port"] == 12, lambda: row("arm-motor", "summary:text-is('Slot0')"),
+                    lambda: row("arm-motor", "details").nth(3).get_attribute("open") is not None, 1),
+        "another subsystem": (subsystems, lambda: row("s0", ".hw-name-input"), "up", lambda: arm()["substates"][0]["name"] == "UP",
+                              lambda: page.locator(".hw-list-item", has_text="LIFT"), lambda: pane("h3").first.text_content() == "LIFT motors", 1),
+        "delete in another list": (hardware, leader, "12", lambda: motor("ARM")["port"] == 12, lambda: row("beam", "button[title=Delete]"),
+                                   lambda: item("BEAM") is None, 2),
+        "a tab": (hardware, leader, "12", lambda: motor("ARM")["port"] == 12, lambda: page.locator("[data-view-tab=saves]"),
                   lambda: page.is_visible("#savesView"), 1),
-        "reset the same setting": (open_slot, kp, "7", lambda: True, lambda: pane("button[title='Reset kP']"), lambda: config("Slot0.kP") is None, 2),
-        "reset another setting": (open_slot, kp, "7", lambda: config("Slot0.kP") == 7, lambda: pane("button[title='Reset kI']"), lambda: True, 1),
+        "reset the same setting": (open_slot, kp, "7", lambda: True, lambda: row("arm-motor", "button[title='Reset kP']"),
+                                   lambda: config("Slot0.kP") is None, 2),
+        "reset another setting": (open_slot, kp, "7", lambda: config("Slot0.kP") == 7, lambda: row("arm-motor", "button[title='Reset kI']"), lambda: True, 1),
         "undo": (edited, leader, "12", lambda: True, lambda: page.locator("#undoBtn"),
-                 lambda: arm()["port"] == 5 and leader().input_value() == "5" and page.is_enabled("#redoBtn"), 1),
+                 lambda: motor("ARM")["port"] == 5 and leader().input_value() == "5" and page.is_enabled("#redoBtn"), 1),
         "a board node": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
                          lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE"),
                          lambda: selected() == page.locator("#board .pulse").all_text_contents() == ["IDLE"], 1),
@@ -390,16 +397,16 @@ def click_after_rename():
         assert item("READY") and node("READY").count() == 1, f"{name}: the first rename is not a step of its own"
 
     start(ROBOT)
-    tab("hardware")
+    tab("subsystems")
     page.click("[data-key=arm] button[title=Rename]")
     page.keyboard.type("wrist")
     page.locator(".hw-list-item", has_text="LIFT").click()
-    assert item("WRIST") and pane("h3").first.text_content() == "LIFT motors", "a rename dropped the click on another hardware row"
+    assert item("WRIST") and pane("h3").first.text_content() == "LIFT motors", "a rename dropped the click on another subsystem"
     page.click("[data-key=arm] button[title=Rename]")
     page.keyboard.type("lift")
-    page.click("[data-key=beam] button[title=Delete]")
+    page.click("[data-key=lift] button[title=Delete]")
     banner("already exists")
-    assert item("WRIST") and item("BEAM") is None, "a refused name dropped the click"
+    assert item("WRIST") and page.locator("#subsystemsList > *").count() == 1, "a refused name dropped the click"
 
     for old, action, clicked, expected in (("one", "Duplicate", "two", {"uno", "two", "two copy"}), ("one", "Duplicate", "one", {"uno", "uno copy", "two"}),
                                            ("one", "Rename", "one", {"later", "two"}), ("one", "Rename", "two", {"uno", "later"})):
@@ -425,19 +432,20 @@ def keyboard_between_fields():
     before = snapshot()
     type_unfinished(leader(), "12")
     page.keyboard.press("Tab")
-    assert focused() == "Leader CAN bus", f"Tab went to '{focused()}'"
+    assert focused() == "arm-motor CAN bus", f"Tab went to '{focused()}'"
     page.keyboard.type("canivore")
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Shift+Tab")
-    assert focused() == "Leader CAN ID", f"Shift+Tab went to '{focused()}'"
-    assert (item("ARM")["port"], item("ARM")["canBus"]) == (12, "canivore"), "a value was lost"
+    assert focused() == "arm-motor CAN ID", f"Shift+Tab went to '{focused()}'"
+    assert (motor("ARM")["port"], motor("ARM")["canBus"]) == (12, "canivore"), "a value was lost"
     for _ in range(3):
         page.keyboard.press("ArrowUp")
     assert leader().input_value() == "15", f"three presses of Arrow Up gave {leader().input_value()}"
     page.keyboard.press("Tab")
-    assert item("ARM")["port"] == 15, "Arrow Up was not saved"
+    assert motor("ARM")["port"] == 15, "Arrow Up was not saved"
 
+    tab("subsystems")
     pane("label:has-text('Unit basis') select").focus()
     for unit in ("rot_rpm", "deg"):
         page.keyboard.press("ArrowDown")
@@ -471,7 +479,7 @@ def keys_after_enter():
     assert node("WAIT").count() == 1, "a key in the field deleted the node"
 
     # A name is changed to capitals while the field has focus.
-    tab("hardware")
+    tab("subsystems")
     name = row("s0", ".hw-name-input")
     type_unfinished(name, "high")
     page.keyboard.press("Enter")
@@ -498,6 +506,7 @@ def undo_after_edit():
     type_unfinished(leader(), "34")
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == after, "undo changed the project while typing"
+    tab("subsystems")
     pane("label:has-text('Unit basis') select").select_option("deg")
     pane("label:has-text('Unit basis') select").focus()
     page.keyboard.press("ControlOrMeta+z")
@@ -516,8 +525,8 @@ def focus_in_lists():
     list_button("IDLE", "Delete").click()
     assert item("READY") is None and focused() == "item-BUSY Delete", f"after a delete the focus is on '{focused()}'"
 
-    tab("hardware")
-    row("f1", "button").click()
+    tab("subsystems")
+    row("f1", "button[title^=Delete]").click()
     assert focused() == "f2 Delete follower", f"after deleting a follower the focus is on '{focused()}'"
     page.keyboard.press("Enter")
     assert focused() == "f0 Delete follower", f"after deleting the last follower the focus is on '{focused()}'"
@@ -543,15 +552,15 @@ def focus_in_lists():
 def kept_in_place():
     """Open groups, scroll positions, the previewed substate and the live preview survive an edit."""
     start(ROBOT)
-    tab("hardware")
-    page.wait_for_selector("#hwDetailPane .preview-host canvas")
+    tab("subsystems")
+    page.wait_for_selector("#subsystemPane .preview-host canvas")
     column = pane(".hw-column").nth(1)
     name = row("s6", ".hw-name-input")
     name.scroll_into_view_if_needed()
     scrolled = column.evaluate("el => el.scrollTop")
     assert scrolled > 0, "nothing to scroll"
     type_unfinished(row("s6", "[data-key=setpoint] input"), "33")
-    status = lambda: page.inner_text("#hwDetailPane .preview-status")
+    status = lambda: page.inner_text("#subsystemPane .preview-status")
     assert "S6, 33" in status() and item("ARM")["substates"][6]["params"]["setpoint"] == 70, f"typing is not shown live: {status()}"
     page.keyboard.press("Enter")
     assert "S6, 33" in status() and "previewed" in row("s6").get_attribute("class"), "the previewed substate changed"
@@ -560,15 +569,17 @@ def kept_in_place():
     type_unfinished(name, "top")
     page.keyboard.press("Enter")
     assert column.evaluate("el => el.scrollTop") == place, "the edit scrolled the editor"
-    pane("summary:text-is('Slot0')").click()
+    tab("hardware")
+    row("arm-motor", "summary:text-is('Slot0')").click()
     page.wait_for_timeout(400)
-    type_unfinished(pane("label:text-matches('^kP') input"), "3")
+    kp = row("arm-motor", "label:text-matches('^kP') input")
+    type_unfinished(kp, "3")
     page.keyboard.press("Enter")
-    is_open = lambda: pane("details").nth(3).get_attribute("open") is not None
+    is_open = lambda: row("arm-motor", "details").nth(3).get_attribute("open") is not None
     assert is_open(), "an edit closed the group"
-    page.locator(".hw-list-item", has_text="LIFT").click()
-    page.locator(".hw-list-item", has_text="ARM").click()
-    assert is_open() and pane("label:text-matches('^kP') input").input_value() == "3", "the group closed when another subsystem was shown"
+    tab("subsystems")
+    tab("hardware")
+    assert is_open() and kp.input_value() == "3", "the group closed when another tab was shown"
 
 
 def shown_after_undo():
@@ -586,7 +597,7 @@ def shown_after_undo():
         assert item(name) and picked() == name, f"after redo the 3D tab shows {picked()}, not {name}"
 
     start(ROBOT)
-    tab("hardware")
+    tab("subsystems")
     unit = pane("label:has-text('Unit basis') select")
     unit.select_option("deg")
     page.click("#undoBtn")
@@ -605,12 +616,12 @@ def preview_after_delete():
     """The substate that gets the focus after a delete is the one that is shown."""
     for use in (lambda button: button.press("Enter"), lambda button: button.click()):
         start(ROBOT)
-        tab("hardware")
+        tab("subsystems")
         use(row("s2", "button[title='Delete substate']"))
         assert focused() == "s3 Delete substate", f"the focus is on '{focused()}'"
         marked = page.locator(".substate-editor-row.previewed").evaluate_all("rows => rows.map((row) => row.dataset.key)")
         assert marked == ["s3"], f"marked: {marked}"
-        assert "S3" in page.inner_text("#hwDetailPane .preview-status"), page.inner_text("#hwDetailPane .preview-status")
+        assert "S3" in page.inner_text("#subsystemPane .preview-status"), page.inner_text("#subsystemPane .preview-status")
 
 
 def lost_release():
@@ -619,7 +630,7 @@ def lost_release():
         start(ROBOT)
         tab("hardware")
         type_unfinished(leader(), "10")
-        box = pane("text=+ Add follower").bounding_box()
+        box = page.locator("#addMotorBtn").bounding_box()
         page.mouse.move(box["x"] + 5, box["y"] + 5)
         page.mouse.down(button=button)
 
@@ -638,10 +649,10 @@ def lost_release():
     for name, end, button in (("released outside", outside, "left"), ("dragged", dragged, "left"), ("cancelled", cancelled, "left"),
                               ("never released", lambda: None, "left"), ("the right button", lambda: page.mouse.up(button="right"), "right")):
         press(button)
-        assert item("ARM")["port"] == 10, f"{name}: the text was not saved at once"
+        assert motor("ARM")["port"] == 10, f"{name}: the text was not saved at once"
         end()
         wait_until(is_shown, f"{name}: the page still shows the old state")
-        assert len(item("ARM")["followers"]) == 3, f"{name} counts as a click"
+        assert len(motors()) == 5, f"{name} counts as a click"
 
 
 def touch():
@@ -656,37 +667,38 @@ def touch():
     leader().tap()
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.type("10")
-    pane("text=+ Add follower").tap()
-    wait_until(lambda: len(item("ARM")["followers"]) == 4, "the tap was lost")
-    assert item("ARM")["port"] == 10 and "Duplicate CAN ID 10" in page.text_content("#problemsList"), "the text was lost"
+    page.tap("#addMotorBtn")
+    wait_until(lambda: len(motors()) == 6, "the tap was lost")
+    assert motor("ARM")["port"] == 10 and "Duplicate CAN ID 10" in page.text_content("#problemsList"), "the text was lost"
 
 
 def edits_without_effect():
     """Resets and pastes that change nothing are no undo step, and defaults are not stored."""
     start(ROBOT)
     tab("hardware")
-    pane("summary:text-is('Slot0')").click()
+    arm = row("arm-motor")
+    arm.locator("summary:text-is('Slot0')").click()
     page.wait_for_timeout(400)
-    kp = pane("label:text-matches('^kP') input")
+    kp = arm.locator("label:text-matches('^kP') input")
     before = snapshot()
     type_unfinished(leader(), "12")
     page.keyboard.press("Enter")
     page.click("#undoBtn")
-    pane("text=Copy config").click()
+    arm.locator("text=Copy config").click()
     for button in ("button[title='Reset kP']", "button[title='Reset Slot0']", "text=Paste config"):
-        pane(button).click()
+        arm.locator(button).click()
         assert snapshot() == before and page.is_enabled("#redoBtn"), f"{button} changed the project"
     for text in ("3", "0"):
         type_unfinished(kp, text)
         page.keyboard.press("Enter")
     assert snapshot() == before, "the default is stored"
-    gravity = pane("label:has-text('GravityType') select")
+    gravity = arm.locator("label:has-text('GravityType') select")
     gravity.select_option("Arm_Cosine")
     gravity.select_option("Elevator_Static")
     assert snapshot() == before, "the default of a dropdown is stored"
     type_unfinished(kp, "3")
     page.keyboard.press("Enter")
-    pane("button[title='Reset kP']").click()
+    arm.locator("button[title='Reset kP']").click()
     assert snapshot() == before, "a reset left an empty config"
 
 
@@ -698,8 +710,8 @@ def several_items():
         page.locator(f"#inspectorContent label:has-text('{name}') select").select_option(label=substate)
     assert item("IDLE")["assignments"] == {"arm": "s1", "lift": "up"}, f"wrong assignments: {item('IDLE')['assignments']}"
 
-    tab("hardware")
-    row("f1", "button").click()
+    tab("subsystems")
+    row("f1", "button[title^=Delete]").click()
     assert [f["id"] for f in item("ARM")["followers"]] == ["f0", "f2"], "the wrong followers were deleted"
     params = lambda: item("ARM")["substates"][0]["params"]
     for key, value in (("setpoint", "45"), ("slot", "2"), ("feedforward", "1.5")):
@@ -711,22 +723,24 @@ def several_items():
     page.keyboard.press("Enter")
     assert params()["setpoint"] == 50, "a field that stayed after changing the control mode does not save"
 
+    tab("hardware")
+    arm = row("arm-motor")
     for group, name in (("Slot0", "kP"), ("Slot0", "kI"), ("MotionMagic", "MotionMagicJerk")):
-        if not pane(f"summary:text-is('{group}')").evaluate("el => el.parentElement.open"):
-            pane(f"summary:text-is('{group}')").click()
+        if not arm.locator(f"summary:text-is('{group}')").evaluate("el => el.parentElement.open"):
+            arm.locator(f"summary:text-is('{group}')").click()
             page.wait_for_timeout(400)
-        type_unfinished(pane(f"label:text-matches('^{name}') input"), "5")
+        type_unfinished(arm.locator(f"label:text-matches('^{name}') input"), "5")
         page.keyboard.press("Enter")
-    config = lambda: item("ARM").get("config")
-    pane("button[title='Reset kP']").click()
+    config = lambda: motor("ARM").get("config")
+    arm.locator("button[title='Reset kP']").click()
     assert config() == {"Slot0.kI": 5, "MotionMagic.MotionMagicJerk": 5}, f"after resetting kP: {config()}"
-    pane("button[title='Reset Slot0']").click()
+    arm.locator("button[title='Reset Slot0']").click()
     assert config() == {"MotionMagic.MotionMagicJerk": 5}, f"after resetting Slot0: {config()}"
 
 
 def refused_values():
     start(ROBOT)
-    tab("hardware")
+    tab("subsystems")
     before = snapshot()
     name = row("s0", ".hw-name-input")
     name.click()
@@ -734,8 +748,8 @@ def refused_values():
     page.keyboard.press("Backspace")
     page.keyboard.press("Enter")
     assert snapshot() == before and name.input_value() == "S0", "an emptied name did not come back"
-    page.locator(".hw-list-item", has_text="BEAM").click()
-    port = pane("label:has-text('DIO port') input")
+    tab("hardware")
+    port = row("beam", "label:has-text('DIO port') input")
     type_unfinished(port, "26")
     page.keyboard.press("Enter")
     assert snapshot() == before and port.input_value() == "3", "DIO port 26 was accepted"
@@ -756,11 +770,11 @@ def refused_values():
 
 
 def names_in_use():
-    """Followers and substates of one subsystem need different names, and default names are always free."""
+    """Motors, and the substates of one subsystem, need different names. Default names are always free."""
     start(ROBOT)
-    tab("hardware")
     before = snapshot()
-    for key, own, other in (("s0", "S0", "s1"), ("f0", "F0", "f1")):
+    for view, key, own, other in (("subsystems", "s0", "S0", "s1"), ("hardware", "f0-motor", "F0", "f1")):
+        tab(view)
         name = row(key, ".hw-name-input")
         type_unfinished(name, other)
         page.keyboard.press("Enter")
@@ -770,26 +784,25 @@ def names_in_use():
         type_unfinished(name, own.lower())
         page.keyboard.press("Enter")
         assert snapshot() == before and not page.is_visible("#statusBanner"), f"{own} counts as taken by itself"
+    tab("subsystems")
     type_unfinished(row("s0", ".hw-name-input"), "f1")
     page.keyboard.press("Enter")
-    assert item("ARM")["substates"][0]["name"] == "F1", "a follower's name is taken for a substate"
+    assert item("ARM")["substates"][0]["name"] == "F1", "a motor's name is taken for a substate"
 
-    for field, add, default in (("substates", "+ Add substate", "SUBSTATE"), ("followers", "+ Add follower", "ARM FOLLOWER")):
-        added = lambda: [entry["name"] for entry in item("ARM")[field] if entry["name"].startswith(default)]
-        for _ in range(3):
-            pane(f"text={add}").click()
-        keys = [entry["id"] for entry in item("ARM")[field] if entry["name"] in (f"{default} 1", f"{default} 2")]
-        for key in keys:
-            row(key, "button[title^=Delete]").click()
-        for _ in range(2):
-            pane(f"text={add}").click()
-        assert sorted(added()) == [f"{default} {n}" for n in (1, 2, 3)], f"default names: {added()}"
+    added = lambda: [entry for entry in item("ARM")["substates"] if entry["name"].startswith("SUBSTATE")]
+    for _ in range(3):
+        pane("text=+ Add substate").click()
+    for entry in added()[:2]:
+        row(entry["id"], "button[title^=Delete]").click()
+    for _ in range(2):
+        pane("text=+ Add substate").click()
+    assert sorted(entry["name"] for entry in added()) == [f"SUBSTATE {n}" for n in (1, 2, 3)], f"default names: {added()}"
 
     start(HARDWARE)
     tab("hardware")
     before = snapshot()
-    page.fill("#hwNewSensorName", "beam")
-    page.click("#hwAddSensorBtn")
+    page.fill("#sensorName", "beam")
+    page.click("#addSensorBtn")
     banner('"BEAM" already exists')
     page.click("#closeBannerBtn")
     assert snapshot() == before, "a sensor name was accepted twice"
@@ -797,15 +810,14 @@ def names_in_use():
 
 def default_hardware_names():
     start()
-    tab("hardware")
-    adders = {"Subsystem": lambda: page.click("#hwAddSubsystemBtn"), "Sensor": lambda: page.click("#hwAddSensorBtn")}
-    for kind, add in adders.items():
+    for view, kind in (("subsystems", "Subsystem"), ("hardware", "Motor"), ("hardware", "Sensor")):
+        tab(view)
         first = f"{kind.upper()} 1"
         for _ in range(2):
-            add()
-        page.locator(".hw-list-item", has_text=first).locator("button[title=Delete]").click()
+            page.click(f"#add{kind}Btn")
+        row(item(first)["id"], "button[title=Delete]").click()
         for _ in range(2):
-            add()
+            page.click(f"#add{kind}Btn")
         assert item(first) and item(f"{kind.upper()} 3"), f"no free default name for a {kind}: {names()}"
 
 
@@ -825,15 +837,15 @@ def gain_limits():
     start(ROBOT)
     tab("hardware")
     for group in ("Feedback", "Slot0"):
-        pane(f"summary:text-is('{group}')").click()
+        row("arm-motor", f"summary:text-is('{group}')").click()
     page.wait_for_timeout(400)
     before = snapshot()
-    ratio = pane("label:has-text('SensorToMechanismRatio') input")
+    ratio = row("arm-motor", "label:has-text('SensorToMechanismRatio') input")
     type_unfinished(ratio, "0")
     page.keyboard.press("Enter")
     banner("SensorToMechanismRatio must be a number from -1000 to 1000, but not 0.")
     assert snapshot() == before and ratio.input_value() == "1", "a ratio of 0 was accepted"
-    kp = pane("label:text-matches('^kP') input")
+    kp = row("arm-motor", "label:text-matches('^kP') input")
     type_unfinished(kp, "1e39")
     page.keyboard.press("Enter")
     assert snapshot() == before and kp.input_value() == "0", "1e39 was accepted"
@@ -868,10 +880,11 @@ def fitting_sensors():
 def follower_bus():
     start(ROBOT)
     tab("hardware")
-    type_unfinished(follower(0, "Bus"), "canivore")
+    bus = row("f0-motor", "[data-key=canBus] input")
+    type_unfinished(bus, "canivore")
     page.keyboard.press("Enter")
     assert "F0 is on canivore, but its leader ARM is on rio" in page.text_content("#problemsList"), "no warning"
-    type_unfinished(follower(0, "Bus"), "RIO")
+    type_unfinished(bus, "RIO")
     page.keyboard.press("Enter")
     assert not page.locator("#problemsList .is-problem").count(), page.text_content("#problemsList")
 
@@ -879,9 +892,9 @@ def follower_bus():
 def no_follower_list():
     """A file can have null instead of a list of followers."""
     start(project(items=[{**SUBSYSTEM, "followers": None}]))
-    tab("hardware")
+    tab("subsystems")
     pane("text=+ Add follower").click()
-    assert [f["name"] for f in item("ARM")["followers"]] == ["ARM FOLLOWER 1"], "no follower was added"
+    assert [f["motorId"] for f in item("ARM")["followers"]] == [""], "no follower was added"
 
 
 def rename_twice():
@@ -913,12 +926,12 @@ def rename_twice():
             page.click("#undoBtn")
             assert in_list("item-IDLE") == "IDLE" and node("IDLE").count() == 1, "undo does not show the old name"
 
-        tab("hardware")
+        tab("subsystems")
         page.click("[data-key=arm] button[title=Rename]")
         page.keyboard.type("wrist")
         page.click("[data-key=arm] button[title=Rename]")
         page.keyboard.press(key)
-        assert item("WRIST") and in_list("arm") == "WRIST", f"after {key} the hardware list shows {in_list('arm')}"
+        assert item("WRIST") and in_list("arm") == "WRIST", f"after {key} the list of subsystems shows {in_list('arm')}"
 
         start()
         save_as("one")
@@ -999,16 +1012,19 @@ def old_errors():
             page.keyboard.press("Enter")
         return action
 
-    def rename_substate():
-        page.locator("#hwDetailPane .hw-name-input").last.fill("renamed")
-        page.keyboard.press("Enter")
+    def rename_in(area):
+        def action():
+            page.locator(f"{area} .hw-name-input").last.fill("renamed")
+            page.keyboard.press("Enter")
+        return action
 
     actions = {
         "a state": ("fsm", lambda: add_state("new")), "a trigger": ("fsm", lambda: add_trigger("Decision")),
         "a NOT block": ("fsm", add_not_block), "a renamed state": ("fsm", rename("#statesList")),
-        "a subsystem": ("hardware", lambda: page.click("#hwAddSubsystemBtn")), "a follower": ("hardware", lambda: page.click("text=+ Add follower")),
-        "a substate": ("hardware", lambda: page.click("text=+ Add substate")), "a renamed substate": ("hardware", rename_substate),
-        "a renamed sensor": ("hardware", rename("#hwSensorsList")),
+        "a subsystem": ("subsystems", lambda: page.click("#addSubsystemBtn")), "a renamed subsystem": ("subsystems", rename("#subsystemsList")),
+        "a follower": ("subsystems", lambda: page.click("text=+ Add follower")),
+        "a substate": ("subsystems", lambda: page.click("text=+ Add substate")), "a renamed substate": ("subsystems", rename_in("#subsystemPane")),
+        "a motor": ("hardware", lambda: page.click("#addMotorBtn")), "a renamed sensor": ("hardware", rename_in("#sensorCards")),
         "a renamed project": ("saves", lambda: rename_card("robot", "renamed")),
         "a duplicated project": ("saves", lambda: card("robot").locator("text=Duplicate").click()),
         "a state put back on the board": ("fsm", lambda: row_button("#statesList > *", "Put on the board").click()),
@@ -1134,28 +1150,70 @@ def one_confirm_for_two_paths():
     check_all()
 
 
-def kinds_of_hardware():
-    """Every kind opens its own editor. Only a subsystem has a preview."""
-    start(HARDWARE)
+def motor_cards():
+    """Motors are edited on their cards, and a subsystem chooses its motors from dropdowns."""
+    start()
     tab("hardware")
-    assert pane("h3").first.text_content() == "ARM motors", "a subsystem is not opened first"
+    for name in ("arm", "left", "right"):
+        page.fill("#motorName", name)
+        page.press("#motorName", "Enter")
+    enter(row(motor("LEFT")["id"], "[data-key=canBus] input"), "canivore")
+    page.click("#addMotorBtn")
+    assert [(m["name"], m["port"], m["canBus"]) for m in motors()] == [
+        ("ARM", 0, "rio"), ("LEFT", 1, "canivore"), ("RIGHT", 2, "rio"), ("MOTOR 1", 1, "rio")], motors()
+    enter(row(motor("MOTOR 1")["id"], ".hw-name-input"), "spare")
+    enter(row(motor("SPARE")["id"], ".hw-name-input"), "arm")
+    banner('"ARM" already exists')
+    assert motor("SPARE"), "a taken name was accepted"
+
+    tab("subsystems")
+    texts = lambda: page.locator("#problemsList button").all_text_contents()
+    for name in ("arm", "lift"):
+        page.fill("#subsystemName", name)
+        page.press("#subsystemName", "Enter")
+    subsystem = lambda name: next(entity for entity in json.loads(snapshot())["items"] if entity["kind"] == "subsystem" and entity["name"] == name)
+    assert subsystem("ARM")["motorId"] == motor("ARM")["id"], "a motor with the name of the subsystem is not chosen"
+    assert "LIFT: choose its motor" in texts(), texts()
+    dropdowns = pane("[data-key=motorId] select")
+    assert offered(dropdowns.first) == ["Choose…", "ARM (used by ARM)", "LEFT", "RIGHT", "SPARE"], offered(dropdowns.first)
+    one_step(lambda: dropdowns.first.select_option(label="LEFT"))
+    one_step(lambda: pane("text=+ Add follower").click())
+    assert "LIFT: choose a motor for its follower" in texts(), texts()
+    one_step(lambda: dropdowns.nth(1).select_option(label="RIGHT"))
+    pane("label:has-text('Direction') select").select_option("Opposed")
+    assert [f["motorAlignment"] for f in subsystem("LIFT")["followers"]] == ["Opposed"], "the direction was not saved"
+    assert "RIGHT is on rio, but its leader LEFT is on canivore" in texts() and not any("choose" in text for text in texts()), texts()
+
+    pane("button:text-is('Edit')").nth(1).click()
+    right = row(motor("RIGHT")["id"])
+    assert page.is_visible("#hardwareView") and focused().startswith(motor("RIGHT")["id"]), "Edit does not open the card of the motor"
+    assert right.locator("details").count() == 0 and "settings of its leader" in right.inner_text(), "a follower has settings of its own"
+    enter(right.locator("[data-key=canBus] input"), "canivore")
+    right.locator("text=Follower of LIFT").click()
+    assert page.is_visible("#subsystemPane") and shown(dropdowns.nth(1)) == "RIGHT", "a motor does not open its subsystem"
+
+    dropdowns.nth(1).select_option(label="ARM (used by ARM)")
+    assert "motor ARM is used 2 times: ARM, LIFT" in texts(), texts()
+    tab("hardware")
+    one_step(lambda: row(motor("ARM")["id"], "button[title=Delete]").click())
+    assert texts().count("subsystem LIFT uses a deleted motor") == texts().count("subsystem ARM uses a deleted motor") == 1, texts()
+    tab("subsystems")
+    assert shown(dropdowns.nth(1)) == "⚠ Deleted motor" and page.locator("#subsystemsList .missing-link").count() == 2, "the deleted motor is not shown"
+
+
+def one_subsystem_open():
+    """The list of subsystems opens one at a time, which is no edit."""
+    start(ROBOT)
+    tab("subsystems")
+    assert pane("h3").first.text_content() == "ARM motors", "the first subsystem is not open"
     before = snapshot()
-    kinds = {"ARM": "+ Add substate", "BEAM": "DIO port"}
-    for first in kinds:
-        for name in kinds:
-            for opened in (first, name):
-                open_hardware(opened)
-                text = page.text_content("#hwDetailPane")
-                assert [kind for kind, sign in kinds.items() if sign in text] == [opened], f"{opened} shows {text[:80]}"
-                assert page.locator(".hw-list-item.active").get_attribute("data-key") == item(opened)["id"], f"{opened} is not marked"
-                assert pane(".preview-panel").count() == (opened == "ARM"), f"wrong preview for {opened}"
+    for name in ("LIFT", "ARM"):
+        open_hardware(name)
+        assert pane("h3").first.text_content() == f"{name} motors" and pane(".preview-panel").count() == 1, f"{name} is not open"
+        assert page.locator(".hw-list-item.active").get_attribute("data-key") == item(name)["id"], f"{name} is not marked"
+    page.locator("[data-key=lift] .hw-item-name").press("Enter")
+    assert pane("h3").first.text_content() == "LIFT motors", "Enter does not open a subsystem"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "selecting changed the project"
-    page.locator("[data-key=beam] .hw-item-name").press("Enter")
-    assert pane("h3").all_text_contents() == ["BEAM"], "Enter does not open a sensor"
-    # Without a subsystem, the first sensor is open at the start.
-    start(project(items=json.loads(HARDWARE)["items"][1:]))
-    tab("hardware")
-    assert pane("h3").all_text_contents() == ["BEAM"] and not pane(".preview-panel").count(), "the sensor is not open"
 
 
 def enter_adds():
@@ -1200,8 +1258,8 @@ def enter_adds():
     name.press("Enter")
     assert item("FAST"), "Enter does not add after composing"
 
-    tab("hardware")
-    for name, field in (("ARM", "#hwNewSubsystemName"), ("BEAM", "#hwNewSensorName")):
+    for view, name, field in (("hardware", "SPARE", "#motorName"), ("hardware", "BEAM", "#sensorName"), ("subsystems", "ARM", "#subsystemName")):
+        tab(view)
         page.fill(field, name)
         page.press(field, "Enter")
         assert item(name) and page.input_value(field) == "", f"Enter does not add {name}"
@@ -1522,7 +1580,7 @@ def go_to_problems():
     go("trigger SPARE")
     assert focused() == "spare" and page.locator("#triggersList [data-key=spare]").is_visible(), f"a trigger off the board: focus on {focused()}"
     go("F1 is on canivore")
-    assert focused() == "canBus" and page.is_visible("#hwDetailPane"), f"a follower: focus on {focused()}"
+    assert focused() == "canBus" and page.is_visible("#motorCards"), f"a follower: focus on {focused()}"
     go("trigger SCORE")
     assert focused() == "sensorId" and page.is_visible("#board"), f"from the Hardware tab: focus on {focused()}"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "going to a problem changed the project"
@@ -1583,7 +1641,8 @@ run([
     ("tolerance unit", tolerance_unit),
     ("old errors", old_errors),
     ("one confirm for two paths", one_confirm_for_two_paths),
-    ("kinds of hardware", kinds_of_hardware),
+    ("motor cards", motor_cards),
+    ("one subsystem open", one_subsystem_open),
     ("Enter adds", enter_adds),
     ("guide on an empty board", guide),
     ("a state and a trigger with one name", state_and_trigger_names),

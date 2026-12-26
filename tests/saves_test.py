@@ -133,22 +133,24 @@ def save_shortcut():
     page.keyboard.press("Control+s")
     banner("Project saved. \"NEXT\" already exists.")
 
-    tab("hardware")
-    page.click("#hwAddSubsystemBtn")
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
     assert badge(), "no mark on the other tabs"
     page.keyboard.press("Control+s")
     assert not badge() and projects()["robot"]["json"] == snapshot(), "it does not save from another tab"
     page.click("text=+ Add substate")
-    name = page.locator("#hwDetailPane .hw-name-input").last
+    name = page.locator("#subsystemPane .hw-name-input").last
     type_unfinished(name, "grab ")
     page.keyboard.press("Control+s")
     page.keyboard.type("it")
     page.keyboard.press("Control+s")
     assert name.input_value() == "grab it" and items()["SUBSYSTEM 1"]["substates"][-1]["name"] == "GRAB IT", "typing did not go on after the space"
-    port = page.locator("#hwDetailPane label:has-text('Leader CAN ID') input")
+    tab("hardware")
+    page.click("#addMotorBtn")
+    port = page.locator("#motorCards label:has-text('CAN ID') input")
     type_unfinished(port, "63")
     page.click("#saveProjectBtn")
-    banner("Project saved. Leader CAN ID must be a whole number from 0 to 62.")
+    banner("Project saved. CAN ID must be a whole number from 0 to 62.")
 
     type_unfinished(port, "99")
     port.blur()
@@ -182,7 +184,7 @@ def tab_links():
     """A reload stays on the open tab, and the address of a tab opens it."""
     start()
     opened = lambda: page.locator(".nav-tab.active").get_attribute("data-view-tab")
-    for view, link in (("assign", "#substates"), ("hardware", "#hardware"), ("saves", "#saves"), ("preview3d", "#3d-preview"), ("problems", "#problems"), ("fsm", "#fsm-editor")):
+    for view, link in (("assign", "#substates"), ("hardware", "#hardware"), ("subsystems", "#subsystems"), ("saves", "#saves"), ("preview3d", "#3d-preview"), ("problems", "#problems"), ("fsm", "#fsm-editor")):
         tab(view)
         reload_page()
         assert opened() == view and page.url.endswith(link), f"after a reload of {view}, {opened()} is open at {page.url}"
@@ -198,8 +200,8 @@ def new_project():
     start()
     save_as("Untitled Project")
     edit("one")
-    tab("hardware")
-    page.click("#hwAddSubsystemBtn")
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
     tab("fsm")
     node("ONE").click()
     tab("saves")
@@ -213,7 +215,7 @@ def new_project():
     wait_until(lambda: not names(), "the project is not empty")
     assert page.input_value("#projectName") == "Untitled Project 2", page.input_value("#projectName")
     assert not badge() and page.is_disabled("#undoBtn") and stored() == kept, "a new project is not a fresh start"
-    assert page.locator("#board .node, #statesList > *, #hwSubsystemsList > *").count() == 2, "more than DEFAULT is on screen"
+    assert page.locator("#board .node, #statesList > *, #subsystemsList > *").count() == 2, "more than DEFAULT is on screen"
     assert page.locator(".save-project-card[aria-current]").count() == 0, "a project is still marked as open"
     page.click("#newProjectBtn")
     assert question() is None, "asked with nothing to lose"
@@ -749,11 +751,11 @@ def old_config_values():
     assert "Unreadable" not in card("old").inner_text(), "the old save cannot be read"
     card("old").locator("text=Load").click()
     banner("Loaded")
-    assert item("ARM")["config"] == good and not badge(), f"loaded {item('ARM')['config']}"
+    assert motor("ARM")["config"] == good and not badge(), f"loaded {motor('ARM')['config']}"
     assert projects()["old"]["json"] == old, "loading changed the save"
     tab("hardware")
-    page.click("#hwDetailPane summary:text-is('Feedback')")
-    assert page.input_value("#hwDetailPane label:has-text('SensorToMechanismRatio') input") == "1", "the default is not shown"
+    page.click("#motorCards summary:text-is('Feedback')")
+    assert page.input_value("#motorCards label:has-text('SensorToMechanismRatio') input") == "1", "the default is not shown"
     tab("saves")
     page.click("#closeBannerBtn")
     page.click("#saveProjectBtn")
@@ -763,11 +765,11 @@ def old_config_values():
     tab("saves")
     card("old").locator("text=Load").click()
     banner("Loaded")
-    assert item("ARM")["config"] == good and not badge(), "the project is different after saving and reloading"
+    assert motor("ARM")["config"] == good and not badge(), "the project is different after saving and reloading"
     choose_file("old.mono.json", old)
     wait_until(lambda: page.input_value("#projectImportFile") == "", "the file was not read")
     banner("Loaded")
-    assert item("ARM")["config"] == good, "the imported file was not corrected"
+    assert motor("ARM")["config"] == good, "the imported file was not corrected"
 
 
 def readable_zoom():

@@ -59,14 +59,19 @@ def close_message():
         page.click("#closeBannerBtn")
 
 
-def field(label, inside="#hwDetailPane"):
+def field(label, inside="#subsystemPane"):
     """The control in the row with this label."""
     return page.locator(f"{inside} label, {inside} .leftright").filter(has_text=label).locator("input, select").first
 
 
+def add_motor(name):
+    page.fill("#motorName", name)
+    page.press("#motorName", "Enter")
+
+
 def add_subsystem(name, unit, template, substates):
-    page.fill("#hwNewSubsystemName", name)
-    page.press("#hwNewSubsystemName", "Enter")
+    page.fill("#subsystemName", name)
+    page.press("#subsystemName", "Enter")
     field("Unit basis").select_option(unit)
     for number, (substate, setpoint) in enumerate(substates):
         page.click("text=+ Add substate")
@@ -148,15 +153,18 @@ def arrows():
 # --- Tutorial 1: the robot's parts ---
 picture("start")
 tab("Hardware")
+for name in ("LIFT", "ARM", "ROLLERS"):
+    add_motor(name)
+page.select_option("#sensorTypeSelect", "DIO_DIGITAL_INPUT")
+page.fill("#sensorName", "PIECE SENSOR")
+page.press("#sensorName", "Enter")
+picture("hardware")
+tab("Subsystems")
 POSITION = "Position (Motion Magic)"
 add_subsystem("LIFT", "m", POSITION, [("DOWN", "0"), ("UP", "1.2")])
 picture("subsystem")
 add_subsystem("ARM", "deg", POSITION, [("IN", "80"), ("OUT", "0")])
 add_subsystem("ROLLERS", "rot", "Duty cycle", [("STOPPED", None), ("GRAB", "0.6"), ("SPIT", "-0.6")])
-page.select_option("#hwSensorTypeSelect", "DIO_DIGITAL_INPUT")
-page.fill("#hwNewSensorName", "PIECE SENSOR")
-page.press("#hwNewSensorName", "Enter")
-picture("hardware-list", ".hw-sidebar")
 
 # --- Tutorial 2: build the path on the board ---
 tab("FSM Editor")
@@ -221,9 +229,9 @@ close_message()
 
 # --- Guides ---
 tab("Hardware")
-page.locator(".hw-list-item", has_text="ARM").first.click()
-field("Leader CAN ID").fill("0")
-field("Leader CAN ID").press("Enter")
+can_id = page.locator("#motorCards label:has-text('CAN ID') input").nth(1)
+can_id.fill("0")
+can_id.press("Enter")
 tab("Problems")
 picture("problems", ".nav, #problemsList section")
 assert problems() == ["Duplicate CAN ID 0 on rio: LIFT, ARM"], problems()
@@ -257,8 +265,11 @@ page = open_editor()
 name_machine("ROBOT")
 tab("Hardware")
 for name in ("ARM", "CLAW"):
-    page.fill("#hwNewSubsystemName", name)
-    page.press("#hwNewSubsystemName", "Enter")
+    add_motor(name)
+tab("Subsystems")
+for name in ("ARM", "CLAW"):
+    page.fill("#subsystemName", name)
+    page.press("#subsystemName", "Enter")
     page.click("text=+ Add substate")
 tab("FSM Editor")
 for state in ("IDLE", "SCORE"):

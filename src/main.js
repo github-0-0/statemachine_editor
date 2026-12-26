@@ -1,10 +1,12 @@
 import { renderAssignments } from "./views/assignments-view.js";
-import { renderDetails } from "./views/inspector.js";
+import { renderInspector } from "./views/inspector.js";
+import { renderHardware, setupHardwareAdders } from "./views/hardware-view.js";
+import { renderSubsystem, setupSubsystemAdder } from "./views/subsystems-view.js";
 import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/preview-view.js";
 import { onGraphChange } from "./core/changes.js";
 import { createHistory } from "./core/history.js";
 import * as store from "./core/store.js";
-import { renderLists, setupHardwareAdders, setupStateAdder } from "./views/entity-lists.js";
+import { renderLists, setupStateAdder } from "./views/entity-lists.js";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.js";
 import { renderMachineBars } from "./views/machine-bar.js";
 import "./graph/draw-board.js";
@@ -17,7 +19,8 @@ import { chooseNextBelow } from "./graph/connect.js";
 import { copySelectedTriggers, removeFromBoard } from "./graph/edit-board.js";
 import { cancelConnecting, waitingNode } from "./graph/waiting.js";
 import { findIssues } from "./views/issues.js";
-import { goToSettings, openInspector, renderProblems } from "./views/problems-view.js";
+import { goToSettings, openInspector } from "./views/go-to.js";
+import { renderProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { organizeBoard } from "./graph/organize.js";
@@ -67,6 +70,13 @@ const history = createHistory({
     },
 });
 const drawMachineBars = () => renderMachineBars((machineId) => goToSettings(machineId, rightSide));
+function renderDetails() {
+    renderInspector();
+    renderHardware();
+    renderSubsystem();
+    renderPreviewTab();
+    refreshPreview();
+}
 function redrawViews() {
     Node.refreshChangedLabels();
     findIssues();
@@ -84,6 +94,7 @@ onGraphChange(() => {
 renderDetails();
 drawMachineBars();
 setupHardwareAdders();
+setupSubsystemAdder();
 setupStateAdder();
 setupBoardMenu(() => openInspector(rightSide));
 const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box

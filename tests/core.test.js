@@ -11,7 +11,7 @@ import { parseRobotModel } from "../src/preview/robot-model.js";
 import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/preview/model-loader.js";
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.js";
-import { conflicts, nextPort, strayFollowers } from "../src/core/devices.js";
+import { conflicts, nextPort, sharedMotors, strayFollowers } from "../src/core/devices.js";
 import { allAssignments, offeredTo } from "../src/core/machines.js";
 import { findProblems } from "../src/core/problems.js";
 import { findUnfinished } from "../src/core/unfinished.js";
@@ -24,7 +24,7 @@ const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: []
 // Its items after loading, without the state machine and the default state that it gets.
 const itemsOf = (json) => parseProject(json).items.filter(({ id, kind }) => kind !== "machine" && id !== "main-default").map(({ machineId, ...item }) => item);
 const MAIN = { id: "main", kind: "machine", name: "MAIN" };
-const current = (items, others) => JSON.stringify({ format: "monophonic-project", version: 5, items, nodes: [], arrows: [], notBlocks: [], ...others });
+const current = (items, others) => JSON.stringify({ format: "monophonic-project", version: 6, items, nodes: [], arrows: [], notBlocks: [], ...others });
 const sensor = { id: "s", kind: "sensor", name: "BEAM", port: 0, deviceType: "DIO_DIGITAL_INPUT" };
 
 test("store rejects invalid mutations", () => {
@@ -204,15 +204,18 @@ test("validation checks nested IDs, config values and trigger parameters", () =>
     assert.throws(() => parseProject(project([trigger])), /parameter/);
 });
 
-const follower = (id, port, canBus) => ({ id, name: id.toUpperCase(), port, canBus, motorAlignment: "Aligned" });
+const motor = (id, port, canBus) => ({ id, kind: "motor", name: id.toUpperCase(), port, canBus });
+const follower = (motorId) => ({ id: `${motorId}-follower`, motorId, motorAlignment: "Aligned" });
+const subsystem = (id, motorId, followers = []) => ({ id, kind: "subsystem", name: id.toUpperCase(), motorId, followers: followers.map(follower) });
+// Up to format 5, a subsystem had its motors inside.
+const oldFollower = (id, port, canBus) => ({ id, name: id.toUpperCase(), port, canBus, motorAlignment: "Aligned" });
 const device = (id, deviceType, port, canBus) => ({ id, kind: "sensor", name: id.toUpperCase(), deviceType, port, canBus });
 
 const textsOf = (problems) => problems.map(({ text }) => text);
 
-test("conflicts cover leaders, followers, CAN sensors and DIO ports", () => {
+test("conflicts cover motors, CAN sensors and DIO ports", () => {
     store.replaceAll([
-        { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "rio"), follower("g", 1, "canivore")] },
-        { id: "lift", kind: "subsystem", name: "LIFT", port: 1, canBus: "" },
+        motor("arm", 1), motor("f", 2, "rio"), motor("g", 1, "canivore"), motor("lift", 1, ""),
         device("coder", "CANCODER", 2),
         device("coder2", "CANCODER", 2, "rio"),
         device("gyro", "PIGEON2", 1, "canivore"),
@@ -236,9 +239,8 @@ test("conflicts cover leaders, followers, CAN sensors and DIO ports", () => {
 });
 
 test("bus names are compared without spaces, and rio without case", () => {
-    const motor = (id, canBus) => ({ id, kind: "subsystem", name: id.toUpperCase(), port: 0, canBus });
-    store.replaceAll([motor("a", " RIO "), motor("b", "rio"), motor("c"), motor("d", " "),
-        motor("e", "canivore"), motor("f", "canivore "), motor("g", "Canivore"), motor("h", "*")]);
+    const buses = { a: " RIO ", b: "rio", c: undefined, d: " ", e: "canivore", f: "canivore ", g: "Canivore", h: "*" };
+    store.replaceAll(Object.entries(buses).map(([id, bus]) => motor(id, 0, bus)));
     assert.deepEqual(textsOf(conflicts()), ["Duplicate CAN ID 0 on rio: A, B, C, D", "Duplicate CAN ID 0 on canivore: E, F"]);
     assert.equal(nextPort("Rio", false), 1);
     assert.equal(nextPort(" canivore", false), 1);
@@ -247,21 +249,19 @@ test("bus names are compared without spaces, and rio without case", () => {
 
 test("followers on another bus than their leader are reported", () => {
     store.replaceAll([
-        { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "RIO "), follower("g", 3, "canivore"), follower("h", 4)] },
-        { id: "lift", kind: "subsystem", name: "LIFT", port: 1, canBus: "canivore", followers: [follower("i", 2, "canivore"), follower("j", 3)] },
-        { id: "bare", kind: "subsystem", name: "BARE", port: 5 },
-        { id: "empty", kind: "subsystem", name: "EMPTY", port: 6, followers: null },
+        motor("a", 1), motor("f", 2, "RIO "), motor("g", 3, "canivore"), motor("h", 4), subsystem("arm", "a", ["f", "g", "h", "gone"]),
+        motor("b", 1, "canivore"), motor("i", 2, "canivore"), motor("j", 3), subsystem("lift", "b", ["i", "j"]),
+        subsystem("bare", undefined, ["g"]),
     ]);
     assert.deepEqual(textsOf(strayFollowers()), [
-        "G is on canivore, but its leader ARM is on rio",
-        "J is on rio, but its leader LIFT is on canivore",
+        "G is on canivore, but its leader A is on rio",
+        "J is on rio, but its leader B is on canivore",
     ]);
     // "*" means any CANivore, so it can be the same bus as another name, but not rio.
-    const motor = (id, canBus, ...others) => ({ id, kind: "subsystem", name: id.toUpperCase(), port: 1, canBus, followers: others });
     store.replaceAll([
-        motor("any", " * ", follower("f", 2, "canivore"), follower("g", 3, "*"), follower("h", 4, "Rio")),
-        motor("one", "canivore", follower("i", 2, "*")),
-        motor("home", undefined, follower("j", 2, "*")),
+        motor("any", 1, " * "), motor("f", 2, "canivore"), motor("g", 3, "*"), motor("h", 4, "Rio"), subsystem("arm", "any", ["f", "g", "h"]),
+        motor("one", 1, "canivore"), motor("i", 2, "*"), subsystem("lift", "one", ["i"]),
+        motor("home", 1), motor("j", 2, "*"), subsystem("wrist", "home", ["j"]),
     ]);
     assert.deepEqual(textsOf(strayFollowers()), [
         "H is on rio, but its leader ANY is on *",
@@ -269,21 +269,42 @@ test("followers on another bus than their leader are reported", () => {
     ]);
 });
 
+test("a motor that is chosen more than once is reported at its last place", () => {
+    store.replaceAll([motor("a", 1), motor("b", 2), motor("c", 3), motor("d", 4),
+        subsystem("arm", "a", ["b"]), subsystem("lift", "c", ["a", "c"])]);
+    assert.deepEqual(sharedMotors(), [
+        { text: "motor A is used 2 times: ARM, LIFT", entityId: "lift", path: ["a-follower", "motorId"] },
+        { text: "motor C is used 2 times: LIFT", entityId: "lift", path: ["c-follower", "motorId"] },
+    ]);
+});
+
+test("a subsystem without a motor is not finished", () => {
+    const board = { nodes: [], arrows: [], notBlocks: [] };
+    store.replaceAll([{ ...MAIN }, motor("a", 1), subsystem("arm", "a", [""]), subsystem("lift", "")]);
+    assert.deepEqual(findUnfinished(() => board), [
+        { text: "ARM: choose a motor for its follower", entityId: "arm", path: ["-follower", "motorId"] },
+        { text: "LIFT: choose its motor", entityId: "lift", path: ["motorId"] },
+    ]);
+    assert.deepEqual(findProblems(), [], "what is missing is not wrong");
+});
+
 test("each problem says which field of which entity to open", () => {
     store.replaceAll([
-        { id: "arm", kind: "subsystem", name: "ARM", port: 1, followers: [follower("f", 2, "rio"), follower("g", 3, "canivore")] },
-        { id: "lift", kind: "subsystem", name: "LIFT", port: 2 },
+        motor("a", 1), motor("f", 2, "rio"), motor("g", 3, "canivore"), motor("b", 2),
+        subsystem("arm", "a", ["f", "g"]), subsystem("lift", "gone", ["old"]), { ...MAIN }, { ...MAIN, id: "other", name: "OTHER" },
         device("beam", "DIO_DIGITAL_INPUT", 4), device("limit", "DIO_DIGITAL_INPUT", 4),
-        { id: "score", kind: "state", name: "SCORE", assignments: { arm: "gone", old: "x" } },
-        { id: "seen", kind: "trigger", name: "SCORE", templateId: "beam_break", params: { sensorId: "gone" } },
+        { id: "score", kind: "state", name: "SCORE", machineId: "main", assignments: { arm: "gone", old: "x" } },
+        { id: "seen", kind: "trigger", name: "SCORE", machineId: "main", templateId: "beam_break", params: { sensorId: "gone" } },
     ]);
     assert.deepEqual(findProblems().map(({ text, entityId, path }) => [text, entityId, ...path]), [
-        ["Duplicate CAN ID 2 on rio: F, LIFT", "arm", "f", "port"],
+        ["Duplicate CAN ID 2 on rio: F, B", "f", "port"],
         ["Duplicate DIO port 4: BEAM, LIMIT", "beam", "port"],
-        ["G is on canivore, but its leader ARM is on rio", "arm", "g", "canBus"],
-        ["state SCORE uses a deleted substate of ARM", "score", "arm"],
-        ["state SCORE uses a deleted subsystem", "score", "old"],
-        ["trigger SCORE uses a deleted sensor", "seen", "sensorId"],
+        ["G is on canivore, but its leader A is on rio", "g", "canBus"],
+        ["subsystem LIFT uses a deleted motor", "lift", "motorId"],
+        ["subsystem LIFT uses a deleted motor", "lift", "old-follower", "motorId"],
+        ["state SCORE of MAIN uses a deleted substate of ARM", "score", "arm"],
+        ["state SCORE of MAIN uses a deleted subsystem", "score", "old"],
+        ["trigger SCORE of MAIN uses a deleted sensor", "seen", "sensorId"],
     ]);
     store.replaceAll([]);
     assert.deepEqual(findProblems(), []);
@@ -307,34 +328,35 @@ test("the next free port stays in range when every port is used", () => {
 
 test("validation rejects invalid and missing addresses", () => {
     const load = (item) => parseProject(project([item]));
-    const motor = { id: "m", kind: "subsystem", name: "ARM", port: 62 };
-    load(motor);
+    const arm = { id: "m", kind: "subsystem", name: "ARM", port: 62 };
+    load(arm);
     load(device("s", "CANCODER", 62));
     load(device("s", "DIO_DIGITAL_INPUT", 25));
-    load({ ...motor, followers: [follower("f", 62, "rio")] });
+    load({ ...arm, followers: [oldFollower("f", 62, "rio")] });
     for (const port of [63, 500, -1, 1.5, "1", null, undefined]) {
-        assert.throws(() => load({ ...motor, port }), /address of ARM/);
+        assert.throws(() => load({ ...arm, port }), /address of ARM/);
         assert.throws(() => load(device("s", "CANCODER", port)), /address of S/);
-        assert.throws(() => load({ ...motor, followers: [follower("f", port, "rio")] }), /address of F/);
+        assert.throws(() => load({ ...arm, followers: [oldFollower("f", port, "rio")] }), /address of F/);
     }
     assert.throws(() => load(device("s", "DIO_DIGITAL_INPUT", 26)), /address of S/);
-    assert.throws(() => load({ ...motor, canBus: 5 }), /address of ARM/);
+    assert.throws(() => load({ ...arm, canBus: 5 }), /address of ARM/);
 });
 
-const motorWith = (substate) => ({ id: "m", kind: "subsystem", name: "ARM", port: 0, substates: [{ id: "x", name: "UP", ...substate }] });
+const armWith = (substate) => ({ id: "m", kind: "subsystem", name: "ARM", port: 0, substates: [{ id: "x", name: "UP", ...substate }] });
 
 test("every template's defaults pass its own schema and load", () => {
-    for (const [templates, wrap] of [[TRIGGER_TEMPLATES, (t) => ({ id: "t", kind: "trigger", name: "T", ...t })], [SUBSTATE_TEMPLATES, motorWith]]) {
+    for (const [templates, wrap] of [[TRIGGER_TEMPLATES, (t) => ({ id: "t", kind: "trigger", name: "T", ...t })], [SUBSTATE_TEMPLATES, armWith]]) {
         for (const [templateId, template] of Object.entries(templates)) {
             for (const param of template.params) assert.ok(isParamValue(param, param[3]), `${templateId}.${param[0]}`);
             const item = wrap({ source: "template", templateId, params: defaultParams(template) });
-            assert.deepEqual(itemsOf(project([item])), [item]);
+            assert.deepEqual(itemsOf(project([item]))[0].substates, item.substates);
+            assert.deepEqual(itemsOf(project([item]))[0].params, item.params);
         }
     }
 });
 
 test("validation checks parameters and settings against their limits", () => {
-    const load = (templateId, params) => parseProject(project([motorWith({ source: "template", templateId, params })]));
+    const load = (templateId, params) => parseProject(project([armWith({ source: "template", templateId, params })]));
     const velocity = { setpoint: 5, enableFOC: true, feedforward: 0, slot: 2 };
     load("talonfx.velocity_voltage", velocity);
     assert.throws(() => load("talonfx.velocity_voltage", { ...velocity, slot: 3 }), /parameter slot of UP/);
@@ -343,7 +365,7 @@ test("validation checks parameters and settings against their limits", () => {
     assert.throws(() => load("talonfx.velocity_voltage", { ...velocity, extra: 1 }), /unknown parameter extra/);
     assert.throws(() => load("talonfx.duty_cycle", { setpoint: 2, enableFOC: true }), /parameter setpoint/);
     assert.throws(() => load("constructor", {}), /template of UP/);
-    assert.throws(() => parseProject(project([motorWith({ source: "other" })])), /source of UP/);
+    assert.throws(() => parseProject(project([armWith({ source: "other" })])), /source of UP/);
     const config = (values) => parseProject(project([{ id: "m", kind: "subsystem", name: "ARM", port: 0, config: values }]));
     config({ "Slot0.kS": -128, "Slot0.kP": 1000 });
     assert.throws(() => config({ "Slot0.kV": -1 }), /config Slot0.kV of ARM/);
@@ -352,7 +374,7 @@ test("validation checks parameters and settings against their limits", () => {
 
 test("config values that the editor accepted before still load", () => {
     const RATIO = "Feedback.SensorToMechanismRatio";
-    const load = (config, kind = "subsystem") => parseProject(project([{ id: "m", kind, name: "ARM", port: 0, config }])).items[0].config;
+    const load = (config) => parseProject(project([{ id: "m", kind: "subsystem", name: "ARM", port: 0, config }])).items.find((item) => item.kind === "motor").config;
     for (const zero of [0, -0]) assert.deepEqual(load({ [RATIO]: zero, "Slot0.kS": 0 }), { "Slot0.kS": 0 });
     assert.deepEqual(load({ [RATIO]: -0.5 }), { [RATIO]: -0.5 });
     for (const gain of ["kP", "kI", "kD", "kV", "kA"]) {
@@ -374,15 +396,17 @@ test("config values that the editor accepted before still load", () => {
 });
 
 test("items of one subsystem with the same name still load", () => {
-    const motor = motorWith({ source: "custom", symbol: "" });
-    motor.substates.push({ ...motor.substates[0], id: "y" });
-    motor.followers = [follower("f", 1, "rio"), { ...follower("g", 2, "rio"), name: "F" }];
-    assert.deepEqual(itemsOf(project([motor])), [motor]);
+    const arm = armWith({ source: "custom", symbol: "" });
+    arm.substates.push({ ...arm.substates[0], id: "y" });
+    arm.followers = [oldFollower("f", 1, "rio"), { ...oldFollower("g", 2, "rio"), name: "F" }];
+    const items = itemsOf(project([arm]));
+    assert.deepEqual(items[0].substates, arm.substates);
+    assert.deepEqual(items.slice(1).map(({ name }) => name), ["ARM", "F", "F 2"], "motors have names of their own");
 });
 
 test("projects without a source field are upgraded once", () => {
     const old = [
-        { ...motorWith({ templateId: "talonfx.voltage", setpoint: 6 }) },
+        { ...armWith({ templateId: "talonfx.voltage", setpoint: 6 }) },
         { id: "a", kind: "trigger", name: "A", symbol: "isA" },
         { id: "b", kind: "trigger", name: "B", templateId: "timer_elapsed", params: { durationSec: 2 } },
     ];
@@ -393,8 +417,9 @@ test("projects without a source field are upgraded once", () => {
         { id: "y", name: "CODE", source: "custom", symbol: "run" },
         { id: "z", name: "OFF", source: "template", templateId: "talonfx.neutral", params: {} },
     ]);
-    assert.deepEqual(items.slice(1).map((e) => e.source), ["custom", "template"]);
-    assert.equal(JSON.stringify(itemsOf(project(items))), JSON.stringify(items));
+    assert.deepEqual(items.slice(1, 3).map((e) => e.source), ["custom", "template"]);
+    const { items: loaded } = parseProject(project(old));
+    assert.deepEqual(parseProject(current(loaded)).items, loaded);
 });
 
 test("switching templates keeps only parameters with the same meaning", () => {
@@ -411,8 +436,8 @@ test("projects have a checked format and version", () => {
     const load = (fields) => parseProject(JSON.stringify({ ...fields, items: [], nodes: [], arrows: [], notBlocks: [] }));
     load({});
     for (const version of [2, 3]) load({ format: "monophonic-project", version });
-    assert.throws(() => load({ format: "monophonic-project", version: 5 }), /no state machine/);
-    assert.throws(() => load({ format: "monophonic-project", version: 6 }), /newer version/);
+    assert.throws(() => load({ format: "monophonic-project", version: 6 }), /no state machine/);
+    assert.throws(() => load({ format: "monophonic-project", version: 7 }), /newer version/);
     assert.throws(() => load({ format: "monophonic-project", version: 1 }), /unknown format version/);
     assert.throws(() => load({ format: "monophonic-project" }), /unknown format version/);
     assert.throws(() => load({ format: "other", version: 2 }), /not a Monophonic project/);
@@ -821,16 +846,16 @@ test("unreadable saves are backed up before they are replaced", (t) => {
 });
 
 test("edits build on the entity as it is now, and skip what is gone", () => {
-    store.replaceAll([{ id: "sub", kind: "subsystem", name: "ARM", port: 0, followers: [{ id: "f", port: 1 }, { id: "g", port: 2 }] }]);
-    store.edit("sub", ({ port }) => ({ port: port + 1 }));
-    store.edit("sub", ({ port }) => ({ port: port + 1 }));
-    assert.equal(store.get("sub").port, 2);
-    store.editItem("sub", "followers", "f", (follower) => ({ ...follower, port: 9 }));
+    store.replaceAll([motor("a", 0), { id: "sub", kind: "subsystem", name: "ARM", followers: [{ id: "f", motorId: "x" }, { id: "g", motorId: "y" }] }]);
+    store.edit("a", ({ port }) => ({ port: port + 1 }));
+    store.edit("a", ({ port }) => ({ port: port + 1 }));
+    assert.equal(store.get("a").port, 2);
+    store.editItem("sub", "followers", "f", (item) => ({ ...item, motorId: "z" }));
     store.editItem("sub", "followers", "g", () => null);
-    assert.deepEqual(store.get("sub").followers, [{ id: "f", port: 9 }]);
+    assert.deepEqual(store.get("sub").followers, [{ id: "f", motorId: "z" }]);
 
     const before = JSON.stringify(store.list());
-    store.editItem("sub", "followers", "g", (follower) => ({ ...follower, port: 5 }));
+    store.editItem("sub", "followers", "g", (item) => ({ ...item, motorId: "z" }));
     store.editItem("sub", "substates", "x", () => null);
     store.edit("missing", () => assert.fail("called for a missing entity"));
     store.editItem("missing", "followers", "f", () => assert.fail("called for a missing entity"));
@@ -850,26 +875,38 @@ test("the TalonFX config stores only what differs from the default", () => {
 
 // One project with every kind of entry, for the tables below. Each row changes a fresh copy.
 const goodProject = () => ({
-    format: "monophonic-project", version: 5,
+    format: "monophonic-project", version: 6,
     items: [
         { id: "idle", kind: "state", name: "IDLE", machineId: "main", assignments: { arm: "up" } },
         { id: "go", kind: "state", name: "DEFAULT", machineId: "main" },
         { id: "wait", kind: "trigger", name: "WAIT", machineId: "main", source: "template", templateId: "timer_elapsed", params: { durationSec: 1 } },
         { id: "code", kind: "trigger", name: "CODE", machineId: "main", source: "custom", symbol: "isReady", description: "notes" },
         {
-            id: "arm", kind: "subsystem", name: "ARM", port: 1, canBus: "rio", unitBasis: "deg", config: { "MotorOutput.NeutralMode": "Brake" },
-            visualization: { scale: 2 }, followers: [follower("f", 2, "rio")],
+            id: "arm", kind: "subsystem", name: "ARM", unitBasis: "deg", visualization: { scale: 2 },
+            motorId: "arm-motor", followers: [{ id: "f", motorId: "f-motor", motorAlignment: "Opposed" }],
             substates: [{ id: "up", name: "UP", source: "template", templateId: "talonfx.voltage", params: { setpoint: 6, enableFOC: true } }],
         },
         { ...sensor },
         { id: "confirm", kind: "trigger", name: "CONFIRM", machineId: "main", source: "template", templateId: "decision", params: {} },
         { ...MAIN },
+        { id: "arm-motor", kind: "motor", name: "ARM", port: 1, canBus: "rio", config: { "MotorOutput.NeutralMode": "Brake" } },
+        { id: "f-motor", kind: "motor", name: "F", port: 2, canBus: "rio" },
     ],
     nodes: ["idle", "go", "wait", "code"].map((itemId, i) => ({ id: `node-${i}`, itemId, position: [100 * i, 100], notSide: null })),
     arrows: [{ id: "arrow-1", startNodeId: "node-0", endNodeId: "node-2", waypoints: [[40, 60]] }],
     notBlocks: [{ id: "not-1", position: [20, 20], machineId: "main" }],
 });
-const [IDLE, GO, WAIT, CODE, ARM, BEAM, CONFIRM, MACHINE] = [0, 1, 2, 3, 4, 5, 6, 7]; // GO is the default state
+const [IDLE, GO, WAIT, CODE, ARM, BEAM, CONFIRM, MACHINE, MOTOR] = [0, 1, 2, 3, 4, 5, 6, 7, 8]; // GO is the default state
+// The same project in an older format, with the motors inside their subsystem.
+function olderProject(version) {
+    const { items, ...others } = goodProject();
+    const { motorId, ...arm } = items[ARM];
+    items[ARM] = {
+        ...arm, port: 1, canBus: "rio", config: { "MotorOutput.NeutralMode": "Brake" },
+        followers: [{ id: "f", name: "F", port: 2, canBus: "rio", motorAlignment: "Opposed", inheritLeaderConfig: true, configOverrides: {} }],
+    };
+    return { ...others, version, items: items.slice(0, MOTOR) };
+}
 const parseChanged = (change) => {
     const graph = goodProject();
     return parseProject(JSON.stringify(change(graph) ?? graph));
@@ -886,7 +923,7 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: missing lists", () => 5],
         ["Invalid project: missing lists", (p) => { delete p.arrows; }],
         ["It is not a Monophonic project.", (p) => { p.format = trap; }],
-        ["It was made by a newer version of this editor (format 6).", (p) => { p.version = 6; }],
+        ["It was made by a newer version of this editor (format 7).", (p) => { p.version = 7; }],
         ['Invalid project: unknown format version "2"', (p) => { p.version = "2"; }],
         ["Invalid project: unknown format version [2]", (p) => { p.version = [2]; }],
         ['Invalid project: unknown format version {"toString":1,"valueOf":1}', (p) => { p.version = trap; }],
@@ -933,17 +970,20 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: template of UP", substate({ templateId: ["talonfx.voltage"] })],
         ["Invalid project: template of UP", substate({ source: undefined, templateId: trap })],
         ["Invalid project: follower", item(ARM, { followers: [null] })],
-        ["Invalid project: follower", item(ARM, { followers: [{ ...follower("f", 2), motorAlignment: "Sideways" }] })],
-        ["Invalid project: follower", item(ARM, { followers: [{ ...follower("f", 2), motorAlignment: undefined }] })],
-        ["Invalid project: config MotorOutput.NeutralMode of ARM", item(ARM, { config: { "MotorOutput.NeutralMode": "Float" } })],
-        ["Invalid project: config MotorOutput.NeutralMode of ARM", item(ARM, { config: { "MotorOutput.NeutralMode": ["Brake"] } })],
+        ["Invalid project: follower", item(ARM, { followers: [{ ...follower("f"), motorAlignment: "Sideways" }] })],
+        ["Invalid project: follower", item(ARM, { followers: [{ ...follower("f"), motorAlignment: undefined }] })],
+        ["Invalid project: follower", item(ARM, { followers: [follower()] })],
+        ["Invalid project: motor of ARM", item(ARM, { motorId: 5 })],
+        ["Invalid project: address of ARM", item(MOTOR, { port: 63 })],
+        ["Invalid project: config MotorOutput.NeutralMode of ARM", item(MOTOR, { config: { "MotorOutput.NeutralMode": "Float" } })],
+        ["Invalid project: config MotorOutput.NeutralMode of ARM", item(MOTOR, { config: { "MotorOutput.NeutralMode": ["Brake"] } })],
         ["Invalid project: 3D setup of ARM", item(ARM, { visualization: { axis: "w" } })],
         ["Invalid project: 3D setup of ARM", item(ARM, { visualization: "" })],
         ["Invalid project: address of BEAM", item(BEAM, { canBus: null })],
         ["Invalid project: node", (p) => { p.nodes[1].itemId = "beam"; }],
         ...[null, 5, ["beam"], trap, undefined].map((id) => ["Invalid project: parameter sensorId of CONFIRM",
             item(CONFIRM, { templateId: "beam_break", params: { sensorId: id, inverted: false } })]),
-        ["Invalid project: no state machine", (p) => { p.items.pop(); }],
+        ["Invalid project: no state machine", (p) => { p.items.splice(MACHINE, 1); }],
         ["Invalid project: state machine of DEFAULT", item(GO, { machineId: "arm" })],
         ["Invalid project: state machine of WAIT", item(WAIT, { machineId: undefined })],
         ...[5, "arm", [5]].map((notAwaited) => ["Invalid project: what IDLE waits for", item(IDLE, { notAwaited })]),
@@ -959,7 +999,8 @@ test("each small breakage of a good project is refused with its own message", ()
 
 test("oddities that do no harm load, and become something the editor can show", () => {
     const rows = [ // [item, field, value in the file, value after loading]
-        ...["assignments", "params", "substates", "followers", "config", "visualization"].flatMap((field) => [
+        ...["assignments", "params", "substates", "motorId", "followers", "config", "visualization"].flatMap((field) => [
+            [MOTOR, field, null, undefined],
             [GO, field, null, undefined], [CODE, field, null, undefined], [BEAM, field, null, undefined], [ARM, field, null, undefined]]),
         // Fields of another kind.
         [GO, "params", { sensorId: "gone" }, undefined], [GO, "substates", 5, undefined], [CODE, "substates", [null], undefined],
@@ -988,14 +1029,35 @@ test("oddities that do no harm load, and become something the editor can show", 
 });
 
 test("projects without decisions load and save unchanged", () => {
-    const old = { ...goodProject(), version: 3 };
-    old.items = old.items.slice(0, CONFIRM).map(({ machineId, ...item }) => item);
-    store.replaceAll(itemsOf(JSON.stringify(old)));
+    const good = goodProject();
+    good.items.splice(CONFIRM, 1);
+    store.replaceAll(parseProject(JSON.stringify(good)).items);
     const saved = JSON.stringify(store.list());
     const withType = (item) => (["state", "trigger"].includes(item.kind) ? { ...item, type: item.kind } : item);
-    assert.equal(saved, JSON.stringify(old.items.map(withType)));
-    store.replaceAll(itemsOf(JSON.stringify({ ...old, items: JSON.parse(saved) })));
+    assert.equal(saved, JSON.stringify(good.items.map(withType)));
+    store.replaceAll(parseProject(JSON.stringify({ ...good, items: JSON.parse(saved) })).items);
     assert.equal(JSON.stringify(store.list()), saved);
+});
+
+test("motors of older projects become items of their own", () => {
+    for (const version of [4, 5]) assert.deepEqual(parseProject(JSON.stringify(olderProject(version))).items, goodProject().items);
+
+    const load = (change) => {
+        const old = olderProject(5);
+        change(old.items[ARM], old.items);
+        return parseProject(JSON.stringify(old)).items;
+    };
+    const lift = { id: "lift", kind: "subsystem", name: "LIFT", port: 3, followers: [oldFollower("g", 4), { ...oldFollower("arm-motor", 5), name: "LIFT" }] };
+    const items = load((arm, all) => all.push(lift));
+    assert.deepEqual(items.filter(({ kind }) => kind === "motor").map(({ id, name, port }) => [id, name, port]), [
+        ["arm-motor-2", "ARM", 1], ["f-motor", "F", 2], ["lift-motor", "LIFT", 3], ["g-motor", "G", 4], ["arm-motor-motor", "LIFT 2", 5],
+    ], "each has an ID and a name that nothing else has");
+    assert.equal(items[ARM].motorId, "arm-motor-2");
+
+    assert.deepEqual(load((arm) => { arm.followers = null; })[ARM].followers, []);
+    for (const [message, followers] of [["lists", {}], ["follower", [null]], ["follower", [{ id: "g" }]], ["address of G", [oldFollower("g", 63)]]]) {
+        assert.throws(() => load((arm) => { arm.followers = followers; }), { message: `Invalid project: ${message}` });
+    }
 });
 
 test("absurdly deep nesting is refused with a clear message", () => {
@@ -1022,13 +1084,13 @@ const nested = ({ more = [] } = {}) => {
 };
 
 test("older projects become the state machine MAIN", () => {
-    const old = { ...goodProject(), version: 3 };
+    const old = olderProject(3);
     old.items = old.items.slice(0, MACHINE).map(({ machineId, ...item }) => item);
     delete old.notBlocks[0].machineId;
     const strip = ({ nodes, ...others }) => ({ ...others, nodes: nodes.map(({ type, ...node }) => node) });
-    assert.deepEqual(strip({ ...parseProject(JSON.stringify(old)), version: 5 }), goodProject());
+    assert.deepEqual(strip({ ...parseProject(JSON.stringify(old)), version: 6 }), goodProject());
     old.items[CONFIRM].id = "main";
-    assert.equal(parseProject(JSON.stringify(old)).items.at(-1).id, "main-2");
+    assert.equal(parseProject(JSON.stringify(old)).items[MACHINE].id, "main-2");
 });
 
 test("each state machine has its own names for states and triggers", () => {

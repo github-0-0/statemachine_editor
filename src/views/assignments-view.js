@@ -3,7 +3,7 @@ import { element, field, select, button, checkbox, named } from "../ui/controls.
 import { chooseOne } from "../ui/modal.js";
 import { keyed, redraw } from "../ui/redraw.js";
 import { missingMark, scrollingName } from "./entity-lists.js";
-import { withLinked } from "./hardware-view.js";
+import { withLinked } from "./param-fields.js";
 import { copiedAssignments } from "../core/references.js";
 import { choicesOf, offeredTo, openMachine, statesOf, usersOf } from "../core/machines.js";
 import { openFromAbove } from "./machine-bar.js";
@@ -130,7 +130,7 @@ function assignmentTable() {
     const machine = openMachine();
     const states = statesOf(machine.id);
     const subsystems = offeredTo(machine);
-    if (!subsystems.length) return [element("p", "Add a subsystem and its substates in Hardware & Subsystems first.", "inspector-hint")];
+    if (!subsystems.length) return [element("p", "Add a subsystem and its substates on the Subsystems tab first.", "inspector-hint")];
 
     const titles = element("tr");
     titles.append(headerCell("col", "State"), headerCell("col", "Copy"),

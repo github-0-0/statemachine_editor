@@ -5,11 +5,11 @@ import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamV
 import { TALON_FX_CONFIG_SCHEMA, upgradeConfig } from "./talonfx-config.js";
 import { UNIT_BASES } from "../preview/pose.js";
 import { withDefaultStates } from "./default-state.js";
-import { OLD_KINDS, addMainMachine, convertDecisions } from "./old-formats.js";
+import { OLD_KINDS, addMainMachine, convertDecisions, separateMotors } from "./old-formats.js";
 
 // Raise VERSION when the format changes in a way that older files need converting for.
 export const FORMAT = "monophonic-project";
-export const VERSION = 5;
+export const VERSION = 6;
 const OLDEST_VERSION = 2; // before it, files had no version
 const MAX_DEPTH = 100; // real projects have fewer than 10 levels; thousands overflow the stack later on
 
@@ -44,8 +44,8 @@ function upgradeSubstate(substate) {
 
 // The only kind that has each of these fields. The views do not expect null, or a field on another kind.
 const OWNERS = {
-    assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", followers: "subsystem", config: "subsystem",
-    unitBasis: "subsystem", visualization: "subsystem",
+    assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
+    followers: "subsystem", config: "motor", unitBasis: "subsystem", visualization: "subsystem",
 };
 
 function upgrade(source) {
@@ -86,22 +86,31 @@ function checkVisualization({ name, visualization }) {
         [scale, offset].every((n) => n === undefined || Number.isFinite(n)), `3D setup of ${name}`);
 }
 
-function checkHardware(entity) {
-    checkVisualization(entity);
-    check(isAddress(entity), `address of ${entity.name}`);
-    const followers = entity.followers ?? [];
-    const substates = entity.substates ?? [];
-    check(Array.isArray(followers) && Array.isArray(substates), "lists");
-    check(followers.every((f) => isText(f?.id) && isText(f.name) &&
-        ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
-    for (const f of followers) check(isAddress(f), `address of ${f.name}`);
-    check(substates.every((s) => isText(s?.id) && isText(s.name)), "substate");
-    for (const substate of substates) checkSource(substate, SUBSTATE_TEMPLATES);
-    for (const [key, value] of Object.entries(entity.config ?? {})) {
+// Only files up to format 5 have motors inside their subsystem.
+function checkOldMotors({ followers, substates }) {
+    check([followers, substates].every((list) => Array.isArray(list ?? [])), "lists");
+    check((followers ?? []).every((f) => isText(f?.id) && isText(f.name)), "follower");
+}
+
+// A motor or sensor.
+function checkDevice(device) {
+    check(isAddress(device), `address of ${device.name}`);
+    for (const [key, value] of Object.entries(device.config ?? {})) {
         const allowed = Object.hasOwn(fields, key) && fields[key];
         check(allowed && (Array.isArray(allowed) ? allowed.includes(value) : inRange(value, allowed)),
-            `config ${key} of ${entity.name}`);
+            `config ${key} of ${device.name}`);
     }
+}
+
+// "" is a motor that is still to be chosen.
+function checkSubsystem(subsystem) {
+    checkVisualization(subsystem);
+    const { name, motorId = "", followers = [], substates = [] } = subsystem;
+    check(typeof motorId === "string", `motor of ${name}`);
+    check(Array.isArray(followers) && Array.isArray(substates), "lists");
+    check(followers.every((f) => isText(f?.id) && typeof f.motorId === "string" && ["Aligned", "Opposed"].includes(f.motorAlignment)), "follower");
+    check(substates.every((s) => isText(s?.id) && isText(s.name)), "substate");
+    for (const substate of substates) checkSource(substate, SUBSTATE_TEMPLATES);
 }
 
 function checkState({ name, assignments = {}, notAwaited = [] }) {
@@ -158,10 +167,15 @@ export function parseProject(json) {
     if (hasDecisions) graph.items.filter(({ kind }) => kind === "decision").forEach(checkOptions);
     if (version < 4) graph = addMainMachine(graph);
     if (hasDecisions) graph = convertDecisions(graph);
+    if (version < 6) {
+        graph.items.filter(({ kind }) => kind === "subsystem").forEach(checkOldMotors);
+        graph = separateMotors(graph);
+    }
     const { notBlocks } = graph;
     const items = graph.items.map(upgrade);
     for (const e of items) {
-        if (e.kind === "subsystem" || e.kind === "sensor") checkHardware(e);
+        if (e.kind === "motor" || e.kind === "sensor") checkDevice(e);
+        if (e.kind === "subsystem") checkSubsystem(e);
         if (e.kind === "trigger") checkSource(e, TRIGGER_TEMPLATES);
         if (e.kind === "state") checkState(e);
     }

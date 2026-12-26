@@ -1,5 +1,5 @@
 // Decides what the 3D preview shows, and moves the one 3D view to where it is needed:
-// the inspector (selected state), the subsystem editor, or the 3D Preview tab.
+// the inspector (selected state), the Subsystems tab, or the 3D Preview tab.
 import * as store from "../core/store.js";
 import { allAssignments, openMachine, statesOf } from "../core/machines.js";
 import { inRange } from "../core/registry.js";
@@ -11,7 +11,7 @@ import { CONFIG, NOTES, parseRobotFolder } from "../preview/robot-folder.js";
 import { parseRobotModel } from "../preview/robot-model.js";
 import { connectionCard, readChanges, writeChanges } from "./robot-parts.js";
 import { selectedEntity } from "../graph/selection.js";
-import { selectedHardware } from "./hardware-view.js";
+import { selectedSubsystem } from "./selected-subsystem.js";
 import { clearError, showBanner } from "../ui/banner.js";
 import { afterPress } from "../ui/press.js";
 import { element, field, numberInput, select } from "../ui/controls.js";
@@ -84,15 +84,15 @@ function currentView(setpoint) {
         if (state?.kind !== "state") return null;
         return { parent: byId("inspectorContent"), joints: statePoses(subsystems, allAssignments(state), robot) };
     }
-    if (view === "hardware") {
-        const subsystem = selectedHardware();
-        if (subsystem.kind !== "subsystem") return null;
+    if (view === "subsystems") {
+        const subsystem = selectedSubsystem();
+        if (!subsystem) return null;
         const substate = previewedSubstate(subsystem);
         const joints = statePoses(subsystems, {}, robot);
         const focus = joints.find((joint) => joint.id === subsystem.id);
         focus.substate = substate?.name;
         if (focus.pose.type !== "unlinked") focus.pose = poseOf(subsystem, substate, setpoint, robot, "No substates yet");
-        return { parent: byId("hwDetailPane"), joints, focus };
+        return { parent: byId("subsystemPane"), joints, focus };
     }
     if (view === "preview3d") return { parent: byId("preview3dView"), joints: statePoses(subsystems, allAssignments(chosenState()), robot), zoom: true,
         highlighted: robot && highlighted };

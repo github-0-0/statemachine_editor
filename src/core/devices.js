@@ -13,20 +13,11 @@ function busOf(canBus) {
 
 const addressOf = (bus, port, dio) => (dio ? `DIO port ${port}` : `CAN ID ${port} on ${busOf(bus)}`);
 
-// `entityId` and `path` say where to change the address, see problems.js.
 function addresses() {
-    const result = [];
-    const add = (name, type, bus, port, entityId, path) =>
-        result.push({ name, type, address: addressOf(bus, port, type === "DIO_DIGITAL_INPUT"), entityId, path });
-
-    for (const s of store.list("subsystem")) {
-        add(s.name, "TALONFX", s.canBus, s.port, s.id, ["port"]);
-        for (const f of s.followers ?? []) add(f.name, "TALONFX", f.canBus, f.port, s.id, [f.id, "port"]);
-    }
-    for (const s of store.list("sensor")) {
-        if (s.deviceType !== "VISION") add(s.name, s.deviceType, s.canBus, s.port, s.id, ["port"]);
-    }
-    return result;
+    return store.list("motor", "sensor").filter(({ deviceType }) => deviceType !== "VISION").map(({ id, kind, name, deviceType, canBus, port }) => ({
+        id, name, type: kind === "motor" ? "TALONFX" : deviceType,
+        address: addressOf(canBus, port, deviceType === "DIO_DIGITAL_INPUT"),
+    }));
 }
 
 // Devices of different types can share a CAN ID. Each conflict is a problem of the first device in it.
@@ -37,8 +28,27 @@ export function conflicts() {
         used.set(key, [...(used.get(key) ?? []), device]);
     }
     return [...used.values()].filter((devices) => devices.length > 1).map((devices) => {
-        const [{ address, entityId, path }] = devices;
-        return { text: `Duplicate ${address}: ${devices.map(({ name }) => name).join(", ")}`, entityId, path };
+        const [{ id, address }] = devices;
+        return { text: `Duplicate ${address}: ${devices.map(({ name }) => name).join(", ")}`, entityId: id, path: ["port"] };
+    });
+}
+
+// The places where a motor is chosen: { subsystem, followerId }, without a `followerId` where it is the leader.
+export function usesOf(motorId) {
+    return store.list("subsystem").flatMap((subsystem) => [
+        ...(subsystem.motorId === motorId ? [{ subsystem }] : []),
+        ...(subsystem.followers ?? []).filter((follower) => follower.motorId === motorId).map(({ id }) => ({ subsystem, followerId: id })),
+    ]);
+}
+
+// A motor can do only one thing. The problem is at the last place that uses it.
+export function sharedMotors() {
+    return store.list("motor").flatMap(({ id, name }) => {
+        const uses = usesOf(id);
+        if (uses.length < 2) return [];
+        const { subsystem, followerId } = uses.at(-1);
+        const owners = [...new Set(uses.map((use) => use.subsystem.name))].join(", ");
+        return [{ text: `motor ${name} is used ${uses.length} times: ${owners}`, entityId: subsystem.id, path: [followerId, "motorId"].filter(Boolean) }];
     });
 }
 
@@ -47,12 +57,14 @@ const canBeSameBus = (a, b) => a === b || ([a, b].includes("*") && ![a, b].inclu
 
 // A follower listens to its leader over CAN, so both must be on the same bus.
 export function strayFollowers() {
-    return store.list("subsystem").flatMap(({ id, name, canBus, followers }) => (followers ?? [])
-        .filter((f) => !canBeSameBus(busOf(f.canBus), busOf(canBus)))
-        .map((f) => ({
-            text: `${f.name} is on ${busOf(f.canBus)}, but its leader ${name} is on ${busOf(canBus)}`,
-            entityId: id, path: [f.id, "canBus"],
-        })));
+    return store.list("subsystem").flatMap(({ motorId, followers = [] }) => {
+        const leader = store.get(motorId);
+        const motors = followers.map((follower) => store.get(follower.motorId)).filter(Boolean);
+        return motors.filter(({ canBus }) => leader && !canBeSameBus(busOf(canBus), busOf(leader.canBus))).map(({ id, name, canBus }) => ({
+            text: `${name} is on ${busOf(canBus)}, but its leader ${leader.name} is on ${busOf(leader.canBus)}`,
+            entityId: id, path: ["canBus"],
+        }));
+    });
 }
 
 // The lowest port that no device uses, or the highest valid one if all are taken.
