@@ -279,7 +279,7 @@ The editor was never released before this rewrite, so there are no old saves to 
 
 ## Phase 6: robot project and code export
 
-Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `57b55ab`, on 2026-12-26 still the newest; the library is still changing, so check it again before starting. It uses Phoenix 26.70.0-alpha-2, and the settings of the editor were checked against 26.3.1, so check their names and limits again too. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
+Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `e32a654`; the library is still changing, so check it again before starting. It uses Phoenix 26.70.0-alpha-2, and the settings of the editor were checked against 26.3.1, so check their names and limits again too. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
 
 The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
 
@@ -313,8 +313,9 @@ How the project maps to the library:
 Where the editor and the library differ, settled on 2026-12-26.
 
 In the library, first, because the generated code relies on it:
-- [ ] **"Unchanged" subsystems:** a superstate may leave a subsystem out, which then keeps its last substate. The machine remembers that substate, so a custom one keeps running and the log stays right.
-- [ ] **Triggers with a memory** (timer, debounce, edges): `SmTrigger` gets `reset()`. Combined triggers pass it on, and the machine calls it for all ways out of the state it enters. `and` and `or` always read both sides. Otherwise a debounce lets a single reading through at the first moment of a state, even on the first visit. A timer is a trigger whose reset starts the clock.
+- [x] **"Unchanged" subsystems:** a superstate may leave a subsystem out, which then keeps its last substate. The machine remembers that substate, so a custom one keeps running and the log stays right. `setDefault` throws if the default state leaves one out.
+- [x] **Triggers with a memory** (timer, debounce, edges): the machine resets all ways out of the state it enters, and combined triggers pass the reset on. `and` and `or` always read both sides. `SmTrigger.timer(duration)` counts from the moment its state is entered.
+- [ ] **A target that cannot be reached:** that a state has no way to another is intentional, so asking for it is a mistake and throws. At `e32a654`, the library ignores it and stays where it is.
 - [ ] **Simulation:** a motor can be created without one, because the editor does not know the mass, inertia and travel. Robot code can pass one to the generated class.
 
 In the editor:
@@ -350,7 +351,7 @@ In the editor:
 - [x] Opening a machine from the one above and going back, in a tree of which machine runs which.
 - [x] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
 - [x] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
-- [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). A state chosen from above that the lower machine has no path to is no problem: the library then does nothing.
+- [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). The editor does not name a state chosen from above that the lower machine has no path to. That a path is missing is intentional, and the library throws when such a state is chosen (see [Phase 6](#phase-6-robot-project-and-code-export)).
 - [x] The 3D preview shows a chosen state through all levels.
 - [x] A default state for each machine, always called DEFAULT.
 - [ ] Export writes the lower machines first.
