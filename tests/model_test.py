@@ -135,7 +135,7 @@ class Editor:
         self.page.goto(f"{ADDRESS}/idx.html", timeout=20000)
         self.page.set_input_files("#projectImportFile", files=[
             {"name": "robot.mono.json", "mimeType": "application/json", "buffer": project.encode()}])
-        until(lambda: self.page.input_value("#projectName") == "robot", "the project did not load")
+        self.banner('Loaded "robot')  # or "robot 2", if this browser has another one
 
     def tab(self, name):
         self.page.click(f"[data-view-tab={name}]")
@@ -313,7 +313,8 @@ with sync_playwright() as playwright:
         assert editor.joint("ARM").count() == 0, "joints can be linked without a model"
         before = editor.project_state()
         editor.load()
-        assert editor.project_state() == before, "loading a model changed the project"
+        assert editor.project_state()[:3] == before[:3], "loading a model changed the project or its history"
+        assert page.is_visible("#projectDirtyBadge"), "a loaded model does not count as unsaved"
         assert editor.model_name() == "robot.glb" and page.is_visible("#removeRobotBtn"), "the model's name is not shown"
         assert "ARM: OUT, Not linked to a part" in editor.status(), editor.status()
         assert page.locator("#preview3dView .is-uncertain").count() == 3, "unlinked subsystems are not marked"
@@ -505,6 +506,7 @@ with sync_playwright() as playwright:
         page.wait_for_selector("#preview3dView canvas")
         page.click("#removeRobotBtn")
         until(lambda: "placeholder" in editor.model_name(), "the unreadable model cannot be removed")
+        editor.save()
         editor.open()
         editor.tab("preview3d")
         page.wait_for_function("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")

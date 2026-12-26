@@ -59,6 +59,7 @@ with sync_playwright() as playwright:
         """Imports a project from the Saves tab, where the board is hidden, and returns the message."""
         tab("saves")
         text = project if isinstance(project, str) else json.dumps(project)
+        page.evaluate("localStorage.removeItem('monophonic_graph_projects')")  # an import never replaces a saved project
         page.evaluate("document.getElementById('statusBannerText').textContent = ''")
         page.set_input_files("#projectImportFile", files=[
             {"name": "odd.mono.json", "mimeType": "application/json", "buffer": text.encode()}])
@@ -79,7 +80,7 @@ with sync_playwright() as playwright:
         del errors[seen:]
 
     def shows_everywhere(project):
-        assert load(project) == 'Loaded "odd".', "it was not loaded"
+        assert load(project) == 'Loaded "odd" and saved it in this browser.', "it was not loaded"
         tab("fsm")
         assert any(row.startswith("IDLE") for row in page.locator("#statesList > *").all_inner_texts()), "the sidebar is not up to date"
         for name in ("IDLE", "SEEN"):

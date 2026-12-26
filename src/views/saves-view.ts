@@ -24,6 +24,7 @@ import { download } from "../ui/download.ts";
 import { confirmAction } from "../ui/modal.ts";
 
 const UNTITLED = "Untitled Project";
+const BACKUP_KEPT = "A backup of the unreadable saves was kept.";
 const nameField = () => byId<HTMLInputElement>("projectName");
 const projectName = () => nameField().value.trim() || UNTITLED;
 
@@ -129,26 +130,6 @@ async function openAfterQuestions(name: string, entry: SavedEntry, history: Hist
     if (!(await canReplace(`load "${name}"`))) return false;
     openChecked(name, entry, history, robot);
     return true;
-}
-
-async function importFile(file: File, history: History) {
-    const name = cleanName(file.name);
-    let contents, fileModel;
-    try {
-        contents = await readProjectFile(await file.arrayBuffer());
-        fileModel = contents.robot && await idOf(contents.robot.files);
-    } catch (error) {
-        return showBanner(`"${file.name}" could not be read. ${(error as Error).message}`);
-    }
-    const { text, robot } = contents;
-    // A file without a robot does not say whether the project has one, so the one in the preview stays.
-    const model = fileModel ?? modelId();
-    if (!(await openAfterQuestions(name, { json: text, model }, history, robot))) return;
-    const isKept = !robot?.files.files || writeChanges(robot.files.name, robot.parts);
-    if (robot) rearrangeParts();
-    inFile = { graph: serializeGraph(), model };
-    renderProjects(history);
-    showBanner(`Loaded "${name}".${isKept ? "" : " This browser could not store how the parts of the robot are connected."}`, isKept);
 }
 
 async function exportFile() {
@@ -270,7 +251,7 @@ export async function saveProject(history: History) {
     if (!modelId()) markModelSaved(modelId()); // nothing to store
     rememberOpen();
     renderProjects(history);
-    const message = wasUnreadable ? "Project saved. A backup of the unreadable saves was kept." : "Project saved.";
+    const message = wasUnreadable ? `Project saved. ${BACKUP_KEPT}` : "Project saved.";
     showBanner(`${message} ${refusal}`.trim(), !refusal);
     saveModel(name, entry);
 }
@@ -290,6 +271,49 @@ async function saveModel(name: string, entry: SavedEntry) {
     }
     refreshDirty();
     cleanUpModels();
+}
+
+// Opens a project from a file and saves it in this browser. It never replaces a saved project: if another one has the
+// name, the import gets the next free one, such as "robot 2".
+async function importFile(file: File, history: History) {
+    let contents, fileModel;
+    try {
+        contents = await readProjectFile(await file.arrayBuffer());
+        fileModel = contents.robot && await idOf(contents.robot.files);
+    } catch (error) {
+        return showBanner(`"${file.name}" could not be read. ${(error as Error).message}`);
+    }
+    const { text, robot } = contents;
+    const wanted = cleanName(file.name);
+    // A file without a robot does not say whether the project has one, so the one in the preview stays.
+    const model = fileModel ?? modelId();
+    if (!(await openAfterQuestions(wanted, { json: text, model }, history, robot))) return;
+    const arePartsStored = !robot?.files.files || writeChanges(robot.files.name, robot.parts);
+    if (robot) rearrangeParts();
+
+    const graph = serializeGraph();
+    inFile = { graph, model };
+    const projects = readProjects();
+    const stored = projects.get(wanted);
+    // The same project, so a second copy is of no use.
+    const isStored = textOf(stored) === graph && (!robot || modelOf(stored) === model);
+    if (isStored && !robot) openModel(modelOf(stored));
+    const name = isStored ? wanted : nameOrNext(wanted, [...projects.keys()]);
+    const entry = isStored ? stored : { json: graph, savedAt: Date.now(), model };
+    const wasUnreadable = isUnreadable();
+    if (!isStored && !store(projects.set(name, entry))) return renderProjects(history);
+    nameField().value = name;
+    saved = { name, graph, entry };
+    rememberOpen();
+    renderProjects(history);
+    const notes = [
+        `Loaded "${name}" and saved it in this browser.`,
+        name === wanted ? "" : `Another project is already called "${wanted}".`,
+        wasUnreadable ? BACKUP_KEPT : "",
+        arePartsStored ? "" : "This browser could not store how the parts of the robot are connected.",
+    ];
+    showBanner(notes.filter(Boolean).join(" "), arePartsStored);
+    saveModel(name, entry);
 }
 
 function button(label: string, onClick: HandlerOf<HTMLButtonElement, "click">) {
