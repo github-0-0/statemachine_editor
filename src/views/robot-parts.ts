@@ -36,7 +36,7 @@ const inMillimeters = (ratio: number) => `${Math.round(ratio * 1000) / 10} mm`;
 
 // What one part sits on. `onChange` gets the changes to all parts.
 export function connectionCard(
-    { name, parent, motion, isStage, follows }: RobotJoint, { name: robotName, exported, joints }: ConnectedRobot, onChange: (changes: PartChanges) => void,
+    { name, parent, motion, isStage, follows, linkedWith }: RobotJoint, { name: robotName, exported, joints }: ConnectedRobot, onChange: (changes: PartChanges) => void,
 ) {
     const { [name]: _, ...others } = readChanges(robotName);
     const parentInExport = attachParts(exported, others).find((joint) => joint.name === name)!.parent;
@@ -55,6 +55,9 @@ export function connectionCard(
     }
     const base = joints.find((joint) => joint.name === parent);
     if (follows) card.append(element("p", `In the CAD, it slides together with ${follows.name}: ${inMillimeters(follows.ratio)} for each 100 mm.`, "inspector-hint"));
+    if (linkedWith?.length) {
+        card.append(element("p", `It forms a linkage with ${linkedWith.join(" and ")}. Link a subsystem to one of them, and the others move too.`, "inspector-hint"));
+    }
     const isLeader = joints.some((joint) => joint.follows?.name === name);
     const canSlide = base && !follows && !isLeader && motion !== "rotational" && (base.isStage || base.motion !== "rotational");
     if (canSlide || isStage) {

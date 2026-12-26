@@ -7,7 +7,7 @@ import type { AxisName, Motion, Unchecked, Vector } from "../core/types.ts";
 import { readJson } from "../core/validate.ts";
 import { withoutCircles } from "./attachments.ts";
 import { parseMates, type MatedPart } from "./mates.ts";
-import type { RobotJoint } from "./types.ts";
+import type { Loop, RobotJoint } from "./types.ts";
 
 export const CONFIG = "config.json";
 export const NOTES = "FRCShaper.md";
@@ -23,6 +23,7 @@ export interface RobotFolder {
     readonly name: string;
     readonly body: Placement; // of the .glb files
     readonly joints: readonly RobotJoint[]; // one for each moving part, in order
+    readonly loops: readonly Loop[]; // what makes linkages of them
     readonly gaps: readonly string[]; // what the preview cannot show, for the user
 }
 // What the notes say about one part.
@@ -114,5 +115,8 @@ export function parseRobotFolder(configText: string, notesText = "", matesText =
             follows: follows && { name: names[follows.part], ratio: follows.ratio },
         };
     });
-    return { name: typeof name === "string" && name ? name : "Robot", body, joints: withoutCircles(joints), gaps: mates?.gaps ?? [] };
+    const nameOf = (index: number | null) => (index === null ? null : names[index]);
+    const loops = (mates?.loops ?? []).map(({ parts: [a, b], point, lockedSlides, lockedTurns }): Loop =>
+        ({ parts: [nameOf(a), nameOf(b)], point: toView(point), lockedSlides: lockedSlides.map(toView), lockedTurns: lockedTurns.map(toView) }));
+    return { name: typeof name === "string" && name ? name : "Robot", body, joints: withoutCircles(joints), loops, gaps: mates?.gaps ?? [] };
 }

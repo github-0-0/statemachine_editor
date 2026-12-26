@@ -2,7 +2,7 @@
 // It is in robot coordinates (X forward, Y left, Z up), in meters and radians. Quaternions are [x, y, z, w].
 import type { AxisName, Motion, Unchecked, Vector } from "../core/types.ts";
 import { readJson } from "../core/validate.ts";
-import type { Follow } from "./types.ts";
+import type { Follow, Loop } from "./types.ts";
 
 export const MATES = "mates.json";
 const VERSION = 1;
@@ -29,8 +29,10 @@ export interface MatedPart extends MateMotion {
     readonly parent: number | null; // the number of another part, or null for the frame
     readonly follows: { readonly part: number; readonly ratio: Follow["ratio"] } | null;
 }
+export type MatedLoop = Omit<Loop, "parts"> & { readonly parts: readonly [a: number | null, b: number | null] }; // by their numbers
 export interface Mates {
     readonly parts: readonly MatedPart[];
+    readonly loops: readonly MatedLoop[];
     readonly gaps: readonly string[]; // what the preview cannot show, for the user
 }
 
@@ -113,6 +115,25 @@ function readMate(mate: Unchecked, poses: ReadonlyMap<string, Frame>, isTurnedRo
     return { motion, axis: isTurnedRound ? scaled(axis, -1) : axis, pivot: frame.position, limits };
 }
 
+// What a mate does not allow between its two bodies.
+function readLoop(mate: Unchecked, numberOf: (id: string) => number | null): MatedLoop {
+    const place = `mate "${mate.name}"`;
+    const { position, quaternion } = readFrame(mate.frameInRobot, place);
+    const isFree = (kind: string, axis: string) => mate.degreesOfFreedom.some((freedom: Unchecked) => freedom.kind === kind && freedom.axis === axis);
+    const locked = (kind: string) => Object.entries(AXES).filter(([axis]) => !isFree(kind, axis)).map(([, direction]) => rotate(direction, quaternion));
+    return {
+        parts: [numberOf(mate.bodies[0]), numberOf(mate.bodies[1])],
+        point: position, lockedSlides: locked("translation"), lockedTurns: locked("rotation"),
+    };
+}
+
+// The parts of a loop, and those that carry them.
+function carriersOf({ parts: ends }: MatedLoop, parts: readonly Pick<MatedPart, "parent">[]) {
+    const found = new Set<number>();
+    for (let at of ends) for (; at !== null && !found.has(at); at = parts[at].parent) found.add(at);
+    return [...found];
+}
+
 // Limits of a part, for the one that it follows.
 function limitsForLeader(limits: Limits | null, ratio: number): Limits {
     const [min, max] = limits ?? [-Infinity, Infinity];
@@ -166,8 +187,8 @@ export function parseMates(text: string, files: readonly string[]): Mates {
         check(body, `it has no body for ${file}`);
         return body;
     });
-    const parentOf = ({ parent }: Unchecked) => {
-        const index = own.findIndex(({ id }) => id === parent);
+    const numberOf = (bodyId: string) => {
+        const index = own.findIndex(({ id }) => id === bodyId);
         return index < 0 ? null : index;
     };
     const holders = own.map((body): Unchecked => {
@@ -178,12 +199,20 @@ export function parseMates(text: string, files: readonly string[]): Mates {
     });
     const parts = own.map((body, index) => ({
         name: typeof body.name === "string" && body.name ? body.name : `Part ${index}`,
-        parent: parentOf(body),
+        parent: numberOf(body.parent),
         ...(holders[index] ? readMate(holders[index], poses, holders[index].bodies[0] === body.id) : NO_MOTION),
     }));
 
-    const gaps = mates.filter((mate: Unchecked) => isMovable(mate) && !holders.includes(mate))
-        .map(({ name }: Unchecked) => `"${name}" closes a linkage. The preview cannot move its parts together yet.`);
+    const gaps: string[] = [];
+    const loops: MatedLoop[] = [];
+    for (const mate of mates) {
+        if (!isMovable(mate) || holders.includes(mate)) continue;
+        const loop = readLoop(mate, numberOf);
+        // Such a part has no joint here, so the others could not move either.
+        const isLoose = carriersOf(loop, parts).some((index) => isMovable(holders[index] ?? {}) && !parts[index].motion);
+        if (isLoose) gaps.push(`"${mate.name}" closes a linkage with a mate that moves in several ways. Its parts move on their own.`);
+        else loops.push(loop);
+    }
     const links = new Map<number, Link[]>();
     for (const { name, type, mates: ids, ratio } of relations) {
         const [first, second] = [ids?.[0], ids?.[1]].map((id) => holders.findIndex((mate) => mate && mate.id === id));
@@ -202,7 +231,7 @@ export function parseMates(text: string, files: readonly string[]): Mates {
     const follows = followLeaders(links, parts.map((_, index) => depthOf(index)));
 
     return {
-        gaps,
+        gaps, loops,
         parts: parts.map((part, index) => {
             // A part has to stop when one that follows it does.
             const ends = [...follows].filter(([, { part: leader }]) => leader === index)

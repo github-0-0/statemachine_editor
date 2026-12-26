@@ -105,16 +105,16 @@ export function poseOf(
 }
 
 // One joint per subsystem, posed by the substates a state assigns.
-// `joint` names the robot model joint it moves. The first subsystem linked to a joint gets it.
+// `joint` names the robot model joint it moves. The first subsystem linked to a joint gets it, with its whole linkage.
 export function statePoses(subsystems: readonly Subsystem[], assignments: Assignments = {}, model: Model = null): ShownJoint[] {
-    const owners = new Map<string, Subsystem>();
+    const owners = new Map<string, { readonly name: string; readonly part: string }>(); // by the names of the parts
     return subsystems.map((subsystem) => {
         const substateId = assignments[subsystem.id];
         const substate = subsystem.substates?.find((s) => s.id === substateId);
         const link = linkOf(subsystem, model);
         const owner = link && owners.get(link.name);
-        if (link && !owner) owners.set(link.name, subsystem);
-        const pose = owner ? unlinked(subsystem, `Part "${link.name}" is already used by ${owner.name}`)
+        if (link && !owner) for (const part of [link.name, ...link.linkedWith ?? []]) owners.set(part, { name: subsystem.name, part: link.name });
+        const pose = owner ? unlinked(subsystem, `Part "${link.name}" ${owner.part === link.name ? "is" : `moves with ${owner.part}, which is`} already used by ${owner.name}`)
             : poseOf(subsystem, substate, undefined, model, substateId ? "Deleted substate" : undefined);
         return {
             id: subsystem.id, name: subsystem.name, substate: substate?.name,

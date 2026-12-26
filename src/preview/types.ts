@@ -8,6 +8,23 @@ export interface Follow {
     readonly ratio: number; // how far this part moves in its own joint for each meter that the other one does
 }
 
+// A mate that connects two parts which something else holds already, so they form a loop. Null is the frame.
+// In the coordinates of the joints, with every joint at rest.
+export interface Loop {
+    readonly parts: readonly [a: string | null, b: string | null];
+    readonly point: Vector;
+    readonly lockedSlides: readonly Vector[]; // the directions in which the parts cannot slide along each other
+    readonly lockedTurns: readonly Vector[]; // the axes about which they cannot turn
+}
+
+// Parts that can only move together. See linkages.ts.
+export interface Linkage {
+    readonly parts: ReadonlyMap<string, Part>; // by name. Any of them can drive it.
+    // Where all of them are if one is at a value.
+    readonly pose: (driver: string, value: number) => ReadonlyMap<string, number>;
+    readonly limitsOf: (driver: string) => readonly [min: number, max: number] | null;
+}
+
 // How a part of a robot model moves. In the model's coordinates, with every joint at rest.
 export interface RobotJoint {
     readonly name: string;
@@ -15,6 +32,7 @@ export interface RobotJoint {
     readonly parent?: string | null; // the name of the part that it sits on, only in a robot folder
     readonly isStage?: boolean; // whether it slides out together with its parent
     readonly follows?: Follow | null; // only from a mates.json
+    readonly linkedWith?: readonly string[]; // the other parts of its linkage, once the model is loaded
     readonly motion: Motion | null; // this and `axis` are null if there is no joint in the CAD
     readonly axis: Vector | null; // of length 1
     readonly pivot: Vector | null; // null if nobody knows it
@@ -37,6 +55,7 @@ export interface Part {
     leader: Part | null; // the part that this one moves together with
     ratio: number; // how far it moves for each meter of its leader
     readonly followers: Part[];
+    linkage: Linkage | null;
 }
 
 // What a joint moves by itself. `outer` is the one that it is attached to, and `part` is null for what never moves.
@@ -56,6 +75,8 @@ export interface Robot {
     readonly root: Group;
     readonly meshes: readonly ColoredMesh[];
     readonly resources: ReadonlySet<Disposable3D>;
+    loops: readonly Loop[];
+    linkages: readonly Linkage[];
     version: number; // grows when the joints change
     joints: readonly RobotJoint[];
     parts: ReadonlyMap<string, Part>; // by the names of the joints
