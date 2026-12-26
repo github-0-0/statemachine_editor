@@ -465,11 +465,13 @@ details[open]::details-content {
     padding: 8px;
 }
 
+/* Even spacing between the cards in a section, including the state and trigger lists */
+.selection-body,
 #statesList,
 #triggersList {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
 }
 
 #statesList:empty,
@@ -491,7 +493,7 @@ details[open]::details-content {
 }
 
 .trigger {
-    border-radius: var(--bevel, 15px);
+    border-radius: 15px;
     corner-shape: bevel;
     background: var(--triggers);
 }
@@ -529,8 +531,8 @@ details[open]::details-content {
     cursor: default;
 }
 
-.state:active:not(:has(.connect-handle:active)),
-.trigger:active:not(:has(.connect-handle:active)),
+.state:active,
+.trigger:active,
 .not-tile:active {
     transform: translateY(-2px);
     background: linear-gradient(
@@ -635,23 +637,6 @@ details[open]::details-content {
     z-index: 3;
     top: -9px;
     right: 0;
-}
-
-.start-mark {
-    flex: none;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: #166534;
-    color: #fff;
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 20px;
-}
-.start-mark::before { content: "START"; }
-.node > .start-mark {
-    position: absolute;
-    top: 18px;
-    right: calc(100% + 6px);
 }
 
 /* What a click on a problem went to */
@@ -1081,38 +1066,6 @@ details[open]::details-content {
     outline-offset: 3px;
 }
 
-/* Where outgoing arrows start. The button is larger than its dot, so it is easy to hit. */
-.connect-handle {
-    position: absolute;
-    z-index: 2;
-    left: calc(50% - 12px);
-    bottom: -14px; /* centered on the edge of the node, outside its border */
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: none;
-    background: none;
-    cursor: crosshair;
-    touch-action: none;
-}
-
-.connect-handle:hover:not(:disabled) { background: none; }
-
-.connect-handle::before {
-    content: "";
-    position: absolute;
-    inset: 5px;
-    box-sizing: border-box;
-    border: 2px solid rgba(255, 255, 255, 0.85);
-    border-radius: 50%;
-    background: var(--arrow);
-    transition: transform 0.12s ease;
-}
-
-.connect-handle:hover::before,
-.connect-handle:focus-visible::before,
-.pulse .connect-handle::before { transform: scale(1.35); }
-
 .marquee {
     z-index: 5;
     pointer-events: none;
@@ -1459,8 +1412,8 @@ h3 { overflow-wrap: anywhere; }
 :root[data-style="flat"] .not-tab-gloss {
     display: none;
 }
-:root[data-style="flat"] .state:active:not(:has(.connect-handle:active)),
-:root[data-style="flat"] .trigger:active:not(:has(.connect-handle:active)),
+:root[data-style="flat"] .state:active,
+:root[data-style="flat"] .trigger:active,
 :root[data-style="flat"] .not-tile:active {
     filter: brightness(1.12);
     background: inherit;
@@ -1497,34 +1450,15 @@ h3 { overflow-wrap: anywhere; }
 .hw-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hw-buttons + .leftright { margin-top: 12px; }
 
-/* State and trigger rows in the sidebar: one slim line each */
-.board-row {
-    box-sizing: border-box;
-    height: calc(var(--control-height) + 4px); /* with its border */
-    display: flex;
-    align-items: center;
-    gap: 3px;
-}
-.board-row:is(.state, .trigger) { padding: 0 9px; }
-.board-row.trigger { --bevel: 10px; }
-.board-row button { flex: none; min-width: var(--control-height); padding: 0 4px; }
+/* State and trigger rows in the sidebar */
+.board-row { display: flex; align-items: center; gap: 3px; }
+.board-row.state { padding: 10px 12px; }
+.board-row.trigger { padding: 10px 8px; }
+.board-row button { flex: none; min-width: 24px; padding: 0 4px; }
 .board-row .missing-link { margin: 0; }
-/* As high as the row, so that a scrollbar below the name does not move it. */
-.board-row .scrolling-name { height: var(--control-height); line-height: var(--control-height); }
-.board-row .inline-rename-row { flex: 1; min-width: 0; }
-.board-row .inline-rename-input { flex: 1; min-width: 0; }
-
-/* The buttons are seen only while the row is pointed at, holds the focus or is selected, and not beside the field for
-   a new name. Until then they take no room and no clicks, but Tab still reaches them. */
-.board-row:not(:hover, :focus-within, .active) > button,
-.board-row:has(.inline-rename-row) > button { position: absolute; opacity: 0; pointer-events: none; }
-
-/* Not on the board: a paler row with a dashed border, or a thin one where a bevel is drawn by hand */
-.off-board.state { --fill: color-mix(in srgb, var(--states) 35%, var(--shade)); }
-.off-board.trigger { --fill: color-mix(in srgb, var(--triggers) 35%, var(--shade)); }
-.board-row.off-board { border-style: dashed; background: var(--fill); }
-.board-row.off-board,
-.board-row.off-board > button { --ring-color: color-mix(in srgb, var(--text) 45%, transparent); border-color: var(--ring-color); }
+/* The field for a new name takes a line of its own. */
+.board-row:has(.inline-rename-row) { flex-wrap: wrap; }
+.board-row .inline-rename-row { flex: 1 0 100%; }
 
 .board-row.active { border-color: #fff; box-shadow: inset 0 0 0 3px var(--select); }
 

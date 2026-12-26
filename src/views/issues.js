@@ -1,7 +1,6 @@
 // All problems and unfinished things, worked out once for each redraw. The header lists them, and nodes and rows are marked.
 // CSS writes the text of the marks, so that the text of a node or row is only its name.
 import { boardOf } from "../core/boards.js";
-import { isDefaultState } from "../core/default-state.js";
 import { findProblems } from "../core/problems.js";
 import { findUnfinished } from "../core/unfinished.js";
 import { drawnNodes } from "../graph/board.js";
@@ -27,16 +26,10 @@ export function issueMark(entityId, nodeId = null) {
     return mark;
 }
 
-// The START label of the default state.
-export function startMark() {
-    const mark = element("span", "", "start-mark");
-    mark.title = "The default state: the state machine starts here";
-    return mark;
-}
-
 export function markNodes() {
     for (const node of drawnNodes()) {
-        for (const old of node.el.querySelectorAll(".issue-mark, .start-mark")) old.remove();
-        node.el.append(...[isDefaultState(node.data) && startMark(), issueMark(node.entityId, node.id)].filter(Boolean));
+        for (const old of node.el.querySelectorAll(".issue-mark")) old.remove();
+        const mark = issueMark(node.entityId, node.id);
+        if (mark) node.el.append(mark);
     }
 }

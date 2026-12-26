@@ -11,7 +11,7 @@ A new project has one state machine, called MAIN.
 
 1. At the top left of **FSM Editor**, press **+** next to the machine's name. A new, empty board opens. Type a name for it in the inspector.
 2. Add its states, such as `DRIVE` and `PLACE`.
-3. Select `PLACE`. In the inspector, choose what the machine below should do, such as **ROBOT** → **SCORE**.
+3. Right-click `PLACE` and choose **Inspect**. In the inspector, choose what the machine below should do, such as **ROBOT** → **SCORE**.
 
 ![The state PLACE of TELEOP chooses the state SCORE of ROBOT](../pictures/state-machines.jpg)
 
@@ -35,7 +35,7 @@ A state is finished when all its subsystems have done what it asks for. If one o
 
 ## Default state
 
-Every machine has a state called **DEFAULT**, with a green **START** label. The machine starts in it. You can move it on the board and choose what it does, but not rename or delete it.
+Every machine has a state called **DEFAULT**. The machine starts in it. You can move it on the board and choose what it does, but not rename or delete it.
 
 The machine also goes there when the robot changes from auto to teleop, for example.
 

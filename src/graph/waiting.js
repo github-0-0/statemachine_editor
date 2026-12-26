@@ -46,7 +46,7 @@ export function waitAt(node, event = null) {
     source = node;
     pointer = event;
     node.el.classList.add("pulse");
-    node.handle.setAttribute("aria-pressed", "true");
+    node.el.setAttribute("aria-pressed", "true");
     drawLine();
 }
 
@@ -55,7 +55,7 @@ export function cancelConnecting() {
     menu.close();
     if (!source) return;
     source.el.classList.remove("pulse");
-    source.handle.removeAttribute("aria-pressed");
+    source.el.removeAttribute("aria-pressed");
     source = pointer = null;
     setTarget(null);
     line.removeAttribute("d");
@@ -65,6 +65,11 @@ document.addEventListener("pointermove", (e) => {
     if (!source || menu.isOpen()) return; // the line then stays at the menu
     pointer = e;
     drawLine();
+});
+// Every click on a node starts an arrow, also one to see its settings. After using those, the next click on a node must
+// not finish it.
+document.addEventListener("focusin", ({ target }) => {
+    if (source && !target.closest(".workspace, .add-menu")) cancelConnecting();
 });
 // These move the board under a pointer that stays where it is.
 viewport.addEventListener("scroll", drawLine);

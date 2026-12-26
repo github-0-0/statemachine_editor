@@ -60,7 +60,15 @@ export function setupViewTabs(onShow = () => {}) {
             for (const panel of panels) {
                 panel.classList.toggle("active", panel.dataset.viewPanel === tab.dataset.viewTab);
             }
+            // Without a step for the browser's Back button, which would leave the open tab by surprise.
+            history.replaceState(null, "", `#${tab.dataset.link}`);
             onShow(tab.dataset.viewTab);
         });
     }
+}
+
+// Opens the tab that the address names, such as #hardware. So a reload stays on its tab.
+export function openLinkedTab() {
+    const link = CSS.escape(location.hash.slice(1));
+    document.querySelector(`[data-link="${link}"]:not(.active)`)?.click();
 }

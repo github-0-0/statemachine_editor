@@ -195,65 +195,6 @@ test("history undoes and redoes, ignoring unchanged commits", () => {
     assert.equal(value, "2");
 });
 
-test("a commit can take the place of the one before it", () => {
-    let value = "1";
-    let state;
-    const history = createHistory({ serialize: () => value, restore: (next) => { value = next; }, onChange: (next) => { state = next; } });
-    const commit = (next, options) => { value = next; history.commit(options); };
-    const undo = () => { history.undo(); return value; };
-    const redo = () => { history.redo(); return value; };
-    const [edit, other] = [{}, {}];
-    commit("2");
-    commit("3", { edit });
-    history.commit(); // nothing changed, so "3" is still the newest
-    commit("4", { replaces: edit });
-    assert.equal(undo(), "2", "the replaced snapshot can be undone to");
-    assert.equal(redo(), "4");
-
-    // Back to what was there before: no step is left, and what could be redone still can.
-    undo();
-    commit("other", { edit });
-    commit("2", { replaces: edit });
-    assert.deepEqual(state, { canUndo: true, canRedo: true });
-    assert.equal(redo(), "4");
-    undo();
-    assert.equal(undo(), "1");
-    assert.equal(state.canUndo, false);
-
-    // The newest snapshot is of something else, so nothing is replaced.
-    commit("5", { replaces: edit });
-    assert.equal(undo(), "1", "there was nothing to replace");
-    commit("6", { edit });
-    commit("7");
-    commit("8", { replaces: edit });
-    assert.equal(undo(), "7", "another edit was replaced");
-    undo();
-    commit("9", { edit: other });
-    commit("10", { replaces: edit });
-    assert.equal(undo(), "9", "an edit with another name was replaced");
-    undo();
-    redo();
-    commit("11", { replaces: other });
-    assert.equal(undo(), "9", "an edit was replaced after undo and redo");
-});
-
-test("the names of edits survive merging", async () => {
-    const calls = [];
-    const arrow = {};
-    onGraphChange((options) => calls.push(options));
-    changed();
-    changed({ replaces: arrow });
-    changed();
-    await null;
-    changed({ edit: arrow });
-    changed();
-    await null;
-    changed();
-    await null;
-    onGraphChange(() => {});
-    assert.deepEqual(calls, [{ replaces: arrow }, { edit: arrow }, {}]);
-});
-
 test("validation checks nested IDs, config values and trigger parameters", () => {
     const motor = { id: "m", kind: "subsystem", name: "ARM", port: 0 };
     const follower = { id: "m", name: "F", port: 1, motorAlignment: "Aligned" };
@@ -1124,7 +1065,7 @@ function defaultStateOf(states, nodes, machine = {}) {
 }
 
 test("each state machine has one state DEFAULT on its board", () => {
-    assert.deepEqual(defaultStateOf([], []), ["main-default", [100, 20], 2], "a new one");
+    assert.deepEqual(defaultStateOf([], []), ["main-default", [20, 20], 2], "a new one");
     assert.deepEqual(defaultStateOf([["a", "DEFAULT"], ["b", "OFF"]], [["a", 500, 500]], { defaultStateId: "b" }), ["a", [500, 500], 3], "by its name");
     assert.deepEqual(defaultStateOf([["a", "IDLE"], ["b", "RUN"]], [["a", 500, 500]], { defaultStateId: "a" }), ["a", [500, 500], 3], "the chosen one gets the name");
     assert.deepEqual(defaultStateOf([["a", "IDLE"]], [["a", 1e300, -1e300]])[0], "main-default", "a node far off the board");

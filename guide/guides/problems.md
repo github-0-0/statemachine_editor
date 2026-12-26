@@ -31,7 +31,7 @@ States and triggers in the list also have a **!** on the board and in the list o
 |---|---|
 | A trigger has no sensor, subsystem or state machine | Choose one in its settings |
 | A trigger uses a button that does not exist | Choose one from the list |
-| A state or trigger leads nowhere | Drag an arrow from its green dot |
+| A state or trigger leads nowhere | Click it, then click the node it leads to |
 | A trigger or state has no way in | Lead an arrow to it, or delete it |
 | A state cannot be reached from DEFAULT | Add the missing arrows |
 | A NOT block is not on a trigger | Drag it onto one, or delete it |

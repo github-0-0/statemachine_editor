@@ -5,7 +5,7 @@ export const DEFAULT_STAYS = `${DEFAULT_STATE} stays as it is: each state machin
 
 export const isDefaultState = (entity) => entity?.kind === "state" && entity.name === DEFAULT_STATE;
 
-const FIRST_PLACE = [100, 20]; // where placement.js puts the first state too
+const FIRST_PLACE = [20, 20]; // where placement.js puts the first state too
 const SIZE = [120, 60];
 const LAST_PLACE = [3000, 3800]; // still on the board
 const GAP = 40;

@@ -1,7 +1,7 @@
 import { missingReferences } from "../core/references.js";
 import { nextPort } from "../core/devices.js";
 import { selectHardware, selectedHardware } from "./hardware-view.js";
-import { issueMark, startMark } from "./issues.js";
+import { issueMark } from "./issues.js";
 // Draws the sidebar lists and the hardware view from the store.
 import * as store from "../core/store.js";
 import { isDefaultState } from "../core/default-state.js";
@@ -73,7 +73,7 @@ export function missingMark(entity) {
 
 // Puts a state on the board, or one more copy of a trigger.
 function placeButton(entity, fullName, isOnBoard) {
-    const place = button(isOnBoard ? "Copy" : "Place", isOnBoard ? "Add a copy to the board" : "Put on the board", () => {
+    const place = button("==>", isOnBoard ? "Add a copy to the board" : "Put on the board", () => {
         const current = store.get(entity.id);
         if (!current || (current.kind === "state" && nodesOf(current.id).length)) return;
         selectAdded(addNode(current));
@@ -93,23 +93,18 @@ function deleteButton(entity, fullName) {
     return named(`Delete ${fullName}`, button("×", "Delete", () => removeEntity(entity.id)));
 }
 
-// A state or trigger in the left panel. CSS shows its buttons only while they are needed.
+// A state or trigger in the left panel
 function boardRow(entity) {
     const isOnBoard = nodesOf(entity.id).length > 0;
-    const isDefault = isDefaultState(entity);
     const fullName = `${entity.kind} ${entity.name}`; // a state and a trigger can have the same name
     const el = document.createElement("div");
     el.className = `board-row ${entity.kind} ${entity.kind}s glass`;
-    el.classList.toggle("off-board", !isOnBoard);
     const name = named(fullName, scrollingName(entity.name));
-    const buttons = [
-        entity.kind === "trigger" || !isOnBoard ? placeButton(entity, fullName, isOnBoard) : null,
-        ...(isDefault ? [] : [renameButton(entity, fullName), deleteButton(entity, fullName)]),
-    ];
     const missing = missingMark(entity);
-    // Last, so that they stay in their place when the buttons appear.
-    const marks = [isDefault ? startMark() : null, ...(missing.length ? missing : [issueMark(entity.id)])];
-    el.append(...[name, ...buttons, ...marks].filter(Boolean));
+    const marks = missing.length ? missing : [issueMark(entity.id)].filter(Boolean);
+    el.append(name, ...marks);
+    if (!isDefaultState(entity)) el.append(renameButton(entity, fullName), deleteButton(entity, fullName));
+    if (entity.kind === "trigger" || !isOnBoard) el.append(placeButton(entity, fullName, isOnBoard));
     makeSelectable(el, name, selectedEntity()?.entity.id === entity.id, () => selectInInspector(entity.id));
     return keyed(entity.id, el);
 }

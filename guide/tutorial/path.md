@@ -4,11 +4,11 @@ Go to the **FSM Editor** tab. You build the whole path on the board, from the fi
 
 ## Where the robot starts
 
-The state **DEFAULT** is already on the board, with a green **START** label. The robot starts in it. In this tutorial, everything is tucked in there.
+The state **DEFAULT** is already on the board. The robot starts in it. In this tutorial, everything is tucked in there.
 
 ## Say what comes next
 
-1. Drag from the green dot under **DEFAULT** to an empty place below it. A menu opens there.
+1. Click **DEFAULT**. An arrow now waits there and follows the pointer. Click an empty place below it, and a menu opens.
 2. Choose **Controller button**: the robot waits for the driver.
 3. Name it `INTAKE BTN` and press <kbd>Enter</kbd>.
 
@@ -24,7 +24,7 @@ A new arrow now waits at INTAKE BTN. Click an empty place below it, type `INTAKE
 | State | | `SCORE` |
 | Trigger | Timer elapsed | `SCORED` |
 
-Now click **DEFAULT**, because the robot starts again from there. Then press <kbd>Escape</kbd> to stop.
+Now click **DEFAULT**, because the robot starts again from there.
 
 ![Four states and four triggers in a loop](../pictures/connected.jpg)
 
@@ -32,6 +32,10 @@ Read it from the top: in DEFAULT, the robot waits for INTAKE BTN. When the drive
 
 {% hint style="info" %}
 There is always a trigger between two states. If you connect a state to another state, the editor asks which trigger goes between them.
+{% endhint %}
+
+{% hint style="info" %}
+To connect two nodes that are already on the board, click one and then the other. If you clicked a node by mistake, press <kbd>Escape</kbd>.
 {% endhint %}
 
 {% hint style="info" %}

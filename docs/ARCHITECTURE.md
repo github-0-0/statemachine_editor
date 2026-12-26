@@ -89,7 +89,7 @@ A path that is too long for the board goes on at the top, further to the right. 
 
 ### The view
 
-Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`.
+Zoom, scroll position and hidden side panels are not part of the project, so changing them does not call `changed()`. `setupSidebar()` remembers which panels are hidden in `localStorage`. The open tab is in the address, such as `#hardware` (`data-link` in `idx.html`), so a reload stays on it.
 `fitToScreen()` in `viewport.js` measures what is drawn, so it includes NOT tabs, lanes and waypoints. It ends the slide of a side panel first, because it needs the final width.
 `frameBoard()` does the same after opening and organizing, but never goes below 60%. What does not fit then is left out, and the view starts at the default state. It still shows no empty space past the edge of the graph, so a default state at the bottom is not at the top of the view.
 
@@ -107,13 +107,14 @@ An Escape that does something else calls `preventDefault()` or stops there, so t
 ### Connecting nodes
 
 `waiting.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.
+Every plain click on a node starts or finishes an arrow (`connect.js`), and also selects the node. So using something outside the board cancels a waiting arrow: the next click on a node must not connect it.
 
 - `add-menu.js` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, or with **+ State** and **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
 - Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
 - Undo, redo, loading and opening another state machine close the menu with `dropAddMenu()`, because what the menu lists may be gone. `drawBoard()` does that. A typed name is dropped.
 - `placeNear()` in `placement.js` puts the new node at the place that was clicked, or at the free one closest to it.
-- The first click of a double-click can finish an arrow. `takeBackClicks()` removes it and calls `changed({ replaces: arrow })`. The new snapshot then takes the place of the one from `changed({ edit: arrow })`, so the double-click is one undo step. After any other edit in between, it is a normal undo step.
-- Double-clicks on a node count only if both presses were plain clicks (`isDoubleClick()`). The browser also reports them after a drag.
+- Double-clicks on a node count only if both presses were plain clicks and the first one did not finish an arrow (`isDoubleClick()`). The browser also reports them after a drag, and for two quick clicks that finish one arrow and start the next. That is also why a double-click renames and does not delete.
+- `board-menu.js` says what a right-click on the board offers, and `ui/context-menu.js` shows it. If what was clicked is part of a selection, the menu is for all of it.
 - When A→B and B→A both exist, one of them is drawn around both nodes (`laneOf()` in `route.js`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
 
 ### Assigning substates
@@ -126,7 +127,7 @@ The table can be large, so it is drawn only while its tab is open, and when the 
 
 `redraw(area, subject, draw)` compares what `draw` returns with what is on the page, and changes only the differences. Controls that stay keep focus, scroll position and clicks. It first saves text still being typed, which Firefox would drop.
 
-- Mark each element in a list that can change with `keyed(key, element)`. Buttons are keyed by their title, except Place and Copy in the left panel: they share a key, so the button keeps the focus when it changes from one to the other.
+- Mark each element in a list that can change with `keyed(key, element)`. Buttons are keyed by their title, except `==>` in the left panel: its title changes when a trigger gets on the board, and it must keep the focus.
 - Add handlers with `on()`, and use `event.currentTarget` in them: a kept control gets the new handlers.
 - A control can outlive what it shows. Write with `store.edit()` or `store.editItem()`, which build the change from the entity as it is now, and skip one that is gone.
 - Anything that can move controls goes through `afterPress()`, or the click on a control that moved is lost.

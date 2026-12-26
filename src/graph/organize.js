@@ -11,7 +11,6 @@ import { frameBoard } from "./viewport.js";
 import { cancelConnecting } from "./waiting.js";
 
 const NOT_TAB_REACH = 2; // squares it sticks out of its trigger
-const START_REACH = 3;   // squares for the START label beside the default state
 const NOT_BLOCK_WIDTH = 4;
 
 // What the layout needs to know about a node or NOT block, in squares.
@@ -19,8 +18,7 @@ function describe(object) {
     if (!isNode(object)) return { id: object.id, kind: "not", width: NOT_BLOCK_WIDTH, left: 2, right: 2 };
     const width = object.size[0] / GRID;
     const reach = (side) => width / 2 + (object.notSide === side ? NOT_TAB_REACH : 0);
-    const label = isDefaultState(object.data) ? START_REACH : 0;
-    return { id: object.id, kind: object.data.kind, width, left: reach("left") + label, right: reach("right") };
+    return { id: object.id, kind: object.data.kind, width, left: reach("left"), right: reach("right") };
 }
 
 export function organizeBoard() {

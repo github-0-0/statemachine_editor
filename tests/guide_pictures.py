@@ -105,12 +105,12 @@ def node(name, copy=0):
 
 
 def connect(*steps):
-    """Clicks the dot of the first node, then the others. A step is a name, or a name and the number of its copy."""
-    first, *others = [node(*step) if isinstance(step, tuple) else node(step) for step in steps]
-    first.locator(".connect-handle").click()
-    for other in others:
-        other.locator(".node-label").click()
+    """Connects each node to the next one. A step is a name, or a name and the number of its copy."""
+    nodes = [node(*step) if isinstance(step, tuple) else node(step) for step in steps]
     page.keyboard.press("Escape")
+    for source, target in zip(nodes, nodes[1:]):
+        source.click()
+        target.click()
 
 
 def drag(target, x, y):
@@ -164,9 +164,10 @@ tab("FSM Editor")
 PATH = [("Controller button", "INTAKE BTN"), (None, "INTAKE"), ("Beam break", "HAS PIECE"), (None, "HOLD"),
         ("Controller button", "SCORE BTN"), (None, "SCORE"), ("Timer elapsed", "SCORED")]
 for number, (preset, name) in enumerate(PATH, 1):  # four nodes in each column
-    x, y = window_place(160 + 320 * (number // 4), 20 + 150 * (number % 4))
+    x, y = window_place(80 + 320 * (number // 4), 20 + 150 * (number % 4))
     if number == 1:
-        drag(node("DEFAULT").locator(".connect-handle"), x, y)
+        node("DEFAULT").click()
+        page.mouse.click(x, y)
         picture("menu")
     else:
         page.mouse.click(x, y)
@@ -234,7 +235,6 @@ for state in ("L1", "L2", "L3", "SCORE L1", "SCORE L2", "SCORE L3"):
     add_state(state)
 add_trigger("Controller button", "SCORE")
 for _ in range(2):
-    page.hover("#triggersList > :has([title=SCORE])")
     page.click("#triggersList > :has([title=SCORE]) .add-to-board")
 for level in range(3):
     connect(f"L{level + 1}", ("SCORE", level), f"SCORE L{level + 1}")

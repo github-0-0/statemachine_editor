@@ -177,7 +177,7 @@ Found by using the editor like a newcomer, on an empty project and on the mock r
 
 Each step works by itself, and is tried by hand before the next one starts.
 
-- [x] **1. Build on the board.** Clicks for the tutorial's path with all triggers opened: 24 before, 14 after. Also the N key, which adds what comes next without the mouse.
+- [x] **1. Build on the board.** (The dots are gone since the redesign below.) Clicks for the tutorial's path with all triggers opened: 24 before, 14 after. Also the N key, which adds what comes next without the mouse.
   - Drop an arrow on the empty board, or click there while one waits: a menu opens at that place. After a state it offers the trigger presets and the triggers that exist. After a trigger it offers a new state, the states that are not on the board, and another trigger.
   - The menu then asks for the name. Enter adds the node there, connected, and the arrow then waits at it. So a whole path needs no trip to the side panel.
   - Drop a state on a state: the same menu, and the trigger goes between the two.
@@ -193,7 +193,7 @@ Each step works by itself, and is tried by hand before the next one starts.
   - One button in the header for both lists, on every tab. The bar on the Hardware tab goes away.
   - A trigger that is on no board is only kept for later, so it is not named. Neither is the only node on a board.
   - The mock robot (apart from its known problem) and the finished tutorial must have nothing to finish. Phase 6 needs the same checks before it writes code.
-- [x] **3. A short left panel.**
+- [x] **3. A short left panel.** (The rows were later changed back, see the redesign below.)
   - **+ State** and **+ Trigger** stay at the top while the list scrolls. A trigger is chosen from the same menu as in step 1, which also has custom code and NOT.
   - One slim row for each state and trigger. Its buttons appear on the row that is pointed at, focused or selected: **Place** (put on the board) or **Copy** (add a copy of a trigger), ✎ and ×. What is not on the board has a faded row.
   - The guide, dark mode and flat style move to the header.
@@ -216,6 +216,14 @@ Each step works by itself, and is tried by hand before the next one starts.
 - The tutorial and its pictures change with each step. Clicks for the tutorial's robot are counted before step 1 and after each step, and must never go up.
 
 Not included: saving by itself (Phase 6 changes how saving works), touch support, simulation.
+
+## Redesign after trying it with users
+
+Asked for by users who tried steps 1 to 3. This takes back parts of them: the dots, the START label and the slim rows.
+
+- [x] **1. The board.** Connecting by clicking one node and then the other, without dots. A right-click opens a menu with Inspect, Rename, NOT, a copy and Delete. The Delete key deletes, and a double-click renames. No START label, because there is always a state DEFAULT. The state and trigger rows look as they did at first.
+- [ ] **2. A Hardware page.** One card for each motor, edited there: name, CAN ID, bus and settings. A subsystem then chooses its leader and followers from dropdowns. Today a motor exists only inside its subsystem, so this needs project format 6, and older files are converted.
+- [ ] **3. Subsystems and 3D Preview on one page.**
 
 ## Look back, then try a framework
 

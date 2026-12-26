@@ -140,7 +140,7 @@ function fit(elements, largestZoom, { smallestZoom = ZOOM_MIN, first = null } = 
 
 function fitBoard(options) {
     finishSlides();
-    const elements = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge, .start-mark")];
+    const elements = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge")];
     if (elements.length) fit(elements, 1, options);
     else setZoom(1);
 }

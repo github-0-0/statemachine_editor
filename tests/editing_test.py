@@ -28,7 +28,7 @@ def empty_project():
     assert page.is_disabled("#undoBtn"), "loading added an undo step"
     tab("fsm")
     add_state("gone")
-    node("GONE").click(button="right")
+    delete_node(node("GONE"))
     row_button("#statesList > *", "Delete").click()
     page.click("#undoBtn")
     page.click("#redoBtn")
@@ -38,12 +38,12 @@ def empty_project():
 def unfinished_text():
     """Text still being typed survives a redraw."""
     def connect_and_finish():
-        """The press on the handle saves the text, and the next click connects."""
-        node("WAIT").locator(".connect-handle").click()
+        """The first click saves the text, and the next one connects."""
+        node("WAIT").click()
         node("IDLE").click()
 
     for name, click, steps in (("the board", click_empty_board, 1), ("another node", lambda: node("IDLE").click(), 1),
-                               ("a handle and another node", connect_and_finish, 2)):
+                               ("both nodes", connect_and_finish, 2)):
         start(TWO_NODES)
         node("WAIT").click()
         before = snapshot()
@@ -339,10 +339,8 @@ def click_after_typing():
         "undo": (edited, leader, "12", lambda: True, lambda: page.locator("#undoBtn"),
                  lambda: arm()["port"] == 5 and leader().input_value() == "5" and page.is_enabled("#redoBtn"), 1),
         "a board node": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
-                         lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE"), lambda: selected() == ["IDLE"], 1),
-        "a connect handle": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
-                             lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE").locator(".connect-handle"),
-                             lambda: page.locator("#board .pulse").all_text_contents() == ["IDLE"], 1),
+                         lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: node("IDLE"),
+                         lambda: selected() == page.locator("#board .pulse").all_text_contents() == ["IDLE"], 1),
         "a list button on the board tab": (lambda: node("WAIT").click(), lambda: page.locator("#inspectorContent input[type=number]"), "7",
                                            lambda: item("WAIT")["params"]["durationSec"] == 7, lambda: list_button("BUSY", "Delete"),
                                            lambda: item("BUSY") is None and node("BUSY").count() == 0, 2),
@@ -378,10 +376,7 @@ def click_after_rename():
         start(ROBOT)
         list_button(renamed, "Rename").click()
         page.keyboard.type("ready")
-        if renamed == "BUSY":  # its buttons are hidden during the rename, but the keyboard reaches them
-            page.locator("#statesList [data-key=item-BUSY]").get_by_title(title, exact=True).press("Enter")
-        else:
-            list_button("BUSY", title).click()
+        list_button("BUSY", title).click()
         wait_until(is_done, f"{name}: the click or the name was lost")
         if title == "Rename":
             page.keyboard.type("later")
@@ -907,10 +902,7 @@ def rename_twice():
             start(json.dumps(robot))
             first()
             page.keyboard.type("score")
-            if first == first_in_list:  # its buttons are hidden during the rename, but the keyboard reaches them
-                page.locator("#statesList [data-key=item-IDLE] button[title=Rename]").press("Enter")
-            else:
-                list_button("IDLE", "Rename").click()
+            list_button("IDLE", "Rename").click()
             assert field().count() == 1 and field().input_value() == "SCORE", "the second rename does not start with the new name"
             page.keyboard.press(key)
             assert field().count() == 0 and item("SCORE"), f"{key} did not end the rename"
@@ -950,7 +942,7 @@ def list_and_board():
     assert renamed.evaluate("el => el.offsetWidth >= el.querySelector('.node-label').offsetWidth"), "the node is too small for its name"
     list_button("IDLE", "Delete").click()
     assert renamed.count() == 0, "the deleted state is still on the board"
-    node("BUSY").click(button="right")
+    delete_node(node("BUSY"))
     before = snapshot()
     list_button("BUSY", "Put on the board").click()
     assert node("BUSY").count() == 1 and page.locator("#statesList .add-to-board").count() == 0, "it was not added to the board"
@@ -1117,10 +1109,9 @@ def one_confirm_for_two_paths():
     for copy, (level, _) in enumerate(paths):
         page.keyboard.press("Escape")
         chain = (node("READY"), node(f"WANT {level}"), node("CONFIRM").nth(copy), node(f"SCORE {level}"))
-        chain[0].locator(".connect-handle").click()
-        for target in chain[1:]:
+        for source, target in zip(chain, chain[1:]):
+            source.click()
             target.click()
-        page.keyboard.press("Escape")
 
     def check_all():
         stored = json.loads(snapshot())
@@ -1236,7 +1227,7 @@ def state_and_trigger_names():
     page.keyboard.press("Enter")
     kinds = lambda: sorted((entry["name"], entry["kind"]) for entry in json.loads(snapshot())["items"] if entry["kind"] != "machine")
     assert kinds() == [("DEFAULT", "state")] + [(name, kind) for name in ("FOUR", "THREE", "TWO") for kind in ("state", "trigger")], kinds()
-    page.locator("#board .state", has_text="FOUR").locator(".connect-handle").click()
+    page.locator("#board .state", has_text="FOUR").click()
     page.locator("#board .trigger", has_text="FOUR").click()
     page.keyboard.press("Escape")
     page.evaluate("""async () => { const { graphObjects } = await import('./src/graph/board.js');
@@ -1277,14 +1268,13 @@ def copies():
 
     # Each path runs through its own copy.
     for n in (1, 2, 3):
-        page.locator("#board .node", has=page.locator(f".node-label:text-is('L{n}')")).locator(".connect-handle").click()
-        node("CONTROLLER").nth(n - 1).click()
-        node(f"TO L{n}").click()
-        page.keyboard.press("Escape")
+        copy = node("CONTROLLER").nth(n - 1)
+        for step in (page.locator("#board .node", has=page.locator(f".node-label:text-is('L{n}')")), copy, copy, node(f"TO L{n}")):
+            step.click()
     assert len(json.loads(snapshot())["arrows"]) == 6, "the paths are not connected"
 
     before = snapshot()
-    node("CONTROLLER").first.dblclick()
+    right_click(node("CONTROLLER").first, "Add NOT")
     assert [n["notSide"] for n in nodes()] == ["left", None, None], "NOT is shared"
     page.click("#undoBtn")
     row_button("#triggersList > *", "Rename").click()
@@ -1292,7 +1282,7 @@ def copies():
     page.keyboard.press("Enter")
     assert page.locator("#board .trigger .node-label").all_text_contents() == ["SCORE"] * 3, "a copy shows another name"
     page.click("#undoBtn")
-    node("CONTROLLER").first.click(button="right")
+    delete_node(node("CONTROLLER").first)
     assert len(nodes()) == 2, "removing a copy removes others"
     page.click("#undoBtn")
     row_button("#triggersList > *", "Delete").click()
@@ -1399,79 +1389,21 @@ def scrolling_names():
     for _ in range(5):
         page.keyboard.press("Tab")
         stops.append(page.evaluate("document.activeElement.title"))
-    assert stops == [long, "Add a copy to the board", "Rename", "Delete", "SEEN"], stops
+    assert stops == [long, "Rename", "Delete", "Add a copy to the board", "SEEN"], stops
     name = rows.first.locator(".scrolling-name")
     name.focus()
     page.keyboard.press("ArrowRight")
     page.wait_for_function("document.activeElement.scrollLeft > 0")
 
 
-def slim_rows():
-    """A row shows its buttons while it is pointed at, holds the focus or is selected. That moves nothing."""
-    start(project(("DEFAULT", "state", 100, 20), ("IDLE", "state", 100, 100), ("WAIT", "trigger", 100, 300), items=[
-        {"id": "item-SPARE", "kind": "state", "name": "SPARE"}, {"id": "item-LATER", "kind": "trigger", "name": "LATER", "source": "custom"}]))
-    buttons = {"DEFAULT": [], "IDLE": ["✎", "×"], "SPARE": ["Place", "✎", "×"], "WAIT": ["Copy", "✎", "×"], "LATER": ["Place", "✎", "×"]}
-    rows = {name: page.locator(f".board-row:has([title={name}])") for name in buttons}
-    places = lambda: page.evaluate("""() => [...document.querySelectorAll('.board-row, .board-row .issue-mark, .board-row .start-mark')]
-        .map((el) => el.getBoundingClientRect().toJSON())""")
-
-    def shown():
-        """The buttons that are seen. The others must not take a click either."""
-        found = page.evaluate("""() => [...document.querySelectorAll('.board-row button')].map((el) => {
-            const { left, top, width, height } = el.getBoundingClientRect();
-            const { opacity } = getComputedStyle(el);
-            const takesClicks = document.elementFromPoint(left + width / 2, top + height / 2) === el;
-            return { text: el.textContent, isSeen: opacity === '1', isRight: takesClicks === (opacity === '1') };
-        })""")
-        assert all(button["isRight"] for button in found), f"a button is seen but takes no clicks, or the other way round: {found}"
-        return [button["text"] for button in found if button["isSeen"]]
-
-    page.mouse.move(700, 850)
-    before = places()
-    assert len(before) > len(rows) and shown() == [], f"without a reason, these buttons are shown: {shown()}"
-    heights = [row.bounding_box()["height"] for row in rows.values()]
-    assert max(heights) <= 32, f"the rows are not slim: {heights}"
-    for name, row in rows.items():
-        row.hover()
-        assert shown() == buttons[name], f"pointing at {name} shows {shown()}"
-        assert places() == before, f"pointing at {name} moves something"
-
-    page.mouse.move(700, 850)
-    stops = []
-    page.focus("#states > summary")
-    while (stop := focused()) != "item-LATER Delete" and len(stops) < 30:
-        stops.append(stop)
-        page.keyboard.press("Tab")
-        name = page.evaluate("document.activeElement.closest('.board-row')?.firstElementChild.title")
-        assert shown() == buttons.get(name, []), f"with the focus on {focused()}, these buttons are shown: {shown()}"
-        assert places() == before, f"the focus on {focused()} moves something"
-    assert sum(stop.startswith("item-") for stop in stops) == 15, f"Tab does not reach every name and button: {stops}"
-    for stop in reversed(stops):
-        page.keyboard.press("Shift+Tab")
-        assert focused() == stop, f"Shift+Tab reaches {focused()}, not {stop}"
-
-    for name, row in rows.items():
-        row.locator(".scrolling-name").click()
-        page.evaluate("document.activeElement.blur()")
-        page.mouse.move(700, 850)
-        assert shown() == buttons[name], f"with {name} selected, these buttons are shown: {shown()}"
-        assert places() == before, f"selecting {name} moves something"
-
-
-def slim_rename():
-    """The field for a new name fits in the row. A double-click presses only the button that was there first."""
+def double_click_in_list():
+    """A double-click presses only the button that was there first."""
     long = "SCORE CORAL ON LEVEL FOUR OF THE LEFT SIDE"
     start(project((long, "trigger", 100, 100), ("NEXT", "trigger", 100, 300)))
     row = page.locator("#triggersList > *").first
-    before = row.bounding_box()
     row_button("#triggersList > *", "Rename").dblclick()
     field = page.locator(".board-row .inline-rename-input")
     assert field.count() == 1 and field.input_value() == long, "a double-click on ✎ does not leave the field open"
-    assert row.bounding_box() == before, "the field changes the size of the row"
-    boxes = [row.locator(part).bounding_box() for part in (".inline-rename-input", ".inline-rename-ok", ".inline-rename-cancel")]
-    assert boxes[0]["width"] >= 100, f"the field is too narrow: {boxes[0]}"
-    for box, end in zip(boxes, [*(box["x"] for box in boxes[1:]), before["x"] + before["width"]]):
-        assert box["x"] + box["width"] <= end and before["y"] <= box["y"] and box["y"] + box["height"] <= before["y"] + before["height"], boxes
     saved = snapshot()
     row.locator(".inline-rename-cancel").dblclick()
     assert snapshot() == saved and field.count() == 0, "a double-click on Cancel does more than cancel"
@@ -1481,29 +1413,22 @@ def slim_rename():
     assert item("SHORT") and field.count() == 0, "a double-click on OK does more than save the name"
 
 
-def place_and_copy():
-    """What is not on the board has a faded row and the button Place. For a trigger it becomes Copy, and keeps the focus."""
+def put_on_board():
+    """==> puts a state or trigger on the board. A trigger keeps the button for more copies, and it keeps the focus."""
     start(project(("SEEN", "state", 100, 100), ("WAIT", "trigger", 100, 300), items=[
         {"id": "item-SPARE", "kind": "state", "name": "SPARE"}, {"id": "item-LATER", "kind": "trigger", "name": "LATER", "source": "custom"}]))
-    page.mouse.move(700, 850)
-    # Firefox draws a trigger with ::before.
-    look = lambda name: page.locator(f".board-row:has([title={name}])").evaluate(
-        "(el) => [getComputedStyle(el).background, getComputedStyle(el, '::before').background]")
-    place = lambda name: page.locator(f"[data-key=item-{name}] .add-to-board")
-    for name, on_board in (("SPARE", "SEEN"), ("LATER", "WAIT")):
-        assert look(name) != look(on_board), f"the row of {name} is not faded"
+    add = lambda name: page.locator(f"[data-key=item-{name}] .add-to-board")
+    for name in ("SPARE", "LATER"):
         before = snapshot()
-        place(name).press("Enter")
-        assert node(name).count() == 1, f"Place does not put {name} on the board"
+        add(name).press("Enter")
+        assert node(name).count() == 1, f"{name} is not on the board"
         page.click("#undoBtn")
-        assert snapshot() == before, "Place is not one undo step"
-        place(name).press("Enter")
-        page.evaluate("async () => (await import('./src/graph/selection.js')).deselectAll()")
-        assert look(name) == look(on_board), f"the row of {name} is still faded"
-    assert place("SPARE").count() == 0, "a state can be placed twice"
-    assert place("LATER").text_content() == "Copy" and focused() == "item-LATER Add a copy to the board", f"the focus is on {focused()}"
+        assert snapshot() == before, "it is not one undo step"
+        add(name).press("Enter")
+    assert add("SPARE").count() == 0, "a state can be added twice"
+    assert focused() == "item-LATER Add a copy to the board", f"the focus is on {focused()}"
     page.keyboard.press("Enter")
-    assert node("LATER").count() == 2, "Copy does not add a copy"
+    assert node("LATER").count() == 2, "there is no copy"
 
 
 def guide():
@@ -1676,9 +1601,8 @@ run([
     ("substates table", substates_table),
     ("large substates table", large_substates_table),
     ("scrolling names", scrolling_names),
-    ("slim rows", slim_rows),
-    ("rename in a slim row", slim_rename),
-    ("Place and Copy", place_and_copy),
+    ("double-click in a list", double_click_in_list),
+    ("put on the board", put_on_board),
     ("go to problems", go_to_problems),
     ("errors stay", errors_stay),
 ])

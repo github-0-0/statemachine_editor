@@ -22,7 +22,7 @@ For anything else, press **+ Trigger** and choose **Custom code**. Then set its 
 
 ## NOT
 
-NOT waits until the trigger is not true. Double-click the trigger to turn it on or off, or check **Inverted (NOT)** in the inspector.
+NOT waits until the trigger is not true. Right-click the trigger and choose **Add NOT** or **Remove NOT**, or check **Inverted (NOT)** in the inspector.
 
 ## Triggers in a row
 

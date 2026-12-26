@@ -5,8 +5,7 @@ import * as store from "../core/store.js";
 import { showRefusal } from "../ui/banner.js";
 import { renameEntity, startInlineRename } from "../ui/inline-rename.js";
 import { GraphObject, board, drawnArrows, drawnNodes, placeElement } from "./board.js";
-import { clickNode, isDoubleClick, setupHandle, takeBackClicks } from "./connect.js";
-import { removeFromBoard } from "./edit-board.js";
+import { clickNode, isDoubleClick, setupKeys } from "./connect.js";
 import { makeItemDraggable } from "./group-drag.js";
 import { createNotTab } from "./not-tab.js";
 import { selection } from "./selection.js";
@@ -25,21 +24,13 @@ export class Node extends GraphObject {
 
         this.el = document.getElementById("tpl-node").content.firstElementChild.cloneNode(true);
         this.el.classList.add(kind, `${kind}s`, "glass");
-        this.handle = this.el.querySelector(".connect-handle");
         board.append(this.el);
 
-        setupHandle(this);
+        setupKeys(this);
         makeItemDraggable(this, (e) => clickNode(this, e));
         this.el.addEventListener("dblclick", (e) => {
             e.stopPropagation();
-            if (!isDoubleClick(this)) return;
-            takeBackClicks();
-            if (kind === "trigger") this.setNot(this.isInverted ? null : "left");
-            else this.rename();
-        });
-        this.el.addEventListener("contextmenu", (e) => {
-            e.preventDefault();
-            removeFromBoard([this]);
+            if (isDoubleClick(this)) this.rename();
         });
     }
 
@@ -76,7 +67,8 @@ export class Node extends GraphObject {
         if (this.shownSide === this.notSide) return;
         this.clearNotPreview();
         this.notTabEl?.remove();
-        this.notTabEl = this.notSide && this.createTab(this.notSide);
+        this.notTabEl = this.notSide && createNotTab(this.notSide);
+        if (this.notTabEl) this.el.append(this.notTabEl);
         this.shownSide = this.notSide;
     }
 
@@ -89,18 +81,6 @@ export class Node extends GraphObject {
     // Docks a NOT tab on the given side of a trigger, or removes it when side is null.
     setNot(side) {
         if (this.kind === "trigger") boards.update(this.id, { notSide: side });
-    }
-
-    // The node handles a double-click on its tab, which toggles NOT like one on the node itself.
-    createTab(side) {
-        const tab = createNotTab(side);
-        tab.addEventListener("contextmenu", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            this.setNot(null);
-        });
-        this.el.append(tab);
-        return tab;
     }
 
     showNotPreview(side) {
@@ -155,12 +135,12 @@ export class Node extends GraphObject {
     }
 
     // Copies of a trigger get a number, which changes when one is added or removed.
-    static nameHandles() {
+    static nameNodes() {
         const copies = Map.groupBy(drawnNodes(), ({ data }) => data);
         for (const [{ kind, name }, nodes] of copies) {
-            nodes.forEach(({ handle }, index) => {
+            nodes.forEach(({ el }, index) => {
                 const number = nodes.length > 1 ? `, copy ${index + 1} of ${nodes.length}` : "";
-                handle.setAttribute("aria-label", `Connect ${kind} ${name}${number}`);
+                el.setAttribute("aria-label", `Connect ${kind} ${name}${number}`);
             });
         }
     }

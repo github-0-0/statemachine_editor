@@ -32,11 +32,11 @@
             </div>
 
             <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
-                <button type="button" class="nav-tab active" data-view-tab="fsm" role="tab" aria-selected="true">FSM Editor</button>
-                <button type="button" class="nav-tab" data-view-tab="assign" role="tab" aria-selected="false">Substates</button>
-                <button type="button" class="nav-tab" data-view-tab="hardware" role="tab" aria-selected="false">Hardware &amp; Subsystems</button>
-                <button type="button" class="nav-tab" data-view-tab="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
-                <button type="button" class="nav-tab" data-view-tab="preview3d" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
+                <button type="button" class="nav-tab active" data-view-tab="fsm" data-link="fsm-editor" role="tab" aria-selected="true">FSM Editor</button>
+                <button type="button" class="nav-tab" data-view-tab="assign" data-link="substates" role="tab" aria-selected="false">Substates</button>
+                <button type="button" class="nav-tab" data-view-tab="hardware" data-link="hardware" role="tab" aria-selected="false">Hardware &amp; Subsystems</button>
+                <button type="button" class="nav-tab" data-view-tab="saves" data-link="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
+                <button type="button" class="nav-tab" data-view-tab="preview3d" data-link="3d-preview" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
             </nav>
 
             <div class="nav-actions">
@@ -104,8 +104,8 @@
                 <div class="board-guide" id="boardGuide">
                     <ol>
                         <li>The robot starts in the state DEFAULT.</li>
-                        <li>Drag from the dot under it to an empty place.</li>
-                        <li>Choose what the robot waits for, and go on from there.</li>
+                        <li>Click it, then click an empty place below it.</li>
+                        <li>Choose what the robot waits for, and go on from there. Right-click anything for more.</li>
                     </ol>
                     <p>Or open a project in Saves &amp; Export.</p>
                     <p>New here? <a href="guide/index.html?page=tutorial/overview" target="_blank">Follow the tutorial</a></p>
@@ -236,7 +236,7 @@
         </dialog>
 
         <template id="tpl-node">
-            <div class="node board-node-base"><span class="node-label"></span><button type="button" class="connect-handle" title="Drag to another node to connect it. Or click, then click the next nodes one by one."></button></div>
+            <div class="node board-node-base" tabindex="0" role="button"><span class="node-label"></span></div>
         </template>
 
         <template id="tpl-inline-rename">

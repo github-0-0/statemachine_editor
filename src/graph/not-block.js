@@ -29,15 +29,10 @@ export class NotBlock extends GraphObject {
         this.el = document.createElement("div");
         this.el.className = "not-tile";
         this.el.textContent = "!";
-        this.el.title = "NOT block - drag onto the side of a trigger. Right-click to delete.";
+        this.el.title = "NOT block - drag onto the side of a trigger";
         board.append(this.el);
 
         makeItemDraggable(this);
-        this.el.addEventListener("contextmenu", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            this.remove();
-        });
     }
 
     get box() {

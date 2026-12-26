@@ -19,10 +19,6 @@ export class Arrow extends GraphObject {
         svg.append(this.el);
 
         this.hitPath.addEventListener("click", (e) => this.click(e));
-        this.hitPath.addEventListener("contextmenu", (e) => {
-            e.preventDefault();
-            this.remove();
-        });
     }
 
     get startNodeId() {
@@ -97,10 +93,6 @@ export class Arrow extends GraphObject {
                 boards.move([[this.id, { waypoints: before.with(index, snap(keepOnBoard([x + dx, y + dy]))) }]]);
             },
             onCancel: () => boards.move([[this.id, { waypoints: before }]]),
-        });
-        circle.addEventListener("contextmenu", (e) => {
-            e.preventDefault();
-            this.removeWaypoint(index);
         });
         return circle;
     }

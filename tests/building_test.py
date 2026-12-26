@@ -24,13 +24,10 @@ def type_name(name):
     page.keyboard.press("Enter")
 
 
-def pull_from(name, x, y):
-    """Drags an arrow from a node to a place in the window."""
-    box = node(name).locator(".connect-handle").bounding_box()
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(x, y, steps=6)
-    page.mouse.up()
+def connect_to(name, x, y):
+    """Clicks a node and then a place in the window."""
+    node(name).click()
+    page.mouse.click(x, y)
 
 
 def middle(name):
@@ -42,7 +39,7 @@ def with_mouse():
     start()
     page.mouse.dblclick(660, 150)
     type_name("idle")
-    pull_from("IDLE", 670, 300)
+    connect_to("IDLE", 670, 300)
     choose("Controller button")
     type_name("go")
     page.mouse.click(660, 450)  # the arrow waits at GO
@@ -72,7 +69,7 @@ def with_keyboard():
 
 def between_states():
     start(project(("IDLE", "state", 200, 100), ("RUN", "state", 200, 500)))
-    pull_from("IDLE", *middle("RUN"))
+    connect_to("IDLE", *middle("RUN"))
     choose("Timer elapsed")
     type_name("wait")
     assert arrows() == ["IDLE > WAIT", "WAIT > RUN"], arrows()
@@ -84,7 +81,7 @@ def between_states():
 def use_again():
     spare = {"id": "spare", "kind": "state", "name": "SPARE"}
     start(project(("IDLE", "state", 100, 100), ("WAIT", "trigger", 600, 100), items=[spare]))
-    pull_from("IDLE", 380, 400)
+    connect_to("IDLE", 380, 400)
     choose("WAIT")
     assert node("WAIT").count() == 2 and arrows() == ["IDLE > WAIT"], "the trigger has no second copy"
     page.mouse.click(500, 600)
@@ -95,10 +92,10 @@ def use_again():
 def closing():
     start(project(("IDLE", "state", 100, 100)))
     before = snapshot()
-    pull_from("IDLE", 380, 400)
+    connect_to("IDLE", 380, 400)
     page.keyboard.press("Escape")
     assert not menu() and snapshot() == before and is_new(), "Escape adds something"
-    pull_from("IDLE", 380, 400)
+    connect_to("IDLE", 380, 400)
     page.mouse.click(800, 600)
     assert not menu() and page.locator(".pulse").count() == 0 and snapshot() == before, "a click outside does not close the menu"
     page.mouse.dblclick(800, 400)
@@ -137,7 +134,7 @@ def from_left_panel():
                ("#addStateBtn", "SPARE", None, lambda: title() == "SPARE" and node("SPARE").count() == 1))
     for opener, entry, name, is_added in entries:
         before = snapshot()
-        node("IDLE").locator(".connect-handle").click()
+        node("IDLE").click()
         page.click(opener)
         assert page.locator(".pulse").count() == 0, "an arrow still waits behind the menu"
         choose(entry)
@@ -150,7 +147,7 @@ def from_left_panel():
         assert snapshot() == before, f"{entry} is not one undo step"
         page.click("#redoBtn")
         assert snapshot() == after, f"redo does not restore {entry}"
-    pull_from("IDLE", 380, 700)
+    connect_to("IDLE", 380, 700)
     assert page.locator(".add-menu button", has_text="NOT block").count() == 0, "a NOT block is offered after an arrow"
 
 
@@ -245,7 +242,7 @@ def to_finish():
     texts = lambda: page.locator("#problemsList button").all_text_contents()
     marks = lambda name: node(name).locator(".issue-mark").count()
     assert not page.is_visible("#problems"), "a new project is unfinished"
-    pull_from("DEFAULT", 500, 300)
+    connect_to("DEFAULT", 500, 300)
     choose("Beam break")
     type_name("seen")
     page.keyboard.press("Escape")
@@ -255,7 +252,7 @@ def to_finish():
     page.locator("#problemsList button").first.click()
     page.locator("#inspectorContent select:focus").select_option(label="BEAM")
     page.locator("#problemsList button", has_text="leads nowhere").click()
-    assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "Connect trigger SEEN", "the dot has no focus"
+    assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "Connect trigger SEEN", "the node has no focus"
     page.keyboard.press("n")
     type_name("run")
     assert texts() == ["RUN leads nowhere yet"], texts()
@@ -268,16 +265,19 @@ def default_state():
     start()
     default = node("DEFAULT")
     refused = lambda: page.is_visible("#statusBanner:has-text('DEFAULT stays as it is')")
-    assert default.locator(".start-mark").is_visible() and page.is_visible("#boardGuide"), "a new project does not start with DEFAULT and the guide"
+    assert default.is_visible() and page.is_visible("#boardGuide"), "a new project does not start with DEFAULT and the guide"
     assert page.locator("#statesList button[title=Delete], #statesList button[title=Rename]").count() == 0, "the list offers to change it"
     before = snapshot()
     for attempt in (lambda: page.keyboard.press("Delete"), lambda: page.keyboard.press("F2"),
-                    lambda: default.click(button="right"), lambda: default.locator(".node-label").dblclick()):
+                    lambda: default.dblclick()):
         page.keyboard.press("Escape")
         page.keyboard.press("Escape")  # closes the message
         default.click()
         attempt()
         assert refused() and snapshot() == before and default.is_visible(), "DEFAULT can be changed, or the editor does not say why not"
+    default.click(button="right")
+    assert page.locator("[role=menuitem]").all_inner_texts() == ["Inspect"], "the menu offers to change it"
+    page.keyboard.press("Escape")
     add_state("default")
     assert page.is_visible("#statusBanner:has-text('already exists')"), "there can be two"
     page.keyboard.press("Escape")

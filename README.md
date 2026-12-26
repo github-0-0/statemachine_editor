@@ -21,7 +21,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates.
 2. In **FSM Editor**, add states and triggers with **+ State** and **+ Trigger** at the top left: type a name and press Enter, then press Enter again for the next one. For a trigger, choose a preset first. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
-3. Connect nodes with the dot at the bottom of each one: click it, then click the next nodes one by one. For a single arrow, you can also drag from the dot to another node. Between two states there must be a trigger.
+3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
 6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
@@ -29,19 +29,17 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 | Action | How |
 |---|---|
-| Add on the board | Double-click it for a state. Drag from the dot of a node to an empty place, or select the node and press N, to choose what comes next |
+| Add on the board | Double-click it for a state. Click a node and then an empty place, or select the node and press N, to choose what comes next. Or right-click the empty board |
 | Add from the sidebar | Press **+ State** or **+ Trigger**, type a name and press Enter. NOT blocks are under **+ Trigger** |
-| Add a copy of a trigger | Point at its row in the sidebar and press **Copy**, or select it on the board and press Ctrl/Cmd+D |
-| Connect a path | Click the dot of the first node, then each next node, or the empty board to add one there. Press Escape to stop |
-| Connect two nodes | Drag from the dot of one to the other |
-| Connect with the keyboard | Tab to a dot and press Enter, then do the same on the next one |
+| Add a copy of a trigger | Press **==>** in its row in the sidebar, right-click it on the board, or select it there and press Ctrl/Cmd+D |
+| Connect two nodes | Click one, then the other. Press Escape, or click the first one again, to stop |
+| Connect with the keyboard | Tab to a node and press Enter, then do the same on the next one |
 | Select several | Drag on empty board, or Shift-click or Ctrl-click (Cmd on Mac) |
-| Show in the inspector | Click a node on the board, or a state or trigger in the sidebar |
-| Rename | Double-click a state, select a state or trigger and press F2, or press ✎ in its row |
-| Toggle NOT | Double-click a trigger, or drag a NOT block onto it |
-| Remove NOT | Double-click or right-click the NOT tab |
+| Show in the inspector | Right-click a node or arrow and choose **Inspect**, or click a state or trigger in the sidebar. A click on a node shows it too |
+| Rename | Double-click a state or trigger, right-click it, select it and press F2, or press ✎ in its row |
+| Add or remove NOT | Right-click a trigger, or drag a NOT block onto it |
 | Add a waypoint | Click an edge to select it, then click it again |
-| Remove from board | Delete or Backspace, or right-click a node, edge or waypoint |
+| Remove from board | Select it and press Delete or Backspace, or right-click it. A waypoint only has the right-click |
 | Cancel a drag, box selection or waiting arrow | Escape |
 | Save | Ctrl/Cmd+S, or press **Save** at the top. Text you are still typing is saved too |
 | Undo / redo | Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z |
@@ -49,13 +47,14 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 | See the whole graph | F, or press **Fit** next to the zoom buttons |
 | Tidy up the graph | O, or press **Organize** there. It goes from top to bottom, starting with the state DEFAULT. Undo brings the old places back |
 | Close an error | Escape, or press × in it |
+| Go straight to a tab | Each tab has its own address, such as `idx.html#hardware`. A reload stays on the open tab |
 | Hide or show both side panels | H. For one of them, press « or » |
 
 When two nodes are connected both ways, one of the arrows is drawn around them, so both can be seen. If you give that arrow a waypoint, it keeps its route and gets the corners as waypoints too.
 
-A row in the sidebar shows its buttons when you point at it, select it or reach it with Tab. A name that is too long for its row scrolls sideways. Rest the pointer on it to see all of it.
+A name that is too long for its row scrolls sideways. Rest the pointer on it to see all of it.
 
-Removing a node keeps the state or trigger in the sidebar, where its row is faded. Press **Place** in the row to put it back, or **×** to delete it. Deleting a trigger also deletes all its copies.
+Removing a node keeps the state or trigger in the sidebar. Press **==>** in its row to put it back, or **×** to delete it. Deleting a trigger also deletes all its copies.
 A state and a trigger can have the same name. Two states of one state machine cannot, and neither can two of its triggers.
 
 ## Problems and unfinished things
@@ -68,7 +67,7 @@ An error message, such as for a name that is already taken, stays at the bottom 
 
 Say the states L1, L2 and L3 all wait for the same SCORE trigger, and each goes on to its own state. With one SCORE node, any way in could take any way out. So give each path its own copy:
 
-1. Add the trigger SCORE, then point at its row in the sidebar and press **Copy**, twice. It is now on the board three times.
+1. Add the trigger SCORE, then press **==>** in its row in the sidebar, twice. It is now on the board three times.
 2. Connect L1 → SCORE → SCORE L1, L2 → SCORE → SCORE L2 and L3 → SCORE → SCORE L3, each through its own copy.
 
 The copies are one trigger: a new name or setting applies to all of them. Arrows and NOT belong to each copy. A state is on the board only once.
@@ -93,7 +92,7 @@ A project can hold several state machines, each with its own board. A state of o
 2. Add its states. In the inspector, choose the state of the machine below for each one. The buttons at the top left go down to it (↓) and back (›).
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
 4. Press **⚙** next to the name to rename or delete a machine. The inspector also shows this while nothing is selected.
-5. Every machine starts in its state **DEFAULT**, which has a green **START** label. It is always on the board and cannot be renamed or deleted.
+5. Every machine starts in its state **DEFAULT**. It is always on the board and cannot be renamed or deleted.
 
 A state is finished when all its subsystems are. Uncheck those that do not matter under **Must be finished** in the inspector.
 The problems list shows subsystems that several machines use at once. If the machine below has no path to a state chosen from above, it stays where it is.

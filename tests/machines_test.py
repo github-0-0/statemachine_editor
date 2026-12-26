@@ -87,7 +87,7 @@ def select_in_sidebar():
     bar().locator("button", has_text="ROBOT").click()
     assert opened() == "ROBOT" and bar().locator("button", has_text="TELEOP").count() == 1, "the bar does not go down"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "selecting changed the project"
-    node("SCORE").click(button="right")
+    delete_node(node("SCORE"))
     row("score").locator(".scrolling-name").click()
     assert title() == ["SCORE"] and "Not on the board" in page.text_content("#inspectorContent"), title()
     inspector("arm").locator("select").select_option(label="S5")
@@ -189,7 +189,7 @@ def choices():
 def problems_and_deleting():
     """Something unfinished in a closed machine opens it. Deleting a machine takes its states along, and undo brings all back."""
     start(nested())
-    page.locator("#board .node", has_text="DONE").click(button="right")
+    delete_node(node("DONE"))
     switch("TELEOP")
     assert not problems(), problems()  # a path back is no must
     tab("hardware")

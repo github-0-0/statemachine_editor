@@ -183,6 +183,24 @@ def save_shortcut():
     assert len(pressed) == 16 and all(pressed), f"the browser's own save dialog opens: {pressed}"
 
 
+def tab_links():
+    """A reload stays on the open tab, and the address of a tab opens it."""
+    start()
+    opened = lambda: page.locator(".nav-tab.active").get_attribute("data-view-tab")
+    for view, link in (("assign", "#substates"), ("hardware", "#hardware"), ("saves", "#saves"), ("preview3d", "#3d-preview"), ("fsm", "#fsm-editor")):
+        tab(view)
+        page.reload()
+        page.wait_for_selector("#inspectorContent p", state="attached")
+        assert opened() == view and page.url.endswith(link), f"after a reload of {view}, {opened()} is open at {page.url}"
+        assert page.locator(".view.active, [data-view-panel].active").count() == 1, "not exactly one tab is shown"
+    page.evaluate("location.hash = '#hardware'")
+    wait_until(lambda: opened() == "hardware", "a new address does not open its tab")
+    page.evaluate("location.hash = '#gone'")
+    page.reload()
+    page.wait_for_selector("#inspectorContent p", state="attached")
+    assert opened() == "fsm", "an unknown address does not open the first tab"
+
+
 def new_project():
     start()
     save_as("Untitled Project")
@@ -190,7 +208,7 @@ def new_project():
     tab("hardware")
     page.click("#hwAddSubsystemBtn")
     tab("fsm")
-    node("ONE").locator(".connect-handle").click()
+    node("ONE").click()
     tab("saves")
     before, kept = snapshot(), stored()
     page.click("#newProjectBtn")
@@ -789,6 +807,7 @@ def readable_zoom():
 
 
 run([
+    ("tab links", tab_links),
     ("leaving the page", leaving_the_page),
     ("leaving while typing", leaving_while_typing),
     ("save shortcut", save_shortcut),

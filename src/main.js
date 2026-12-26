@@ -11,12 +11,13 @@ import "./graph/draw-board.js";
 import "./graph/marquee.js";
 import { selection } from "./graph/selection.js";
 import { openAddMenu } from "./graph/add-menu.js";
+import { setupBoardMenu } from "./graph/board-menu.js";
 import { isNode } from "./graph/board.js";
 import { chooseNextBelow } from "./graph/connect.js";
 import { copySelectedTriggers, removeFromBoard } from "./graph/edit-board.js";
 import { cancelConnecting, waitingNode } from "./graph/waiting.js";
 import { findIssues } from "./views/issues.js";
-import { closeProblems, goToSettings, renderProblems, setupProblems } from "./views/problems-view.js";
+import { closeProblems, goToSettings, openInspector, renderProblems, setupProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { organizeBoard } from "./graph/organize.js";
@@ -24,7 +25,7 @@ import { clientToBoard, fitToScreen, frameIfWaiting, viewport } from "./graph/vi
 import { closeError, hideBanner } from "./ui/banner.js";
 import { isModalOpen } from "./ui/modal.js";
 import { afterPress } from "./ui/press.js";
-import { setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
+import { openLinkedTab, setupAppearanceToggles, setupSidebar, setupViewTabs } from "./ui/shell.js";
 
 setupAppearanceToggles();
 // Nodes have no size while the board is hidden, so projects loaded or undone from
@@ -75,16 +76,17 @@ function redrawViews() {
     renderDetails();
     renderAssignments();
     renderProblems({ leftSide, rightSide });
-    Node.nameHandles();
+    Node.nameNodes();
 }
-onGraphChange((options) => {
-    history.commit(options);
+onGraphChange(() => {
+    history.commit();
     afterPress(redrawViews);
 });
 renderDetails();
 drawMachineBars();
 setupHardwareAdders();
 setupProblems();
+setupBoardMenu(() => openInspector(rightSide));
 const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box
 // During a drag, undo would drop the drag and also revert the edit before it.
 const unlessDragging = (step) => () => {
@@ -97,6 +99,8 @@ undoBtn.addEventListener("click", undo);
 redoBtn.addEventListener("click", redo);
 setupSavesView(history);
 setupRobotModel();
+openLinkedTab();
+window.addEventListener("hashchange", openLinkedTab);
 
 // Adds what comes after the waiting or selected node, or a state if there is none.
 function addNext() {

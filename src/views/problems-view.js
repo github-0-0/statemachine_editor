@@ -1,7 +1,7 @@
 // The button in the header with the number of problems and unfinished things, and the list that it opens. A click in the
 // list goes to the place where it can be fixed.
 import * as store from "../core/store.js";
-import { graphObjects, nodesOf } from "../graph/board.js";
+import { graphObjects, isNode, nodesOf } from "../graph/board.js";
 import { deselectAll, selectNodes } from "../graph/selection.js";
 import { finishSlides, showOnBoard } from "../graph/viewport.js";
 import { button, element, ignoreHeldKeys } from "../ui/controls.js";
@@ -41,7 +41,8 @@ function goToRow({ id, kind }) {
     goToControl(row.querySelector("button"), row);
 }
 
-function openInspector(rightSide, path) {
+// Shows what is selected in the inspector, with the focus on one of its settings, or on the first one.
+export function openInspector(rightSide, path = []) {
     showView("fsm");
     if (rightSide.isCollapsed()) rightSide.set(false);
     afterDrawing(() => goToField(byId("inspectorContent"), path));
@@ -54,7 +55,7 @@ export function goToSettings(machineId, rightSide, path = ["name"]) {
     openInspector(rightSide, path);
 }
 
-// One place on the board: a NOT block, or a node that lacks an arrow. Its handle gets the focus, to go on from there.
+// One place on the board: a NOT block, or a node that lacks an arrow. A node gets the focus, to go on from there.
 function goToPlace({ machineId = null, id }, nodeId) {
     openFromList(machineId ?? id);
     showView("fsm");
@@ -62,7 +63,7 @@ function goToPlace({ machineId = null, id }, nodeId) {
     if (!object) return;
     selectNodes([object]);
     showOnBoard([object]);
-    if (object.handle) afterDrawing(() => goToControl(object.handle, object.el));
+    if (isNode(object)) afterDrawing(() => goToControl(object.el));
 }
 
 function goTo({ entityId, nodeId, path }, { leftSide, rightSide }) {

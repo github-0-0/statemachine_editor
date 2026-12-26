@@ -3,7 +3,7 @@
 import { changed } from "../core/changes.js";
 import { viewport, DRAG_THRESHOLD, IS_MAC, zoom } from "./viewport.js";
 
-// A right-click during a drag must not delete anything. The menu event can come after the
+// A right-click during a drag must not open a menu. The menu event can come after the
 // drag, when the right button is released last, so then it stays blocked until the next press.
 const blockMenu = (e) => {
     e.preventDefault();
@@ -12,7 +12,7 @@ const blockMenu = (e) => {
 const allowMenu = () => document.removeEventListener("contextmenu", blockMenu, true);
 document.addEventListener("pointerdown", allowMenu, true);
 
-// onEnd gets whether the press moved, and the event of the release, or null if the browser ended the drag.
+// onEnd gets whether the press moved.
 // onClick runs after onEnd when the press did not move. onCancel (Escape) replaces both.
 export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd, onClick, onCancel } = {}) {
     let drag = null; // the press being followed
@@ -61,7 +61,7 @@ export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd
 
     function finish(e, isRelease) {
         const stopped = stop();
-        if (stopped) onEnd?.(stopped.moved, isRelease ? e : null);
+        if (stopped) onEnd?.(stopped.moved);
         if (stopped && isRelease && !stopped.moved) onClick?.(e);
         changed();
     }

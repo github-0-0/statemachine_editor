@@ -70,6 +70,18 @@ def drag(locator, dx, dy):
     page.mouse.up()
 
 
+def right_click(target, entry):
+    """Right-clicks something and presses this entry in the menu."""
+    target.click(button="right")
+    page.get_by_role("menuitem", name=entry, exact=True).click()
+
+
+def delete_node(target):
+    """Selects a node on the board and deletes it with the Delete key."""
+    target.click()
+    page.keyboard.press("Delete")
+
+
 def choose(text):
     """Presses this entry in the open menu."""
     page.locator(".add-menu").get_by_role("button", name=text, exact=True).click()
@@ -96,11 +108,9 @@ def add_not_block():
 
 
 def row_button(row, title):
-    """This button of the first such row in the left panel that has it. A row shows its buttons when it is pointed at."""
+    """This button of the first such row in the left panel that has it."""
     button = f"button[title='{title}']"
-    row = page.locator(row, has=page.locator(button)).first
-    row.hover()
-    return row.locator(button)
+    return page.locator(row, has=page.locator(button)).first.locator(button)
 
 
 def project(*nodes, items=()):

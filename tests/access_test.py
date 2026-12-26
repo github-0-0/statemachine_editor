@@ -298,25 +298,27 @@ def keyboard():
 
 
 def connect_by_keyboard():
-    """Enter and Space start an arrow, finish it and go on, without a pointer."""
+    """Enter and Space start an arrow and finish it, without a pointer."""
     start(project(("IDLE", "state", 100, 100), ("SEEN", "trigger", 100, 300), ("DONE", "state", 100, 500)))
     kinds = {"IDLE": "state", "SEEN": "trigger", "DONE": "state"}
-    handle = lambda name: page.get_by_role("button", name=f"Connect {kinds[name]} {name}", exact=True)
+    button = lambda name: page.get_by_role("button", name=f"Connect {kinds[name]} {name}", exact=True)
     waiting = lambda: page.locator("#board .pulse").all_text_contents()
     ends = lambda: [(a["startNodeId"], a["endNodeId"]) for a in json.loads(snapshot())["arrows"]]
-    handle("IDLE").focus()
+    button("IDLE").focus()
     before = snapshot()
     page.keyboard.press("Enter")
-    assert waiting() == ["IDLE"] and handle("IDLE").get_attribute("aria-pressed") == "true", "Enter does not start an arrow"
+    assert waiting() == ["IDLE"] and button("IDLE").get_attribute("aria-pressed") == "true", "Enter does not start an arrow"
     assert not page.locator("#waitingEdge").get_attribute("d"), "a line runs to a pointer that was not used"
     page.keyboard.press("Tab")
     page.keyboard.press("Enter")
-    assert ends() == [("node-1", "node-2")] and waiting() == ["SEEN"], f"Enter does not finish it: {ends()}, {waiting()}"
+    assert ends() == [("node-1", "node-2")] and not waiting(), f"Enter does not finish it: {ends()}, {waiting()}"
+    page.keyboard.press("Space")
     page.keyboard.press("Tab")
     page.keyboard.press("Space")
-    assert ends() == [("node-1", "node-2"), ("node-2", "node-3")] and waiting() == ["DONE"], f"Space does not finish it: {ends()}, {waiting()}"
+    assert ends() == [("node-1", "node-2"), ("node-2", "node-3")] and not waiting(), f"Space does not finish it: {ends()}, {waiting()}"
     page.keyboard.press("Space")
-    assert not waiting() and handle("DONE").get_attribute("aria-pressed") is None, "the node it waits at does not end it"
+    page.keyboard.press("Space")
+    assert not waiting() and button("DONE").get_attribute("aria-pressed") is None, "the node it waits at does not end it"
     page.keyboard.press("Enter")
     page.keyboard.press("Escape")
     assert not waiting() and len(ends()) == 2, "Escape does not end it"
@@ -453,7 +455,7 @@ def reduced_motion():
     start(TWO_NODES)
     page.emulate_media(reduced_motion="reduce")
     before = node("IDLE").evaluate("el => getComputedStyle(el).filter")
-    node("IDLE").locator(".connect-handle").click()
+    node("IDLE").click()
     style = node("IDLE").evaluate("el => { const { animationName, filter } = getComputedStyle(el); return [animationName, filter]; }")
     assert style[0] == "none", "a waiting node still pulses"
     assert style[1] != before, "a waiting node does not look different"

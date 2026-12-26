@@ -47,9 +47,10 @@ with sync_playwright() as playwright:
     def node(name):
         return page.locator("#board .node", has_text=name)
 
-    def handle(name):
-        """The dot on a node where its arrows start."""
-        return node(name).locator(".connect-handle")
+    def right_click(target, entry):
+        """Right-clicks something and presses this entry in the menu."""
+        target.click(button="right")
+        page.get_by_role("menuitem", name=entry, exact=True).click()
 
     def drag(locator, dx, dy):
         box = locator.bounding_box()
@@ -109,7 +110,7 @@ with sync_playwright() as playwright:
     step("move trigger", lambda: drag(node("TIMER"), 200, 100))
 
     def connect():
-        handle("IDLE").click()
+        node("IDLE").click()
         node("TIMER").click()
 
     step("connect nodes", connect)
@@ -133,12 +134,9 @@ with sync_playwright() as playwright:
             page.evaluate("style => { document.documentElement.dataset.style = style; }", style)
             for deselect in (close_menu, lambda: page.keyboard.press("Escape"), select_edge):
                 for name in ("IDLE", "TIMER"):
-                    click_board()
-                    node(name).click()
-                    assert not pulses(name), f"a click on {name} starts an arrow ({style})"
                     for _ in range(2):  # the second round starts from a deselected node
-                        handle(name).click()
-                        assert pulses(name), f"{name} does not pulse when its handle is clicked ({style})"
+                        node(name).click()
+                        assert pulses(name), f"{name} does not pulse when it is clicked ({style})"
                         deselect()
                         assert not pulses(name), f"{name} still pulses after the arrow was cancelled"
         click_board()
@@ -159,8 +157,8 @@ with sync_playwright() as playwright:
 
     step("add waypoint", add_waypoint)
     step("move waypoint", lambda: drag(page.locator("circle.waypoint"), 30, 90))
-    step("remove waypoint", lambda: page.locator("circle.waypoint").click(button="right"))
-    step("toggle NOT", lambda: node("TIMER").dblclick())
+    step("remove waypoint", lambda: right_click(page.locator("circle.waypoint"), "Delete waypoint"))
+    step("add NOT", lambda: right_click(node("TIMER"), "Add NOT"))
 
     def rename():
         node("IDLE").dblclick()
@@ -285,13 +283,11 @@ with sync_playwright() as playwright:
         assert bevelled, "triggers and NOT blocks have no bevel"
 
     def add_button():
-        page.evaluate("() => { document.querySelector('#triggers').open = true; }")
-        page.locator("#triggersList > *").first.hover()
-        gaps = page.evaluate("""() => { const row = document.querySelector('#triggersList > *');
-            const add = row.querySelector('.add-to-board');
-            const boxes = [...row.children].slice([...row.children].indexOf(add)).map((el) => el.getBoundingClientRect());
-            return [...boxes.slice(1).map(({ left }, i) => left - boxes[i].right), row.getBoundingClientRect().right - boxes.at(-1).right]; }""")
-        assert len(gaps) >= 3 and all(0 < gap <= 17 for gap in gaps), f"the buttons are not side by side at the right edge: {gaps}"
+        gap = page.evaluate("""() => { document.querySelector('#triggers').open = true;
+            const add = document.querySelector('#triggersList .add-to-board');
+            const right = (el) => el.getBoundingClientRect().right;
+            return right(add.parentElement) - right(add); }""")
+        assert 0 < gap <= 17, f"the add button is {gap}px from the right edge"
 
     def arrow_head():
         scales = page.evaluate("() => document.querySelector('#arrow').markerUnits.baseVal !== SVGMarkerElement.SVG_MARKERUNITS_USERSPACEONUSE")
@@ -303,7 +299,7 @@ with sync_playwright() as playwright:
             page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
             page.wait_for_timeout(300)  # sections animate open
             heights = page.evaluate("""() => [...document.querySelectorAll(
-                'button:not(.side-collapsed-tab, .connect-handle), select, input:not([type=checkbox], [type=file])')]
+                'button:not(.side-collapsed-tab), select, input:not([type=checkbox], [type=file])')]
                 .filter((el) => el.offsetParent).map((el) => [el.offsetHeight, el.id || el.title || el.textContent])""")
             odd = [entry for entry in heights if entry[0] != 28]
             assert heights and not odd, f"controls in {name} are not 28px high: {odd[:5]}"
@@ -493,7 +489,7 @@ with sync_playwright() as playwright:
         add_trigger("Controller button", "long trigger name")
         drag(node("LONG TRIGGER"), 250, 200)
         page.keyboard.press("Escape")
-        handle("MUCH LONGER").click()
+        node("MUCH LONGER").click()
         node("LONG TRIGGER").click()
         tab("saves")
         page.fill("#projectName", "layout")

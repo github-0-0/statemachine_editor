@@ -61,7 +61,7 @@ export function createNotTab(side, ghost = false) {
 
     if (!ghost) {
         const title = svgElement("title");
-        title.textContent = "NOT (!) - double-click or right-click to remove";
+        title.textContent = "NOT (!) - right-click to remove";
         tab.append(title);
     }
     tab.append(group, label);

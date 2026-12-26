@@ -1,4 +1,4 @@
-// The menu that adds to the board. It opens where an arrow was dropped, where the board was clicked while an arrow waited,
+// The menu that adds to the board. It opens where the board was clicked while an arrow waited, with a double-click,
 // or below + State and + Trigger in the left panel. The chosen item gets its name here too, so that node, name and arrow
 // are one edit.
 import { openMachine, statesOf } from "../core/machines.js";
@@ -43,7 +43,7 @@ function place(entity, { goesOn }) {
     selectAdded(node);
     clearError();
     if (!goesOn) return;
-    node.handle.focus({ preventScroll: true });
+    node.el.focus({ preventScroll: true });
     if (from && !to) waitAt(node);
 }
 
@@ -147,7 +147,7 @@ function onKeyDown(event) {
     if (event.key === "Escape") {
         event.preventDefault();
         cancelConnecting();
-        (opener ?? from?.handle ?? viewport).focus({ preventScroll: true });
+        (opener ?? from?.el ?? viewport).focus({ preventScroll: true });
     }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
@@ -170,11 +170,12 @@ function createMenu(options) {
 }
 
 // Opens on the board, at `corner` in the window. The new node goes to `point` on the board, which is the middle of its top.
-// `from` is the node before it, and `to` the state after it, if there are any.
-export function openAddMenu({ from = null, to = null, point: [x, y], corner }) {
+// `from` is the node before it, and `to` the state after it, if there are any. Without them, it is for a new one of `kind`.
+export function openAddMenu({ kind = "state", from = null, to = null, point: [x, y], corner }) {
     const startX = from && !to ? bottomOf(from.box)[0] : x;
     createMenu({ from, to, place: [Math.abs(x - startX) <= STRAIGHTEN ? startX : x, y], corner });
     if (to) showTriggers(`From ${from.name} to ${to.name} when…`);
+    else if (!from && kind === "trigger") showTriggers("New trigger");
     else if (!from) show(heading("New state"), nameForm("state"));
     else if (from.data.kind === "state") showTriggers(`${from.name} goes on when…`);
     else showStatesAfter(from);
