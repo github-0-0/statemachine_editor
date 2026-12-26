@@ -961,6 +961,84 @@ def motor_cards():
     assert shown(dropdowns.nth(1)) == "⚠ Deleted motor" and page.locator("#subsystemsList .missing-link").count() == 2, "the deleted motor is not shown"
 
 
+TUNER_FILE = (pathlib.Path(__file__).parent / "TunerConstants.java").read_text()
+
+
+def swerve_drive():
+    """A drive gets its devices from a file of Tuner X, and a machine on top tells it what to do."""
+    start()
+    tab("subsystems")
+    page.select_option("#subsystemTypeSelect", label="Swerve drive")
+    one_step(lambda: page.click("#addSubsystemBtn"))
+    assert item("DRIVETRAIN")["substates"][0]["name"] == "DRIVE", item("DRIVETRAIN")
+
+    def load(text):
+        with page.expect_file_chooser() as chooser:
+            page.click("text=Load CTRE file")
+        chooser.value.set_files([{"name": "TunerConstants.java", "mimeType": "text/plain", "buffer": text.encode()}])
+
+    def load_and_wait():
+        load(TUNER_FILE)
+        banner("8 motors, 4 CANcoders and a Pigeon 2")
+
+    before = snapshot()
+    load(TUNER_FILE.replace("kPigeonId", "kOther"))
+    banner("kPigeonId is missing")
+    assert snapshot() == before, "a file that cannot be read changed the project"
+    load(TUNER_FILE.replace("withKP(0.1)", "withKP(Gains.drive())"))
+    banner("could not work out these values, so check them: kP of driveGains")
+    page.click("#undoBtn")
+    one_step(load_and_wait)
+    assert page.input_value("label:has-text('Drive gear ratio') input") == "7.363636363636365"
+    assert shown(page.get_by_label("Back right steer motor", exact=True)) == "BR STEER"
+    one_step(lambda: enter(page.get_by_label("Back right Left (in)"), "-12"))
+    one_step(lambda: page.select_option("label:has-text('Drive output') select", "Voltage"))
+
+    page.click("text=+ Add substate")
+    new = page.locator("#subsystemPane .substate-editor-row").last
+    new.locator("select").first.select_option(label="Follow path")
+    assert "enter the path name" in page.text_content("#problemsList"), page.text_content("#problemsList")
+    one_step(lambda: enter(new.locator("[data-param=pathName] input"), "Left to Reef"))
+    assert item("DRIVETRAIN")["substates"][1]["params"] == {"pathName": "Left to Reef", "mirrorForRed": True}
+    assert not page.locator("#subsystemPane .preview-panel").count(), "a drive has no preview"
+
+    page.click("#subsystemPane [aria-label='Edit the back right encoder']")
+    page.locator("#sensorCards .device-card", has=page.locator("[value='BR ENCODER']")).get_by_text("Back right encoder of DRIVETRAIN").click()
+    assert page.is_visible("#subsystemsView")
+
+    tab("assign")
+    page.click("[aria-label='Add a substate to DRIVETRAIN']")
+    page.click("text=+ Add substate")
+    new = page.locator("#subsystemPane .substate-editor-row").last
+    new.locator("select").first.select_option(label="Follow path")
+    enter(new.locator(".hw-name-input"), "to feeder")
+    enter(new.locator("[data-param=pathName] input"), "Feeder")
+    tab("assign")
+    page.select_option("select[aria-label='DRIVETRAIN in DEFAULT']", label="TO FEEDER")
+    assert item("DRIVETRAIN")["substates"][2]["params"]["pathName"] == "Feeder", item("DRIVETRAIN")
+    saved = snapshot()
+    save_as("robot")
+    reload_page()
+    assert snapshot() == saved, "saving and loading changed the project"
+    assert page.inner_text("#problemsBadge") == "✓", page.text_content("#problemsList")
+
+
+def drive_by_hand():
+    """Without a file, the missing devices are added with one button. A trigger cannot measure a drive as if it was a motor."""
+    start()
+    tab("subsystems")
+    page.select_option("#subsystemTypeSelect", label="Swerve drive")
+    page.fill("#subsystemName", "swerve")
+    page.press("#subsystemName", "Enter")
+    one_step(lambda: page.click("text=Add missing devices"))
+    assert page.is_disabled("text=Add missing devices")
+    page.click("#addSubsystemBtn")
+    tab("fsm")
+    add_trigger("At setpoint")
+    page.click("#triggersList [title='AT SETPOINT']")
+    assert offered(param("subsystemId")) == ["Choose…", "SUBSYSTEM 1"], offered(param("subsystemId"))
+
+
 def one_subsystem_open():
     """The list of subsystems opens one at a time, which is no edit."""
     start(ROBOT)
@@ -1500,6 +1578,8 @@ run([
     ("old errors", old_errors),
     ("one confirm for two paths", one_confirm_for_two_paths),
     ("motor cards", motor_cards),
+    ("swerve drive", swerve_drive),
+    ("swerve drive by hand", drive_by_hand),
     ("one subsystem open", one_subsystem_open),
     ("Enter adds", enter_adds),
     ("guide on an empty board", guide),

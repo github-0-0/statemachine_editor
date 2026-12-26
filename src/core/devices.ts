@@ -1,6 +1,7 @@
 // Every wired device, for duplicate detection. Cameras have no port.
 import * as store from "./store.ts";
-import type { DeviceType, Finding, Subsystem } from "./types.ts";
+import { slotsOf } from "./swerve.ts";
+import type { DeviceType, Finding, Motor, Subsystem } from "./types.ts";
 
 // CAN IDs go up to 62. DIO ports 0-9 are on the roboRIO and 10-25 on its MXP port.
 // Leave out the type for a motor.
@@ -8,10 +9,13 @@ export const maxPort = (deviceType?: DeviceType) => (deviceType === "DIO_DIGITAL
 export const isPort = (port: number, deviceType?: DeviceType) => Number.isInteger(port) && port >= 0 && port <= maxPort(deviceType);
 
 // The bus a stored name means. No name is the roboRIO's bus.
-function busOf(canBus: string | undefined) {
+export function busOf(canBus: string | undefined) {
     const name = (canBus ?? "").trim();
     return name === "" || name.toLowerCase() === "rio" ? "rio" : name;
 }
+
+type Place = Pick<Motor, "port" | "canBus">;
+export const isSameAddress = (a: Place, b: Place) => a.port === b.port && busOf(a.canBus) === busOf(b.canBus);
 
 const addressOf = (bus: string | undefined, port: number, dio: boolean) => (dio ? `DIO port ${port}` : `CAN ID ${port} on ${busOf(bus)}`);
 
@@ -36,27 +40,31 @@ export function conflicts(): Finding[] {
     });
 }
 
-export interface MotorUse {
-    subsystem: Subsystem;
-    followerId?: string; // missing where the motor is the leader
+export interface DeviceUse {
+    readonly subsystem: Subsystem;
+    readonly role: string;
+    readonly path: readonly string[]; // to the field where it is chosen
 }
 
-// The places where a motor is chosen.
-export function usesOf(motorId: string): MotorUse[] {
-    return store.list("subsystem").flatMap((subsystem) => [
-        ...(subsystem.motorId === motorId ? [{ subsystem }] : []),
-        ...(subsystem.followers ?? []).filter((follower) => follower.motorId === motorId).map(({ id }) => ({ subsystem, followerId: id })),
-    ]);
+function* devicesOf(subsystem: Subsystem): Generator<DeviceUse & { readonly id: string | undefined }> {
+    const { motorId, followers = [], swerve } = subsystem;
+    yield { subsystem, id: motorId, role: "Leader", path: ["motorId"] };
+    for (const follower of followers) yield { subsystem, id: follower.motorId, role: "Follower", path: [follower.id, "motorId"] };
+    if (swerve) for (const { id, role, path } of slotsOf(swerve)) yield { subsystem, id, role, path };
 }
 
-// A motor can do only one thing. The problem is at the last place that uses it.
-export function sharedMotors(): Finding[] {
-    return store.list("motor").flatMap(({ id, name }) => {
+// The places where subsystems use a motor or sensor.
+export const usesOf = (deviceId: string): DeviceUse[] =>
+    store.list("subsystem").flatMap((subsystem) => [...devicesOf(subsystem)].filter(({ id }) => id === deviceId));
+
+// A device can do only one thing. The problem is at the last place that uses it.
+export function sharedDevices(): Finding[] {
+    return store.list("motor", "sensor").flatMap(({ id, kind, name }) => {
         const uses = usesOf(id);
         if (uses.length < 2) return [];
-        const { subsystem, followerId } = uses.at(-1)!;
+        const { subsystem, path } = uses.at(-1)!;
         const owners = [...new Set(uses.map((use) => use.subsystem.name))].join(", ");
-        return [{ text: `motor ${name} is used ${uses.length} times: ${owners}`, entityId: subsystem.id, path: followerId ? [followerId, "motorId"] : ["motorId"] }];
+        return [{ text: `${kind} ${name} is used ${uses.length} times: ${owners}`, entityId: subsystem.id, path }];
     });
 }
 
@@ -71,6 +79,19 @@ export function strayFollowers(): Finding[] {
         const motors = followers.map((follower) => store.getAs("motor", follower.motorId)).filter((motor) => motor !== undefined);
         return motors.filter(({ canBus }) => !canBeSameBus(busOf(canBus), busOf(leader.canBus))).map(({ id, name, canBus }) => ({
             text: `${name} is on ${busOf(canBus)}, but its leader ${leader.name} is on ${busOf(leader.canBus)}`,
+            entityId: id, path: ["canBus"],
+        }));
+    });
+}
+
+// All devices of a swerve drive must be on the same bus, because Phoenix reads them together.
+export function straySwerveDevices(): Finding[] {
+    return store.list("subsystem").flatMap(({ name: driveName, swerve }) => {
+        if (!swerve) return [];
+        const devices = slotsOf(swerve).map(({ id }) => store.getAs("motor", id) ?? store.getAs("sensor", id)).filter((device) => device !== undefined);
+        const [first, ...others] = devices;
+        return others.filter(({ canBus }) => !canBeSameBus(busOf(canBus), busOf(first.canBus))).map(({ id, name, canBus }) => ({
+            text: `${name} is on ${busOf(canBus)}, but ${first.name}, which ${driveName} uses too, is on ${busOf(first.canBus)}`,
             entityId: id, path: ["canBus"],
         }));
     });

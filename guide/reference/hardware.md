@@ -38,6 +38,8 @@ The **Subsystems** tab puts the motors to use.
 **+ Add follower** adds a motor that copies the leader, and that uses the leader's settings. Set **Direction** to **Opposed** if it faces the other way.
 **Edit** goes to the card of a motor.
 
+A [swerve drive](../guides/swerve-drive.md) is another kind of subsystem, with its own settings and substates.
+
 ## Substate templates
 
 | Template | Asks for |

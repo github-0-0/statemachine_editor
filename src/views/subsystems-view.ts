@@ -1,7 +1,8 @@
 // The Subsystems tab: the editor of the selected subsystem, with its motors on the left and its substates on the right.
 import { usesOf } from "../core/devices.ts";
-import { SUBSTATE_TEMPLATES, defaultParams, type Param } from "../core/registry.ts";
+import { SUBSTATE_TEMPLATES, defaultParams, templatesFor, type Param } from "../core/registry.ts";
 import * as store from "../core/store.ts";
+import { isSwerve, newSwerve } from "../core/swerve.ts";
 import type { CustomCode, Follower, Substate, Subsystem, UnitBasis } from "../core/types.ts";
 import { UNIT_BASES, jointOf } from "../preview/pose.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
@@ -15,6 +16,7 @@ import { ADD_SUBSTATE, goToDevice } from "./go-to.ts";
 import { paramFields, withLinked } from "./param-fields.ts";
 import { chooseSubstate, chosenSubstate, followSubstate, previewPanel, previewedSubstate } from "./preview-view.ts";
 import { selectSubsystem, selectedSubsystem } from "./selected-subsystem.ts";
+import { setupTunerFile, swerveCards } from "./swerve-view.ts";
 
 
 // A boxed follower or substate: a header line, then one line per field.
@@ -88,6 +90,10 @@ function nameInput(subsystemId: string, { id, name: value }: Substate) {
     return named(`Name of ${value}`, input);
 }
 
+const templateOptions = (subsystem: Subsystem): readonly SelectOption[] => [
+    ...Object.entries(templatesFor(subsystem)).map(([key, { label }]) => [key, label] as const), ["custom", "Custom code"],
+];
+
 function substateLabel(subsystem: Subsystem, [, label]: Param) {
     const { unit, velocityUnit } = jointOf(subsystem);
     return label.replace("(position)", `(${unit})`).replace("(velocity)", `(${velocityUnit})`);
@@ -104,8 +110,6 @@ function withTemplate({ id, name, templateId, params }: Substate, nextId: string
 
 function substateCard(subsystem: Subsystem) {
     const substates = subsystem.substates ?? [];
-    const templates: SelectOption[] = [...Object.entries(SUBSTATE_TEMPLATES).map(([key, t]) => [key, t.label] as const), ["custom", "Custom code"]];
-
     const card = element("div", "", "subsystem glass no-active");
     card.append(element("h3", `${subsystem.name} substates`));
     for (const substate of substates) {
@@ -114,21 +118,25 @@ function substateCard(subsystem: Subsystem) {
         const edit = (changes: Partial<CustomCode>) => change((current) => ({ ...current, ...changes }) as Substate);
         const box = editorRow([
             nameInput(subsystem.id, substate),
-            named(`Template of ${substate.name}`, select(templates, substate.source === "custom" ? "custom" : substate.templateId,
+            named(`Template of ${substate.name}`, select(templateOptions(subsystem), substate.source === "custom" ? "custom" : substate.templateId,
                 (id) => change((current) => withTemplate(current, id)))),
             named(`Delete ${substate.name}`, button("×", "Delete substate", () => change(() => null))),
         ], substate.source === "custom"
             ? [field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol })))]
             : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
                 change));
-        keyed(substate.id, box).classList.toggle("previewed", previewedSubstate(subsystem) === substate);
-        followSubstate(box, subsystem.id, substate);
+        keyed(substate.id, box);
+        if (!isSwerve(subsystem)) {
+            box.classList.toggle("previewed", previewedSubstate(subsystem) === substate);
+            followSubstate(box, subsystem.id, substate);
+        }
         card.append(box);
     }
     const add = button("+ Add substate", "Add a substate", () => {
+        const [[templateId, template]] = Object.entries(templatesFor(subsystem));
         store.edit(subsystem.id, ({ substates: current = [] }: Subsystem): Partial<Subsystem> => ({ substates: [...current, {
             id: crypto.randomUUID(), name: store.freeName("SUBSTATE", current.map((s) => s.name)),
-            source: "template", templateId: "talonfx.neutral", params: {},
+            source: "template", templateId, params: defaultParams(template),
         }] }));
         clearError();
     });
@@ -138,7 +146,7 @@ function substateCard(subsystem: Subsystem) {
 
 // Where the other subsystems are in the preview, to see the edited one together with them. Not part of the project.
 function othersCard(subsystem: Subsystem) {
-    const others = store.list("subsystem").filter(({ id, substates }) => id !== subsystem.id && substates?.length);
+    const others = store.list("subsystem").filter((other) => other.id !== subsystem.id && !isSwerve(other) && other.substates?.length);
     if (!others.length) return [];
     const card = keyed("others", element("div", "", "subsystem glass no-active"));
     card.append(
@@ -160,6 +168,7 @@ function column(...cards: HTMLElement[]) {
 
 function columns(subsystem: Subsystem | undefined) {
     if (!subsystem) return [column(element("p", "Add a subsystem to start.", "inspector-hint"))];
+    if (isSwerve(subsystem)) return [column(...swerveCards(subsystem)), column(substateCard(subsystem))];
     return [column(motorsCard(subsystem), ...othersCard(subsystem)), column(previewPanel(), substateCard(subsystem))];
 }
 
@@ -168,15 +177,26 @@ export function renderSubsystem() {
     redraw(byId("subsystemPane"), subsystem?.id ?? "", () => columns(subsystem));
 }
 
+function swerveFields(): Pick<Subsystem, "classId" | "swerve" | "substates"> {
+    const templateId = "swerve.drive";
+    const drive: Substate = { id: crypto.randomUUID(), name: "DRIVE", source: "template", templateId, params: defaultParams(SUBSTATE_TEMPLATES[templateId]) };
+    return { classId: "SwerveDrive", swerve: newSwerve(), substates: [drive] };
+}
+
 export function setupSubsystemAdder() {
-    byId("subsystemTypeSelect").replaceChildren(new Option("TalonFxSubsystem"));
+    setupTunerFile();
+    const type = byId<HTMLSelectElement>("subsystemTypeSelect");
+    type.replaceChildren(new Option("TalonFxSubsystem", "motor"), new Option("Swerve drive", "swerve"));
     const input = byId<HTMLInputElement>("subsystemName");
     byId("addSubsystemBtn").addEventListener("click", () => {
-        const name = input.value.trim().toUpperCase() || store.freeName("SUBSYSTEM", store.list("subsystem").map((e) => e.name));
+        const isDrive = type.value === "swerve";
+        const names = store.list("subsystem").map((e) => e.name);
+        const name = input.value.trim().toUpperCase() || (isDrive ? store.nameOrNext("DRIVETRAIN", names) : store.freeName("SUBSYSTEM", names));
         if (store.isNameTaken({ kind: "subsystem", name })) return showBanner(`"${name}" already exists.`);
         // A motor of the same name is probably the one for it.
         const motor = store.list("motor").find((other) => other.name === name && !usesOf(other.id).length);
-        selectSubsystem(store.add("subsystem", { classId: "TalonFxSubsystem", name, motorId: motor?.id ?? "" }).id);
+        selectSubsystem(store.add("subsystem", { name, ...(isDrive ? swerveFields() : { classId: "TalonFxSubsystem", motorId: motor?.id ?? "" }) }).id);
+        type.value = "motor"; // a robot has only one drive
         emptyField(input);
         clearError();
     });

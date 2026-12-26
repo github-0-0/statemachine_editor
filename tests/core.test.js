@@ -1,22 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as store from "../src/core/store.ts";
 import { parseProject } from "../src/core/validate.ts";
 import { createHistory } from "../src/core/history.ts";
 import { changed, onGraphChange } from "../src/core/changes.ts";
 import { copiedAssignments, missingReferences } from "../src/core/references.ts";
-import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "../src/core/registry.ts";
+import { SUBSTATE_TEMPLATES, SWERVE_TEMPLATES, TALONFX_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue } from "../src/core/registry.ts";
 import { MAX_SPIN, UNIT_BASES, jointOf, poseOf, shapeOf, statePoses } from "../src/preview/pose.ts";
 import { parseRobotModel } from "../src/preview/robot-model.ts";
 import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/preview/model-loader.ts";
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.ts";
 import { MOTOR_COLORS, newMotorLook } from "../src/core/motors.ts";
-import { conflicts, nextPort, sharedMotors, strayFollowers } from "../src/core/devices.ts";
+import { conflicts, nextPort, sharedDevices, strayFollowers, straySwerveDevices } from "../src/core/devices.ts";
 import { allAssignments, machineTree, offeredTo, pathToOpen, setOpenMachine, whyNotAbove } from "../src/core/machines.ts";
 import { findProblems } from "../src/core/problems.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { presetFields } from "../src/core/new-items.ts";
+import { missingSettings, newSwerve, slotsOf } from "../src/core/swerve.ts";
+import { addMissingDevices, applyTunerConstants } from "../src/core/swerve-devices.ts";
+import { parseTunerConstants } from "../src/core/tuner-constants.ts";
 import { planLayout } from "../src/layout/organize.ts";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.ts";
 
@@ -275,7 +279,7 @@ test("followers on another bus than their leader are reported", () => {
 test("a motor that is chosen more than once is reported at its last place", () => {
     store.replaceAll([motor("a", 1), motor("b", 2), motor("c", 3), motor("d", 4),
         subsystem("arm", "a", ["b"]), subsystem("lift", "c", ["a", "c"])]);
-    assert.deepEqual(sharedMotors(), [
+    assert.deepEqual(sharedDevices(), [
         { text: "motor A is used 2 times: ARM, LIFT", entityId: "lift", path: ["a-follower", "motorId"] },
         { text: "motor C is used 2 times: LIFT", entityId: "lift", path: ["c-follower", "motorId"] },
     ]);
@@ -345,15 +349,17 @@ test("validation rejects invalid and missing addresses", () => {
     assert.throws(() => load({ ...arm, canBus: 5 }), /address of ARM/);
 });
 
+const driveWith = (substate) => ({ id: "d", kind: "subsystem", name: "DRIVE", swerve: newSwerve(), substates: [{ id: "x", name: "GO", ...substate }] });
 const armWith = (substate) => ({ id: "m", kind: "subsystem", name: "ARM", port: 0, substates: [{ id: "x", name: "UP", ...substate }] });
 
 test("every template's defaults pass its own schema and load", () => {
-    for (const [templates, wrap] of [[TRIGGER_TEMPLATES, (t) => ({ id: "t", kind: "trigger", name: "T", ...t })], [SUBSTATE_TEMPLATES, armWith]]) {
+    for (const [templates, wrap] of [[TRIGGER_TEMPLATES, (t) => ({ id: "t", kind: "trigger", name: "T", ...t })], [TALONFX_TEMPLATES, armWith], [SWERVE_TEMPLATES, driveWith]]) {
         for (const [templateId, template] of Object.entries(templates)) {
             for (const param of template.params) assert.ok(isParamValue(param, param[3]), `${templateId}.${param[0]}`);
             const item = wrap({ source: "template", templateId, params: defaultParams(template) });
-            assert.deepEqual(itemsOf(project([item]))[0].substates, item.substates);
-            assert.deepEqual(itemsOf(project([item]))[0].params, item.params);
+            const [loaded] = itemsOf(item.swerve ? current([MAIN, item]) : project([item]));
+            assert.deepEqual(loaded.substates, item.substates);
+            assert.deepEqual(loaded.params, item.params);
         }
     }
 });
@@ -1309,4 +1315,145 @@ test("each motor gets a color of its own while there are enough", () => {
     assert.equal(newMotorLook().color, MOTOR_COLORS[0], "a free color is not used again");
 
     for (const wrong of [{ color: "beige" }, { model: "X99" }, { model: "toString" }]) assert.throws(() => load(motor(0, wrong)), /Invalid project/);
+});
+
+const TUNER_FILE = readFileSync(new URL("TunerConstants.java", import.meta.url), "utf8");
+
+test("a TunerConstants.java is read", () => {
+    const { canBus, gyroPort, params, modules } = parseTunerConstants(TUNER_FILE);
+    assert.equal(canBus, "canivore");
+    assert.equal(gyroPort, 1, "a comment counts as a value");
+    assert.deepEqual(params, {
+        driveGearRatio: 7.363636363636365, steerGearRatio: 15.42857142857143, coupleRatio: 3.8181818181818183, wheelRadius: 2.167,
+        speedAt12Volts: 4.54, slipCurrent: 120, driveOutput: "TorqueCurrentFOC", steerOutput: "Voltage", steerFeedback: "FusedCANcoder",
+    });
+    const { driveConfig, steerConfig, ...right } = modules.frontRight;
+    assert.deepEqual(right, { driveMotorPort: 1, steerMotorPort: 0, encoderPort: 0,
+        params: { x: 10, y: -10, encoderOffset: -0.219482421875, encoderInverted: false } });
+    assert.equal(driveConfig["MotorOutput.Inverted"], "Clockwise_Positive");
+    assert.equal(modules.frontLeft.driveConfig["MotorOutput.Inverted"], "CounterClockwise_Positive");
+    assert.equal(driveConfig["Slot0.kV"], 0.124);
+    assert.equal(steerConfig["Slot0.StaticFeedforwardSign"], "UseClosedLoopSign");
+});
+
+test("a TunerConstants.java that was edited by hand is read, or refused with the reason", () => {
+    const edited = (from, to) => {
+        assert.ok(TUNER_FILE.includes(from), from);
+        return () => parseTunerConstants(TUNER_FILE.replace(from, to));
+    };
+    assert.equal(edited("kFrontLeftXPos = Inches.of(10)", "kFrontLeftXPos = Meters.of(0.508 / 2)")().modules.frontLeft.params.x, 10);
+    assert.equal(edited("kFrontLeftXPos = Inches.of(10)", "HALF = Inches.of(20.75 / 2); Distance kFrontLeftXPos = HALF")().modules.frontLeft.params.x, 10.375);
+    assert.equal(edited("MetersPerSecond.of(4.54)", "FeetPerSecond.of(10)")().params.speedAt12Volts, 3.048);
+    assert.equal(edited('new CANBus("canivore", "./logs/example.hoot")', "new CANBus()")().canBus, "rio");
+    assert.throws(edited("kPigeonId = 1", "kPigeonId = 70"), /kPigeonId is 70, which is not a CAN ID/);
+    assert.throws(edited("kBackLeftEncoderId = 3", "kOther = 3"), /kBackLeftEncoderId is missing/);
+    assert.throws(edited("DriveMotorArrangement.TalonFX_Integrated", "DriveMotorArrangement.TalonFXS_NEO_JST"), /only motors with a TalonFX/);
+    assert.throws(edited('new CANBus("canivore"', "new CANBus(Ports.BUS"), /kCANBus is/, "an unknown bus counts as the one of the roboRIO");
+    assert.throws(() => parseTunerConstants("public class Robot {}"), /does not have the constants/);
+    assert.throws(() => parseTunerConstants('{"Version":"1.0.0.0"}'), /not its project file/);
+});
+
+test("gains and settings that a team calculates are worked out", () => {
+    const calculated = TUNER_FILE.replace("TunerConstants", "CompDriveConstants")
+        .replace(".withKP(0.1)", ".withKP(kP_drive)").replace(".withKV(0.124)", ".withKV(2.5 * toRotations)")
+        .replace("kPigeonId = 1;", `kPigeonId = 1;
+    public static final double kP_sysid = 2.0; // from sysid
+    public static final double toRotations =
+            Constants.TAU * kWheelRadius.in(Meters) / kDriveGearRatio;
+    public static final double kP_drive = -(1 - 2) * kP_sysid * toRotations;`);
+    const { modules, skipped } = parseTunerConstants(calculated);
+    const toRotations = 2 * Math.PI * 2.167 * 0.0254 / 7.363636363636365;
+    const { driveConfig } = modules.frontLeft;
+    assert.ok(Math.abs(driveConfig["Slot0.kP"] - 2 * toRotations) < 1e-9, driveConfig["Slot0.kP"]);
+    assert.ok(Math.abs(driveConfig["Slot0.kV"] - 2.5 * toRotations) < 1e-9, driveConfig["Slot0.kV"]);
+    assert.deepEqual(skipped, []);
+});
+
+test("what cannot be worked out is left out and named, and keeps its value", () => {
+    const unclear = TUNER_FILE.replace("withKP(0.1)", "withKP(Gains.drive())").replace("Inches.of(2.167)", "Amps.of(2.167)")
+        .replace("kDriveGearRatio = 7.363636363636365", "kDriveGearRatio = LOOP; static final double LOOP = kDriveGearRatio")
+        .replace("SteerFeedbackType.FusedCANcoder", "SteerFeedbackType.FusedCANdiPWM1").replace("Inches.of(10)", "Robot.LENGTH / 2");
+    const constants = parseTunerConstants(unclear);
+    assert.deepEqual(constants.skipped, ["kP of driveGains", "kFrontLeftXPos", "kDriveGearRatio", "kWheelRadius", "kSteerFeedbackType"]);
+    loadDrive();
+    applyTunerConstants("d", parseTunerConstants(TUNER_FILE));
+    const before = JSON.stringify(store.list());
+    applyTunerConstants("d", constants);
+    assert.equal(JSON.stringify(store.list()), before);
+});
+
+const loadDrive = (items = []) => store.replaceAll([MAIN, ...items, { id: "d", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive", swerve: newSwerve(), substates: [] }]);
+const driveSlots = () => slotsOf(store.get("d").swerve);
+
+test("loading a TunerConstants.java makes the devices of a drive, and loading it again changes nothing", () => {
+    loadDrive([
+        { id: "old", kind: "motor", name: "MY MOTOR", model: "X44", color: "blue", port: 3, canBus: "canivore", config: { "Slot0.kG": 5, "MotionMagic.MotionMagicJerk": 7 } },
+        { id: "arm-motor", kind: "motor", name: "ARM", model: "X60", color: "orange", port: 2, canBus: "canivore" },
+        { id: "arm", kind: "subsystem", name: "ARM", motorId: "arm-motor" },
+    ]);
+    applyTunerConstants("d", parseTunerConstants(TUNER_FILE));
+    assert.deepEqual([store.list("motor").length, store.list("sensor").length], [9, 5]);
+    const [first, second] = driveSlots();
+    assert.equal(first.id, "old", "an unused motor with this address is used");
+    assert.deepEqual(store.get("old").config, { "MotionMagic.MotionMagicJerk": 7, "Slot0.kP": 0.1, "Slot0.kV": 0.124, "MotorOutput.NeutralMode": "Brake" });
+    assert.notEqual(second.id, "arm-motor", "the motor of the arm was taken");
+    assert.deepEqual(findProblems().map(({ text }) => text), ["Duplicate CAN ID 2 on canivore: ARM, FL STEER"]);
+    assert.deepEqual(missingSettings(store.get("d").swerve), []);
+
+    store.rename(second.id, "steering");
+    const before = JSON.stringify(store.list());
+    applyTunerConstants("d", parseTunerConstants(TUNER_FILE));
+    assert.equal(JSON.stringify(store.list()), before);
+    applyTunerConstants("d", parseTunerConstants(TUNER_FILE.replace("kPigeonId = 1", "kPigeonId = 9")));
+    assert.equal(store.get(driveSlots().at(-1).id).port, 9);
+    assert.deepEqual([store.list("motor").length, store.list("sensor").length], [9, 5], "a changed ID made a new device");
+    const saved = current(store.list());
+    assert.deepEqual(parseProject(saved).items.find(({ id }) => id === "d").swerve, store.get("d").swerve);
+});
+
+test("missing devices of a drive are added on its bus", () => {
+    const sensors = [{ id: "pigeon", kind: "sensor", name: "MY PIGEON", deviceType: "PIGEON2", port: 4, canBus: "canivore" }];
+    loadDrive(sensors);
+    const { swerve } = store.get("d");
+    store.update("d", { swerve: { ...swerve, gyroId: "pigeon" } });
+    addMissingDevices("d");
+    assert.equal(driveSlots().at(-1).id, "pigeon");
+    assert.deepEqual([store.list("motor").length, store.list("sensor").length], [8, 5]);
+    assert.ok(store.list("motor", "sensor").every(({ canBus }) => canBus === "canivore"));
+    assert.equal(store.get(driveSlots()[0].id).name, "FL DRIVE");
+    assert.deepEqual(findProblems(), []);
+});
+
+test("what is wrong or missing in a drive is found", () => {
+    const boardOf = () => ({ nodes: [], arrows: [], notBlocks: [] });
+    const unfinished = () => findUnfinished(boardOf).map(({ text, path }) => [text, path.join(" ")]);
+    loadDrive();
+    assert.deepEqual(unfinished(), [
+        ["DRIVE: choose its front left drive motor and 12 more", "frontLeft driveMotorId"],
+        ["DRIVE: enter drive gear ratio, steer gear ratio, speed at 12 V", "driveGearRatio"],
+    ]);
+    applyTunerConstants("d", parseTunerConstants(TUNER_FILE));
+    store.update("d", { substates: [{ id: "x", name: "TO REEF", source: "template", templateId: "swerve.follow_path", params: { pathName: "", mirrorForRed: true } }] });
+    assert.deepEqual(unfinished(), [["DRIVE: enter the path name of TO REEF", "x pathName"]]);
+
+    const [drive, steer, encoder] = driveSlots();
+    store.update(steer.id, { canBus: "rio" });
+    assert.deepEqual(straySwerveDevices().map(({ text }) => text), ["FL STEER is on rio, but FL DRIVE, which DRIVE uses too, is on canivore"]);
+    store.update(steer.id, { canBus: "canivore" });
+    store.remove(encoder.id);
+    const { swerve } = store.get("d");
+    store.update("d", { swerve: { ...swerve, modules: { ...swerve.modules, backLeft: { ...swerve.modules.backLeft, driveMotorId: drive.id } } } });
+    assert.deepEqual(findProblems().map(({ text, path }) => [text, path.join(" ")]), [
+        ["motor FL DRIVE is used 2 times: DRIVE", "backLeft driveMotorId"], ["subsystem DRIVE uses a deleted sensor", "frontLeft encoderId"]]);
+});
+
+test("a damaged drive is refused, and so are templates that do not fit", () => {
+    const load = (changes) => parseProject(current([MAIN, { ...driveWith({ source: "template", templateId: "swerve.idle", params: {} }), ...changes }]));
+    const swerve = newSwerve();
+    load({});
+    assert.throws(() => load({ swerve: { ...swerve, modules: {} } }), /front left of DRIVE/);
+    assert.throws(() => load({ swerve: { ...swerve, gyroId: 5 } }), /swerve drive DRIVE/);
+    assert.throws(() => load({ swerve: { ...swerve, params: { ...swerve.params, driveOutput: "Magic" } } }), /parameter driveOutput of DRIVE/);
+    assert.throws(() => load({ swerve: undefined }), /template of GO/);
+    assert.throws(() => load(driveWith({ source: "template", templateId: "talonfx.neutral", params: {} })), /template of GO/);
 });

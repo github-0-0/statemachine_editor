@@ -359,6 +359,34 @@ In the editor:
 
 Settled in the library: a superstate knows its machine (`createSuperstate`), a machine runs the ones below it (`periodic`), and nothing moves before `start()`.
 
+## Phase 8: swerve drive and PathPlanner
+
+A swerve drive is a subsystem of its own kind. It is meant for the machines on top (TELEOP and each auto routine), so that the shared machine below moves only the rest of the robot. It is not forbidden below.
+
+In the editor:
+- [x] A subsystem with 8 motors, 4 CANcoders and a Pigeon 2, chosen by hand or added with one button.
+- [x] Load the `TunerConstants.java` of Tuner X (2025 and 2026). Loading again updates the same devices.
+- [x] Substates: drive with a controller, follow path, go to point, lock wheels, idle, custom code.
+- [x] A trigger preset "Finished", to go on when a path or point is reached. It is the one that Phase 6 plans.
+- [x] Checks: missing devices and settings, devices on different buses or used twice, a path without a name.
+- [ ] Choose a path from those in the robot project (`src/main/deploy/pathplanner/paths`), once Phase 6 can open its folder.
+
+Generating the Java needs Phase 6. The mapping:
+
+| Editor | Java |
+|---|---|
+| Swerve drive | A `Subsystem` of the robot library around CTRE's `SwerveDrivetrain`, with constants from the editor's values |
+| Drive with a controller | `SwerveRequest.FieldCentric` or `RobotCentric` |
+| Follow path | `PathPlannerPath.fromPathFile(name)`, followed until its end |
+| Go to point | PathPlanner's way to a pose, around obstacles, with the substate's limits |
+| Lock wheels, Idle | `SwerveRequest.SwerveDriveBrake`, `SwerveRequest.Idle` |
+| Finished | A path or point has ended. Driving, locked wheels and idle count as finished, like other substates without a setpoint |
+
+To settle before that:
+- **PathPlanner's commands without a scheduler:** the robot library uses no commands, but PathPlanner is built on Commands v2 (also its branch for 2027, checked on 2026-12-26). The substate can run PathPlanner's command itself: `initialize` in `onEnter`, `execute` in `periodic`, `end` in `onExit`, and `isFinished` for "Finished". The robot project then needs `CommandsV2.json` in `vendordeps` instead of `CommandsV3.json`, which nothing uses, because WPILib does not allow both.
+- **Where an auto starts:** following the first path needs a known position on the field, so a routine has to reset it.
+- **What the editor does not read** from `TunerConstants.java`: current limits, settings of the Pigeon 2 and simulation. Current limits come with Phase 6.
+
 ## Work order
 
 1. Phase 0 hardening and tests
@@ -372,3 +400,4 @@ Settled in the library: a superstate knows its machine (`createSuperstate`), a m
 9. Quality of life
 10. Phase 6 (robot project and code export)
 11. Phase 7 (nested state machines)
+12. Phase 8 (swerve drive and PathPlanner)

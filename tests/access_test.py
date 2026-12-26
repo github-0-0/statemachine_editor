@@ -403,7 +403,7 @@ def headings():
     """Every section has a heading, and the page title shows the project and unsaved changes."""
     start()
     for view, expected in (("fsm", {"States & Triggers", "Inspector"}), ("assign", {"Substate of each subsystem in each state"}), ("saves", {"Saved in This Browser"}),
-                           ("hardware", {"Motors (TalonFX)", "Sensors"}), ("subsystems", {"SUBSYSTEMS (TalonFxSubsystem)"}), ("preview3d", {"Robot model"})):
+                           ("hardware", {"Motors (TalonFX)", "Sensors"}), ("subsystems", {"SUBSYSTEMS"}), ("preview3d", {"Robot model"})):
         tab(view)
         found = {text.strip().lower() for text in page.locator("h1:visible, h2:visible").all_text_contents()}
         missing = {text for text in expected if text.lower() not in found}

@@ -2,6 +2,7 @@
 // in problems.ts.
 import { DEFAULT_STATE, isDefaultState } from "./default-state.ts";
 import { TRIGGER_TEMPLATES, choicesOf, type Param } from "./registry.ts";
+import { missingSettings as missingDriveSettings, isSwerve, slotsOf, type SwerveSubsystem } from "./swerve.ts";
 import * as store from "./store.ts";
 import type { ArrowData, Boards, Finding, Kind, NodeData, Trigger } from "./types.ts";
 
@@ -63,11 +64,28 @@ function looseEnds({ nodes, arrows }: Boards): LooseEnd[] {
 
 // A subsystem or follower whose motor is still to be chosen.
 function missingMotors(): Finding[] {
-    return store.list("subsystem").flatMap(({ id, name, motorId, followers = [] }) => [
+    return store.list("subsystem").filter((subsystem) => !isSwerve(subsystem)).flatMap(({ id, name, motorId, followers = [] }) => [
         ...(motorId ? [] : [{ text: `${name}: choose its motor`, entityId: id, path: ["motorId"] }]),
         ...followers.filter((follower) => !follower.motorId).map((follower) =>
             ({ text: `${name}: choose a motor for its follower`, entityId: id, path: [follower.id, "motorId"] })),
     ]);
+}
+
+// "Speed at 12 V (m/s)" becomes "speed at 12 V".
+const shortLabel = (label: string) => label[0].toLowerCase() + label.slice(1).replace(/ \(.*/, "");
+
+// A swerve drive has so many devices and settings that each kind is one item, which leads to the first of them.
+function unfinishedDrive({ id, name, swerve, substates = [] }: SwerveSubsystem): Finding[] {
+    const devices = slotsOf(swerve).filter((slot) => !slot.id);
+    const settings = missingDriveSettings(swerve);
+    const withoutPath = substates.filter(({ templateId, params }) => templateId === "swerve.follow_path" && !params?.pathName);
+    return [
+        ...(devices.length ? [{ text: `${name}: choose its ${devices[0].role.toLowerCase()}${devices.length > 1 ? ` and ${devices.length - 1} more` : ""}`,
+            entityId: id, path: devices[0].path }] : []),
+        ...(settings.length ? [{ text: `${name}: enter ${settings.map(([, label]) => shortLabel(label)).join(", ")}`,
+            entityId: id, path: [settings[0][0]] }] : []),
+        ...withoutPath.map((substate) => ({ text: `${name}: enter the path name of ${substate.name}`, entityId: id, path: [substate.id, "pathName"] })),
+    ];
 }
 
 function unfinishedIn(machineId: string, board: Boards): Finding[] {
@@ -83,6 +101,6 @@ function unfinishedIn(machineId: string, board: Boards): Finding[] {
 // `boardOf` gives the nodes, arrows and NOT blocks of a state machine.
 export function findUnfinished(boardOf: (machineId: string) => Boards): Finding[] {
     const machines = store.list("machine");
-    return [...missingMotors(), ...machines.flatMap(({ id, name }) => unfinishedIn(id, boardOf(id))
+    return [...missingMotors(), ...store.list("subsystem").filter(isSwerve).flatMap(unfinishedDrive), ...machines.flatMap(({ id, name }) => unfinishedIn(id, boardOf(id))
         .map((item) => (machines.length < 2 ? item : { ...item, text: `${item.text} (${name})` })))];
 }

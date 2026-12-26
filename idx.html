@@ -180,13 +180,14 @@
             <div class="hw-layout">
                 <aside class="hw-sidebar">
                     <div class="hw-sidebar-block subsystem glass no-active">
-                        <h2 class="hw-sidebar-title">SUBSYSTEMS (TalonFxSubsystem)</h2>
+                        <h2 class="hw-sidebar-title">SUBSYSTEMS</h2>
                         <div class="hw-add-row">
                             <select id="subsystemTypeSelect" aria-label="Subsystem type"></select>
                             <input id="subsystemName" type="text" aria-label="New subsystem name" placeholder="Optional name">
                             <button type="button" id="addSubsystemBtn">+ Add Subsystem</button>
                         </div>
                         <div id="subsystemsList" class="hw-list"></div>
+                        <input id="tunerConstantsFile" type="file" accept=".java" hidden>
                     </div>
                 </aside>
                 <div class="hw-detail-pane" id="subsystemPane"></div>

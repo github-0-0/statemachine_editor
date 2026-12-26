@@ -19,6 +19,9 @@
 | `src/core/history.ts`, `changes.ts` | Undo/redo and change notification |
 | `src/core/registry.ts`, `talonfx-config.ts` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.ts`, `storage.ts` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
+| `src/core/swerve.ts`, `swerve-devices.ts` | The settings and device slots of a swerve drive, creating and updating its devices |
+| `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
+| `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
 | `src/core/motors.ts` | Models of motors, and which color a motor gets |
 | `src/core/saved-projects.ts` | Projects saved in this browser, and backups of unreadable ones |
 | `src/graph/draw-board.ts` | Draws the data of the open board |
@@ -174,7 +177,7 @@ On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsys
 | `state` | `machineId`, `assignments`: subsystem ID to substate ID, or machine ID to state ID. `notAwaited`: IDs of those that need not be finished |
 | `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `motor` | `model`, `color`, `port`, `canBus`, `config` |
-| `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization` |
+| `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization`. A swerve drive has `swerve` instead of a leader and followers, see below |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 
 `color` is one of the names in `src/core/motors.ts`. A motor keeps it, so it looks the same on both tabs and after others are deleted. Loading gives motors of older projects a model and a color.
@@ -192,6 +195,19 @@ Each kind has its own set of names, and so do the states and triggers of each st
 Several `nodes` can have the same `itemId` if it is a trigger. Each is a copy with its own position, arrows and `notSide`, and shares everything else. A state has at most one node.
 Older copies of the editor refuse files with such names or copies. `VERSION` was not raised for them, because nothing needs converting.
 Triggers and substates have a `source`: `"template"` (with `templateId` and `params`) or `"custom"` (with `symbol`).
+
+### Swerve drive
+
+A subsystem with `swerve` is a swerve drive. Ask with `isSwerve()`, not with `classId`.
+
+- `swerve` has `gyroId`, `params` (`SWERVE_SETTINGS`), and `modules`: for each of the four corners `driveMotorId`, `steerMotorId`, `encoderId` and `params` (`MODULE_SETTINGS`). An ID that is `""` is still to be chosen. Lengths are in inches, like in Tuner X.
+- `slotsOf()` lists its 13 devices with the path to each field. Checks, dropdowns and loading all use that list.
+- Gains and directions of motors are in the `config` of each motor, as for other subsystems.
+- `templatesFor(subsystem)` gives the substate templates that fit. A project with others is refused.
+- It has no joint, so the 3D preview leaves it out (`movingSubsystems()`), and triggers that measure a motor do not offer it.
+- `parseTunerConstants()` finds the constants by name, whatever the class is called. `java-numbers.ts` works out calculations with the file's own constants and WPILib's units, such as `kV_sysid * Constants.TAU * kWheelRadius.in(Meters) / kDriveGearRatio`. A gain or setting that it cannot work out is in `skipped`, is named to the user, and keeps its value. A CAN ID, bus or direction that is not clear refuses the file, and nothing is changed.
+
+`VERSION` was not raised for it, because nothing needs converting. Older copies of the editor refuse such a project.
 
 ### State machines
 

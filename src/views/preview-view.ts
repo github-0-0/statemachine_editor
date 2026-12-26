@@ -3,6 +3,7 @@
 import * as store from "../core/store.ts";
 import { allAssignments, openMachine, statesOf } from "../core/machines.ts";
 import { inRange } from "../core/registry.ts";
+import { isSwerve } from "../core/swerve.ts";
 import type { AxisName, State, Subsystem, Substate, Visualization } from "../core/types.ts";
 import { attachParts, leadOf } from "../preview/attachments.ts";
 import { jointOf, poseOf, statePoses } from "../preview/pose.ts";
@@ -51,6 +52,9 @@ let robot: LoadedRobot | null = null; // the loaded robot model, or null for the
 let robotName = ""; // its file name, also when the stored model could not be read
 let robotWork = Promise.resolve();
 let restored: Promise<void> | null = null;
+
+// A swerve drive moves the whole robot, not a part of it, so it is not in the preview.
+export const movingSubsystems = () => store.list("subsystem").filter((subsystem) => !isSwerve(subsystem));
 
 export function previewPanel() {
     const panel = keyed("preview", element("div", "", "preview-panel"));
@@ -130,7 +134,7 @@ interface View {
 }
 
 function currentView(setpoint?: number): View | null {
-    const subsystems = store.list("subsystem");
+    const subsystems = movingSubsystems();
     const view = document.querySelector<HTMLElement>(".view-panel.active")!.dataset.viewPanel;
     if (!subsystems.length && !(robot && view === "preview3d")) return null;
     if (view === "fsm") {
@@ -145,7 +149,7 @@ function currentView(setpoint?: number): View | null {
     }
     if (view === "subsystems") {
         const subsystem = selectedSubsystem();
-        if (!subsystem) return null;
+        if (!subsystem || isSwerve(subsystem)) return null;
         const substate = previewedSubstate(subsystem);
         const chosen = subsystems.flatMap((other) => {
             const choice = other === subsystem ? undefined : chosenSubstate(other);
@@ -424,7 +428,7 @@ function connections() {
 }
 
 export function renderPreviewTab() {
-    const subsystems = store.list("subsystem");
+    const subsystems = movingSubsystems();
     if (byId("preview3dView").classList.contains("active")) restoreRobot();
     byId("robotModelName").textContent = robot || !robotName ? robotName || "None, using the placeholder" : `⚠ ${robotName} could not be read`;
     byId("removeRobotBtn").hidden = !robotName;
@@ -435,7 +439,7 @@ export function renderPreviewTab() {
         stateId = id;
         refreshPreview();
     }))]);
-    redraw(byId("previewSetup"), "", () => [...store.list("subsystem").map(setupCard), ...connections()]);
+    redraw(byId("previewSetup"), "", () => [...subsystems.map(setupCard), ...connections()]);
     const main = byId("previewMain");
     const panel = main.querySelector(".preview-panel");
     if (!subsystems.length && !robot) panel?.remove();
