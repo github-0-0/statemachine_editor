@@ -5,6 +5,7 @@ import { chooseOne } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { missingMark, scrollingName } from "./entity-lists.ts";
 import { withLinked } from "./param-fields.ts";
+import { followState, previewPanel, previewedState } from "./preview-view.ts";
 import { copiedAssignments } from "../core/references.ts";
 import { choicesOf, offeredTo, openMachine, statesOf, usersOf } from "../core/machines.ts";
 import { showMachine } from "../core/project.ts";
@@ -125,6 +126,8 @@ function stateRow(state: State, subsystems: readonly (Subsystem | Machine)[]) {
         control.classList.toggle("is-unchanged", !control.value);
         return keyed(subsystem.id, cellOf(control));
     }));
+    row.classList.toggle("previewed", previewedState() === state);
+    followState(row, state);
     return keyed(state.id, row);
 }
 
@@ -146,7 +149,16 @@ function assignmentTable() {
     return [table, ...takenNote(machine)];
 }
 
+function statePreview() {
+    if (!offeredTo(openMachine()).length) return [];
+    const title = element("h2", "", "hw-section-title preview-title");
+    title.dataset.keep = ""; // refreshPreview() fills it
+    return [title, previewPanel()];
+}
+
 // Only while the tab is open, because the table can be large.
 export function renderAssignments() {
-    if (byId("assignView").classList.contains("active")) redraw(byId("assignArea"), "", assignmentTable);
+    if (!byId("assignView").classList.contains("active")) return;
+    redraw(byId("assignArea"), "", assignmentTable);
+    redraw(byId("assignPreview"), "", statePreview);
 }
