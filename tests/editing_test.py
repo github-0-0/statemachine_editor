@@ -1154,6 +1154,49 @@ def substates_table():
     assert "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
 
 
+def substates_preview():
+    """The preview beside the substates table shows the state whose row was last used."""
+    state = lambda name, **assignments: {"id": f"item-{name}", "kind": "state", "name": name, "assignments": assignments}
+    start(project(items=[SUBSYSTEM, state("IDLE"), state("SCORE", arm="s1")]))
+    title = lambda: page.locator("#assignPreview .preview-title").text_content()
+    status = lambda: page.locator("#assignPreview .preview-status").text_content()
+    shown = lambda: page.locator("#assignArea .previewed th").all_text_contents()
+
+    def shows(name, pose):
+        wait_until(lambda: title() == f"Preview of {name}" and status() == f"ARM: {pose}" and shown() == [name],
+                   f"not {name} with {pose}, but {title()} with {status()} and the rows {shown()}")
+
+    tab("assign")
+    page.wait_for_selector("#assignPreview canvas")
+    shows("DEFAULT", "Unchanged")
+    table, preview = (page.locator(area).bounding_box() for area in ("#assignArea", "#assignPreview"))
+    assert preview["x"] >= table["x"] + table["width"], "the preview is not to the right of the table"
+    before = snapshot()
+    page.locator("#assignArea tbody th", has_text="DEFAULT").click()
+    tab("fsm")
+    page.locator("#statesList .scrolling-name", has_text="SCORE").click()
+    tab("assign")
+    shows("DEFAULT", "Unchanged")  # the row that was used, not the state selected on the board
+    page.locator("#assignArea tbody th", has_text="SCORE").click()
+    shows("SCORE", "S1, 70 rot")
+    assert snapshot() == before, "showing a state changes the project"
+    page.get_by_label("ARM in IDLE", exact=True).focus()
+    shows("IDLE", "Unchanged")
+    page.get_by_label("ARM in IDLE", exact=True).select_option(label="S3")
+    shows("IDLE", "S3, 70 rot")
+    page.click("#undoBtn")
+    shows("IDLE", "Unchanged")
+
+    start()
+    tab("subsystems")
+    page.click("#addSubsystemBtn")
+    tab("assign")
+    page.click("#undoBtn")
+    assert not page.is_visible("#assignPreview"), "there is a preview without subsystems"
+    page.click("#redoBtn")
+    page.wait_for_selector("#assignPreview canvas")
+
+
 def large_substates_table():
     """In a table larger than the screen, an edit keeps scroll position and focus, and the names stay in view."""
     start(project(items=[*({**SUBSYSTEM, "id": f"sub{n}", "name": f"SUB{n}", "port": n,
@@ -1368,6 +1411,7 @@ run([
     ("copies of a trigger", copies),
     ("hide the side panels", hide_sides),
     ("substates table", substates_table),
+    ("substates preview", substates_preview),
     ("large substates table", large_substates_table),
     ("scrolling names", scrolling_names),
     ("put on the board", put_on_board),

@@ -74,6 +74,7 @@ function renderDetails() {
     renderInspector();
     renderHardware();
     renderSubsystem();
+    renderAssignments();
     renderPreviewTab();
     refreshPreview();
 }
@@ -83,7 +84,6 @@ function redrawViews() {
     drawMachineBars();
     renderLists();
     renderDetails();
-    renderAssignments();
     renderProblems({ leftSide, rightSide });
     Node.nameNodes();
 }
