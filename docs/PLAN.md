@@ -383,7 +383,7 @@ Generating the Java needs Phase 6. The mapping:
 | Finished | A path or point has ended. Driving, locked wheels and idle count as finished, like other substates without a setpoint |
 
 To settle before that:
-- **PathPlanner needs Commands v2, the robot library has Commands v3.** WPILib does not allow both in one project. On 2026-12-26, PathPlanner's branch for 2027 still builds on `org.wpilib.command2`. Either PathPlanner supports v3 by then, or the library follows PathPlanner's trajectories itself, or the robot project goes back to v2.
+- **PathPlanner's commands without a scheduler:** the robot library uses no commands, but PathPlanner is built on Commands v2 (also its branch for 2027, checked on 2026-12-26). The substate can run PathPlanner's command itself: `initialize` in `onEnter`, `execute` in `periodic`, `end` in `onExit`, and `isFinished` for "Finished". The robot project then needs `CommandsV2.json` in `vendordeps` instead of `CommandsV3.json`, which nothing uses, because WPILib does not allow both.
 - **Where an auto starts:** following the first path needs a known position on the field, so a routine has to reset it.
 - **What the editor does not read** from `TunerConstants.java`: current limits, settings of the Pigeon 2 and simulation. Current limits come with Phase 6.
 
