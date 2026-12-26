@@ -40,7 +40,7 @@
 | `src/preview/model-storage.ts` | Keeps the robot model in IndexedDB |
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
-| `src/pictures/` | Drawings of motors and sensors, made for this editor, so they are free to publish. The makers do not allow copies of their photos |
+| `src/pictures/` | Pictures of motors and sensors. The SVG drawings were made for this editor, so they are free to publish. The Kraken PNGs are renders of the real motors. The makers do not allow copies of their photos |
 | `src/ui/redraw.ts` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.ts` | Holds drawing back while the mouse button is down |
 | `src/ui/by-id.ts` | Finds an element of `idx.html` |

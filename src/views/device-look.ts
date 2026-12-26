@@ -4,8 +4,8 @@ import { element } from "../ui/controls.ts";
 
 // Vite needs each address written out in full.
 const PICTURES: Readonly<Record<MotorModel | DeviceType, URL>> = {
-    X60: new URL("../pictures/kraken-x60.svg", import.meta.url),
-    X44: new URL("../pictures/kraken-x44.svg", import.meta.url),
+    X60: new URL("../pictures/kraken-x60.png", import.meta.url),
+    X44: new URL("../pictures/kraken-x44.png", import.meta.url),
     DIO_DIGITAL_INPUT: new URL("../pictures/beam-break.svg", import.meta.url),
     CANRANGE: new URL("../pictures/canrange.svg", import.meta.url),
     CANCODER: new URL("../pictures/cancoder.svg", import.meta.url),
