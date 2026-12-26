@@ -1,8 +1,8 @@
 // The tree of state machines: each one is under the machines whose states choose its states.
 import { machineTree, openMachine, usersOf, type Branch } from "../core/machines.ts";
-import { showMachine } from "../core/project.ts";
+import { removeMachine, showMachine } from "../core/project.ts";
 import * as store from "../core/store.ts";
-import { button, element } from "../ui/controls.ts";
+import { button, element, named } from "../ui/controls.ts";
 import { keyed } from "../ui/redraw.ts";
 
 const HOW_TO_LINK = "To put a machine below another, open the upper one, select a state, and choose a state of the lower one for it.";
@@ -23,8 +23,12 @@ function branchItem(branch: Branch, aboveIds: readonly string[]): HTMLElement {
     const open = button(name, `Open ${name}`, () => showMachine(id, aboveIds));
     if (id === openMachine().id) open.setAttribute("aria-current", "true");
     open.append(...notesOf(branch).map((note) => element("span", note, "machine-note")));
+    open.classList.add("tree-open");
+    const row = element("div", "", "tree-row");
+    row.append(keyed("open", open), keyed("delete",
+        named(`Delete state machine ${name}`, button("×", `Delete ${name} with its states and triggers`, () => removeMachine(id)))));
     const item = keyed(id, element("li"));
-    item.append(keyed("open", open), ...(below.length ? [listOf(below, [...aboveIds, id])] : []));
+    item.append(row, ...(below.length ? [listOf(below, [...aboveIds, id])] : []));
     return item;
 }
 

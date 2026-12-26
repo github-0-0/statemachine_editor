@@ -25,7 +25,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 1. In **Hardware**, add your motors and sensors. Each has a card with its address and settings. In **Subsystems**, add the subsystems, and choose the motors and substates of each.
 2. In **FSM Editor**, add states and triggers in the left panel. For a state, press **+ State**, type a name and press Enter. Press Enter again for the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
-4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. The 3D preview beside the table shows the state whose row you used last. You can also select a single state in **FSM Editor** and set its substates there.
+4. In **Substates**, choose what each subsystem does in each state. If a substate is missing, press **+** next to the subsystem's name, which goes to the Subsystems tab to add it. Type a name in the last row to add a state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. The 3D preview beside the table shows the state whose row you used last. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
 6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
 7. In **3D Preview**, choose a state to see how the robot stands in it.
@@ -92,10 +92,10 @@ A [state machine on top](#several-state-machines) chooses the target, or robot c
 
 A project can hold several state machines, each with its own board. A state of one can choose a state of another, the way it chooses a substate of a motor. So TELEOP, and a machine for each auto routine, can all tell ROBOT where to go. ROBOT gets there along its own paths.
 
-1. Press **+** next to the machine's name, at the top left of **FSM Editor**. A new machine opens. The dropdown goes from one to another.
+1. Press **+** next to the machine's name, at the top left of **FSM Editor**. Choose whether the new machine goes above the open one, below it, or is not linked yet. It opens. The dropdown goes from one to another.
 2. Add its states. In the inspector, choose the state of the machine below for each one. The **Machine tree** at the top left then shows it below. Click a machine there to open it. The line below the tabs shows the open one and those above it, such as AUTO › ROBOT.
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
-4. Press **⚙** next to the name to rename or delete a machine. The inspector also shows this while nothing is selected.
+4. Press **⚙** next to the name to rename or delete a machine, or **×** in the tree to delete one. The inspector also shows this while nothing is selected.
 5. Every machine starts in its state **DEFAULT**. It is always on the board and cannot be renamed or deleted.
 
 A state is finished when all its subsystems are. Uncheck those that do not matter under **Must be finished** in the inspector.
@@ -106,7 +106,7 @@ Projects from before this have one machine, called MAIN.
 
 Unfinished: see [what is missing](docs/PLAN.md#phase-4-3d-preview).
 
-The **3D Preview** tab shows every subsystem in the pose of the chosen state, and sets which part of the robot each one moves. The same view appears in **Substates**, in the inspector when a state is selected, and in the subsystem editor. If a line below it says that a subsystem is not linked to a part, click it to choose the part. Without a robot model it uses simple shapes.
+The **3D Preview** tab shows every subsystem in the pose of the chosen state, and sets which part of the robot each one moves. The same view appears in **Substates**, in the inspector when a state is selected, and in the subsystem editor. There, choose a substate for each other subsystem under **Other subsystems** to see them all together. If a line below it says that a subsystem is not linked to a part, click it to choose the part. Without a robot model it uses simple shapes.
 
 To use your own robot:
 

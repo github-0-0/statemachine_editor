@@ -279,7 +279,7 @@ The editor was never released before this rewrite, so there are no old saves to 
 
 ## Phase 6: robot project and code export
 
-Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `57b55ab`; the library is still changing, so check it again before starting. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
+Target: the robot library at [github-0-0/states](https://github.com/github-0-0/states), package `org.redtierobotics.lib.subsystem`. Checked against commit `e32a654`; the library is still changing, so check it again before starting. It uses Phoenix 26.70.0-alpha-2, and the settings of the editor were checked against 26.3.1, so check their names and limits again too. Its `Superstructure` was converted to a project by hand: 11 states and 14 paths, all of which fit.
 
 The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
 
@@ -292,6 +292,7 @@ The editor works inside the robot code project, like PathPlanner, so the state m
 - [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
 - [ ] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
 - [ ] **Test:** the generated code of an example project compiles against the library.
+- [ ] **Try it with a mock robot,** once the export works: the generated state machine runs in a simulated robot project.
 
 How the project maps to the library:
 
@@ -302,19 +303,35 @@ How the project maps to the library:
 | Custom substate or trigger | The symbol, which robot code must provide |
 | Subsystem and all its substates | `registerSubsystem(subsystem, Set.of(...))` |
 | State | `machine.createSuperstate(Substates.of(...), name)` |
-| Path from state to state | `registerTransition(from, trigger, to)`, one for each path |
+| Path from state to state | `registerTransition(from, trigger, to)`. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
+| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" is refused, because a camera has no settings yet |
+| Finished, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |
 
-To settle, because the editor and the library differ today:
-- **"Unchanged" subsystems:** the library needs a substate for every subsystem in every superstate. Either the library learns to leave one alone, or the export refuses.
-- **Gain slot, FOC and feedforward:** substates have them, `getControlModeState` does not take them.
-- **Linear subsystems:** setpoints in meters, but positions in the library are angles. A drum or sprocket size is needed.
-- **TalonFX settings:** the robot code sets current limits and peak voltages, which the editor does not have.
-- **Finished:** the library has no way to ask whether a state is finished. The robot code checks each motor with its own tolerance, which the editor does not have either.
-- **Order:** the first true trigger wins, in the order of registration. The editor does not show or set an order.
-- **Triggers with a memory** (timer, debounce, edges): the library reads a trigger only while its state is active, so an old value can be left over from the last visit. A debounce then lets a single bad reading through at the first moment of a state. They need a reset when the state is entered.
+Where the editor and the library differ, settled on 2026-12-26.
+
+In the library, first, because the generated code relies on it:
+- [x] **"Unchanged" subsystems:** a superstate may leave a subsystem out, which then keeps its last substate. The machine remembers that substate, so a custom one keeps running and the log stays right. `setDefault` throws if the default state leaves one out.
+- [x] **Triggers with a memory** (timer, debounce, edges): the machine resets all ways out of the state it enters, and combined triggers pass the reset on. `and` and `or` always read both sides. `SmTrigger.timer(duration)` counts from the moment its state is entered.
+- [ ] **A target that cannot be reached:** that a state has no way to another is intentional, so asking for it is a mistake and throws. At `e32a654`, the library ignores it and stays where it is.
+- [ ] **Change of mode:** when a machine on top starts, it first asks a machine below that already runs whether it can reach the chosen state (`canReach`). If not, it clears the target there instead of throwing (see [Phase 7](#phase-7-nested-state-machines)).
+- [ ] **Simulation:** a motor can be created without one, because the editor does not know the mass, inertia and travel. Robot code can pass one to the generated class.
+
+In the editor:
+- [ ] **Travel per rotation:** a field of subsystems in `m`, `cm` or `in`, for one turn of the drum after the gearbox. Its hint says that this is 2π × radius for a drum. The export converts setpoints and tolerances to angles with it.
+- [ ] **TalonFX settings:** `CurrentLimits` with `StatorCurrentLimit`, `StatorCurrentLimitEnable`, `SupplyCurrentLimit` and `SupplyCurrentLimitEnable`, and `Voltage` with `PeakForwardVoltage` and `PeakReverseVoltage`. They start with the defaults of Phoenix, and are also written to followers.
+- [ ] **Order:** the inspector of a state with several ways out has a numbered list of them, which can be reordered. The first true one wins. Until it is changed, paths with a decision come first, then the others in the order in which they were drawn.
+- [ ] **Finished is a kind of trigger:** the editor writes the check into the generated class, and the library does not change for it. The check of a state is `positionIsNear` or `velocityIsNear` for each subsystem that must be finished.
+  - A new preset "Finished" is true when the state it leads out of is finished. "Arrived" uses the same checks for the machine below.
+  - Each subsystem gets a tolerance for position and one for velocity. "At setpoint" starts with them instead of 0.
+  - Subsystems that are unchanged, or have no setpoint to reach (neutral, duty cycle, voltage, current), count as finished. So do custom substates: a custom trigger can check those.
+
+The export refuses, and names the place:
+- [ ] A gain slot, FOC or feedforward other than the default. The library can take them as options once a mechanism needs one.
+- [ ] A state DEFAULT that leaves a subsystem unchanged, because nothing came before it.
+- [ ] A subsystem in `m`, `cm` or `in` without its travel per rotation, if a substate has a position or velocity.
 
 ## Phase 7: nested state machines
 
@@ -322,7 +339,7 @@ The library's owner makes a state machine a kind of subsystem, and a superstate 
 
 - **One machine on top for each auto routine, and one for teleop.** Only the one for the current mode runs. All of them share the machine below, and tell it which state to go to. An auto machine steps through its routine, with triggers such as "arrived" and timers. The teleop machine changes state on the driver's buttons.
 - **Decisions belong to the lower machine.** The state chosen from above is its target. The decisions on the way to it turn on, and all others turn off. Nobody sets a decision by hand.
-- **When the mode changes,** for example from auto to teleop, the shared machine gets its default state as the new target. It finishes the state it is in, and goes there along its own paths.
+- **When the mode changes,** for example from auto to teleop, the shared machine goes to the state that DEFAULT of the new machine on top chooses, usually its own DEFAULT. It finishes the state it is in, and goes there along its own paths. Not every state needs such a path. Without one, the shared machine drops its old target, until the machine on top chooses its next state. Then all decisions are off, so it moves on only along paths without a decision. This is the only choice that does not throw without a path.
 - **Sub-state machines:** an "armlevator" combines arm and elevator, with its own states and safe paths between them. The machine above sees one subsystem.
 - **Choosing a state of a lower machine sets a goal.** The lower machine never jumps: it goes there along its own paths, so an armlevator does not collide. The upper machine can wait for it with an "arrived" trigger.
 - **The path to a goal is the one with the fewest states.** If two are equally short, the state names decide for now: at the first state where the paths differ, the one that comes first in the alphabet wins.
@@ -335,7 +352,7 @@ In the editor:
 - [x] Opening a machine from the one above and going back, in a tree of which machine runs which.
 - [x] A trigger preset "arrived": a chosen lower machine has reached its goal, and that state is finished.
 - [x] The inspector of a state lists its subsystems with a checkbox each: which ones must be finished. All are checked by default.
-- [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). A state chosen from above that the lower machine has no path to is no problem: the library then does nothing.
+- [x] Checks: no machine contains itself, each subsystem belongs to one machine (machines on top take turns, so they can share one). The editor does not name a state chosen from above that the lower machine has no path to. That a path is missing is intentional, and the library throws when such a state is chosen (see [Phase 6](#phase-6-robot-project-and-code-export)).
 - [x] The 3D preview shows a chosen state through all levels.
 - [x] A default state for each machine, always called DEFAULT.
 - [ ] Export writes the lower machines first.

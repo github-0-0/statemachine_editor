@@ -46,3 +46,5 @@ Do the same for the other two:
 | ROLLERS | `rot` | STOPPED | Neutral | |
 | | | GRAB | Duty cycle | 0.6 |
 | | | SPIT | Duty cycle | -0.6 |
+
+To see the parts together, choose a substate for the others under **Other subsystems**. This only changes the 3D view, not your project.

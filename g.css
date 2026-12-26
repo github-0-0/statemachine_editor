@@ -597,9 +597,11 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 }
 .machine-tree li li::before { top: 0; width: 10px; height: 18px; border-bottom: 2px solid var(--muted); }
 .machine-tree li li:not(:last-child)::after { top: 0; bottom: 0; }
-.machine-tree .form-btn {
-    box-sizing: border-box;
-    width: 100%;
+.tree-row { display: flex; gap: 4px; }
+.tree-row .form-btn { padding: 0 8px; border-radius: 8px; }
+.tree-row .tree-open {
+    flex: 1;
+    min-width: 0;
     height: auto;
     min-height: var(--control-height);
     padding: 3px 12px;
@@ -861,7 +863,7 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
     min-width: 0;
     max-height: 100%;
     overflow: auto;
-    scroll-padding: 60px 8px 8px calc(var(--state-width) + 8px);
+    scroll-padding: 60px 8px 60px calc(var(--state-width) + 8px);
 }
 .assign-area:has(.assign-table) {
     box-sizing: border-box;
@@ -912,6 +914,10 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .assign-table tbody th::before { border-radius: 29px; background: var(--shine), var(--states); }
 
 .assign-table thead th { top: 0; }
+/* The row that adds a state stays in view too. */
+.assign-table tfoot th { bottom: 0; padding: 6px 10px 6px 12px; }
+.assign-table tfoot th::before { border-radius: 29px; border-style: dashed; background: none; }
+.assign-title input { flex: 1; min-width: 0; border-color: transparent; background: none; font-weight: 700; }
 .assign-table tr > :nth-child(2) { width: 130px; }
 .assign-table tr > :first-child { left: 0; width: var(--state-width); }
 .assign-table thead > tr > :first-child { z-index: 2; }
@@ -923,8 +929,11 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .assign-table .previewed > th::before { border-color: #fff; outline: 2px solid var(--select); }
 .assign-table .previewed > :last-child { border-radius: 0 8px 8px 0; }
 
-.assign-state { display: flex; align-items: center; gap: 4px; }
-.assign-state .form-btn { flex: none; min-width: 24px; padding: 0 4px; }
+.assign-state,
+.assign-title { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.assign-title span { min-width: 0; }
+.assign-title .form-btn { width: var(--control-height); }
+:is(.assign-state, .assign-title) .form-btn { flex: none; min-width: 24px; padding: 0 4px; }
 .assign-table select { width: 100%; font-weight: 700; background-color: color-mix(in srgb, var(--shade) 40%, transparent); }
 .assign-table .is-unchanged { font-weight: 400; color: var(--muted); border-color: rgba(255, 255, 255, 0.2); background-color: transparent; }
 
