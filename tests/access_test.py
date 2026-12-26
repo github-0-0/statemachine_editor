@@ -116,6 +116,7 @@ unreadable = {}  # text and look: contrast
 
 def measure(scene, root="body"):
     """Notes every text below `root` that is too close to its background, in all four looks."""
+    page.wait_for_function("!document.querySelector('.loading-message')")  # it fades in, so its contrast changes
     for theme in ("light", "dark"):
         for style in ("original", "flat"):
             page.evaluate("(look) => Object.assign(document.documentElement.dataset, look)", {"theme": theme, "style": style})
