@@ -154,7 +154,7 @@ page.fill("#sensorName", "PIECE SENSOR")
 page.press("#sensorName", "Enter")
 picture("hardware")
 tab("Subsystems")
-POSITION = "Position (Motion Magic)"
+POSITION = "Position voltage trapezoidal"
 add_subsystem("LIFT", "m", POSITION, [("DOWN", "0"), ("UP", "1.2")])
 picture("subsystem")
 add_subsystem("ARM", "deg", POSITION, [("IN", "80"), ("OUT", "0")])

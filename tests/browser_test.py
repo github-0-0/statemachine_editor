@@ -166,7 +166,7 @@ with sync_playwright() as playwright:
         step("add motor", lambda: page.click("#addMotorBtn"))
     step("add sensor", lambda: page.click("#addSensorBtn"))
     step("CAN ID", lambda: type_into("#motorCards label:has-text('CAN ID') >> nth=0 >> input", "12"))
-    page.locator("#motorCards summary:text-is('Slot0')").first.click()
+    page.locator("#motorCards summary:text-is('Gains (slot 0)')").first.click()
     step("config value", lambda: type_into("#motorCards label:text-matches('^kP') >> nth=0 >> input", "3"))
 
     def open_subsystem(name):
@@ -230,7 +230,7 @@ with sync_playwright() as playwright:
         def set_kp(name, value):
             kp = f"{card_of(name)} label:text-matches('^kP') input"
             if not page.locator(kp).is_visible():
-                page.click(f"{card_of(name)} summary:text-is('Slot0')")
+                page.click(f"{card_of(name)} summary:text-is('Gains (slot 0)')")
             type_into(kp, value)
 
         paste = lambda: page.click(f"{card_of('OTHER')} >> text=Paste config")

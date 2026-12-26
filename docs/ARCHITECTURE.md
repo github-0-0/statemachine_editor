@@ -182,7 +182,7 @@ On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsys
 
 `color` is one of the names in `src/core/motors.ts`. A motor keeps it, so it looks the same on both tabs and after others are deleted. Loading gives motors of older projects a model and a color.
 A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
-`config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`).
+`config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`). The card shows plainer names, from `src/views/config-names.ts`. Substate templates are called like the `ControlMode` values of the robot library. Their IDs in project files keep the names of Phoenix.
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.

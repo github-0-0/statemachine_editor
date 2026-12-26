@@ -11,6 +11,7 @@ import {
     addOnEnter, button, buttonRow, checkbox, element, emptyField, field, named, numberInput, select, textInput,
 } from "../ui/controls.ts";
 import { keyed, on, redraw } from "../ui/redraw.ts";
+import { GROUP_NAMES, isShown, optionLabel, settingLabel } from "./config-names.ts";
 import { afterDrawing, goToSubsystem } from "./go-to.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
 import { issueMark } from "./issues.ts";
@@ -43,9 +44,9 @@ function portField(label: string, device: Motor | Sensor) {
 
 const busField = ({ id, canBus }: Motor | Sensor) => keyed("canBus", field("CAN bus", textInput(canBus ?? "rio", (next) => setter(id)({ canBus: next }))));
 
-function configControl(allowed: ConfigField[2], value: ConfigValue, save: (next: ConfigValue) => void) {
+function configControl(key: string, allowed: ConfigField[2], value: ConfigValue, save: (next: ConfigValue) => void) {
     if (typeof value === "boolean") return checkbox(value, save);
-    if (isChoice(allowed)) return select(allowed.map((option) => [String(option), String(option)]), value as string, save);
+    if (isChoice(allowed)) return select(allowed.map((option) => [String(option), optionLabel(key, option)]), value as string, save);
     return numberInput(value as number, allowed, save);
 }
 
@@ -55,20 +56,23 @@ function configGroups(motor: Motor) {
     const reset = (keys: readonly string[]) => set(Object.fromEntries(keys.map((key) => [key, undefined])));
 
     return Object.entries(TALON_FX_CONFIG_SCHEMA).map(([group, fields]) => {
+        const groupName = GROUP_NAMES[group];
         const groupId = `${motor.id}.${group}`;
         const details = element("details");
         details.open = openGroups.has(groupId);
         on(details, "toggle", ({ currentTarget }) => openGroups[currentTarget.open ? "add" : "delete"](groupId));
-        details.append(element("summary", group));
+        details.append(element("summary", groupName));
         for (const [name, fallback, allowed] of fields) {
             const key = `${group}.${name}`;
+            if (!isShown(key)) continue;
             const value = config[key] ?? fallback;
-            const row = field(name, named(`${group} ${name}`, configControl(allowed, value, (next) => set({ [key]: next }))));
-            row.append(named(`Reset ${group} ${name}`, button("↺", `Reset ${name}`, () => reset([key]))));
+            const label = settingLabel(key);
+            const row = field(label, named(`${groupName} ${label}`, configControl(key, allowed, value, (next) => set({ [key]: next }))));
+            row.append(named(`Reset ${groupName} ${label}`, button("↺", `Reset ${label}`, () => reset([key]))));
             details.append(row);
         }
-        details.append(buttonRow(named(`Reset group ${group}`,
-            button("Reset group", `Reset ${group}`, () => reset(fields.map(([n]) => `${group}.${n}`))))));
+        details.append(buttonRow(named(`Reset group ${groupName}`,
+            button("Reset group", `Reset ${groupName}`, () => reset(fields.map(([n]) => `${group}.${n}`))))));
         return details;
     });
 }

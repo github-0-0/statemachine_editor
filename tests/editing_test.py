@@ -254,7 +254,7 @@ def click_after_typing():
 
     def open_slot():
         hardware()
-        row("arm-motor", "summary:text-is('Slot0')").click()
+        row("arm-motor", "summary:text-is('Gains (slot 0)')").click()
         page.wait_for_timeout(400)  # it opens slowly
 
     kp = lambda: row("arm-motor", "label:text-matches('^kP') input")
@@ -381,7 +381,7 @@ def keyboard_between_fields():
         assert item("ARM")["substates"][0]["params"]["enableFOC"] is expected, "Space did not change the checkbox"
 
     row("s0", "select").focus()
-    page.keyboard.press("v")  # Velocity (voltage), or Voltage
+    page.keyboard.press("v")  # Voltage, or a velocity
     page.keyboard.press("Enter")
     assert focused().startswith("s0"), f"changing the control mode lost focus to '{focused()}'"
     assert len(json.loads(snapshot())["nodes"]) == len(json.loads(before)["nodes"]), "a key changed the hidden board"
@@ -493,7 +493,7 @@ def kept_in_place():
     page.keyboard.press("Enter")
     assert column.evaluate("el => el.scrollTop") == place, "the edit scrolled the editor"
     tab("hardware")
-    row("arm-motor", "summary:text-is('Slot0')").click()
+    row("arm-motor", "summary:text-is('Gains (slot 0)')").click()
     page.wait_for_timeout(400)
     kp = row("arm-motor", "label:text-matches('^kP') input")
     type_unfinished(kp, "3")
@@ -587,7 +587,7 @@ def several_items():
 
     tab("hardware")
     arm = row("arm-motor")
-    for group, name in (("Slot0", "kP"), ("Slot0", "kI"), ("MotionMagic", "MotionMagicJerk")):
+    for group, name in (("Gains (slot 0)", "kP"), ("Gains (slot 0)", "kI"), ("Motion profile", "Trapezoidal max jerk")):
         if not arm.locator(f"summary:text-is('{group}')").evaluate("el => el.parentElement.open"):
             arm.locator(f"summary:text-is('{group}')").click()
             page.wait_for_timeout(400)
@@ -596,7 +596,7 @@ def several_items():
     config = lambda: motor("ARM").get("config")
     arm.locator("button[title='Reset kP']").click()
     assert config() == {"Slot0.kI": 5, "MotionMagic.MotionMagicJerk": 5}, f"after resetting kP: {config()}"
-    arm.locator("button[title='Reset Slot0']").click()
+    arm.locator("button[title='Reset Gains (slot 0)']").click()
     assert config() == {"MotionMagic.MotionMagicJerk": 5}, f"after resetting Slot0: {config()}"
 
 
@@ -969,13 +969,13 @@ def current_limits():
     start()
     tab("hardware")
     page.click("#addMotorBtn")
-    page.click("#motorCards summary:text-is('CurrentLimits')")
+    page.click("#motorCards summary:text-is('Current limits')")
     config = lambda: motor("MOTOR 1").get("config")
-    one_step(lambda: enter(page.get_by_label("CurrentLimits StatorCurrentLimit", exact=True), "60"))
-    one_step(lambda: page.get_by_label("CurrentLimits StatorCurrentLimitEnable", exact=True).uncheck())
+    one_step(lambda: enter(page.get_by_label("Current limits StatorCurrentLimit", exact=True), "60"))
+    one_step(lambda: page.get_by_label("Current limits StatorCurrentLimitEnable", exact=True).uncheck())
     assert config() == {"CurrentLimits.StatorCurrentLimit": 60, "CurrentLimits.StatorCurrentLimitEnable": False}, config()
-    one_step(lambda: page.click("[aria-label='Reset group CurrentLimits']"))
-    assert config() is None and page.get_by_label("CurrentLimits StatorCurrentLimitEnable", exact=True).is_checked(), config()
+    one_step(lambda: page.click("[aria-label='Reset group Current limits']"))
+    assert config() is None and page.get_by_label("Current limits StatorCurrentLimitEnable", exact=True).is_checked(), config()
 
 
 def swerve_drive():

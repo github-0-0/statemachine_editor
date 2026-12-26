@@ -381,7 +381,7 @@ def names_of_controls():
     tab("hardware")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
     check("Name of motor F1", "Delete motor F1", "New motor name", "Delete sensor BEAM", "Sensor type", "New sensor name",
-          "Slot0 kP", "Reset Slot0 kP", "Reset group Slot0")
+          "Gains (slot 0) kP", "Reset Gains (slot 0) kP", "Reset group Gains (slot 0)")
     tab("subsystems")
     check("Rename subsystem ARM", "Subsystem type", "New subsystem name", "Edit the motor of Leader", "Delete Follower 1",
           "Name of S1", "Template of S1", "Delete S1")
