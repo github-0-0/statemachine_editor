@@ -1,7 +1,7 @@
 // The 3D view. Loaded only when a preview is first shown, because Three.js is large.
 import * as THREE from "../../vendor/three/three.module.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
-import { placePart, posedCorners } from "./model-loader.js";
+import { placePart, posedCorners, setMotion } from "./model-loader.js";
 import { MAX_SPIN } from "./pose.js";
 
 const SPACING = 1.5;       // meters between subsystems on the placeholder robot
@@ -14,6 +14,7 @@ const VIEW_DIRECTION = new THREE.Vector3(0.32, 0.2, 1); // from the model to the
 const REFIT_MARGIN = 1.1;
 const SPARE = 0.01;        // how much narrower the view may get before the camera moves back
 const MAX_GAP = 1e6;       // meters or radians; a joint jumps over more, which would take minutes or overflow
+const FOCUS_LAYER = 1;     // has only the lights and the colored part
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const COLORS = { base: 0x4b5563, frame: 0x9ca3af, moving: 0xec320d, dim: 0x8b8f98 };
 
@@ -26,13 +27,17 @@ export function createScene(canvas) {
     controls.enablePan = false;
     controls.addEventListener("change", () => start());
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 2.2));
+    const sky = new THREE.HemisphereLight(0xffffff, 0x555566, 2.2);
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(3, 6, 5);
-    scene.add(sun);
+    for (const light of [sky, sun]) {
+        light.layers.enable(FOCUS_LAYER);
+        scene.add(light);
+    }
 
     let model = new THREE.Group();
     let joints = new Map(); // subsystem ID to { moving and axis, or part, motion, value, target, speed }
+    let hasFocus = false; // whether a part of the robot model is colored
     let tinted = []; // copies of the robot model's materials
     let labels = [];
     let modelKey = "";
@@ -108,7 +113,11 @@ export function createScene(canvas) {
     // Shows which parts a joint moves, or gives every part its own material back.
     // Parts can share a material, so only copies are changed.
     function tint({ meshes }, focus) {
-        for (const { mesh: object, material } of meshes) object.material = material;
+        hasFocus = Boolean(focus);
+        for (const { mesh: object, material } of meshes) {
+            object.material = material;
+            object.layers.disable(FOCUS_LAYER);
+        }
         for (const material of tinted) material.dispose();
         tinted = [];
         if (!focus) return;
@@ -118,6 +127,7 @@ export function createScene(canvas) {
             let part = object;
             while (part && !owners.has(part)) part = part.parent;
             const isFocused = owners.get(part) === focus;
+            if (isFocused) object.layers.enable(FOCUS_LAYER);
             const made = copies.get(isFocused);
             if (!made.has(material)) {
                 const copy = material.clone();
@@ -135,7 +145,10 @@ export function createScene(canvas) {
         scene.add(robot.root);
         for (const part of robot.parts.values()) placePart(part, 0);
         for (const { id, joint, pose } of list) {
-            if (joint) joints.set(id, { part: robot.parts.get(joint), motion: pose.motion, value: null, target: 0, speed: 0 });
+            if (!joint) continue;
+            const part = robot.parts.get(joint);
+            setMotion(part, { motion: pose.motion, axis: AXES[pose.axis]?.toArray() ?? pose.axis });
+            joints.set(id, { part, motion: pose.motion, value: null, target: 0, speed: 0 });
         }
         tint(robot, joints.get(focusId));
     }
@@ -263,6 +276,16 @@ export function createScene(canvas) {
         else joint.moving.quaternion.setFromAxisAngle(joint.axis, joint.value);
     }
 
+    // Draws the colored part once more, over everything, because it can be inside the robot.
+    function drawFocus() {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        camera.layers.set(FOCUS_LAYER);
+        renderer.render(scene, camera);
+        camera.layers.set(0);
+        renderer.autoClear = true;
+    }
+
     function tick(now) {
         frame = null;
         if (!canvas.isConnected || !canvas.clientWidth) return;
@@ -285,6 +308,7 @@ export function createScene(canvas) {
         }
         sizeLabels();
         renderer.render(scene, camera);
+        if (hasFocus) drawFocus();
         if (busy) frame = requestAnimationFrame(tick);
     }
 
@@ -326,7 +350,7 @@ export function createScene(canvas) {
         if (robot !== oldRobot || nextModel !== modelKey) build(shown, oldRobot);
         modelKey = nextModel;
         if (robot !== oldRobot) cameraKey = "";
-        const nextCamera = JSON.stringify([focusId, zoom, robot ? null : list.map((item) => item.id)]);
+        const nextCamera = JSON.stringify([zoom, robot ? null : [focusId, list.map((item) => item.id)]]);
         for (const { id, pose } of list) {
             const joint = joints.get(id);
             if (!joint) continue; // not linked to a part

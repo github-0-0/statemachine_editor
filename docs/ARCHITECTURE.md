@@ -26,8 +26,10 @@
 | `src/graph/` | Nodes, arrows and NOT blocks on the page, dragging, selection, viewport |
 | `src/layout/` | Works out a tidy board for the Organize button, no graphics |
 | `src/preview/pose.js` | Works out joint positions from setpoints, no graphics |
+| `src/preview/robot-files.js`, `zip.js` | Finds a robot model in the chosen files, unpacks a `.zip` |
+| `src/preview/robot-folder.js` | Reads the description of an AdvantageScope or FRCShaper robot folder, no graphics |
 | `src/preview/robot-model.js` | Checks and reads `robot-model.json`, no graphics |
-| `src/preview/model-loader.js` | Reads a `.glb` and moves its parts, works without WebGL |
+| `src/preview/model-loader.js` | Reads `.glb` files and moves their parts, works without WebGL |
 | `src/preview/model-storage.js` | Keeps the robot model in IndexedDB |
 | `src/preview/scene.js` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, hardware editor, problems, saves, preview placement |
@@ -191,7 +193,27 @@ A state machine on top chooses the target, or robot code does.
 - A damaged entry is shown as "Unreadable" and kept as it is.
 - If all of it is unreadable, it is copied to `monophonic_graph_projects_backup` (then `_backup_2`, and so on) before the first write.
 
-## Robot model format
+## Robot models
+
+There are two kinds: a robot folder, and one `.glb` with a `robot-model.json`. Both become the same `joints`, so only loading differs.
+
+### Robot folders
+
+FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
+
+| File | Contents |
+|---|---|
+| `model.glb` | What does not move |
+| `model_0.glb`, `model_1.glb`, … | One moving part each, called a component. Drawn where it is in the CAD |
+| `config.json` | [AdvantageScope's format](https://github.com/Mechanical-Advantage/AdvantageScope/blob/main/docs/docs/more-features/custom-assets/index.md): `rotations` and `position` bring the files into robot coordinates. `zeroedPosition` brings the pivot of a component to the robot's origin |
+| `FRCShaper.md` | Notes for people: the name of each component, its joint, its pivot, and which one it moves with |
+
+- Robot coordinates are X forward, Y left, Z up. The 3D view has Y up and shows the robot facing right, so `toView()` converts. The files themselves have Z up, unlike normal glTF.
+- `config.json` does not say how a part moves. That is only in the notes, so `parseRobotFolder()` reads them line by line and leaves out what it does not know. We have seen one export, with a joint that turns. The line for one that slides is a guess from the text above the list.
+- A component without a joint has `motion: null`. Then the subsystem's own `motion` and `axis` are used, as for the placeholder. If its pivot is not known either, it turns about its middle.
+- A component that moves with another one is attached to it, so it follows by itself.
+
+### robot-model.json
 
 `robot-model.json` says how the parts of a `.glb` move in the 3D preview:
 
@@ -220,22 +242,22 @@ The editor does not list the parts of a `.glb` or convert units, so check these 
 - **Up and size:** the file is read as Y up and in meters, as glTF defines it. There is no check, so a model exported with Z up lies on its side.
 
 `parseRobotModel` returns axes of length 1 and limits in meters or radians, the units `pose.js` works in.
-A linked joint's motion, axis and limits override the subsystem's `motion` and `axis`. `scale` and `offset` still apply.
+A linked joint's motion, axis and limits, if it has them, override the subsystem's `motion` and `axis`. `scale` and `offset` still apply.
 Each joint moves with one subsystem: the first one linked to it.
 
 ### Loading and storage
 
-The 3D tab loads a `.glb` and its `robot-model.json` together. `preview-view.js` holds the loaded model.
+The 3D tab loads all files of a model together. `preview-view.js` holds the loaded model.
 
-1. Both files are checked in full before the current model is replaced. Each `node` must be in the displayed scene exactly once, by its name in the file (the Three.js loader renames parts).
-2. The `.glb` must contain everything. Files that refer to other files, or use Draco, Meshopt or KTX2 compression, are refused.
+1. All files are checked in full before the current model is replaced. Each `node` must be in the displayed scene exactly once, by its name in the file (the Three.js loader renames parts).
+2. A `.glb` must contain everything. Files that refer to other files, or use Draco, Meshopt or KTX2 compression, are refused.
 3. The model is stored in IndexedDB (`monophonic_robot_model`): one per browser, shared by all projects. If that fails, it lasts until the page closes.
 
 Loading and removing run one at a time, so the last one wins. They never change the project, so they do not call `changed()`.
 The stored model is read when a preview or the 3D tab is first shown. If it cannot be read, the placeholder is used.
 Lights in the `.glb` are left out, because the 3D view has its own.
 The camera moves back when a pose does not fit the usual view. That check uses one stored box per moving part (`posedCorners`), because measuring every mesh is slow.
-Each frame computes parts from their rest positions, so errors do not add up. The subsystem editor tints copies of the materials, because parts can share them.
+Each frame computes parts from their rest positions, so errors do not add up. The subsystem editor tints copies of the materials, because parts can share them. So does the 3D tab while a subsystem's settings have the focus. The tinted part is drawn once more over everything else, because it can be inside the robot.
 
 ## Extending
 

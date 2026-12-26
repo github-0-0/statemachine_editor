@@ -526,11 +526,11 @@ test("a rest position past the end of the travel says so", () => {
     const deleted = (model) => statePoses([lift], { l: "gone" }, model)[0].pose.text;
     assert.equal(deleted(), "Deleted substate, past the end of the placeholder's travel");
     assert.equal(deleted(robot(elevator)), "Deleted substate, past the joint's limit");
-    assert.equal(deleted(robot(armJoint)), 'Joint "elevator" is not in the robot model');
+    assert.equal(deleted(robot(armJoint)), 'Part "elevator" is not in the robot model');
     const empty = (model) => poseOf(lift, undefined, undefined, model, "No substates yet").text;
     assert.equal(empty(), "No substates yet, past the end of the placeholder's travel");
     assert.equal(empty(robot(elevator)), "No substates yet, past the joint's limit");
-    assert.equal(empty(robot(armJoint)), 'Joint "elevator" is not in the robot model');
+    assert.equal(empty(robot(armJoint)), 'Part "elevator" is not in the robot model');
 });
 
 test("a target that is not finite is an unknown position", () => {
@@ -704,8 +704,8 @@ test("subsystems without a joint of their own are unlinked", () => {
     const list = [make("a", "arm"), make("b", "arm"), make("c", "claw"), make("d"), { id: "e", name: "E" }, make("f", "elevator")];
     const poses = statePoses(list, { a: "go", b: "go", c: "gone", d: "go", f: "gone" }, model);
     assert.deepEqual(poses.map((p) => p.joint), ["arm", null, null, null, null, "elevator"]);
-    assert.deepEqual(poses.map((p) => p.pose.text), ["45 deg/s, position unknown", 'Joint "arm" is already used by A',
-        'Joint "claw" is not in the robot model', "Not linked to a joint", "Not linked to a joint", "Deleted substate, past the joint's limit"]);
+    assert.deepEqual(poses.map((p) => p.pose.text), ["45 deg/s, position unknown", 'Part "arm" is already used by A',
+        'Part "claw" is not in the robot model', "Not linked to a part", "Not linked to a part", "Deleted substate, past the joint's limit"]);
     for (const { pose } of poses.slice(1, 5)) {
         assert.equal(pose.type, "unlinked");
         assert.ok(Number.isFinite(pose.value));

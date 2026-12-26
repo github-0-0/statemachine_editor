@@ -1,7 +1,8 @@
-// Reads a robot model's .glb and moves its parts. Works without WebGL.
-import { Box3, LoadingManager, Matrix4, Vector3 } from "../../vendor/three/three.module.js";
+// Reads the .glb files of a robot model and moves its parts. Works without WebGL.
+import { Box3, Group, LoadingManager, MathUtils, Matrix4, Quaternion, Vector3 } from "../../vendor/three/three.module.js";
 import { GLTFLoader } from "../../vendor/three/GLTFLoader.js";
 import { readJson } from "../core/validate.js";
+import { BODY, partFile } from "./robot-folder.js";
 
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
@@ -92,25 +93,73 @@ function collectResources(root) {
     return resources;
 }
 
-// Reads a .glb (an ArrayBuffer) for the joints from parseRobotModel, or throws.
-// `parts` maps joint names to what placePart needs, `meshes` keeps each mesh's own material,
-// `box` is the space the model needs, including its joints' travel, and `sections` is for posedCorners.
-export async function loadRobot(glb, joints) {
+async function readGlb(glb) {
     const contents = readContents(glb);
     checkSelfContained(contents);
-    const displayed = displayedNodes(contents);
+    return { contents, displayed: displayedNodes(contents) };
+}
+
+// Reads one .glb (an ArrayBuffer) for the joints from parseRobotModel, or throws. The joints name parts in it.
+export async function loadRobot(glb, joints) {
+    const { contents, displayed } = await readGlb(glb);
     const indexes = joints.map((joint) => findNode(contents, displayed, joint));
     const { scene: root, parser } = await parse(glb);
-    root.updateMatrixWorld(true);
-    const parts = new Map();
-    for (const [n, joint] of joints.entries()) {
-        const node = await parser.getDependency("node", indexes[n]);
-        parts.set(joint.name, {
-            node, joint,
-            fromParent: node.parent.matrixWorld.clone().invert(),
-            rest: node.matrixWorld.clone(),
-        });
+    const nodes = await Promise.all(indexes.map((index) => parser.getDependency("node", index)));
+    return createRobot(root, joints, nodes);
+}
+
+// What rotations and positions in robot coordinates do, one after the other.
+function matrixOf({ turns, position }) {
+    const rotation = new Quaternion();
+    for (const { axis, degrees } of turns) {
+        rotation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(Number(axis === "x"), Number(axis === "y"), Number(axis === "z")), MathUtils.degToRad(degrees)));
     }
+    return new Matrix4().compose(new Vector3(...position), rotation, new Vector3(1, 1, 1));
+}
+
+// Reads the .glb files of a robot folder, by name, with what parseRobotFolder says about them, or throws. Each moving
+// part has a file of its own, and all of them are drawn where they are in the CAD.
+export async function loadRobotFolder(files, { body, joints }) {
+    const names = [BODY, ...joints.map((_, index) => partFile(index))];
+    const [fixed, ...nodes] = await Promise.all(names.map(async (name) => {
+        try {
+            check(files[name], "The file is missing.");
+            await readGlb(files[name]);
+            return (await parse(files[name])).scene;
+        } catch (error) {
+            throw new Error(`${name}: ${error.message}`);
+        }
+    }));
+
+    const root = new Group();
+    root.rotation.x = -Math.PI / 2; // from Z up to Y up, as toView() does
+    for (const node of [fixed, ...nodes]) {
+        node.applyMatrix4(matrixOf(body));
+        root.add(node);
+    }
+    root.updateMatrixWorld(true);
+    // Without a known pivot, a part turns about its middle, which is right for rollers and wheels.
+    const complete = joints.map((joint, index) => ({ ...joint, pivot: joint.pivot ?? middleOf(nodes[index]) }));
+    const byName = new Map(joints.map(({ name }, index) => [name, nodes[index]]));
+    for (const [index, { parent }] of joints.entries()) if (parent) byName.get(parent).attach(nodes[index]);
+    return createRobot(root, complete, nodes);
+}
+
+function middleOf(node) {
+    const box = new Box3().setFromObject(node);
+    return box.isEmpty() ? [0, 0, 0] : box.getCenter(new Vector3()).toArray();
+}
+
+// `nodes` are what the joints move, in the same order. In what this returns, `parts` maps joint names to what placePart
+// needs, `meshes` keeps each mesh's own material, `box` is the space the model needs, including its joints' travel, and
+// `sections` is for posedCorners.
+function createRobot(root, joints, nodes) {
+    root.updateMatrixWorld(true);
+    const parts = new Map(joints.map((joint, index) => {
+        const node = nodes[index];
+        const fromParent = node.parent.matrixWorld.clone().invert();
+        return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone() }];
+    }));
     const meshes = [];
     root.traverse((object) => {
         const { material } = object;
@@ -192,12 +241,18 @@ const vector = new Vector3();
 
 // Sets a matrix to what a joint does at a value, in the model's coordinates.
 function moveJoint(matrix, joint, value) {
+    if (!joint.motion) return matrix.identity(); // there is no joint in the CAD, and nobody chose how it moves
     vector.fromArray(joint.axis);
     if (joint.motion === "linear") return matrix.makeTranslation(vector.multiplyScalar(value));
     matrix.makeRotationAxis(vector, value);
     const [x, y, z] = joint.pivot;
     vector.set(x, y, z).applyMatrix4(matrix);
     return matrix.setPosition(x - vector.x, y - vector.y, z - vector.z);
+}
+
+// Sets how a part moves that has no joint in the CAD. `axis` is a vector.
+export function setMotion(part, chosen) {
+    part.joint = { ...part.joint, ...chosen };
 }
 
 // Moves a part to a joint value in meters or radians. Zero is the part as exported.

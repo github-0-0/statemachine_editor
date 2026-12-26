@@ -5,6 +5,7 @@ Run from the project root: python3 tests/model_test.py [firefox] [--shots FOLDER
 import base64
 import functools
 import http.server
+import io
 import json
 import math
 import pathlib
@@ -12,6 +13,7 @@ import struct
 import sys
 import threading
 import time
+import zipfile
 
 from playwright.sync_api import sync_playwright
 
@@ -182,7 +184,7 @@ class Editor:
 
     def joint(self, name):
         return self.page.locator("#previewSetup .subsystem", has=self.page.locator(f"h3:text-is('{name}')")).locator(
-            "label:has-text('Joint') select")
+            "label:has-text('Part') select")
 
     def link(self, name, joint):
         self.joint(name).select_option(joint)
@@ -322,7 +324,7 @@ with sync_playwright() as playwright:
         editor.load()
         assert editor.project_state() == before, "loading a model changed the project"
         assert editor.model_name() == "robot.glb" and page.is_visible("#removeRobotBtn"), "the model's name is not shown"
-        assert "ARM: OUT, Not linked to a joint" in editor.status(), editor.status()
+        assert "ARM: OUT, Not linked to a part" in editor.status(), editor.status()
         assert page.locator("#preview3dView .is-uncertain").count() == 3, "unlinked subsystems are not marked"
         editor.at(**REST)
 
@@ -360,11 +362,11 @@ with sync_playwright() as playwright:
         page.click("#undoBtn")
         assert "arm (used by ARM)" in editor.joint("SPARE").text_content(), "a used joint is not marked"
         editor.link("SPARE", "arm")
-        assert 'SPARE: Joint "arm" is already used by ARM' in editor.status(), editor.status()
+        assert 'SPARE: Part "arm" is already used by ARM' in editor.status(), editor.status()
         editor.link("SPARE", "")
         assert "visualization" not in json.loads(editor.snapshot())["items"][2] or \
             json.loads(editor.snapshot())["items"][2]["visualization"] == {}, "unlinking left the joint name"
-        assert "SPARE: Not linked to a joint" in editor.status(), editor.status()
+        assert "SPARE: Not linked to a part" in editor.status(), editor.status()
 
     check("setup cards", setup_cards)
     if SHOTS:
@@ -395,10 +397,10 @@ with sync_playwright() as playwright:
         editor.at(elevator=(0, 1.6, 0))
         assert editor.drawn("#hwDetailPane")[1] == 0, "a part at its limit is out of view"
         page.locator(".hw-list-item .hw-item-name", has_text="SPARE").click()
-        assert "SPARE: ON, Not linked to a joint" in editor.status("#hwDetailPane"), editor.status("#hwDetailPane")
+        assert "SPARE: ON, Not linked to a part" in editor.status("#hwDetailPane"), editor.status("#hwDetailPane")
         until(lambda: set(editor.colors().values()) == {plain}, "an unlinked subsystem dims the robot")
         page.click("#hwDetailPane button[title='Delete substate']")
-        assert "Not linked to a joint" in editor.status("#hwDetailPane"), "having no substates hides the unlinked message"
+        assert "Not linked to a part" in editor.status("#hwDetailPane"), "having no substates hides the unlinked message"
         page.click("#undoBtn")
         editor.tab("preview3d")
         editor.at(**SCORE)
@@ -438,7 +440,7 @@ with sync_playwright() as playwright:
     def missing_joint():
         editor.choose(("small.glb", GLB), ("robot-model.json", model_json(JOINTS[:1])))
         editor.banner('Loaded "small.glb"')
-        assert 'ARM: OUT, Joint "arm" is not in the robot model' in editor.status(), editor.status()
+        assert 'ARM: OUT, Part "arm" is not in the robot model' in editor.status(), editor.status()
         assert editor.joint("ARM").input_value() == "arm", "the missing joint was dropped"
         assert "Missing: arm" in editor.joint("ARM").text_content(), "the missing joint is not marked"
 
@@ -1016,6 +1018,70 @@ with sync_playwright() as playwright:
         until(lambda: stuck.model_name() == "old.glb", "the old model did not come back, so the message is wrong")
 
     check("stuck storage", stuck_storage)
+
+    def robot_folder():
+        """A .zip as FRCShaper exports it: Z up, the front at -Y, one part with a joint and one without."""
+        turned = [{"axis": "z", "degrees": 90}]
+        files = {
+            "config.json": json.dumps({"name": "Bot", "rotations": turned, "position": [0, 0, 0], "cameras": [], "components": [
+                {"zeroedRotations": turned, "zeroedPosition": at} for at in ([-0.5, 0, -0.5], [0, 0, 0])]}),
+            "FRCShaper.md": "# Bot\n\n## 0: Arm <1> (model_0.glb)\n- Joint: Revolute 1: turns about (0, -1, 0)\n- Pivot: (0.5, 0, 0.5)\n"
+                            "\n## 1: Roller <2> (model_1.glb)\n- Fastened (Fastened 1)\n",
+            "model.glb": make_glb([{"name": "Frame", "mesh": 0}], [((1, 1, 0.2), (0, 0, 0.1))]),
+            "model_0.glb": make_glb([{"name": "A", "mesh": 0}], [((0.1, 0.4, 0.1), (0, -0.7, 0.5))]),
+            "model_1.glb": make_glb([{"name": "R", "mesh": 0}], [((0.5, 0.1, 0.1), (0, 0, 0.3))]),
+        }
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as folder:
+            folder.writestr("__MACOSX/Robot_Bot/config.json", b"\0")
+            for name, contents in files.items():
+                folder.writestr(f"Robot_Bot/{name}", contents)
+        other = Editor(browser)
+        other.tab("preview3d")
+        other.choose(("Robot_Bot.zip", packed.getvalue()))
+        other.banner('Loaded "Bot"')
+
+        def middle(part):
+            return other.page.evaluate("""async (name) => {
+                const { loadedRobot } = await import('./src/views/preview-view.js');
+                const { boxOf } = await import('./src/preview/model-loader.js');
+                const { min, max } = boxOf(loadedRobot().parts.get(name).node);
+                return [(min.x + max.x) / 2, (min.y + max.y) / 2, max.y - min.y].map((n) => Math.round(n * 100) / 100); }""", part)
+
+        def fields(name):
+            card = other.page.locator("#previewSetup .subsystem", has=other.page.locator(f"h3:text-is('{name}')"))
+            return [label.split("\n")[0].upper() for label in card.locator("label").all_inner_texts()]
+
+        assert middle("Arm <1>") == [0.7, 0.5, 0.1], f"the arm is not where it is in the CAD: {middle('Arm <1>')}"
+        assert fields("ARM") == ["PART"], f"an unlinked subsystem asks for {fields('ARM')}"
+        other.link("ARM", "Arm <1>")
+        until(lambda: middle("Arm <1>") == [0.5, 0.7, 0.4], lambda: f"the arm does not turn up about its pivot: {middle('Arm <1>')}")
+        assert "MOTION" not in fields("ARM") and "SCALE" in fields("ARM"), f"a part with a joint asks for {fields('ARM')}"
+
+        other.link("LIFT", "Roller <2>")
+        until(lambda: middle("Roller <2>")[1] == 0.8, lambda: f"the roller does not slide up: {middle('Roller <2>')}")
+        assert "MOTION" in fields("LIFT"), "nobody asks how a part without a joint moves"
+        axis = other.page.locator("#previewSetup label:has-text('Axis') select")
+        axis.select_option(label="Front to back")
+        until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], lambda: f"the roller does not slide forward: {middle('Roller <2>')}")
+
+        def colors():
+            return other.page.evaluate("""async () => (await import('./src/views/preview-view.js')).loadedRobot().meshes
+                .map(({ mesh }) => mesh.material.color.getHexString())""")
+        axis.focus()
+        until(lambda: colors()[0] == colors()[1] != colors()[2], lambda: f"the part of the used card does not stand out: {colors()}")
+        axis.blur()
+        until(lambda: len(set(colors())) == 1, lambda: f"the colors stay: {colors()}")
+
+        other.open(other.snapshot())
+        other.tab("preview3d")
+        until(lambda: other.model_name() == "Bot", "the robot was not remembered")
+        until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], "the settings were lost")
+        other.choose(("empty.zip", b"PK\x05\x06" + bytes(18)))
+        other.banner("There is no config.json in empty.zip")
+        other.page.context.close()
+
+    check("robot folder", robot_folder)
 
     def without_webgl():
         plain = Editor(browser, NO_WEBGL)

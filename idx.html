@@ -193,14 +193,14 @@
                     <h2 class="hw-section-title">Robot model</h2>
                     <div class="robot-model">
                         <span id="robotModelName" class="robot-model-name"></span>
-                        <button type="button" id="loadRobotBtn" title="Choose the .glb and its robot-model.json together">Load .glb + .json</button>
+                        <button type="button" id="loadRobotBtn" title="Choose the .zip from FRCShaper, all files of its folder, or one .glb and its robot-model.json">Load robot</button>
                         <button type="button" id="removeRobotBtn" title="Go back to the placeholder" hidden>Remove</button>
-                        <input id="robotModelFiles" type="file" accept=".glb,.json" multiple hidden>
+                        <input id="robotModelFiles" type="file" accept=".zip,.glb,.json,.md" multiple hidden>
                     </div>
                     <div id="previewJoints" class="preview-joints">
                         <div class="machine-bar"></div>
                         <div id="previewStatePicker"></div>
-                        <h2 class="hw-section-title">How each joint moves</h2>
+                        <h2 class="hw-section-title">What each subsystem moves</h2>
                         <div id="previewSetup" class="preview-setup"></div>
                     </div>
                 </aside>

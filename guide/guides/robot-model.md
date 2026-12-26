@@ -2,12 +2,27 @@
 
 The 3D preview starts with simple shapes. You can show your own robot instead.
 
-## What you need
+## Export it with FRCShaper
 
-- **One `.glb` file** with the whole robot. Many 3D tools, such as Blender, can export it.
-- **A `robot-model.json`** that says which parts move, and how.
+Export the robot from Onshape with FRCShaper. You get a `.zip` with the robot, its moving parts and how they move.
 
-This file moves an elevator and an arm:
+- **Give each moving part a joint** in Onshape: a revolute mate if it turns, a slider if it slides. The export then knows where it turns and in which direction.
+- **A part that is only fastened** can still be moved. You choose how in the editor. It turns around its own middle, which is right for rollers, but not for arms.
+
+Any other AdvantageScope robot folder works too. Its parts are then only numbered.
+
+## Load it
+
+1. In **3D Preview**, press **Load robot** and choose the `.zip`.
+2. Under **What each subsystem moves**, choose a **Part** for each subsystem. While you use its settings, its part is red, also when it is inside the robot.
+3. If the CAD has no joint there, choose the **Motion** and the **Axis**.
+4. Choose a **State** to see its pose. If a part moves the wrong way, use **Scale** with a minus, such as `-1`. If it starts in the wrong place, change the **Offset**.
+
+A part that sits on another one moves along with it. The list says so, such as *moves with Arm*.
+
+## Without FRCShaper
+
+You can also load two files together: one `.glb` with the whole robot, and a `robot-model.json` that says which parts move, and how. This one moves an elevator and an arm:
 
 ```json
 {
@@ -29,16 +44,11 @@ This file moves an elevator and an arm:
 | `pivot` | A point on the axis, in meters. Only for `rotational` |
 | `limits` | The lowest and highest position, in meters or degrees. You can leave it out |
 
-## Load it
-
-1. In **3D Preview**, press **Load .glb + .json** and choose both files together.
-2. Under **How each joint moves**, choose a joint for each subsystem.
-
 ## If it looks wrong
 
-- **It lies on its side:** export it with Y up.
-- **A part turns around the wrong point:** the pivot must be in meters, measured in the exported file.
-- **The file is refused:** everything must be inside the `.glb`, without Draco, Meshopt or KTX2 compression.
+- **A part turns around the wrong point:** with FRCShaper, give it a revolute mate and export again. In a `robot-model.json`, the pivot must be in meters, measured in the exported file.
+- **A single `.glb` lies on its side:** export it with Y up.
+- **The file is refused:** everything must be inside the `.glb` files, without Draco, Meshopt or KTX2 compression.
 
 {% hint style="info" %}
 The model stays in this browser. It is not part of the project file.
