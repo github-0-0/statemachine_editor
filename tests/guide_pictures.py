@@ -206,7 +206,8 @@ for state, lift, arm, rollers in (("DEFAULT", "DOWN", "IN", "STOPPED"), ("INTAKE
         continue
     for subsystem, substate in (("LIFT", lift), ("ARM", arm), ("ROLLERS", rollers)):
         page.select_option(f"select[aria-label='{subsystem} in {state}']", label=substate)
-picture("substates", ".nav, #assignView table")
+page.wait_for_timeout(1500)
+picture("substates")
 
 # --- Tutorial 5: look at it, check it, save it ---
 tab("3D Preview")

@@ -1,9 +1,9 @@
 // Decides what the 3D preview shows, and moves the one 3D view to where it is needed:
-// the inspector (selected state), the Subsystems tab, or the 3D Preview tab.
+// the inspector (selected state), the Substates tab, the Subsystems tab, or the 3D Preview tab.
 import * as store from "../core/store.ts";
 import { allAssignments, openMachine, statesOf } from "../core/machines.ts";
 import { inRange } from "../core/registry.ts";
-import type { AxisName, Subsystem, Substate, Visualization } from "../core/types.ts";
+import type { AxisName, State, Subsystem, Substate, Visualization } from "../core/types.ts";
 import { attachParts, leadOf } from "../preview/attachments.ts";
 import { jointOf, poseOf, statePoses } from "../preview/pose.ts";
 import { readStoredModel, writeStoredModel } from "../preview/model-storage.ts";
@@ -16,6 +16,7 @@ import type { PreviewScene } from "../preview/scene.ts";
 import type { PartChanges, Robot, RobotJoint, ShownJoint } from "../preview/types.ts";
 import { connectionCard, readChanges, writeChanges } from "./robot-parts.ts";
 import { selectedEntity } from "../graph/selection.ts";
+import { goToPart } from "./go-to.ts";
 import { selectedSubsystem } from "./selected-subsystem.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { afterPress } from "../ui/press.ts";
@@ -44,6 +45,7 @@ let failure = "";
 let shown: readonly ShownJoint[] = []; // the joints on screen, for tests
 let substateId: string | null = null; // chosen in the subsystem editor
 let stateId: string | null = null; // chosen in the 3D tab
+let rowId: string | null = null; // the state whose row was last used in the Substates tab
 let highlighted: string | null = null; // the subsystem (its id) or the part (its name) whose settings are used in the 3D tab
 let robot: LoadedRobot | null = null; // the loaded robot model, or null for the placeholder
 let robotName = ""; // its file name, also when the stored model could not be read
@@ -69,18 +71,26 @@ export function previewedSubstate({ substates = [] }: Subsystem): Substate | und
 
 const refreshChosen = () => refreshPreview();
 
-// Shows a substate when its box is used, and follows its setpoint while it is typed.
-export function followSubstate(box: HTMLElement, substate: Substate) {
-    const choose = ({ currentTarget }: { currentTarget: HTMLElement }) => {
-        // Deleting a substate removes its box before the click gets here.
-        if (substateId === substate.id || !currentTarget.isConnected) return;
-        substateId = substate.id;
-        for (const other of document.querySelectorAll(".substate-editor-row.previewed")) other.classList.remove("previewed");
-        currentTarget.classList.add("previewed");
+// Calls `choose` when a row is used, and marks it as the one that is shown.
+function showWhenUsed(row: HTMLElement, choose: () => void) {
+    const use = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+        // A button that deletes its row removes it before the click gets here.
+        if (!currentTarget.isConnected) return;
+        choose(); // also if it is shown already, so that it stays when another one would be shown by default
+        if (currentTarget.classList.contains("previewed")) return;
+        for (const other of currentTarget.parentElement!.children) other.classList.toggle("previewed", other === currentTarget);
         afterPress(refreshChosen);
     };
-    on(box, "click", choose);
-    on(box, "focusin", choose);
+    on(row, "click", use);
+    on(row, "focusin", use);
+}
+
+// Shows a state when its row in the Substates tab is used.
+export const followState = (row: HTMLElement, { id }: State) => showWhenUsed(row, () => { rowId = id; });
+
+// Shows a substate when its box is used, and follows its setpoint while it is typed.
+export function followSubstate(box: HTMLElement, substate: Substate) {
+    showWhenUsed(box, () => { substateId = substate.id; });
     on(box, "input", (event) => {
         const input = event.target as HTMLInputElement;
         const param = input.closest<HTMLElement>("[data-param]")?.dataset.param;
@@ -89,14 +99,18 @@ export function followSubstate(box: HTMLElement, substate: Substate) {
     });
 }
 
-function chosenState() {
+// The state with this ID, or else the one selected on the board, or the first.
+function stateToShow(id: string | null) {
     const states = statesOf(openMachine().id);
-    return states.find((s) => s.id === stateId)
-        ?? (stateId === "" ? undefined : states.find((s) => s.id === selectedEntity()?.entity.id) ?? states[0]);
+    const find = (wanted: string | null | undefined) => states.find((state) => state.id === wanted);
+    return find(id) ?? find(selectedEntity()?.entity.id) ?? states[0];
 }
+const chosenState = () => (stateId === "" ? undefined : stateToShow(stateId));
+export const previewedState = () => stateToShow(rowId);
 
 interface View {
     readonly parent: HTMLElement; // has the panel for the preview
+    readonly title?: string;
     readonly joints: readonly ShownJoint[];
     readonly focus?: ShownJoint;
     readonly zoom?: boolean;
@@ -111,6 +125,11 @@ function currentView(setpoint?: number): View | null {
         const state = selectedEntity()?.entity;
         if (state?.kind !== "state") return null;
         return { parent: byId("inspectorContent"), joints: statePoses(subsystems, allAssignments(state), robot) };
+    }
+    if (view === "assign") {
+        const state = previewedState();
+        return { parent: byId("assignPreview"), title: `Preview of ${state.name}`, zoom: true,
+            joints: statePoses(subsystems, allAssignments(state), robot) };
     }
     if (view === "subsystems") {
         const subsystem = selectedSubsystem();
@@ -140,6 +159,25 @@ function loadScene() {
     }).then(() => refreshPreview());
 }
 
+// One line under the view: where a subsystem is. If it has no part of the robot model, the line links to where that is set.
+function statusLine({ id, name, substate, pose }: ShownJoint) {
+    const text = `${name}: ${substate ? `${substate}, ` : ""}${pose.text}`;
+    const isUnlinked = pose.type === "unlinked";
+    const line = keyed(`status ${id}`, element("li", isUnlinked ? "" : text));
+    line.classList.toggle("is-uncertain", isUnlinked || pose.type === "unknown" || Boolean(pose.limited));
+    if (!isUnlinked) return line;
+    const link = element("a", text);
+    link.href = "#3d-preview";
+    link.title = "Choose its part in the 3D Preview tab";
+    on(link, "click", (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey) return; // opens another browser tab or window
+        event.preventDefault();
+        goToPart(id);
+    });
+    line.append(link);
+    return line;
+}
+
 export function refreshPreview(setpoint?: number) {
     const view = currentView(setpoint);
     const panel = view?.parent.querySelector(".preview-panel");
@@ -149,11 +187,8 @@ export function refreshPreview(setpoint?: number) {
         return;
     }
     shown = view.joints;
-    panel.querySelector(".preview-status")!.replaceChildren(...(view.focus ? [view.focus] : view.joints).map(({ name, substate, pose }) => {
-        const item = element("li", `${name}: ${substate ? `${substate}, ` : ""}${pose.text}`);
-        item.classList.toggle("is-uncertain", ["unknown", "unlinked"].includes(pose.type) || Boolean(pose.limited));
-        return item;
-    }));
+    if (view.title) view.parent.querySelector(".preview-title")!.textContent = view.title;
+    redraw(panel.querySelector<HTMLElement>(".preview-status")!, "", () => (view.focus ? [view.focus] : view.joints).map(statusLine));
 
     const host = panel.querySelector(".preview-host")!;
     if (!loading) loadScene();
