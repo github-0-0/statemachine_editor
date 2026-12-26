@@ -3,6 +3,7 @@
 Run from the project root: python3 tests/editing_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
 """
 import json
+import math
 import sys
 
 sys.dont_write_bytecode = True
@@ -1209,6 +1210,46 @@ def substates_preview():
     page.wait_for_selector("#assignPreview canvas")
 
 
+def other_subsystems():
+    """While a subsystem is edited, the others can be put in a substate, in the preview only."""
+    position = SUBSYSTEM["substates"][0]
+    lift = {**SUBSYSTEM, "id": "lift", "name": "LIFT", "port": 2, "unitBasis": "deg", "substates": [
+        {**position, "id": "low", "name": "LOW", "params": {**position["params"], "setpoint": 10}}, {**position, "id": "high", "name": "HIGH"}]}
+    start(project(items=[SUBSYSTEM, lift, {**SUBSYSTEM, "id": "bare", "name": "BARE", "port": 3, "substates": []}]))
+    others = page.locator("#subsystemPane [data-key=others]")
+    choice = lambda name: others.locator(f"[data-key={name.lower()}] select")
+    status = lambda: page.locator("#subsystemPane .preview-status li").all_text_contents()
+    open_subsystem = lambda name: page.locator("#subsystemsList .hw-item-name", has_text=name).click()
+
+    def is_at(degrees):
+        values = page.evaluate("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
+        return values and abs(values["lift"] - math.radians(degrees)) < 0.001
+
+    tab("subsystems")
+    open_subsystem("ARM")
+    page.wait_for_selector("#subsystemPane canvas")
+    assert others.locator("label").count() == 1, "it does not offer exactly the others that have substates"
+    wait_until(lambda: is_at(0), "another subsystem is not at rest at first")
+    before = snapshot()
+    choice("LIFT").select_option(label="HIGH")
+    wait_until(lambda: is_at(70), "the other subsystem does not move")
+    assert status() == ["ARM: S0, 70 rot", "LIFT: HIGH, 70 deg"], status()
+    page.locator(".substate-editor-row .hw-name-input").nth(2).click()
+    assert status() == ["ARM: S2, 70 rot", "LIFT: HIGH, 70 deg"], "editing another substate moves the other subsystem"
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "the choice changes the project"
+
+    open_subsystem("LIFT")
+    assert "HIGH" in page.locator(".substate-editor-row.previewed input").first.input_value(), "the chosen substate is not shown when it is edited"
+    assert choice("ARM").locator("option:checked").text_content() == "S2", "the subsystem that was edited does not stay where it was"
+    page.locator(".substate-editor-row").nth(1).get_by_title("Delete substate").click()
+    open_subsystem("ARM")
+    # Deleting it moved the focus to the one that is left, which is then the one in use.
+    wait_until(lambda: is_at(10) and status()[1:] == ["LIFT: LOW, 10 deg"], f"wrong after deleting the chosen substate: {status()}")
+    choice("LIFT").select_option(label="At rest")
+    wait_until(lambda: is_at(0), "the other subsystem does not go back")
+    assert status() == ["ARM: S2, 70 rot"], status()
+
+
 def large_substates_table():
     """In a table larger than the screen, an edit keeps scroll position and focus, and the names stay in view."""
     start(project(items=[*({**SUBSYSTEM, "id": f"sub{n}", "name": f"SUB{n}", "port": n,
@@ -1424,6 +1465,7 @@ run([
     ("hide the side panels", hide_sides),
     ("substates table", substates_table),
     ("substates preview", substates_preview),
+    ("other subsystems", other_subsystems),
     ("large substates table", large_substates_table),
     ("scrolling names", scrolling_names),
     ("put on the board", put_on_board),

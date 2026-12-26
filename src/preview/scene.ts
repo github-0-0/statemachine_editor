@@ -30,6 +30,7 @@ interface Shown {
     readonly list: readonly ShownJoint[];
     readonly focusId: string | null;
     readonly robot: Robot | null; // null for the placeholder
+    readonly isWide: boolean; // shows all of the placeholder, also if one subsystem is in focus
 }
 export type PreviewScene = ReturnType<typeof createScene>;
 
@@ -284,8 +285,8 @@ export function createScene(canvas: HTMLCanvasElement) {
         controls.update();
     }
 
-    function aimAtPlaceholder({ list, focusId }: Shown) {
-        const focus = joints.get(focusId!);
+    function aimAtPlaceholder({ list, focusId, isWide }: Shown) {
+        const focus = isWide ? undefined : joints.get(focusId!);
         const width = focus ? SPACING * 1.3 : Math.max(1, list.length) * SPACING + 0.4;
         const height = 3;
         const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -301,7 +302,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         const height = Math.max(LABEL_HEIGHT, (MIN_LABEL_PIXELS * visible) / canvas.clientHeight);
         labels.forEach(({ sprite, y, ratio }, index) => {
             sprite.scale.set(height * ratio, height, 1);
-            sprite.position.y = y - (!shown.focusId && height > LABEL_HEIGHT && index % 2 ? height * 1.15 : 0);
+            sprite.position.y = y - ((shown.isWide || !shown.focusId) && height > LABEL_HEIGHT && index % 2 ? height * 1.15 : 0);
         });
     }
 
@@ -371,21 +372,21 @@ export function createScene(canvas: HTMLCanvasElement) {
     // Three.js recovers by itself, but does not draw.
     canvas.addEventListener("webglcontextrestored", () => start());
 
-    let shown: Shown = { list: [], focusId: null, robot: null };
+    let shown: Shown = { list: [], focusId: null, robot: null, isWide: false };
     new ResizeObserver(() => {
         resize();
-        show(shown.list, shown.focusId, controls.enableZoom, shown.robot);
+        show(shown.list, shown.focusId, controls.enableZoom, shown.robot, shown.isWide);
     }).observe(canvas);
 
-    function show(list: readonly ShownJoint[], focusId: string | null, zoom: boolean, robot: Robot | null) {
+    function show(list: readonly ShownJoint[], focusId: string | null, zoom: boolean, robot: Robot | null, isWide = false) {
         const oldRobot = shown.robot;
-        shown = { list, focusId, robot };
+        shown = { list, focusId, robot, isWide };
         controls.enableZoom = zoom; // elsewhere the wheel scrolls the page
         const nextModel = JSON.stringify([robot?.version, focusId, list.map(({ id, name, shape, joint, part, pose }) => [id, name, shape, joint, part, pose.motion, pose.axis])]);
         if (robot !== oldRobot || nextModel !== modelKey) build(shown, oldRobot);
         modelKey = nextModel;
         if (robot !== oldRobot) cameraKey = "";
-        const nextCamera = JSON.stringify([zoom, robot ? null : [focusId, list.map((item) => item.id)]]);
+        const nextCamera = JSON.stringify([zoom, robot ? null : [focusId, isWide, list.map((item) => item.id)]]);
         for (const { id, pose } of list) {
             const joint = joints.get(id);
             if (!joint) continue; // not linked to a part
