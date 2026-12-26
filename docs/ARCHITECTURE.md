@@ -209,7 +209,7 @@ FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
 | `FRCShaper.md` | Notes for people: the name of each component, its joint, its pivot, and which one it moves with |
 
 - Robot coordinates are X forward, Y left, Z up. The 3D view has Y up and shows the robot facing right, so `toView()` converts. The files themselves have Z up, unlike normal glTF.
-- `config.json` does not say how a part moves. That is only in the notes, so `parseRobotFolder()` reads them line by line and leaves out what it does not know. We have seen one export, with a joint that turns. The line for one that slides is a guess from the text above the list.
+- `config.json` does not say how a part moves. That is only in the notes, so `parseRobotFolder()` reads them line by line and leaves out what it does not know. Checked with real exports that have joints that turn and one that slides.
 - A component without a joint has `motion: null`. Then the subsystem's own `motion` and `axis` are used, as for the placeholder. If its pivot is not known either, it turns about its middle.
 - A component that moves with another one is attached to it, so it follows by itself.
 

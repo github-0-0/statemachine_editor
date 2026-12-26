@@ -111,7 +111,8 @@ Model and data:
 - [x] Placeholder model from basic shapes, so the preview works without CAD
 - [x] Optional `visualization` on each subsystem: `motion` (`linear` or `rotational`), `axis`, `scale`, `offset`
 - [x] Load a binary glTF (`.glb`) plus `robot-model.json` for joint pivot, axis, motion type and limits. Adds `jointName` to `visualization`.
-- [x] Load the `.zip` that FRCShaper exports, or any AdvantageScope robot folder. Tested with a real robot. Not yet seen: an export with a sliding joint.
+- [x] Load the `.zip` that FRCShaper exports, or any AdvantageScope robot folder. Tested with two real robots, one with a sliding joint.
+- [ ] Let one subsystem move several parts, for a telescope or elevator with more than one stage.
 
 Rules:
 
