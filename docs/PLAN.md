@@ -316,6 +316,7 @@ In the library, first, because the generated code relies on it:
 - [x] **"Unchanged" subsystems:** a superstate may leave a subsystem out, which then keeps its last substate. The machine remembers that substate, so a custom one keeps running and the log stays right. `setDefault` throws if the default state leaves one out.
 - [x] **Triggers with a memory** (timer, debounce, edges): the machine resets all ways out of the state it enters, and combined triggers pass the reset on. `and` and `or` always read both sides. `SmTrigger.timer(duration)` counts from the moment its state is entered.
 - [ ] **A target that cannot be reached:** that a state has no way to another is intentional, so asking for it is a mistake and throws. At `e32a654`, the library ignores it and stays where it is.
+- [ ] **Change of mode:** when a machine on top starts, it first asks a machine below that already runs whether it can reach the chosen state (`canReach`). If not, it clears the target there instead of throwing (see [Phase 7](#phase-7-nested-state-machines)).
 - [ ] **Simulation:** a motor can be created without one, because the editor does not know the mass, inertia and travel. Robot code can pass one to the generated class.
 
 In the editor:
@@ -338,7 +339,7 @@ The library's owner makes a state machine a kind of subsystem, and a superstate 
 
 - **One machine on top for each auto routine, and one for teleop.** Only the one for the current mode runs. All of them share the machine below, and tell it which state to go to. An auto machine steps through its routine, with triggers such as "arrived" and timers. The teleop machine changes state on the driver's buttons.
 - **Decisions belong to the lower machine.** The state chosen from above is its target. The decisions on the way to it turn on, and all others turn off. Nobody sets a decision by hand.
-- **When the mode changes,** for example from auto to teleop, the shared machine gets its default state as the new target. It finishes the state it is in, and goes there along its own paths.
+- **When the mode changes,** for example from auto to teleop, the shared machine goes to the state that DEFAULT of the new machine on top chooses, usually its own DEFAULT. It finishes the state it is in, and goes there along its own paths. Not every state needs such a path. Without one, the shared machine drops its old target and stays in its state, until the machine on top chooses its next state. This is the only choice that does not throw without a path.
 - **Sub-state machines:** an "armlevator" combines arm and elevator, with its own states and safe paths between them. The machine above sees one subsystem.
 - **Choosing a state of a lower machine sets a goal.** The lower machine never jumps: it goes there along its own paths, so an armlevator does not collide. The upper machine can wait for it with an "arrived" trigger.
 - **The path to a goal is the one with the fewest states.** If two are equally short, the state names decide for now: at the first state where the paths differ, the one that comes first in the alphabet wins.
