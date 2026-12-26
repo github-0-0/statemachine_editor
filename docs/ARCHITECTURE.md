@@ -210,6 +210,7 @@ A state machine on top chooses the target, or robot code does.
 
 - Every way of saving or exporting starts with `finishedProject()` in `saves-view.ts`. It stores text still being typed (`storeTyping()`), and returns the name, the JSON, and why that text was refused, if it was. The field keeps the text as typed until it is left.
 - The open project is the one this tab last saved or loaded. The name field in the header can already hold another name for the next save.
+- `monophonic_last_project` holds the name of the open project if it is saved, so that loading the page opens it again (`reopenLast()`). It is in `sessionStorage` for a reload of this tab, and in `localStorage` for new tabs. A new project or an imported file that is not saved clears it.
 - Other tabs can change it, so read it again before each use. Saving asks if the open project's copy was changed elsewhere.
 - A damaged entry is shown as "Unreadable" and kept as it is.
 - If all of it is unreadable, it is copied to `monophonic_graph_projects_backup` (then `_backup_2`, and so on) before the first write.

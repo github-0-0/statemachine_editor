@@ -6,6 +6,8 @@ Type a name at the top and press <kbd>Enter</kbd>. After that, <kbd>Ctrl</kbd>+<
 
 If another saved project has that name, the editor asks before it replaces it.
 
+A reload opens the project you had open, as you last saved it. So does coming back later in the same browser.
+
 ## Open another project
 
 In **Saves & Export**, press **Load** on a saved project. **New Project** starts an empty one. The one you are working on is marked **Open**.

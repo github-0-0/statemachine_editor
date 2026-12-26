@@ -3,7 +3,8 @@ import { frameBoard } from "../graph/viewport.ts";
 import { startInlineRename } from "../ui/inline-rename.ts";
 import type { History } from "../core/history.ts";
 import {
-    NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, readProjects, textOf, writeProjects, type SavedEntry, type SavedProjects,
+    NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, lastOpenName, readProjects, rememberOpenName, textOf, writeProjects,
+    type SavedEntry, type SavedProjects,
 } from "../core/saved-projects.ts";
 import { KINDS, nameOrNext } from "../core/store.ts";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "../core/project.ts";
@@ -28,6 +29,9 @@ interface SavedState {
 let saved: SavedState | null = null;
 let inFile: string | null = null; // the content of the last file that was exported or imported
 let isListStale = false; // the list changed while a card was being renamed
+
+// Call this after each change of `saved`, so that a reload opens the same project again.
+const rememberOpen = () => rememberOpenName(saved !== null && saved.text !== null ? saved.name : "");
 
 const isActive = (name: string) => saved !== null && saved.text !== null && saved.name === name;
 // Whether the stored copy was changed or deleted elsewhere. Reads storage each time, because the event about it can be late.
@@ -71,8 +75,30 @@ async function newProject(history: History) {
     if (!(await canReplace("start a new project"))) return;
     openProject(nameOrNext(UNTITLED, [...readProjects().keys()]), EMPTY_PROJECT, history);
     saved = { name: projectName(), graph: serializeGraph(), text: null };
+    rememberOpen();
     renderProjects(history);
     showBanner("Started a new project.", true);
+}
+
+// `text` was checked with parseProject().
+function openChecked(name: string, text: string, history: History) {
+    openProject(name, text, history);
+    saved = textOf(readProjects().get(name)) === text ? { name, graph: serializeGraph(), text } : null;
+    rememberOpen();
+}
+
+// Opens the project that was open before the page was reloaded or closed, if it is still saved.
+function reopenLast(history: History) {
+    const name = lastOpenName();
+    const entry = readProjects().get(name);
+    if (entry === undefined) return;
+    try {
+        const text = textOf(entry)!; // null is refused too, for a damaged entry
+        parseProject(text);
+        openChecked(name, text, history);
+    } catch (error) {
+        showBanner(`The last project, "${name}", could not be read. ${(error as Error).message}`);
+    }
 }
 
 async function load(name: string, text: string | null, history: History, isFile = false) {
@@ -82,8 +108,7 @@ async function load(name: string, text: string | null, history: History, isFile 
         return showBanner(`That project could not be read. ${(error as Error).message}`);
     }
     if (!(await canReplace(`load "${name}"`))) return;
-    openProject(name, text!, history);
-    saved = textOf(readProjects().get(name)) === text ? { name, graph: serializeGraph(), text } : null;
+    openChecked(name, text!, history);
     if (isFile) inFile = serializeGraph();
     renderProjects(history);
     showBanner(`Loaded "${name}".`, true);
@@ -136,6 +161,7 @@ function renameProject(from: string, value: string, history: History) {
         // Keep a new name that was typed but not saved yet.
         if (projectName() === from) nameField().value = name;
         saved!.name = name;
+        rememberOpen();
     }
     renderProjects(history);
     clearError();
@@ -167,7 +193,10 @@ async function deleteProject(name: string, history: History) {
     if (!projects) return;
     projects.delete(name);
     if (!store(projects)) return;
-    if (isActive(name)) saved = null;
+    if (isActive(name)) {
+        saved = null;
+        rememberOpen();
+    }
     renderProjects(history);
     clearError();
 }
@@ -187,6 +216,7 @@ export async function saveProject(history: History) {
     const wasUnreadable = isUnreadable();
     if (!store(readProjects().set(name, { json: graph, savedAt: Date.now() }), refusal)) return;
     saved = { name, graph, text: graph };
+    rememberOpen();
     renderProjects(history);
     const message = wasUnreadable ? "Project saved. A backup of the unreadable saves was kept." : "Project saved.";
     showBanner(`${message} ${refusal}`.trim(), !refusal);
@@ -270,6 +300,7 @@ export function setupSavesView(history: History) {
 
     nameField().addEventListener("input", refreshDirty);
     saved = { name: projectName(), graph: serializeGraph(), text: null };
+    reopenLast(history);
     renderProjects(history);
     if (isUnreadable()) showBanner("The projects saved in this browser could not be read. Nothing was deleted.");
 
