@@ -1,4 +1,4 @@
-// The menu of a right-click. There is one at a time.
+// The menu of a right-click, or of a button. There is one at a time.
 import { element, ignoreHeldKeys, named } from "./controls.ts";
 
 const EDGE_GAP = 8; // px to the edges of the window
@@ -34,8 +34,8 @@ function onKeyDown(event: KeyboardEvent) {
     items.at(next)!.focus();
 }
 
-// The menu opens at the event of the right-click.
-export function openContextMenu(name: string, items: readonly MenuItem[], { clientX, clientY }: MouseEvent) {
+// The menu opens at this place in the window, such as that of the right-click.
+export function openContextMenu(name: string, items: readonly MenuItem[], { clientX, clientY }: Pick<MouseEvent, "clientX" | "clientY">) {
     close();
     opener = document.activeElement as HTMLElement | null;
     menu = named(name, element("div", "", "add-menu"));
