@@ -1,6 +1,6 @@
 // The menu that adds to the board. It opens where the board was clicked while an arrow waited, with a double-click or
-// right-click there, or beside + Trigger in the left panel. The chosen item gets its name here too, so that node, name
-// and arrow are one edit.
+// right-click there, or beside + State or + Trigger in the left panel. The chosen item gets its name here too, so that node,
+// name and arrow are one edit.
 import { openMachine, statesOf } from "../core/machines.ts";
 import { addNamed, freeTriggerName, presetFields } from "../core/new-items.ts";
 import { TRIGGER_TEMPLATES } from "../core/registry.ts";
@@ -109,6 +109,8 @@ function show(...content: HTMLElement[]) {
 
 const useAgain = (entity: State | Trigger) => item(entity.name, () => place(entity, { goesOn: true }));
 
+const showNewState = () => show(heading("New state"), nameForm("state"));
+
 function showTriggers(title: string) {
     const askName = (fields: NewTrigger, label: string) => () => show(heading("Name this trigger"), nameForm("trigger", fields, freeTriggerName(label)));
     const presets = Object.entries(TRIGGER_TEMPLATES).map(([id, { label }]) => item(label, askName(presetFields(id), label)));
@@ -198,7 +200,7 @@ export function openAddMenu({ kind = "state", from = null, to = null, point: [x,
     createMenu({ from, to, place: [Math.abs(x - startX) <= STRAIGHTEN ? startX : x, y], corner });
     if (to) showTriggers(`From ${from!.name} to ${to.name} when…`);
     else if (!from && kind === "trigger") showTriggers("New trigger");
-    else if (!from) show(heading("New state"), nameForm("state"));
+    else if (!from) showNewState();
     else if (from.data.kind === "state") showTriggers(`${from.name} goes on when…`);
     else showStatesAfter(from);
 }
@@ -228,4 +230,5 @@ window.addEventListener("resize", () => { if (menu) cancelConnecting(); });
 board.addEventListener("dblclick", (event) => {
     if (event.target === board) openAddMenu({ point: clientToBoard(event.clientX, event.clientY), corner: besidePointer(event) });
 });
+setupOpener("addStateBtn", showNewState);
 setupOpener("addTriggerBtn", () => showTriggers("New trigger"));

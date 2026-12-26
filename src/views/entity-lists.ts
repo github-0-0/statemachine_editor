@@ -1,6 +1,5 @@
 // Draws the lists of states, triggers and subsystems from the store.
 import { missingReferences } from "../core/references.ts";
-import { addNamed } from "../core/new-items.ts";
 import * as store from "../core/store.ts";
 import { isDefaultState } from "../core/default-state.ts";
 import { openMachine } from "../core/machines.ts";
@@ -12,9 +11,9 @@ import { selectAdded, selectNodes, selectOffBoard, selectedEntity } from "../gra
 import { showOnBoard } from "../graph/viewport.ts";
 import { renameEntity, startInlineRename } from "../ui/inline-rename.ts";
 import { keyed, on, redraw, type HandlerOf } from "../ui/redraw.ts";
-import { clearError, showRefusal } from "../ui/banner.ts";
+import { clearError } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
-import { addOnEnter, emptyField, ignoreHeldKeys, named } from "../ui/controls.ts";
+import { ignoreHeldKeys, named } from "../ui/controls.ts";
 import { issueMark } from "./issues.ts";
 import { selectSubsystem, selectedSubsystem } from "./selected-subsystem.ts";
 
@@ -130,17 +129,4 @@ export function renderLists() {
     redraw(byId("statesList"), "", () => store.list("state").filter(isInView).map(boardRow));
     redraw(byId("triggersList"), "", () => store.list("trigger").filter(isInView).map(boardRow));
     redraw(byId("subsystemsList"), "", () => store.list("subsystem").map(subsystemRow));
-}
-
-// The card that adds a state, in a free place on the board.
-export function setupStateAdder() {
-    const input = byId<HTMLInputElement>("stateName");
-    byId("addStateBtn").addEventListener("click", () => {
-        const { entity, reason } = addNamed("state", input.value);
-        if (!entity) return showRefusal(reason);
-        selectAdded(addNode(entity));
-        emptyField(input);
-        clearError();
-    });
-    addOnEnter(byId("addStateBtn"), input);
 }

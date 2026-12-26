@@ -979,14 +979,15 @@ def enter_adds():
         return [node["itemId"] for node in json.loads(snapshot())["nodes"]]
 
     start()
-    name = page.locator("#stateName")
-    name.click()
+    name = page.locator(".add-menu input")
+    page.click("#addStateBtn")
     page.keyboard.type("idle")
     page.keyboard.down("Enter")
     page.keyboard.down("Enter")  # held down
     page.keyboard.up("Enter")
-    assert len(on_board()) == 2 and name.input_value() == "", "holding Enter does more than adding"
+    assert len(on_board()) == 2 and name.count() == 0, "holding Enter does more than adding"
     before = snapshot()
+    page.keyboard.press("Enter")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
     assert item("READY") and len(on_board()) == 3, "the second name was not added"
@@ -995,11 +996,12 @@ def enter_adds():
     assert snapshot() == before, "adding is not one undo step"
     page.click("#redoBtn")
     assert snapshot() == after, "redo moved the node"
-    name.focus()
+    page.focus("#addStateBtn")
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == before, "the shortcut does not undo what Enter added"
     page.keyboard.press("ControlOrMeta+y")
     assert snapshot() == after, "the shortcut does not redo it"
+    page.keyboard.press("Enter")
     page.keyboard.type("x")
     page.keyboard.press("Backspace")
     page.keyboard.press("ControlOrMeta+z")
@@ -1309,9 +1311,9 @@ def hide_sides():
     page.keyboard.press("h")
     choose_file("start.mono.json", before)
     page.wait_for_selector("#statusBanner.visible:has-text('Loaded')")
-    page.click("#stateName")
+    page.click("#addStateBtn")
     page.keyboard.type("hf")
-    assert page.input_value("#stateName") == "hf" and width() < 900, "H in a field is not only typed"
+    assert page.input_value(".add-menu input") == "hf" and width() < 900, "H in a field is not only typed"
     page.focus("#statesList button")
     page.keyboard.press("Control+h")
     tab("saves")

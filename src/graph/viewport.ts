@@ -106,7 +106,9 @@ function stepZoom(direction: 1 | -1) {
 // A side or a section in it can still be sliding. This jumps to its final size.
 export function finishSlides() {
     for (const side of document.querySelectorAll(".side")) {
-        for (const slide of side.getAnimations({ subtree: true })) slide.finish();
+        for (const slide of side.getAnimations({ subtree: true })) {
+            if (slide instanceof CSSTransition) slide.finish(); // not the loading bar, which has no end
+        }
     }
 }
 

@@ -70,8 +70,9 @@ with sync_playwright() as playwright:
             failures.append(f"{label}: {str(error).splitlines()[0]}")
 
     def add_state(name):
-        page.fill("#stateName", name)
-        page.press("#stateName", "Enter")
+        page.click("#addStateBtn")
+        page.fill(".add-menu input", name)
+        page.keyboard.press("Enter")
 
     step("add state", lambda: add_state("idle"))
     step("move node", lambda: drag(node("IDLE"), -250, -150))
@@ -277,7 +278,7 @@ with sync_playwright() as playwright:
             page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
             page.wait_for_timeout(300)  # sections animate open
             heights = page.evaluate("""() => [...document.querySelectorAll(
-                'button:not(.side-collapsed-tab), select, input:not([type=checkbox], [type=file])')]
+                'button:not(.side-collapsed-tab, .nav-tab), select, input:not([type=checkbox], [type=file])')]
                 .filter((el) => el.offsetParent).map((el) => [el.offsetHeight, el.id || el.title || el.textContent])""")
             odd = [entry for entry in heights if entry[0] != 28]
             assert heights and not odd, f"controls in {name} are not 28px high: {odd[:5]}"

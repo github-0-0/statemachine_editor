@@ -711,8 +711,9 @@ with sync_playwright() as playwright:
     def drawings():
         is_drawn_right("after loading")
         first = drawing()
-        page.fill("#stateName", "extra")
-        page.press("#stateName", "Enter")
+        page.click("#addStateBtn")
+        page.fill(".add-menu input", "extra")
+        page.keyboard.press("Enter")
         is_drawn_right("after adding a node")
         page.evaluate("async () => (await import('./src/graph/board.ts')).graphObjects.get('n1').rename()")
         page.fill(".inline-rename-input", "a much longer name than before")
@@ -802,8 +803,9 @@ with sync_playwright() as playwright:
                 page.click(".add-menu >> text=NOT block")
                 continue
             if name.startswith("S"):
-                page.fill("#stateName", name)
-                page.press("#stateName", "Enter")
+                page.click("#addStateBtn")
+                page.fill(".add-menu input", name)
+                page.keyboard.press("Enter")
                 continue
             page.click("#addTriggerBtn")
             page.click(".add-menu >> text=Controller button")

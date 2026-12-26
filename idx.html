@@ -22,6 +22,22 @@
         <link rel="stylesheet" href="g.css">
     </head>
     <body>
+        <!-- Covers the page until main.ts has drawn the project -->
+        <div class="loading-screen" id="loadingScreen" role="status">
+            <div class="loading-message">
+                <strong class="nav-brand">MONOPHONIC</strong>
+                <span class="loading-bar"></span>
+                <span id="loadingText">Loading your project…</span>
+            </div>
+        </div>
+        <script>
+            // Without this, an editor that cannot start would seem to load forever.
+            window.addEventListener("error", function (event) {
+                var text = document.getElementById("loadingText");
+                var isCode = event.target === window || event.target.tagName === "SCRIPT";
+                if (text && isCode) text.textContent = "The editor could not start. Try reloading the page.";
+            }, true);
+        </script>
         <header class="nav" id="nav">
             <h1 class="nav-brand" aria-label="Monophonic">MONOPHONIC</h1>
 
@@ -32,13 +48,13 @@
             </div>
 
             <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
-                <button type="button" class="nav-tab active" data-view-tab="fsm" data-link="fsm-editor" role="tab" aria-selected="true">FSM Editor</button>
-                <button type="button" class="nav-tab" data-view-tab="assign" data-link="substates" role="tab" aria-selected="false">Substates</button>
-                <button type="button" class="nav-tab" data-view-tab="hardware" data-link="hardware" role="tab" aria-selected="false">Hardware</button>
-                <button type="button" class="nav-tab" data-view-tab="subsystems" data-link="subsystems" role="tab" aria-selected="false">Subsystems</button>
-                <button type="button" class="nav-tab" data-view-tab="saves" data-link="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
-                <button type="button" class="nav-tab" data-view-tab="preview3d" data-link="3d-preview" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
-                <button type="button" class="nav-tab" data-view-tab="problems" data-link="problems" role="tab" aria-selected="false" title="What is wrong or missing in this project">Problems <span class="problems-badge" id="problemsBadge" aria-live="polite"></span></button>
+                <button type="button" class="nav-tab glass active" data-view-tab="fsm" data-link="fsm-editor" role="tab" aria-selected="true">FSM Editor</button>
+                <button type="button" class="nav-tab glass" data-view-tab="assign" data-link="substates" role="tab" aria-selected="false">Substates</button>
+                <button type="button" class="nav-tab glass" data-view-tab="hardware" data-link="hardware" role="tab" aria-selected="false">Hardware</button>
+                <button type="button" class="nav-tab glass" data-view-tab="subsystems" data-link="subsystems" role="tab" aria-selected="false">Subsystems</button>
+                <button type="button" class="nav-tab glass" data-view-tab="saves" data-link="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
+                <button type="button" class="nav-tab glass" data-view-tab="preview3d" data-link="3d-preview" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
+                <button type="button" class="nav-tab glass" data-view-tab="problems" data-link="problems" role="tab" aria-selected="false" title="What is wrong or missing in this project">Problems <span class="problems-badge" id="problemsBadge" aria-live="polite"></span></button>
             </nav>
 
             <div class="nav-actions">
@@ -69,10 +85,7 @@
                     <details class="selection states" id="states" open>
                         <summary class="selection-summary glass">states</summary>
                         <div class="selection-body">
-                            <div class="state states glass no-active add-card">
-                                <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn" aria-label="Add state">==&gt;</button></div>
-                                <label class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name" aria-label="State name"></label>
-                            </div>
+                            <button type="button" id="addStateBtn" aria-haspopup="dialog" aria-expanded="false">+ State</button>
                             <div id="statesList"></div>
                         </div>
                     </details>

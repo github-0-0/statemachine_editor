@@ -79,8 +79,9 @@ def add_subsystem(name, unit, template, substates):
 
 
 def add_state(name):
-    page.fill("#stateName", name)
-    page.press("#stateName", "Enter")
+    page.click("#addStateBtn")
+    page.fill(".add-menu input", name)
+    page.keyboard.press("Enter")
 
 
 def add_trigger(preset, name):

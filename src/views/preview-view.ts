@@ -159,6 +159,12 @@ function loadScene() {
     }).then(() => refreshPreview());
 }
 
+function loadingMessage() {
+    const message = element("div", "", "loading-message");
+    message.append(element("span", "", "loading-bar"), element("span", "Loading the 3D view…"));
+    return message;
+}
+
 // One line under the view: where a subsystem is. If it has no part of the robot model, the line links to where that is set.
 function statusLine({ id, name, substate, pose }: ShownJoint) {
     const text = `${name}: ${substate ? `${substate}, ` : ""}${pose.text}`;
@@ -193,8 +199,8 @@ export function refreshPreview(setpoint?: number) {
     const host = panel.querySelector(".preview-host")!;
     if (!loading) loadScene();
     if (failure) return host.replaceChildren(element("p", failure, "inspector-hint"));
+    if (!scene) return host.replaceChildren(loadingMessage());
     if (canvas.parentElement !== host) host.replaceChildren(canvas);
-    if (!scene) return;
     scene.resize();
     scene.show(view.joints, view.focus?.id ?? view.highlighted ?? null, Boolean(view.zoom), robot);
 }
