@@ -3,28 +3,14 @@
 Run from the project root: python3 tests/files_test.py [firefox]  (needs Playwright)
 """
 import copy
-import functools
-import http.server
 import json
-import pathlib
 import sys
-import threading
 
 from playwright.sync_api import sync_playwright
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from server import serve
+
 HUGE_ID = "node-99999999999999999999"
-
-
-class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"  # keeps connections open, instead of a new one for each of the app's many files
-
-    def log_message(self, *args):
-        pass
-
-
-class Server(http.server.ThreadingHTTPServer):
-    request_queue_size = 128  # with the usual 5, the browser is refused when it asks for many files at once
 
 
 GOOD = {
@@ -53,8 +39,7 @@ def changed(index, **fields):
     return project
 
 
-server = Server(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
-threading.Thread(target=server.serve_forever, daemon=True).start()
+ADDRESS = serve()
 
 with sync_playwright() as playwright:
     browser = getattr(playwright, sys.argv[1] if len(sys.argv) > 1 else "chromium").launch()
@@ -62,10 +47,10 @@ with sync_playwright() as playwright:
     page.set_default_timeout(10000)
     errors, failures = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=20000)  # the first launch can be slow
+    page.goto(f"{ADDRESS}/idx.html", timeout=20000)  # the first launch can be slow
 
     def snapshot():
-        return page.evaluate("async () => (await import('./src/core/project.js')).serializeGraph()")
+        return page.evaluate("async () => (await import('./src/core/project.ts')).serializeGraph()")
 
     def tab(name):
         page.click(f"[data-view-tab={name}]")
@@ -151,7 +136,6 @@ with sync_playwright() as playwright:
     check("a huge number in a node ID", huge_node_id)
 
     browser.close()
-server.shutdown()
 
 for problem in failures + errors:
     print("FAIL", problem)

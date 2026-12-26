@@ -2,27 +2,13 @@
 
 Run from the project root: python3 tests/board_test.py [firefox]  (needs Playwright)
 """
-import functools
-import http.server
 import json
-import pathlib
 import sys
-import threading
 
 from playwright.sync_api import sync_playwright
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from server import serve
 
-
-class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"  # keeps connections open, instead of a new one for each of the app's many files
-
-    def log_message(self, *args):
-        pass
-
-
-class Server(http.server.ThreadingHTTPServer):
-    request_queue_size = 128  # with the usual 5, the browser is refused when it asks for many files at once
 
 
 # Two states, two triggers, one arrow with a waypoint, and a NOT block, all in view.
@@ -57,8 +43,7 @@ def large_project(count):
     })
 
 
-server = Server(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
-threading.Thread(target=server.serve_forever, daemon=True).start()
+ADDRESS = serve()
 
 with sync_playwright() as playwright:
     browser = getattr(playwright, sys.argv[1] if len(sys.argv) > 1 else "chromium").launch()
@@ -67,7 +52,7 @@ with sync_playwright() as playwright:
     page.route("**/fonts.g*/**", lambda route: route.abort())  # one test brings its own late font
     errors, failures = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=20000)  # the first launch can be slow
+    page.goto(f"{ADDRESS}/idx.html", timeout=20000)  # the first launch can be slow
     mouse = page.mouse
 
     def load(text):
@@ -85,7 +70,7 @@ with sync_playwright() as playwright:
         page.evaluate("() => { const view = document.getElementById('viewport'); view.scrollLeft = view.scrollTop = 0; }")
 
     def graph():
-        return json.loads(page.evaluate("async () => (await import('./src/core/project.js')).serializeGraph()"))
+        return json.loads(page.evaluate("async () => (await import('./src/core/project.ts')).serializeGraph()"))
 
     def places():
         data = graph()
@@ -96,13 +81,13 @@ with sync_playwright() as playwright:
         return {node["id"]: node["notSide"] for node in graph()["nodes"] if node["notSide"]}
 
     def selected():
-        return page.evaluate("""async () => [...(await import('./src/graph/selection.js')).selection].map((o) => o.id).sort()""")
+        return page.evaluate("""async () => [...(await import('./src/graph/selection.ts')).selection].map((o) => o.id).sort()""")
 
     def center(name):
         """The middle of a node, NOT block or the first waypoint, on screen."""
         return page.evaluate("""async (id) => {
             const el = id === 'waypoint' ? document.querySelector('circle.waypoint')
-                : (await import('./src/graph/board.js')).graphObjects.get(id).el;
+                : (await import('./src/graph/board.ts')).graphObjects.get(id).el;
             const r = el.getBoundingClientRect();
             return [r.left + r.width / 2, r.top + r.height / 2]; }""", name)
 
@@ -114,7 +99,7 @@ with sync_playwright() as playwright:
 
     def on_board(x, y):
         return page.evaluate("async ([x, y]) => { const r = document.getElementById('board').getBoundingClientRect();"
-                             "const { zoom } = await import('./src/graph/viewport.js'); return [r.left + x * zoom, r.top + y * zoom]; }", [x, y])
+                             "const { zoom } = await import('./src/graph/viewport.ts'); return [r.left + x * zoom, r.top + y * zoom]; }", [x, y])
 
     def press(name, dx=0, dy=0, steps=5):
         """Presses on something and drags it, without releasing."""
@@ -286,7 +271,7 @@ with sync_playwright() as playwright:
 
     def waiting():
         """The nodes where an arrow waits."""
-        return page.evaluate("""async () => [...(await import('./src/graph/board.js')).graphObjects.values()]
+        return page.evaluate("""async () => [...(await import('./src/graph/board.ts')).graphObjects.values()]
             .filter(({ el }) => el.matches('.pulse')).map(({ id }) => id)""")
 
     def click_starts():
@@ -464,7 +449,7 @@ with sync_playwright() as playwright:
         page.get_by_role("menuitem", name="Inspect", exact=True).click()
         page.wait_for_timeout(400)
         assert page.is_visible("#inspectorContent h3") and page.inner_text("#inspectorContent h3") == "TTT", "the settings are not shown"
-        page.evaluate("async () => (await import('./src/graph/board.js')).graphObjects.get('A').el.focus()")
+        page.evaluate("async () => (await import('./src/graph/board.ts')).graphObjects.get('A').el.focus()")
         page.evaluate("""() => { const { left, top } = document.activeElement.getBoundingClientRect();
             document.activeElement.dispatchEvent(new MouseEvent('contextmenu',
                 { bubbles: true, cancelable: true, clientX: left, clientY: top })); }""")
@@ -542,13 +527,13 @@ with sync_playwright() as playwright:
         return json.dumps(text)
 
     def points(name):
-        return page.evaluate("""async (id) => (await import('./src/graph/board.js')).graphObjects.get(id).visiblePath
+        return page.evaluate("""async (id) => (await import('./src/graph/board.ts')).graphObjects.get(id).visiblePath
             .getAttribute('d').slice(1).split('L').map((point) => point.split(' ').map(Number))""", name)
 
     def distance(one="edge", other="back"):
         """The shortest distance between two drawn arrows."""
         return page.evaluate("""async (ids) => {
-            const { graphObjects } = await import('./src/graph/board.js');
+            const { graphObjects } = await import('./src/graph/board.ts');
             const [one, other] = ids.map((id) => {
                 const path = graphObjects.get(id).visiblePath;
                 return Array.from({ length: Math.ceil(path.getTotalLength() / 2) + 1 }, (_, i) => path.getPointAtLength(i * 2));
@@ -557,7 +542,7 @@ with sync_playwright() as playwright:
         }""", [one, other])
 
     def size(name):
-        return page.evaluate("async (id) => { const { width, height } = (await import('./src/graph/board.js')).graphObjects.get(id).box;"
+        return page.evaluate("async (id) => { const { width, height } = (await import('./src/graph/board.ts')).graphObjects.get(id).box;"
                              "return [width, height]; }", name)
 
     def set_place(name, x, y):
@@ -578,7 +563,7 @@ with sync_playwright() as playwright:
             load(two_way(A=a, T=t))
             one_way = {}
             for name, other in (("edge", "back"), ("back", "edge")):
-                page.evaluate("async (id) => (await import('./src/graph/board.js')).graphObjects.get(id).remove()", other)
+                page.evaluate("async (id) => (await import('./src/graph/board.ts')).graphObjects.get(id).remove()", other)
                 one_way[name] = points(name)
                 page.click("#undoBtn")
             returning = "edge" if (a[1], a[0]) > (t[1], t[0]) else "back"
@@ -601,14 +586,14 @@ with sync_playwright() as playwright:
         def fresh():
             """What is drawn is what loading the project again would draw."""
             shown = points("edge"), points("back")
-            page.evaluate("""async (json) => (await import('./src/core/project.js')).restoreGraph(json, { exact: true })""", json.dumps(graph()))
+            page.evaluate("""async (json) => (await import('./src/core/project.ts')).restoreGraph(json, { exact: true })""", json.dumps(graph()))
             assert shown == (points("edge"), points("back")), f"drawn differently than after loading: {shown}"
 
         saved = graph()
         assert all(arrow["waypoints"] == [] for arrow in saved["arrows"]) and no_undo_step(), "the lane was saved"
         lane = points("back")
         for name in ("edge", "back"):
-            page.evaluate("async (id) => (await import('./src/graph/board.js')).graphObjects.get(id).remove()", name)
+            page.evaluate("async (id) => (await import('./src/graph/board.ts')).graphObjects.get(id).remove()", name)
             assert len(points("edge" if name == "back" else "back")) < len(lane), "the lane stays without the other arrow"
             page.click("#undoBtn")
             assert points("back") == lane and graph() == saved, "undo does not bring the lane back"
@@ -622,7 +607,7 @@ with sync_playwright() as playwright:
         page.keyboard.press("Escape")
         mouse.up()
         assert (points("edge"), points("back")) == before, "Escape does not put the lane back"
-        page.evaluate("async () => (await import('./src/graph/board.js')).graphObjects.get('T').rename()")
+        page.evaluate("async () => (await import('./src/graph/board.ts')).graphObjects.get('T').rename()")
         page.fill(".inline-rename-input", "a much longer name than before")
         page.press(".inline-rename-input", "Enter")
         assert (points("edge"), points("back")) != before, "a wider node does not move the lane"
@@ -656,7 +641,7 @@ with sync_playwright() as playwright:
     def own_waypoints():
         """An arrow with waypoints is drawn along them, also when it returns."""
         assert [60, 300] in points("back") and len(points("back")) <= 7, f"it is drawn along {points('back')}"
-        page.evaluate("async () => (await import('./src/graph/board.js')).graphObjects.get('back').removeWaypoint(0)")
+        page.evaluate("async () => (await import('./src/graph/board.ts')).graphObjects.get('back').removeWaypoint(0)")
         assert distance() >= 15, "without its waypoint it does not take the lane"
 
     check("two-way arrows are drawn apart", apart)
@@ -673,7 +658,7 @@ with sync_playwright() as playwright:
             for side in ("left", "right") * 3:
                 load(project(**{"not": start}))
                 tx, ty = center("U")
-                half = page.evaluate("async () => (await import('./src/graph/board.js')).graphObjects.get('U').el.offsetWidth / 2")
+                half = page.evaluate("async () => (await import('./src/graph/board.ts')).graphObjects.get('U').el.offsetWidth / 2")
                 x, y = center("not")
                 end_x = tx + (half + 20) * (-1 if side == "left" else 1)
                 press("not", end_x - x, ty - y, steps=max(2, int(abs(end_x - x) + abs(ty - y)) // 60))
@@ -695,7 +680,7 @@ with sync_playwright() as playwright:
     def is_drawn_right(when):
         """Compares every node and arrow with sizes measured here, independently of the app."""
         wrong = page.evaluate("""async () => {
-            const { graphObjects } = await import('./src/graph/board.js');
+            const { graphObjects } = await import('./src/graph/board.ts');
             const snap = (n) => Math.round(n / 20) * 20;
             const wrong = [];
             for (const { id, el, name, points, startNodeId, endNodeId, visiblePath } of graphObjects.values()) {
@@ -720,7 +705,7 @@ with sync_playwright() as playwright:
         assert not wrong, f"{when}: {len(wrong)} drawn wrong: {wrong[0]}"
 
     def drawing():
-        return page.evaluate("""async () => [...(await import('./src/graph/board.js')).graphObjects.values()].map((o) =>
+        return page.evaluate("""async () => [...(await import('./src/graph/board.ts')).graphObjects.values()].map((o) =>
             [o.id, o.points ? o.visiblePath.getAttribute('d') : [o.el.offsetLeft, o.el.offsetTop, o.el.offsetWidth, o.el.offsetHeight]]).sort()""")
 
     def drawings():
@@ -729,7 +714,7 @@ with sync_playwright() as playwright:
         page.fill("#stateName", "extra")
         page.press("#stateName", "Enter")
         is_drawn_right("after adding a node")
-        page.evaluate("async () => (await import('./src/graph/board.js')).graphObjects.get('n1').rename()")
+        page.evaluate("async () => (await import('./src/graph/board.ts')).graphObjects.get('n1').rename()")
         page.fill(".inline-rename-input", "a much longer name than before")
         page.press(".inline-rename-input", "Enter")
         is_drawn_right("after a rename")
@@ -793,8 +778,8 @@ with sync_playwright() as playwright:
                 "opening the tab": count(lambda: page.evaluate("document.querySelector('[data-view-tab=fsm]').click()")),
             }
             page.evaluate("""async () => {
-                const { graphObjects } = await import('./src/graph/board.js');
-                const { isSelectable, setSelected } = await import('./src/graph/selection.js');
+                const { graphObjects } = await import('./src/graph/board.ts');
+                const { isSelectable, setSelected } = await import('./src/graph/selection.ts');
                 for (const object of graphObjects.values()) if (isSelectable(object)) setSelected(object, object.id !== 'n5');
             }""")
             x, y = press("n0", 20, 0)
@@ -963,7 +948,6 @@ with sync_playwright() as playwright:
     check("organize a loop", organize_loop)
 
     browser.close()
-server.shutdown()
 
 for problem in failures + errors:
     print("FAIL", problem)

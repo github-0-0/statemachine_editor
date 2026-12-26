@@ -2,31 +2,22 @@
 
 Run from the project root: python3 tests/model_test.py [firefox] [--shots FOLDER]  (needs Playwright)
 """
-import functools
-import http.server
 import io
 import json
 import math
 import pathlib
 import struct
 import sys
-import threading
 import time
 import zipfile
 
 from playwright.sync_api import sync_playwright
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from server import serve
+
 arguments = sys.argv[1:]
 SHOTS = pathlib.Path(arguments.pop(arguments.index("--shots") + 1)) if "--shots" in arguments else None
 BROWSER = next((name for name in arguments if not name.startswith("--")), "chromium")
-
-
-class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"  # keeps connections open, instead of a new one for each of the app's many files
-
-    def log_message(self, *args):
-        pass
 
 
 def box_corners(size, center):
@@ -124,12 +115,7 @@ TURNING = project({"ON": {"TURRET": "TEN", "WHEEL": "FAST"}, "SLOW": {"WHEEL": "
 STATE = "#previewStatePicker select"
 
 
-class Server(http.server.ThreadingHTTPServer):
-    request_queue_size = 128  # with the usual 5, the browser is refused when it asks for many files at once
-
-
-server = Server(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
-threading.Thread(target=server.serve_forever, daemon=True).start()
+ADDRESS = serve()
 errors, failures, requests = [], [], []
 
 
@@ -146,7 +132,7 @@ class Editor:
         self.open(project or PROJECT)
 
     def open(self, project=PROJECT):
-        self.page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=20000)
+        self.page.goto(f"{ADDRESS}/idx.html", timeout=20000)
         self.page.set_input_files("#projectImportFile", files=[
             {"name": "robot.mono.json", "mimeType": "application/json", "buffer": project.encode()}])
         until(lambda: self.page.input_value("#projectName") == "robot", "the project did not load")
@@ -155,7 +141,7 @@ class Editor:
         self.page.click(f"[data-view-tab={name}]")
 
     def snapshot(self):
-        return self.page.evaluate("async () => (await import('./src/core/project.js')).serializeGraph()")
+        return self.page.evaluate("async () => (await import('./src/core/project.ts')).serializeGraph()")
 
     def project_state(self):
         """Everything that loading a model must leave alone."""
@@ -191,7 +177,7 @@ class Editor:
     def parts(self):
         """Where each joint's part is on screen, and its color."""
         return self.page.evaluate("""async () => {
-            const robot = (await import('./src/views/preview-view.js')).loadedRobot();
+            const robot = (await import('./src/views/preview-view.ts')).loadedRobot();
             return robot && Object.fromEntries([...robot.parts].map(([name, { node }]) =>
                 [name, [node.matrixWorld.elements.slice(12, 15), node.material.color.getHexString()]]));
         }""")
@@ -205,7 +191,7 @@ class Editor:
     def drawn(self, place="#preview3dView"):
         """How much of the 3D view the model fills, and how many pixels touch the view's edge."""
         return self.page.evaluate("""async (place) => {
-            (await import('./src/views/preview-view.js')).refreshPreview();
+            (await import('./src/views/preview-view.ts')).refreshPreview();
             await new Promise(requestAnimationFrame); // right after the 3D view has drawn
             const copy = new OffscreenCanvas(100, 100);
             const context = copy.getContext('2d');
@@ -223,19 +209,19 @@ class Editor:
 
     def camera(self):
         return self.page.evaluate("""async () => {
-            const camera = (await import('./src/views/preview-view.js')).previewCamera();
+            const camera = (await import('./src/views/preview-view.ts')).previewCamera();
             return [...camera.position.toArray(), ...camera.quaternion.toArray(), camera.near, camera.far].map((n) => Number(n.toFixed(6)));
         }""")
 
     def values(self):
         """Where each subsystem's joint is drawn now, once the 3D view has started."""
         def read():
-            return self.page.evaluate("async () => (await import('./src/views/preview-view.js')).previewInfo().values")
+            return self.page.evaluate("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
         until(read, "the 3D view did not start")
         return read()
 
     def update(self, id, fields):
-        self.page.evaluate("async ([id, fields]) => (await import('./src/core/store.js')).update(id, fields)", [id, fields])
+        self.page.evaluate("async ([id, fields]) => (await import('./src/core/store.ts')).update(id, fields)", [id, fields])
 
     def turn(self, **degrees):
         """Moves joints by their offsets and waits until they stand still."""
@@ -247,8 +233,8 @@ class Editor:
     def frames(self, action="", count=30):
         """Runs an action, and returns the joints and the camera in the frames after it, with the time drawn so far."""
         return self.page.evaluate("""async ([action, count]) => {
-            const { previewInfo, previewCamera } = await import('./src/views/preview-view.js');
-            const store = await import('./src/core/store.js');
+            const { previewInfo, previewCamera } = await import('./src/views/preview-view.ts');
+            const store = await import('./src/core/store.ts');
             await new Function('store', action)(store);
             const seen = [];
             let time = 0, last = null;
@@ -388,7 +374,7 @@ with sync_playwright() as playwright:
     def bad_files():
         good = ("robot-model.json", model_json())
         before = editor.project_state()
-        page.evaluate("async () => { window.current = (await import('./src/views/preview-view.js')).loadedRobot(); }")
+        page.evaluate("async () => { window.current = (await import('./src/views/preview-view.ts')).loadedRobot(); }")
         renamed = [{**JOINTS[0], "node": "Elevator_Stage1"}]
         twice = [*NODES[:3], {**NODES[3], "name": "Arm"}]
         cases = [
@@ -407,7 +393,7 @@ with sync_playwright() as playwright:
         for files, message in cases:
             editor.choose(*files)
             editor.banner(message)
-            kept = page.evaluate("async () => window.current === (await import('./src/views/preview-view.js')).loadedRobot()")
+            kept = page.evaluate("async () => window.current === (await import('./src/views/preview-view.ts')).loadedRobot()")
             assert kept and editor.model_name() == "robot.glb", f"the model was replaced: {message}"
         assert editor.project_state() == before, "a bad model changed the project"
         editor.load("robot.glb")  # the same file again after an error
@@ -450,7 +436,7 @@ with sync_playwright() as playwright:
         assert "ARM: OUT, 90 deg" in editor.status() and editor.joint("ARM").count() == 0, "the placeholder is not back"
         editor.open()
         editor.tab("preview3d")
-        page.wait_for_function("async () => (await import('./src/views/preview-view.js')).previewInfo().values")
+        page.wait_for_function("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
         assert "placeholder" in editor.model_name() and editor.parts() is None, "the removed model came back"
 
     check("last action wins", last_action_wins)
@@ -458,7 +444,7 @@ with sync_playwright() as playwright:
     def broken_storage():
         editor.load()
         page.evaluate("""async () => {
-            const { writeStoredModel } = await import('./src/preview/model-storage.js');
+            const { writeStoredModel } = await import('./src/preview/model-storage.ts');
             await writeStoredModel({ name: 'old.glb', glb: new ArrayBuffer(9), json: '{}' });
         }""")
         editor.open()
@@ -620,7 +606,7 @@ with sync_playwright() as playwright:
         """Opens the 3D tab and waits until the stored model, if any, has been dealt with."""
         clear_banner(target)
         target.tab("preview3d")
-        target.page.wait_for_function("async () => (await import('./src/views/preview-view.js')).previewInfo().values")
+        target.page.wait_for_function("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
         assert "placeholder" in target.model_name() and target.parts() is None, "the placeholder is not used"
 
     def nothing_stored():
@@ -670,8 +656,8 @@ with sync_playwright() as playwright:
 
         def middle(part):
             return other.page.evaluate("""async (name) => {
-                const { loadedRobot } = await import('./src/views/preview-view.js');
-                const { boxOf } = await import('./src/preview/model-loader.js');
+                const { loadedRobot } = await import('./src/views/preview-view.ts');
+                const { boxOf } = await import('./src/preview/model-loader.ts');
                 const { min, max } = boxOf(loadedRobot().parts.get(name).node);
                 return [(min.x + max.x) / 2, (min.y + max.y) / 2, max.y - min.y].map((n) => Math.round(n * 100) / 100); }""", part)
 
@@ -693,7 +679,7 @@ with sync_playwright() as playwright:
         until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], lambda: f"the roller does not slide forward: {middle('Roller <2>')}")
 
         def colors():
-            return other.page.evaluate("""async () => (await import('./src/views/preview-view.js')).loadedRobot().meshes
+            return other.page.evaluate("""async () => (await import('./src/views/preview-view.ts')).loadedRobot().meshes
                 .map(({ mesh }) => mesh.material.color.getHexString())""")
         axis.focus()
         until(lambda: colors()[0] == colors()[1] != colors()[2], lambda: f"the part of the used card does not stand out: {colors()}")
@@ -739,7 +725,7 @@ with sync_playwright() as playwright:
 
     def stays_offline():
         # The page itself asks Google Fonts for its lettering, and works without it.
-        allowed = (f"http://localhost:{server.server_port}/", "blob:", "data:",
+        allowed = (f"{ADDRESS}/", "blob:", "data:",
                    "https://fonts.googleapis.com/", "https://fonts.gstatic.com/")
         outside = {url for url in requests if not url.startswith(allowed)}
         assert not outside, f"requests left this computer: {outside}"
@@ -747,7 +733,6 @@ with sync_playwright() as playwright:
     check("offline", stays_offline)
 
     browser.close()
-server.shutdown()
 
 for problem in failures + errors:
     print("FAIL", problem)

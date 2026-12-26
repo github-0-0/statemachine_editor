@@ -35,7 +35,7 @@ def start_tall(text=LINKED):
 
 
 def show_message(text, *options):
-    page.evaluate("async (options) => { (await import('./src/ui/banner.js')).showBanner(...options); }", [text, *options])
+    page.evaluate("async (options) => { (await import('./src/ui/banner.ts')).showBanner(...options); }", [text, *options])
 
 
 # --- Contrast ---

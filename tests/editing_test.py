@@ -76,7 +76,7 @@ def redraw_while_typing():
     start(project(items=[SUBSYSTEM]))
 
     def redraw():
-        page.evaluate("async () => { (await import('./src/core/changes.js')).changed(); }")
+        page.evaluate("async () => { (await import('./src/core/changes.ts')).changed(); }")
 
     def rename_field():
         page.click("#subsystemsList button[title=Rename]")
@@ -733,7 +733,7 @@ def several_kinds_selected():
         start(json.dumps(text))
         objects[first]()
         objects[second](modifiers=["Shift"])
-        assert page.evaluate("async () => (await import('./src/graph/selection.js')).selection.size") == 2, f"{first} and {second} are not both selected"
+        assert page.evaluate("async () => (await import('./src/graph/selection.ts')).selection.size") == 2, f"{first} and {second} are not both selected"
         shown = page.inner_text("#inspectorContent")
         assert shown == "Select one state or trigger.", f"{first} and {second}: the inspector shows {shown[:60]!r}"
 
@@ -1030,8 +1030,8 @@ def state_and_trigger_names():
     page.locator("#board .state", has_text="FOUR").click()
     page.locator("#board .trigger", has_text="FOUR").click()
     page.keyboard.press("Escape")
-    page.evaluate("""async () => { const { graphObjects } = await import('./src/graph/board.js');
-        const { setSelected } = await import('./src/graph/selection.js');
+    page.evaluate("""async () => { const { graphObjects } = await import('./src/graph/board.ts');
+        const { setSelected } = await import('./src/graph/selection.ts');
         setSelected([...graphObjects.values()].find((o) => o.points), true); }""")
     assert "From state FOUR to trigger FOUR" in page.text_content("#inspectorContent"), page.text_content("#inspectorContent")
     after = snapshot()

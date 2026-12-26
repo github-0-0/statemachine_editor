@@ -2,12 +2,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import * as boards from "../src/core/boards.js";
-import { createHistory } from "../src/core/history.js";
-import { openMachine } from "../src/core/machines.js";
-import { EMPTY_PROJECT, addMachine, removeEntity, removeMachine, restoreGraph, serializeGraph, showMachine } from "../src/core/project.js";
-import * as store from "../src/core/store.js";
-import { laneOf, routeOf, waypointIndex } from "../src/graph/route.js";
+import * as boards from "../src/core/boards.ts";
+import { createHistory } from "../src/core/history.ts";
+import { openMachine } from "../src/core/machines.ts";
+import { EMPTY_PROJECT, addMachine, removeEntity, removeMachine, restoreGraph, serializeGraph, showMachine } from "../src/core/project.ts";
+import * as store from "../src/core/store.ts";
+import { laneOf, routeOf, waypointIndex } from "../src/graph/route.ts";
 
 const project = () => JSON.parse(serializeGraph());
 const itemIds = () => project().nodes.map(({ itemId }) => itemId);
@@ -112,7 +112,7 @@ test("the path of an arrow", () => {
 
 test("no modules import each other in a circle", () => {
     const root = new URL("../src/", import.meta.url);
-    const files = readdirSync(root, { recursive: true }).filter((name) => name.endsWith(".js")).map((name) => new URL(name.replaceAll("\\", "/"), root).href);
+    const files = readdirSync(root, { recursive: true }).filter((name) => name.endsWith(".ts")).map((name) => new URL(name.replaceAll("\\", "/"), root).href);
     const imports = new Map(files.map((file) => [file, [...readFileSync(new URL(file), "utf8").matchAll(/(?:from|import)\s*\(?["'](\.[^"']+)["']/g)]
         .map(([, path]) => new URL(path, file).href).filter((path) => files.includes(path))]));
     const done = new Set();

@@ -1,0 +1,146 @@
+// The Hardware tab: a card for each motor and sensor.
+import { maxPort, nextPort, usesOf } from "../core/devices.ts";
+import { removeEntity } from "../core/project.ts";
+import * as store from "../core/store.ts";
+import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../core/talonfx-config.ts";
+import { clearError, showBanner } from "../ui/banner.ts";
+import {
+    addOnEnter, button, buttonRow, checkbox, element, emptyField, field, named, numberInput, select, textInput,
+} from "../ui/controls.ts";
+import { keyed, on, redraw } from "../ui/redraw.ts";
+import { afterDrawing, goToSubsystem } from "./go-to.ts";
+import { issueMark } from "./issues.ts";
+
+const byId = (id) => document.getElementById(id);
+const openGroups = new Set(); // stays open across re-renders
+let copiedConfig = null;
+
+function nameInput({ id, kind, name: value }) {
+    const input = textInput(value, (text) => store.rename(id, text));
+    input.classList.add("hw-name-input");
+    return named(`Name of ${kind} ${value}`, input);
+}
+
+// The card of a motor or sensor: a line with its name, then its fields.
+function deviceCard(device, className, fields) {
+    const card = element("div", "", `device-card ${className} glass no-active`);
+    const header = element("div", "", "leftright");
+    const remove = named(`Delete ${device.kind} ${device.name}`, button("×", "Delete", () => removeEntity(device.id)));
+    header.append(...[nameInput(device), issueMark(device.id), remove].filter(Boolean));
+    card.append(header, ...fields);
+    return keyed(device.id, card);
+}
+
+const setter = (id) => (changes) => store.edit(id, () => changes);
+
+function portField(label, { id, port, deviceType }) {
+    const limits = { min: 0, max: maxPort(deviceType), integer: true };
+    return keyed("port", field(label, numberInput(port, limits, (next) => setter(id)({ port: next }))));
+}
+
+const busField = ({ id, canBus }) => keyed("canBus", field("CAN bus", textInput(canBus ?? "rio", (next) => setter(id)({ canBus: next }))));
+
+function configGroups(motor) {
+    const config = motor.config ?? {};
+    const set = (changes) => store.edit(motor.id, (current) => changeConfig(current.config, { ...current.config, ...changes }));
+    const reset = (keys) => set(Object.fromEntries(keys.map((key) => [key, undefined])));
+
+    return Object.entries(TALON_FX_CONFIG_SCHEMA).map(([group, fields]) => {
+        const groupId = `${motor.id}.${group}`;
+        const details = element("details");
+        details.open = openGroups.has(groupId);
+        on(details, "toggle", ({ currentTarget }) => openGroups[currentTarget.open ? "add" : "delete"](groupId));
+        details.append(element("summary", group));
+        for (const [name, fallback, allowed] of fields) {
+            const key = `${group}.${name}`;
+            const value = config[key] ?? fallback;
+            const save = (next) => set({ [key]: next });
+            const control = Array.isArray(allowed)
+                ? select(allowed.map((o) => [o, o]), value, save)
+                : numberInput(value, allowed, save);
+            const row = field(name, named(`${group} ${name}`, control));
+            row.append(named(`Reset ${group} ${name}`, button("↺", `Reset ${name}`, () => reset([key]))));
+            details.append(row);
+        }
+        details.append(buttonRow(named(`Reset group ${group}`,
+            button("Reset group", `Reset ${group}`, () => reset(fields.map(([n]) => `${group}.${n}`))))));
+        return details;
+    });
+}
+
+// Which subsystems use the motor. A click opens the subsystem.
+function useLine(uses) {
+    const line = element("p", uses.length ? "" : "No subsystem uses it yet.", "motor-use");
+    for (const { subsystem, followerId } of uses) {
+        const text = `${followerId ? "Follower" : "Leader"} of ${subsystem.name}`;
+        line.append(keyed(`${subsystem.id} ${followerId ?? ""}`,
+            button(text, "Open this subsystem", () => goToSubsystem(subsystem.id, [followerId, "motorId"].filter(Boolean)))));
+    }
+    return line;
+}
+
+function settings(motor) {
+    const paste = button("Paste config", "Replace these settings with the copied ones",
+        () => store.edit(motor.id, ({ config }) => changeConfig(config, copiedConfig)));
+    paste.disabled = !copiedConfig;
+    return [
+        ...configGroups(motor),
+        buttonRow(button("Copy config", "Copy these TalonFX settings", () => store.edit(motor.id, ({ config }) => {
+            copiedConfig = { ...config };
+            return {}; // redraws, which turns on "Paste config"
+        })), paste),
+    ];
+}
+
+function motorCard(motor) {
+    const uses = usesOf(motor.id);
+    const isOnlyFollower = uses.length > 0 && uses.every(({ followerId }) => followerId);
+    return deviceCard(motor, "subsystem", [
+        portField("CAN ID", motor),
+        busField(motor),
+        useLine(uses),
+        ...(isOnlyFollower ? [element("p", "It has the settings of its leader.", "inspector-hint")] : settings(motor)),
+    ]);
+}
+
+function sensorCard(sensor) {
+    const { deviceType } = sensor;
+    const type = element("p", deviceType, "device-type");
+    if (deviceType === "VISION") return deviceCard(sensor, "sensor-block", [type, element("p", "Cameras have no settings yet.", "inspector-hint")]);
+    const isDio = deviceType === "DIO_DIGITAL_INPUT";
+    return deviceCard(sensor, "sensor-block", [
+        type,
+        portField(isDio ? "DIO port" : "CAN ID", sensor),
+        isDio ? field("Inverted", checkbox(sensor.inverted, (inverted) => setter(sensor.id)({ inverted }))) : busField(sensor),
+    ]);
+}
+
+export function renderHardware() {
+    redraw(byId("motorCards"), "", () => store.list("motor").map(motorCard));
+    redraw(byId("sensorCards"), "", () => store.list("sensor").map(sensorCard));
+}
+
+export function setupHardwareAdders() {
+    const types = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANCODER", "PIGEON2", "VISION"];
+    byId("sensorTypeSelect").replaceChildren(...types.map((type) => new Option(type)));
+
+    function addDevice(kind, input, fields) {
+        const name = input.value.trim().toUpperCase() || store.freeName(kind.toUpperCase(), store.list(kind).map((e) => e.name));
+        if (store.isNameTaken({ kind, name })) return showBanner(`"${name}" already exists.`);
+        store.add(kind, { ...fields, name });
+        emptyField(input);
+        // The new card comes before the one that adds, and pushes it down.
+        afterDrawing(() => input.parentElement.scrollIntoView({ block: "nearest" }));
+        clearError();
+    }
+    byId("addMotorBtn").addEventListener("click", () => {
+        const canBus = store.list("motor").at(-1)?.canBus ?? "rio"; // most robots have all motors on one bus
+        addDevice("motor", byId("motorName"), { port: nextPort(canBus, false), canBus });
+    });
+    byId("addSensorBtn").addEventListener("click", () => {
+        const deviceType = byId("sensorTypeSelect").value;
+        addDevice("sensor", byId("sensorName"), { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT") });
+    });
+    addOnEnter(byId("addMotorBtn"), byId("motorName"));
+    addOnEnter(byId("addSensorBtn"), byId("sensorName"));
+}
