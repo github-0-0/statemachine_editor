@@ -137,6 +137,8 @@ python3 tests/access_test.py    # contrast, keyboard use and names for screen re
 python3 tests/model_test.py     # robot models in the 3D preview (needs the same)
 ```
 
-Add `firefox` to a browser test to run it in Firefox. For `board_test.py`, this covers one fix that Chromium cannot. The commands do not depend on each other, so they can run at the same time.
+Add `firefox` to a browser test to run it in Firefox. The commands do not depend on each other, so they can run at the same time.
+
+`bash .claude/skills/supervise/test.sh` runs them all in Chromium, three at a time. While you work, `npm test` and the suites for what you changed are enough. Before a merge into `main`, add `--with-firefox` to run them in both browsers.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PLAN.md](docs/PLAN.md).

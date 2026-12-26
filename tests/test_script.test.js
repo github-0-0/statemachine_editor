@@ -39,8 +39,8 @@ test("refuses an unknown suite", { skip }, () => {
 const python = ["py", "python3"].find((name) => spawnSync(name, ["--version"]).status === 0);
 const skipRepo = skip || (python ? false : "needs Python");
 
-/** Runs one tiny suite with test.sh in a new repository, from a subfolder. */
-function runInNewRepository(suite) {
+/** Runs test.sh in a new repository that has one tiny suite, from a subfolder. */
+function runInNewRepository(suite, args = ["tiny_test"]) {
     const folder = mkdtempSync(join(tmpdir(), "supervise-"));
     try {
         mkdirSync(join(folder, "tests"));
@@ -48,13 +48,19 @@ function runInNewRepository(suite) {
         writeFileSync(join(folder, "page.txt"), "before");
         writeFileSync(join(folder, "tests/tiny_test.py"), suite);
         for (const words of [["init", "-q"], ["add", "-A"]]) spawnSync("git", words, { cwd: folder });
-        const result = spawnSync(bash, ["../scripts/test.sh", "tiny_test"], { cwd: join(folder, "tests"), encoding: "utf8" });
+        const result = spawnSync(bash, ["../scripts/test.sh", ...args], { cwd: join(folder, "tests"), encoding: "utf8" });
         const file = result.stdout.match(/^RESULTS (.+)$/m)?.[1];
         return { ...result, file, saved: Boolean(file) && isAbsolute(file) && existsSync(file) };
     } finally {
         rmSync(folder, { recursive: true, force: true });
     }
 }
+
+test("runs Firefox only when it is asked to", { skip: skipRepo }, () => {
+    const suite = "import sys; print('ran in', sys.argv[1:])";
+    assert.doesNotMatch(runInNewRepository(suite, []).stdout, /firefox/);
+    assert.match(runInNewRepository(suite, ["--with-firefox"]).stdout, /tiny_test:firefox/);
+});
 
 test("the printed results file can be opened from any folder", { skip: skipRepo }, () => {
     const result = runInNewRepository("print('fine')\n");

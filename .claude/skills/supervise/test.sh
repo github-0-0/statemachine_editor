@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the test suites and prints only what failed.
-#   test.sh                             every suite
+#   test.sh                             every suite, in Chromium
+#   test.sh --with-firefox              every suite, in both browsers. Before a merge into main
 #   test.sh node saves_test:firefox     only these
 #   test.sh --list                      the names of all suites
 # The results are saved under .git/supervise, named after the snapshot ID of the files that were tested.
@@ -22,7 +23,9 @@ all_suites() {
 suites=$(all_suites)
 if [ "${1:-}" = --list ]; then echo "$suites"; exit; fi
 kind=all
-if [ $# -gt 0 ]; then
+if [ $# -eq 0 ]; then
+    suites=$(grep -v ':firefox$' <<< "$suites")
+elif [ "$1" != --with-firefox ]; then
     kind=part
     for name in "$@"; do
         grep -qxF -- "$name" <<< "$suites" || { echo "Unknown suite: $name. See test.sh --list" >&2; exit 2; }

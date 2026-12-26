@@ -1428,7 +1428,7 @@ h3 { overflow-wrap: anywhere; }
     .hw-column { overflow: visible; margin-bottom: 14px; }
 }
 #subsystemPane h3 { margin: 0 0 8px; }
-#subsystemPane .leftright > .form-input-65 { flex: none; width: 170px; }
+#subsystemPane .leftright > .form-input-65 { flex: none; width: 170px; margin-left: auto; }
 #subsystemPane .leftright > .hw-name-input { flex: 1; min-width: 0; }
 #subsystemPane .hw-name-input + select.form-input-65 { width: 210px; }
 #subsystemPane .substate-editor-row { margin-top: 8px; gap: 8px; }
