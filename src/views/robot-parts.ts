@@ -32,9 +32,11 @@ export interface ConnectedRobot {
     readonly joints: readonly RobotJoint[];
 }
 
+const inMillimeters = (ratio: number) => `${Math.round(ratio * 1000) / 10} mm`;
+
 // What one part sits on. `onChange` gets the changes to all parts.
 export function connectionCard(
-    { name, parent, motion, isStage }: RobotJoint, { name: robotName, exported, joints }: ConnectedRobot, onChange: (changes: PartChanges) => void,
+    { name, parent, motion, isStage, follows }: RobotJoint, { name: robotName, exported, joints }: ConnectedRobot, onChange: (changes: PartChanges) => void,
 ) {
     const { [name]: _, ...others } = readChanges(robotName);
     const parentInExport = attachParts(exported, others).find((joint) => joint.name === name)!.parent;
@@ -52,7 +54,9 @@ export function connectionCard(
         card.append(element("p", "The export holds this part to the frame. If that is wrong, choose what it is attached to.", "inspector-hint"));
     }
     const base = joints.find((joint) => joint.name === parent);
-    const canSlide = base && motion !== "rotational" && (base.isStage || base.motion !== "rotational");
+    if (follows) card.append(element("p", `In the CAD, it slides together with ${follows.name}: ${inMillimeters(follows.ratio)} for each 100 mm.`, "inspector-hint"));
+    const isLeader = joints.some((joint) => joint.follows?.name === name);
+    const canSlide = base && !follows && !isLeader && motion !== "rotational" && (base.isStage || base.motion !== "rotational");
     if (canSlide || isStage) {
         card.append(field(`When ${parent} slides`, select([["", "Move with it"], ["stage", "Slide out further, as the next stage"]],
             isStage ? "stage" : "", (next) => set({ parent: parent ?? null, isStage: Boolean(next) }))));

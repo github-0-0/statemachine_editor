@@ -707,6 +707,74 @@ with sync_playwright() as playwright:
 
     check("robot folder", robot_folder)
 
+    def robot_with_mates():
+        """A folder with a mates.json: a slanted slide with a second stage that goes twice as far, and a mate that closes a linkage."""
+        placed = [{"position": at, "quaternion": [0, 0, 0, 1]} for at in ([0, 0, 0], [0, 0, 0.5], [0, 0, 1])]
+        turn = math.radians(30)  # from up, toward the front
+        slanted = {"position": [0, 0, 0], "quaternion": [0, math.sin(turn / 2), 0, math.cos(turn / 2)]}
+
+        def mate(id, bodies, limits):
+            return {"id": id, "name": id, "type": "slider", "bodies": bodies, "frameInRobot": slanted, "frameInBodies": [
+                {**slanted, "position": [-n for n in placed[int(body[-1])]["position"]]} for body in bodies],
+                "degreesOfFreedom": [{"kind": "translation", "axis": "z", "limits": limits}]}
+        mates = {"formatVersion": 1, "robot": "Slant", "units": {"length": "meter", "angle": "radian"},
+                 "bodies": [
+                     {"id": "b0", "file": "model.glb", "name": "Base", "parent": None, "parentMate": None, "poseInRobot": placed[0]},
+                     {"id": "b1", "file": "model_0.glb", "name": "Stage 1", "parent": "b0", "parentMate": "first", "poseInRobot": placed[1]},
+                     {"id": "b2", "file": "model_1.glb", "name": "Stage 2", "parent": "b1", "parentMate": "second", "poseInRobot": placed[2]}],
+                 "mates": [mate("first", ["b0", "b1"], [0, 0.4]), mate("second", ["b1", "b2"], [0, None]), mate("loop", ["b2", "b0"], None)],
+                 "relations": [{"name": "Linear 1", "type": "linear", "mates": ["first", "second"], "ratio": 2}]}
+        files = {
+            "config.json": json.dumps({"name": "Slant", "components": [{"zeroedPosition": [0, 0, -0.5]}, {"zeroedPosition": [0, 0, -1]}]}),
+            "mates.json": json.dumps(mates),
+            **{name: make_glb([{"name": "N", "mesh": 0}], [((0.2, 0.2, 0.2), (0, 0, height))])
+               for name, height in (("model.glb", 0), ("model_0.glb", 0.5), ("model_1.glb", 1))},
+        }
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as folder:
+            for name, contents in files.items():
+                folder.writestr(f"Robot_Slant/{name}", contents)
+        other = Editor(browser)
+        other.tab("preview3d")
+        other.choose(("Robot_Slant.zip", packed.getvalue()))
+        other.banner('Loaded "Slant"')
+
+        def is_out(first, second):
+            """Whether the stages are that far along the slant, from their places in the CAD."""
+            def moved():
+                positions = other.page.evaluate("""async () => [...(await import('./src/views/preview-view.ts')).loadedRobot().parts.values()]
+                    .map(({ node }) => node.matrixWorld.elements.slice(12, 14))""")
+                expected = [[way * math.sin(turn), way * math.cos(turn)] for way in (first, second)]
+                return all(abs(a - b) < 0.002 for pair in zip(positions, expected) for a, b in zip(*pair)) or positions
+            until(lambda: moved() is True, lambda: f"the stages are not {first} and {second} m out: {moved()}")
+
+        def check_pose():
+            assert "MOTION" not in other.page.locator("#previewSetup .subsystem").first.inner_text().upper(), "a slanted slide asks for its axis"
+            assert "past the joint's limit" in other.status(), other.status()
+            is_out(0.4, 1.2)  # LIFT is at 0.5 m, and the second stage goes 0.8 m further
+
+        other.link("LIFT", "Stage 1")
+        check_pose()
+        setup = other.page.inner_text("#previewSetup")
+        assert '"loop" closes a linkage' in setup, "nothing says that the linkage cannot move"
+        assert "slides together with Stage 1: 200 mm for each 100 mm" in setup, "nothing says what the second stage follows"
+        other.link("ARM", "Stage 2")
+        assert 'ARM: OUT, Part "Stage 2" slides together with Stage 1' in other.status(), other.status()
+        if SHOTS:
+            other.page.screenshot(path=SHOTS / "mates.png")
+
+        other.open(other.snapshot())
+        other.tab("preview3d")
+        until(lambda: other.model_name() == "Slant", "the robot was not remembered")
+        check_pose()
+
+        files["mates.json"] = json.dumps({**mates, "formatVersion": 2})
+        other.choose(*((name, contents if isinstance(contents, bytes) else contents.encode()) for name, contents in files.items()))
+        other.banner("mates.json: It was made for a newer version of this editor")
+        other.page.context.close()
+
+    check("robot with mates", robot_with_mates)
+
     def without_webgl():
         plain = Editor(browser, NO_WEBGL)
         plain.tab("preview3d")

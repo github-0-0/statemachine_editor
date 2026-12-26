@@ -3,7 +3,7 @@
 The 3D preview starts with simple shapes. You can show your own robot instead.
 
 {% hint style="warning" %}
-The 3D preview is unfinished. It cannot show every robot yet: linear parts that move at a slant, elevator stages that move by different distances, and linkages such as a 4-bar intake can be wrong. This changes nothing about your state machine.
+The 3D preview is unfinished. It cannot move linkages yet, such as a 4-bar intake. This changes nothing about your state machine.
 {% endhint %}
 
 ## Export it with FRCShaper
@@ -11,7 +11,10 @@ The 3D preview is unfinished. It cannot show every robot yet: linear parts that 
 Export the robot from Onshape with FRCShaper. You get a `.zip` with the robot, its moving parts and how they move.
 
 - **Give each moving part a joint** in Onshape: a revolute mate if it turns, a slider if it slides. The export then knows where it turns and in which direction.
+- **For an elevator or a telescope,** add a linear relation between the sliders in Onshape. One subsystem then moves all stages.
 - **A part that is only fastened** can still be moved. You choose how in the editor. It turns around its own middle, which is right for rollers, but not for arms.
+
+Newer exports have a `mates.json` in the `.zip`, with the directions, limits and relations from your CAD. Older ones do not, so export and load your robot again to get them.
 
 Any other AdvantageScope robot folder works too. Its parts are then only numbered.
 
@@ -22,14 +25,14 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 3. If the export has no joint there, choose the **Motion** and the **Axis**.
 4. Choose a **State** to see its pose. If a part moves the wrong way, use **Scale** with a minus, such as `-1`. If it starts in the wrong place, change the **Offset**.
 
-A part that sits on another one moves along with it. The list says so, such as *moves with Arm*.
+A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose the first one as the **Part**. The setpoint is then how far that stage slides. If yours is the total distance of two equal stages, use a **Scale** of `0.5`.
 
 ## If the robot comes apart
 
 The export can have the wrong part on top, even if the CAD is right. For example, the last stage of an arm hangs on the end effector, and both stay in the air when the arm turns. Correct it under **What each part sits on**:
 
 1. For each part that stays behind, choose what it is **Attached to**. Its joint stays: if you attach the end effector to the last stage, the wrist turns the end effector.
-2. For an elevator or a telescope with several stages, choose **Slide out further, as the next stage** for the later ones. One subsystem then moves all of them, by the same distance each. If your setpoint is the total distance of two stages, use a **Scale** of `0.5`.
+2. For an elevator or a telescope with several stages, and no relation in the CAD, choose **Slide out further, as the next stage** for the later ones. One subsystem then moves all of them, by the same distance each. If your setpoint is the total distance of two stages, use a **Scale** of `0.5`.
 
 The parts of a telescope could look like this:
 

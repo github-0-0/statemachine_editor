@@ -100,13 +100,13 @@ Done when every template has a parameter schema, invalid values cannot enter a p
 
 ## Phase 4: 3D preview
 
-**On hold.** The unfinished version stays in the editor, but it is not developed or tried out further for now. With real robots, it falls short:
+This was on hold until an export kept the mates of the CAD. Newer exports have them in a `mates.json`, so work goes on. What real robots need:
 
-- **Slanted linear mechanisms:** they often do not point along an axis of the export, and the CAD cannot always avoid that. The editor only offers the three axes if the export has no joint there.
-- **Stages of an elevator:** they move in proportion to each other, so none of them can simply be linked to a subsystem. **Slide out further** only covers stages that all move by the same distance.
-- **Linkages,** such as a 4-bar intake: one motor moves several parts that depend on each other. Chains of single joints cannot show that.
-
-All three need the mates of the CAD: their directions, and how they depend on each other. FRCShaper does not export those today. So first find a way to keep them, for example in the export or read from Onshape, and only then go on here.
+- [x] **Slanted linear mechanisms:** they slide in the direction of their mate, whatever it is. Tested only with a made-up robot.
+- [x] **Stages of an elevator:** a linear relation moves them in proportion to each other. Tested with a real robot that has two stages at 1:1, a pivot and a wrist.
+- [ ] **Linkages,** such as a 4-bar intake: one motor moves several parts that depend on each other. Chains of single joints cannot show that. The editor names the mates that close a linkage, but does not move them. This needs a real export with a linkage to test with.
+- [ ] **Check the order of a ratio:** which of the two mates it multiplies is a guess, because the only real export has 1:1. The same goes for relations in opposite directions, which the file has not shown yet.
+- [ ] **Gears, racks and screws:** these relations are named as not supported.
 
 The preview appears where you work, using one shared Three.js view that moves between places:
 
@@ -231,7 +231,7 @@ Asked for by users who tried steps 1 to 3. This takes back parts of them: the do
 
 - [x] **1. The board.** Connecting by clicking one node and then the other, without dots. A right-click opens a menu with Inspect, what comes next, Rename, NOT, a copy and Delete. The Delete key and a double-click delete. No START label, because there is always a state DEFAULT. The state and trigger rows look as they did at first, and the card that adds a state is back. No line follows the pointer, and only several selected nodes have a border. Problems have a tab of their own, with their number in its name.
 - [x] **2. A Hardware page.** One card for each motor, edited there: name, CAN ID, bus and settings. Sensors have cards there too. A subsystem chooses its leader and followers from dropdowns, on a tab of its own. Project format 6 has motors as items of their own, and older files are converted.
-- [ ] **3. Subsystems and 3D Preview on one page.** Waits, because the [3D preview is on hold](#phase-4-3d-preview).
+- [ ] **3. Subsystems and 3D Preview on one page.** Waited while the 3D preview was on hold, which is [over](#phase-4-3d-preview).
 
 ## Look back, then try a framework
 

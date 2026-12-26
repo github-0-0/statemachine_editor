@@ -192,13 +192,15 @@ function setParts(robot: Robot, joints: readonly RobotJoint[], nodes: readonly O
     const parts = new Map<string, Part>(joints.map((joint, index) => {
         const node = nodes[index];
         const fromParent = node.parent!.matrixWorld.clone().invert();
-        return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone(), leader: null, stages: [] }];
+        return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone(), leader: null, ratio: 1, followers: [] }];
     }));
     for (const part of parts.values()) {
         part.node.matrixAutoUpdate = false;
-        if (!part.joint.isStage) continue;
-        part.leader = parts.get(part.joint.parent!)!;
-        part.leader.stages.push(part);
+        const { isStage, parent, follows } = part.joint;
+        if (!isStage && !follows) continue;
+        part.leader = parts.get(isStage ? parent! : follows!.name)!;
+        part.ratio = isStage ? 1 : follows!.ratio;
+        part.leader.followers.push(part);
     }
     Object.assign(robot, { joints, parts });
     robot.box = measure(robot);
@@ -206,8 +208,12 @@ function setParts(robot: Robot, joints: readonly RobotJoint[], nodes: readonly O
     robot.version += 1;
 }
 
-// A stage moves as the part that it slides out with, which can be a stage too.
-const leaderOf = (part: Part): Part => (part.leader ? leaderOf(part.leader) : part);
+// A stage uses the joint of the part that it slides out with, which can be a stage too.
+const jointFor = (part: Part): RobotJoint => (part.joint.isStage ? jointFor(part.leader!) : part.joint);
+
+// Where a part is when the joints are at `values`. Only parts without a leader have one there.
+const valueOf = (part: Part, values: ReadonlyMap<string, number>): number =>
+    (part.leader ? valueOf(part.leader, values) * part.ratio : values.get(part.joint.name) ?? 0);
 
 // The space the model takes up now. Box3 alone would miss that a joint attached to a moved part moved too.
 export function boxOf(root: Object3D) {
@@ -222,10 +228,12 @@ function measure({ root, parts }: Robot) {
     const box = rest.clone();
     for (const end of [0, 1] as const) {
         for (const part of parts.values()) {
+            if (part.leader) continue; // placed with its leader
             const { motion: kind, limits } = part.joint;
             const value = limits?.[end] ?? 0;
-            // Some limits are only a very large number. Do not zoom out that far.
-            placePart(part, kind === "linear" ? Math.max(-farthest, Math.min(farthest, value)) : value);
+            // Some limits are open, or only a very large number. Do not zoom out that far.
+            if (kind === "linear") placePart(part, Math.max(-farthest, Math.min(farthest, value)));
+            else placePart(part, Number.isFinite(value) ? value : 0);
         }
         box.union(boxOf(root));
     }
@@ -263,7 +271,7 @@ function findSections({ root, parts }: Robot): Section[] {
 export function posedCorners({ sections }: Robot, values: ReadonlyMap<string, number>) {
     const moved = ({ part, outer }: Section): Matrix4 => {
         if (!part) return new Matrix4();
-        const own = movePart(new Matrix4(), part, values.get(leaderOf(part).joint.name) ?? 0);
+        const own = movePart(new Matrix4(), part, valueOf(part, values));
         return own.premultiply(moved(outer!));
     };
     return sections.flatMap((section) => {
@@ -277,8 +285,8 @@ const vector = new Vector3();
 
 // Only sliding is passed on to the stages. They turn with their parent anyway.
 function movePart(matrix: Matrix4, part: Part, value: number) {
-    const { joint } = leaderOf(part);
-    return part.leader && joint.motion !== "linear" ? matrix.identity() : moveJoint(matrix, joint, value);
+    const joint = jointFor(part);
+    return part.joint.isStage && joint.motion !== "linear" ? matrix.identity() : moveJoint(matrix, joint, value);
 }
 
 // Sets a matrix to what a joint does at a value, in the model's coordinates.
@@ -299,12 +307,12 @@ export function setMotion(part: Part, chosen: { motion: Motion; axis: Vector }) 
 
 // Moves a part to a joint value in meters or radians. Zero is the part as exported.
 // The axis and pivot are in the model's coordinates with every joint at rest, so the motion goes
-// between the part's and its parent's rest positions. Attached parts then follow by themselves. Stages also slide.
+// between the part's and its parent's rest positions. Attached parts then come along by themselves, and followers move too.
 export function placePart(part: Part, value: number) {
-    const { node, fromParent, rest, stages } = part;
+    const { node, fromParent, rest, followers } = part;
     node.matrix.multiplyMatrices(fromParent, movePart(motion, part, value)).multiply(rest);
     node.matrixWorldNeedsUpdate = true;
-    for (const stage of stages) placePart(stage, value);
+    for (const follower of followers) placePart(follower, value * follower.ratio);
 }
 
 export function disposeRobot({ resources }: Robot) {

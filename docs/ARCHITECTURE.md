@@ -30,6 +30,7 @@
 | `src/preview/pose.ts` | Works out joint positions from setpoints, no graphics |
 | `src/preview/robot-files.ts`, `zip.ts` | Finds a robot model in the chosen files, unpacks a `.zip` |
 | `src/preview/robot-folder.ts` | Reads the description of an AdvantageScope or FRCShaper robot folder, no graphics |
+| `src/preview/mates.ts` | Reads the mates of the CAD from a robot folder's `mates.json`, no graphics |
 | `src/preview/attachments.ts` | Changes which part of a robot folder sits on which, no graphics |
 | `src/preview/robot-model.ts` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.ts` | Reads `.glb` files and moves their parts, works without WebGL |
@@ -228,14 +229,22 @@ FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
 | `model.glb` | What does not move |
 | `model_0.glb`, `model_1.glb`, … | One moving part each, called a component. Drawn where it is in the CAD |
 | `config.json` | [AdvantageScope's format](https://github.com/Mechanical-Advantage/AdvantageScope/blob/main/docs/docs/more-features/custom-assets/index.md): `rotations` and `position` bring the files into robot coordinates. `zeroedPosition` brings the pivot of a component to the robot's origin |
+| `mates.json` | Only in newer exports: the mates of the CAD, with directions, limits and relations. Used instead of the notes |
 | `FRCShaper.md` | Notes for people: the name of each component, its joint, its pivot, and which one it moves with |
 
 - Robot coordinates are X forward, Y left, Z up. The 3D view has Y up and shows the robot facing right, so `toView()` converts. The files themselves have Z up, unlike normal glTF.
-- `config.json` does not say how a part moves. That is only in the notes, so `parseRobotFolder()` reads them line by line and leaves out what it does not know. Checked with real exports that have joints that turn and one that slides.
+- `config.json` does not say how a part moves. That is in `mates.json`, or else only in the notes, which `parseRobotFolder()` reads line by line and leaves out what it does not know. Checked with real exports that have joints that turn and one that slides.
 - A component without a joint has `motion: null`. Then the subsystem's own `motion` and `axis` are used, as for the placeholder. If its pivot is not known either, it turns about its middle.
 - A component that moves with another one is attached to it, so it follows by itself.
 - FRCShaper writes one connection for each component, which can be the wrong way round or miss a joint. In a real export, the last stage of an arm hung on the end effector, which was "fastened" to the frame. So the user can change it: `attachParts()` applies the changes, and `arrangeParts()` rebuilds the loaded robot with them. If a part is put on one that sat on it, the joint between them now moves the other one.
 - A part with `isStage` slides together with the one it sits on, by the same distance again. Its `leader` has the joint and the value, so one subsystem moves all stages.
+- These rules are for `mates.json`:
+  - It is in robot coordinates, meters and radians. Quaternions are `[x, y, z, w]`. A mate moves its second body along or about an axis of its frame.
+  - The preview calls the exported pose zero, so `parseMates()` works out where each mate was then, and shifts its limits.
+  - A linear relation gives a part `follows`: it moves in its own joint, `ratio` times as far as the part that leads. That is the one closest to the frame, and the only one that a subsystem can move. It stops when a follower reaches its limit.
+  - The second mate of a relation moves `ratio` times as far as the first, in its own direction. That is a guess: the only real export seen has a ratio of 1.
+  - A mate that holds no part closes a linkage, which cannot be shown. The user is told, and also about relations that are not supported.
+  - A damaged file, or one of a newer format, is refused with the reason.
 - These changes describe the robot, not the project, so they are not part of the project file or of undo. They are in localStorage (`monophonic_robot_parts`), by the names of the robot and its parts, and are used again for later exports.
 
 ### robot-model.json

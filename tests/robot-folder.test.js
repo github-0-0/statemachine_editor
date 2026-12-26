@@ -32,9 +32,9 @@ test("the notes say how parts are called and how they move", () => {
     const { name, joints } = parseRobotFolder(config(component(), component(-0.5, -0.25, -1), component()), NOTES);
     assert.equal(name, "Bot");
     assert.deepEqual(joints, [
-        { name: NAMES[0], parent: null, motion: "linear", axis: [0, 1, 0], pivot: null, limits: null },
-        { name: NAMES[1], parent: NAMES[0], motion: "rotational", axis: [0, 0, 1], pivot: [0.5, 1, -0.25], limits: null },
-        { name: NAMES[2], parent: NAMES[1], motion: null, axis: null, pivot: null, limits: null },
+        { name: NAMES[0], parent: null, motion: "linear", axis: [0, 1, 0], pivot: null, limits: null, follows: null },
+        { name: NAMES[1], parent: NAMES[0], motion: "rotational", axis: [0, 0, 1], pivot: [0.5, 1, -0.25], limits: null, follows: null },
+        { name: NAMES[2], parent: NAMES[1], motion: null, axis: null, pivot: null, limits: null, follows: null },
     ]);
 });
 

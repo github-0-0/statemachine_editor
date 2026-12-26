@@ -2,16 +2,23 @@
 import type { Box3, Group, Material, Matrix4, Mesh, Object3D, Vector3 } from "three";
 import type { AxisName, Motion, Vector } from "../core/types.ts";
 
+// A part that a relation in the CAD moves together with another one.
+export interface Follow {
+    readonly name: string; // the part that leads. It follows none itself.
+    readonly ratio: number; // how far this part moves in its own joint for each meter that the other one does
+}
+
 // How a part of a robot model moves. In the model's coordinates, with every joint at rest.
 export interface RobotJoint {
     readonly name: string;
     readonly node?: string; // the part's name in the .glb, only in a robot-model.json
     readonly parent?: string | null; // the name of the part that it sits on, only in a robot folder
     readonly isStage?: boolean; // whether it slides out together with its parent
+    readonly follows?: Follow | null; // only from a mates.json
     readonly motion: Motion | null; // this and `axis` are null if there is no joint in the CAD
     readonly axis: Vector | null; // of length 1
     readonly pivot: Vector | null; // null if nobody knows it
-    readonly limits: readonly [min: number, max: number] | null; // in meters or radians
+    readonly limits: readonly [min: number, max: number] | null; // in meters or radians. An open end is infinite.
 }
 
 // What the user changed about the parts of a robot folder, by their names. See attachments.ts.
@@ -27,8 +34,9 @@ export interface Part {
     joint: RobotJoint;
     readonly fromParent: Matrix4;
     readonly rest: Matrix4;
-    leader: Part | null; // the part that a stage slides out with
-    readonly stages: Part[];
+    leader: Part | null; // the part that this one moves together with
+    ratio: number; // how far it moves for each meter of its leader
+    readonly followers: Part[];
 }
 
 // What a joint moves by itself. `outer` is the one that it is attached to, and `part` is null for what never moves.

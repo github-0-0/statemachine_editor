@@ -1,4 +1,5 @@
 // Finds a robot model in the files that the user chose. What this returns is also what is kept in the browser.
+import { MATES } from "./mates.ts";
 import { BODY, CONFIG, NOTES, partFile } from "./robot-folder.ts";
 import { listZip, type PackedFile } from "./zip.ts";
 
@@ -34,7 +35,7 @@ function findFolder(entries: readonly PackedFile[]) {
 async function readFolder(folder: ReadonlyMap<string, PackedFile>, name: string): Promise<FolderFiles> {
     if (!folder.has(BODY)) throw new Error(`The ${BODY} is missing.`);
     const isPart = (file: string) => file === partFile(Number.parseInt(file.slice("model_".length), 10));
-    const wanted = [...folder.keys()].filter((file) => [CONFIG, NOTES, BODY].includes(file) || isPart(file));
+    const wanted = [...folder.keys()].filter((file) => [CONFIG, MATES, NOTES, BODY].includes(file) || isPart(file));
     const contents = await Promise.all(wanted.map((file) => folder.get(file)!.read()));
     return { name, files: Object.fromEntries(wanted.map((file, index) => [file, contents[index]])) };
 }
