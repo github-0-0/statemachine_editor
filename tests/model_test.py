@@ -368,6 +368,11 @@ with sync_playwright() as playwright:
         if SHOTS:
             page.wait_for_timeout(300)
             page.screenshot(path=SHOTS / "model_editor.png")
+        arm = page.locator("#subsystemPane [data-key=others] label", has_text="ARM").locator("select")
+        arm.select_option(label="OUT")
+        editor.at(**SCORE)
+        arm.select_option(label="At rest")
+        editor.at(elevator=SCORE["elevator"], arm=(0.25, 1.3, 0))
         page.locator("#subsystemPane .substate-editor-row").nth(1).locator("[data-param=setpoint] input").click()
         assert "past the joint's limit" in editor.status("#subsystemPane"), "no warning at the limit"
         editor.at(elevator=(0, 1.6, 0))

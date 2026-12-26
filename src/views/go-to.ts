@@ -74,6 +74,10 @@ export function goToSubsystem(id: string, path: readonly string[] = []) {
     afterDrawing(() => goToField(byId("subsystemPane"), path));
 }
 
+// The button there that adds a substate.
+export const ADD_SUBSTATE = "add substate"; // the key of its row
+export const goToNewSubstate = (subsystemId: string) => goToSubsystem(subsystemId, [ADD_SUBSTATE]);
+
 // The setting that says which part of the robot model a subsystem moves.
 export function goToPart(subsystemId: string) {
     showView("preview3d");

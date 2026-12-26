@@ -141,9 +141,10 @@ Every plain click on a node starts or finishes an arrow (`connect.ts`), and also
 
 ### Assigning substates
 
-`assignments-view.ts` draws the Substates tab, and also the assignments in the inspector, so both edit in the same way.
+`assignments-view.ts` draws the Substates tab, and also the assignments in the inspector, so both edit in the same way. Its last row adds a state. The board is hidden then, so `findUnseenPlace()` in `placement.ts` gives the state a place without measuring.
 The table can be large, so it is drawn only while its tab is open, and when the tab is opened.
 The preview beside it shows the state whose row was last used (`followState()` in `preview-view.ts`), or else the one selected on the board.
+On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsystem is in the preview. It is not part of the project, so choosing there is not an undo step.
 `copiedAssignments()` in `references.ts` leaves out broken links, and gives no change if both states already do the same. Otherwise another order of the same assignments would be an undo step.
 
 ### Redrawing

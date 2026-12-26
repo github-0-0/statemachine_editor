@@ -11,9 +11,9 @@ import {
 } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
-import { goToDevice } from "./go-to.ts";
+import { ADD_SUBSTATE, goToDevice } from "./go-to.ts";
 import { paramFields, withLinked } from "./param-fields.ts";
-import { followSubstate, previewPanel, previewedSubstate } from "./preview-view.ts";
+import { chooseSubstate, chosenSubstate, followSubstate, previewPanel, previewedSubstate } from "./preview-view.ts";
 import { selectSubsystem, selectedSubsystem } from "./selected-subsystem.ts";
 
 
@@ -122,7 +122,7 @@ function substateCard(subsystem: Subsystem) {
             : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
                 change));
         keyed(substate.id, box).classList.toggle("previewed", previewedSubstate(subsystem) === substate);
-        followSubstate(box, substate);
+        followSubstate(box, subsystem.id, substate);
         card.append(box);
     }
     const add = button("+ Add substate", "Add a substate", () => {
@@ -132,8 +132,24 @@ function substateCard(subsystem: Subsystem) {
         }] }));
         clearError();
     });
-    card.append(buttonRow(ignoreHeldKeys(add)));
+    card.append(keyed(ADD_SUBSTATE, buttonRow(ignoreHeldKeys(add))));
     return card;
+}
+
+// Where the other subsystems are in the preview, to see the edited one together with them. Not part of the project.
+function othersCard(subsystem: Subsystem) {
+    const others = store.list("subsystem").filter(({ id, substates }) => id !== subsystem.id && substates?.length);
+    if (!others.length) return [];
+    const card = keyed("others", element("div", "", "subsystem glass no-active"));
+    card.append(
+        element("h3", "Other subsystems"),
+        element("p", "Choose where they are in the 3D preview. This does not change your project.", "inspector-hint"),
+        ...others.map((other) => {
+            const options: SelectOption[] = [["", "At rest"], ...other.substates!.map(({ id, name }) => [id, name] as const)];
+            return keyed(other.id, field(other.name, select(options, chosenSubstate(other)?.id, (id) => chooseSubstate(other.id, id))));
+        }),
+    );
+    return [card];
 }
 
 function column(...cards: HTMLElement[]) {
@@ -144,7 +160,7 @@ function column(...cards: HTMLElement[]) {
 
 function columns(subsystem: Subsystem | undefined) {
     if (!subsystem) return [column(element("p", "Add a subsystem to start.", "inspector-hint"))];
-    return [column(motorsCard(subsystem)), column(previewPanel(), substateCard(subsystem))];
+    return [column(motorsCard(subsystem), ...othersCard(subsystem)), column(previewPanel(), substateCard(subsystem))];
 }
 
 export function renderSubsystem() {

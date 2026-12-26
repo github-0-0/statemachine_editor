@@ -287,7 +287,7 @@ def choices():
     assert item("DEFAULT")["notAwaited"] == ["arm"], "one undo does not bring both back"
     switch("TELEOP")
     tab("assign")
-    assert page.locator("#assignArea thead th").all_text_contents() == ["State", "Copy", "INTAKE", "ROBOT"], "wrong columns"
+    assert page.locator("#assignArea thead th").all_text_contents() == ["State", "Copy", "INTAKE+", "ROBOT"], "wrong columns"
     assert "ARM is run by ROBOT" in page.text_content("#assignArea"), "it does not say why ARM is missing"
     page.get_by_label("ROBOT in DRIVE").select_option(label="SCORE")
     assert item("DRIVE")["assignments"] == {"robot": "score"}, item("DRIVE")

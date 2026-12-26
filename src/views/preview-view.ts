@@ -43,7 +43,7 @@ let scene: PreviewScene | null = null;
 let loading: Promise<void> | null = null;
 let failure = "";
 let shown: readonly ShownJoint[] = []; // the joints on screen, for tests
-let substateId: string | null = null; // chosen in the subsystem editor
+const substateIds = new Map<string, string>(); // where each subsystem is while one of them is edited: subsystem ID to substate ID
 let stateId: string | null = null; // chosen in the 3D tab
 let rowId: string | null = null; // the state whose row was last used in the Substates tab
 let highlighted: string | null = null; // the subsystem (its id) or the part (its name) whose settings are used in the 3D tab
@@ -63,9 +63,20 @@ export const previewInfo = () => ({ joints: shown, values: scene?.values() ?? nu
 export const loadedRobot = () => robot; // for tests
 export const previewCamera = () => scene?.camera ?? null; // for tests
 
-// The substate the subsystem editor is showing: the chosen one, or the first with a position.
-export function previewedSubstate({ substates = [] }: Subsystem): Substate | undefined {
-    return substates.find((s) => s.id === substateId)
+// The substate that a subsystem has in the subsystem editor's preview: chosen for it there, or last used while it was edited.
+export const chosenSubstate = ({ id, substates = [] }: Subsystem) => substates.find((s) => s.id === substateIds.get(id));
+
+// Puts another subsystem in this substate, or at rest without one.
+export function chooseSubstate(subsystemId: string, substateId: string) {
+    if (substateId) substateIds.set(subsystemId, substateId);
+    else substateIds.delete(subsystemId);
+    afterPress(refreshChosen);
+}
+
+// The substate shown for the subsystem that is edited: the chosen one, or the first with a position.
+export function previewedSubstate(subsystem: Subsystem): Substate | undefined {
+    const { substates = [] } = subsystem;
+    return chosenSubstate(subsystem)
         ?? substates.find((s) => s.templateId?.startsWith("talonfx.position")) ?? substates[0];
 }
 
@@ -89,8 +100,8 @@ function showWhenUsed(row: HTMLElement, choose: () => void) {
 export const followState = (row: HTMLElement, { id }: State) => showWhenUsed(row, () => { rowId = id; });
 
 // Shows a substate when its box is used, and follows its setpoint while it is typed.
-export function followSubstate(box: HTMLElement, substate: Substate) {
-    showWhenUsed(box, () => { substateId = substate.id; });
+export function followSubstate(box: HTMLElement, subsystemId: string, substate: Substate) {
+    showWhenUsed(box, () => { substateIds.set(subsystemId, substate.id); });
     on(box, "input", (event) => {
         const input = event.target as HTMLInputElement;
         const param = input.closest<HTMLElement>("[data-param]")?.dataset.param;
@@ -113,6 +124,7 @@ interface View {
     readonly title?: string;
     readonly joints: readonly ShownJoint[];
     readonly focus?: ShownJoint;
+    readonly others?: readonly ShownJoint[]; // those that were put in a substate beside `focus`
     readonly zoom?: boolean;
     readonly highlighted?: string | null;
 }
@@ -135,11 +147,16 @@ function currentView(setpoint?: number): View | null {
         const subsystem = selectedSubsystem();
         if (!subsystem) return null;
         const substate = previewedSubstate(subsystem);
-        const joints = statePoses(subsystems, {}, robot);
+        const chosen = subsystems.flatMap((other) => {
+            const choice = other === subsystem ? undefined : chosenSubstate(other);
+            return choice ? [[other.id, choice.id] as const] : [];
+        });
+        const assignments = Object.fromEntries(chosen);
+        const joints = statePoses(subsystems, assignments, robot);
         const focus = joints.find((joint) => joint.id === subsystem.id)!;
         focus.substate = substate?.name;
         if (focus.pose.type !== "unlinked") focus.pose = poseOf(subsystem, substate, setpoint, robot, "No substates yet");
-        return { parent: byId("subsystemPane"), joints, focus };
+        return { parent: byId("subsystemPane"), joints, focus, others: joints.filter(({ id }) => assignments[id]) };
     }
     if (view === "preview3d") return { parent: byId("preview3dView"), joints: statePoses(subsystems, allAssignments(chosenState()), robot), zoom: true,
         highlighted: robot && highlighted };
@@ -194,7 +211,7 @@ export function refreshPreview(setpoint?: number) {
     }
     shown = view.joints;
     if (view.title) view.parent.querySelector(".preview-title")!.textContent = view.title;
-    redraw(panel.querySelector<HTMLElement>(".preview-status")!, "", () => (view.focus ? [view.focus] : view.joints).map(statusLine));
+    redraw(panel.querySelector<HTMLElement>(".preview-status")!, "", () => (view.focus ? [view.focus, ...view.others ?? []] : view.joints).map(statusLine));
 
     const host = panel.querySelector(".preview-host")!;
     if (!loading) loadScene();
@@ -202,7 +219,7 @@ export function refreshPreview(setpoint?: number) {
     if (!scene) return host.replaceChildren(loadingMessage());
     if (canvas.parentElement !== host) host.replaceChildren(canvas);
     scene.resize();
-    scene.show(view.joints, view.focus?.id ?? view.highlighted ?? null, Boolean(view.zoom), robot);
+    scene.show(view.joints, view.focus?.id ?? view.highlighted ?? null, Boolean(view.zoom), robot, Boolean(view.others?.length));
 }
 
 // Loading and removing run one at a time, so the last one wins, on screen and in storage.

@@ -3,6 +3,7 @@
 Run from the project root: python3 tests/editing_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
 """
 import json
+import math
 import sys
 
 sys.dont_write_bytecode = True
@@ -1166,6 +1167,47 @@ def substates_table():
     assert "Add a subsystem" in hints(), f"an empty project shows '{hints()}'"
 
 
+def add_from_substates_table():
+    """The Substates tab adds states itself, and leads to the place that adds a substate."""
+    field = lambda: page.get_by_label("New state name", exact=True)
+    rows = lambda: page.locator("#assignArea tbody th").all_text_contents()
+    start(project(items=[SUBSYSTEM, {**SUBSYSTEM, "id": "lift", "name": "LIFT", "port": 2, "substates": []}]))
+    tab("assign")
+    before = snapshot()
+    field().fill("idle")
+    field().press("Enter")
+    assert rows() == ["DEFAULT", "IDLE"] and field().input_value() == "", rows()
+    assert field().evaluate("el => el === document.activeElement"), "the field is not ready for the next name"
+    page.click("#undoBtn")
+    assert snapshot() == before, "adding a state is not one undo step"
+    page.click("#redoBtn")
+    field().fill("Idle")
+    field().press("Enter")
+    assert "already exists" in page.inner_text("#statusBanner") and rows() == ["DEFAULT", "IDLE"], "a name can be used twice"
+    field().fill("score")
+    page.get_by_label("ARM in IDLE", exact=True).select_option(label="S3")
+    assert field().input_value() == "score", "an edit in the table drops the name being typed"
+    page.click("#assignArea button[title='Add a state']")
+    for number in range(30):
+        field().fill(f"a rather long state name {number}")
+        field().press("Enter")
+    assert len(rows()) == 33 and field().is_visible(), "the last row is not there"
+    tab("fsm")
+    boxes = [found.bounding_box() for found in page.locator("#board .node").all()]
+    assert len(boxes) == 33, "the new states are not on the board"
+    apart = lambda a, b: a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"] or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"]
+    assert all(apart(a, b) for i, a in enumerate(boxes) for b in boxes[:i]), "new states cover each other on the board"
+
+    tab("assign")
+    before = snapshot()
+    page.get_by_label("Add a substate to LIFT", exact=True).click()
+    assert page.is_visible("#subsystemsView") and page.is_visible("text=LIFT substates"), "it does not go to the subsystem"
+    wait_until(lambda: page.evaluate("document.activeElement.title") == "Add a substate", "the button that adds one does not have the focus")
+    assert snapshot() == before, "going there changes the project"
+    page.keyboard.press("Enter")
+    assert len(item("LIFT")["substates"]) == 1, "Enter does not add a substate"
+
+
 def substates_preview():
     """The preview beside the substates table shows the state whose row was last used."""
     state = lambda name, **assignments: {"id": f"item-{name}", "kind": "state", "name": name, "assignments": assignments}
@@ -1209,6 +1251,46 @@ def substates_preview():
     page.wait_for_selector("#assignPreview canvas")
 
 
+def other_subsystems():
+    """While a subsystem is edited, the others can be put in a substate, in the preview only."""
+    position = SUBSYSTEM["substates"][0]
+    lift = {**SUBSYSTEM, "id": "lift", "name": "LIFT", "port": 2, "unitBasis": "deg", "substates": [
+        {**position, "id": "low", "name": "LOW", "params": {**position["params"], "setpoint": 10}}, {**position, "id": "high", "name": "HIGH"}]}
+    start(project(items=[SUBSYSTEM, lift, {**SUBSYSTEM, "id": "bare", "name": "BARE", "port": 3, "substates": []}]))
+    others = page.locator("#subsystemPane [data-key=others]")
+    choice = lambda name: others.locator(f"[data-key={name.lower()}] select")
+    status = lambda: page.locator("#subsystemPane .preview-status li").all_text_contents()
+    open_subsystem = lambda name: page.locator("#subsystemsList .hw-item-name", has_text=name).click()
+
+    def is_at(degrees):
+        values = page.evaluate("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
+        return values and abs(values["lift"] - math.radians(degrees)) < 0.001
+
+    tab("subsystems")
+    open_subsystem("ARM")
+    page.wait_for_selector("#subsystemPane canvas")
+    assert others.locator("label").count() == 1, "it does not offer exactly the others that have substates"
+    wait_until(lambda: is_at(0), "another subsystem is not at rest at first")
+    before = snapshot()
+    choice("LIFT").select_option(label="HIGH")
+    wait_until(lambda: is_at(70), "the other subsystem does not move")
+    assert status() == ["ARM: S0, 70 rot", "LIFT: HIGH, 70 deg"], status()
+    page.locator(".substate-editor-row .hw-name-input").nth(2).click()
+    assert status() == ["ARM: S2, 70 rot", "LIFT: HIGH, 70 deg"], "editing another substate moves the other subsystem"
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "the choice changes the project"
+
+    open_subsystem("LIFT")
+    assert "HIGH" in page.locator(".substate-editor-row.previewed input").first.input_value(), "the chosen substate is not shown when it is edited"
+    assert choice("ARM").locator("option:checked").text_content() == "S2", "the subsystem that was edited does not stay where it was"
+    page.locator(".substate-editor-row").nth(1).get_by_title("Delete substate").click()
+    open_subsystem("ARM")
+    # Deleting it moved the focus to the one that is left, which is then the one in use.
+    wait_until(lambda: is_at(10) and status()[1:] == ["LIFT: LOW, 10 deg"], f"wrong after deleting the chosen substate: {status()}")
+    choice("LIFT").select_option(label="At rest")
+    wait_until(lambda: is_at(0), "the other subsystem does not go back")
+    assert status() == ["ARM: S2, 70 rot"], status()
+
+
 def large_substates_table():
     """In a table larger than the screen, an edit keeps scroll position and focus, and the names stay in view."""
     start(project(items=[*({**SUBSYSTEM, "id": f"sub{n}", "name": f"SUB{n}", "port": n,
@@ -1225,7 +1307,7 @@ def large_substates_table():
     assert scrolled() == before, "an edit scrolls the table"
     assert page.evaluate("document.activeElement.ariaLabel") == "SUB8 in STATE25", "an edit moves the focus"
     corner, title, name = (page.locator(f"#assignArea {cell}").bounding_box() for cell in
-                           ("thead th >> nth=0", "thead th:text-is('SUB8')", "tbody th:has-text('STATE25')"))
+                           ("thead th >> nth=0", "thead th:has-text('SUB8')", "tbody th:has-text('STATE25')"))
     assert title["y"] == corner["y"] and name["x"] == corner["x"], "the names scroll out of view"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the page scrolls sideways"
 
@@ -1423,7 +1505,9 @@ run([
     ("copies of a trigger", copies),
     ("hide the side panels", hide_sides),
     ("substates table", substates_table),
+    ("add from the substates table", add_from_substates_table),
     ("substates preview", substates_preview),
+    ("other subsystems", other_subsystems),
     ("large substates table", large_substates_table),
     ("scrolling names", scrolling_names),
     ("put on the board", put_on_board),
