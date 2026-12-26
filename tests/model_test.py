@@ -760,7 +760,20 @@ with sync_playwright() as playwright:
         assert 'The relation "Gear 1" is not supported' in setup, "nothing says that the gear is left out"
         assert "slides together with Stage 1: 200 mm for each 100 mm" in setup, "nothing says what the second stage follows"
         other.link("ARM", "Stage 2")
-        assert 'ARM: OUT, Part "Stage 2" slides together with Stage 1' in other.status(), other.status()
+        assert 'ARM: OUT, Part "Stage 2" moves with Stage 1, which is already used by LIFT' in other.status(), other.status()
+        other.link("ARM", "")
+        other.link("LIFT", "Stage 2")
+        is_out(0.5 / 3, 0.5)  # the setpoint is the whole distance of the second stage
+        assert "LIFT: UP, 0.5 m\n" in other.status() + "\n", other.status()
+        other.joint("LIFT").focus()
+
+        def colors():
+            return other.page.evaluate("""async () => (await import('./src/views/preview-view.ts')).loadedRobot().meshes
+                .map(({ mesh }) => mesh.material.color.getHexString())""")  # of the base, then the stages
+        until(lambda: colors()[0] == colors()[1] != colors()[2], lambda: f"the chosen stage does not stand out: {colors()}")
+        other.joint("LIFT").blur()
+        other.link("LIFT", "Stage 1")
+        is_out(0.4, 1.2)
         if SHOTS:
             other.page.screenshot(path=SHOTS / "mates.png")
 

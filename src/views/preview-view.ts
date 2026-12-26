@@ -4,7 +4,7 @@ import * as store from "../core/store.ts";
 import { allAssignments, openMachine, statesOf } from "../core/machines.ts";
 import { inRange } from "../core/registry.ts";
 import type { AxisName, Subsystem, Substate, Visualization } from "../core/types.ts";
-import { attachParts } from "../preview/attachments.ts";
+import { attachParts, leadOf } from "../preview/attachments.ts";
 import { jointOf, poseOf, statePoses } from "../preview/pose.ts";
 import { readStoredModel, writeStoredModel } from "../preview/model-storage.ts";
 import { readRobotFiles, type FilesByName, type PairFiles, type RobotFiles } from "../preview/robot-files.ts";
@@ -331,12 +331,14 @@ function setupCard(subsystem: Subsystem) {
     card.append(element("h3", subsystem.name));
     followCard(card, subsystem.id);
     if (robot) card.append(keyed("part", field("Part", partSelect(subsystem, robot.joints, (name) => set("jointName", name, "")))));
-    if (robot && (!link || link.isStage || link.follows)) return keyed(subsystem.id, card); // it moves nothing
-    if (link && !link.motion) card.append(element("p", "The export has no joint here, so choose how it moves.", "inspector-hint"));
+    const lead = link && leadOf(robot!.joints, link);
+    if (robot && (!link || (!lead && (link.isStage || link.follows)))) return keyed(subsystem.id, card); // it moves nothing
+    if (lead) card.append(element("p", `${lead.leader.name} moves too. The setpoint is how far ${link.name} gets in total.`, "inspector-hint"));
+    else if (link && !link.motion) card.append(element("p", "The export has no joint here, so choose how it moves.", "inspector-hint"));
     const axisNames = link ? ROBOT_AXES : PLACEHOLDER_AXES;
     const autoAxis = jointOf({ ...subsystem, visualization: { motion: joint.motion } }).axis as AxisName; // no vector without a model
     // The robot model decides how a part with a joint moves.
-    if (!link?.motion) card.append(
+    if (!link?.motion && !lead) card.append(
         keyed("motion", field("Motion", select([["", `Auto (${joint.natural})`], ["linear", "Linear"], ["rotational", "Rotational"]],
             subsystem.visualization?.motion ?? "", (motion) => set("motion", motion, "")))),
         keyed("axis", field("Axis", select([["", `Auto (${link ? axisNames[autoAxis].toLowerCase() : autoAxis})`], ...Object.entries(axisNames)],

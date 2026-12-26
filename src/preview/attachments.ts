@@ -61,6 +61,26 @@ export function attachParts(joints: readonly RobotJoint[], changes: PartChanges)
 // A joint, seen from its other side.
 const turnedRound = (joint: Joint | null): Joint => (joint ? { ...joint, axis: joint.axis && turnRound(joint.axis) } : NO_JOINT);
 
+// What has to move so that a stage does. `reach` is how far the stage gets for each meter of the leading part, together
+// with the stages that carry it. Returns null if the joint is no stage, or if nobody knows how its leader moves.
+export function leadOf(joints: readonly RobotJoint[], stage: RobotJoint): { readonly leader: RobotJoint; readonly reach: number } | null {
+    const byName = new Map(joints.map((joint) => [joint.name, joint]));
+    // The part that leads this one in the end, how far this one slides in its own joint for each meter, and in which direction.
+    const movementOf = (joint: RobotJoint): { leader: RobotJoint; ratio: number; axis: Vector | null } => {
+        if (joint.isStage) return movementOf(byName.get(joint.parent!)!);
+        const { leader } = joint.follows ? movementOf(byName.get(joint.follows.name)!) : { leader: joint };
+        return { leader, ratio: joint.follows?.ratio ?? 1, axis: joint.axis };
+    };
+    const { leader, axis: direction } = movementOf(stage);
+    if (leader === stage || leader.motion !== "linear" || !direction) return null;
+    let reach = 0;
+    for (let at: RobotJoint | undefined = stage; at; at = byName.get(at.parent!)) {
+        const { leader: other, ratio, axis } = movementOf(at);
+        if (other === leader) reach += ratio * axis!.reduce((sum, n, index) => sum + n * direction[index], 0);
+    }
+    return Math.abs(reach) > 1e-6 ? { leader, reach } : null;
+}
+
 // Adding 0 avoids -0.
 const turnRound = ([x, y, z]: Vector): Vector => [-x + 0, -y + 0, -z + 0];
 

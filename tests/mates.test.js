@@ -154,16 +154,38 @@ test("one joint moves all stages of a telescope, each by its own distance", asyn
     assert.deepEqual(posedCorners(robot, new Map([["Part B", 0.1]])), []); // nothing to draw here
 });
 
-test("a subsystem is linked to the leading stage", () => {
-    const model = { joints: attachParts(folderOf(telescope(), 5).joints, {}) };
-    const subsystem = (id, jointName) => ({ id, name: id, kind: "subsystem", unitBasis: "m", visualization: { jointName } });
-    const [leader, follower] = statePoses([subsystem("a", "Part B"), subsystem("b", "Part C")], {}, model);
-    assert.equal(leader.joint, "Part B");
-    assert.equal(follower.joint, null);
-    assert.equal(follower.pose.text, 'Part "Part C" slides together with Part B');
-    const substate = (setpoint) => ({ source: "template", templateId: "talonfx.position_voltage", params: { setpoint } });
-    const pose = poseOf(subsystem("a", "Part B"), substate(0.9), undefined, model);
-    assert.deepEqual([pose.value, pose.limited], [0.5, true]);
+test("a subsystem can be linked to any stage, by the whole distance of that stage", async () => {
+    const { joints } = folderOf(telescope([2, 0.5]), 5); // for each meter of Part B, Part C slides 2 m and Part D 1 m
+    const robot = await load(attachParts(joints, {}));
+    const subsystem = (id, jointName) => ({ id, name: id, kind: "subsystem", unitBasis: "m", visualization: { jointName },
+        substates: [{ id: "up", name: "UP", source: "template", templateId: "talonfx.position_voltage", params: { setpoint: 0.6 } }] });
+    for (const [name, index, value] of [["Part B", 1, 0.5], ["Part C", 2, 0.2], ["Part D", 3, 0.15]]) {
+        const [{ joint, part, pose }] = statePoses([subsystem("LIFT", name)], { LIFT: "up" }, robot);
+        assert.deepEqual([joint, part], ["Part B", name]);
+        near([pose.value], [value], name);
+        assert.equal(pose.limited, name === "Part B"); // the first stage ends at 0.5 m
+        placePart(robot.parts.get(joint), pose.value);
+        near([positionsOf(robot)[index][1]], [Math.min(0.6, name === "Part B" ? 0.5 : 1)], `${name} is up`);
+    }
+
+    const far = poseOf(subsystem("LIFT", "Part C"), subsystem("LIFT", "Part C").substates[0], 9, robot);
+    near([far.value], [0.5], "the limit of the first stage");
+    assert.equal(far.limited, true);
+
+    const [, second] = statePoses([subsystem("a", "Part B"), subsystem("b", "Part C")], {}, robot);
+    assert.equal(second.pose.text, 'Part "Part C" moves with Part B, which is already used by a');
+});
+
+test("a stage that the user chose can be linked too", () => {
+    const slide = (name, parent, isStage) => ({ name, parent, isStage, motion: isStage ? null : "linear", axis: isStage ? null : [0, 1, 0], pivot: [0, 0, 0], limits: null });
+    const model = { joints: [slide("First", null, false), slide("Second", "First", true), slide("Third", "Second", true)] };
+    const subsystem = { id: "a", name: "a", unitBasis: "m", visualization: { jointName: "Third", offset: 0.9 } };
+    const [{ joint, pose }] = statePoses([subsystem], {}, model);
+    assert.equal(joint, "First");
+    near([pose.value], [0.3], "each stage slides a third");
+
+    const unknown = { joints: [{ ...model.joints[0], motion: null, axis: null }, model.joints[1]] };
+    assert.match(statePoses([{ ...subsystem, visualization: { jointName: "Second" } }], {}, unknown)[0].pose.text, /slides out with First/);
 });
 
 test("stages still follow, or stop following, when the user changes what a part sits on", async () => {

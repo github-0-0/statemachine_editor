@@ -14,6 +14,7 @@ interface MovingJoint {
     speed: number;
     // Of a robot model:
     readonly part?: Part;
+    readonly colored?: Part; // the one that the subsystem is linked to
     // Of the placeholder:
     readonly moving?: THREE.Object3D;
     readonly axis?: THREE.Vector3;
@@ -176,14 +177,14 @@ export function createScene(canvas: HTMLCanvasElement) {
     function buildRobot(robot: Robot, list: readonly ShownJoint[], focusId: string | null) {
         scene.add(robot.root);
         for (const part of robot.parts.values()) placePart(part, 0);
-        for (const { id, joint, pose } of list) {
+        for (const { id, joint, part: linkedTo, pose } of list) {
             if (!joint) continue;
             const part = robot.parts.get(joint)!;
             setMotion(part, { motion: pose.motion, axis: namedAxis(pose.axis)?.toArray() ?? pose.axis as Vector });
-            joints.set(id, { part, motion: pose.motion, value: null, target: 0, speed: 0 });
+            joints.set(id, { part, colored: robot.parts.get(linkedTo ?? joint)!, motion: pose.motion, value: null, target: 0, speed: 0 });
         }
-        const linked = joints.get(focusId!)?.part;
-        tint(robot, linked ?? robot.parts.get(focusId!), linked ? [...joints.values()].map(({ part }) => part) : [...robot.parts.values()]);
+        const linked = joints.get(focusId!)?.colored;
+        tint(robot, linked ?? robot.parts.get(focusId!), linked ? [...joints.values()].map(({ colored }) => colored) : [...robot.parts.values()]);
     }
 
     function buildPlaceholder(list: readonly ShownJoint[], focusId: string | null) {
@@ -380,7 +381,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         const oldRobot = shown.robot;
         shown = { list, focusId, robot };
         controls.enableZoom = zoom; // elsewhere the wheel scrolls the page
-        const nextModel = JSON.stringify([robot?.version, focusId, list.map(({ id, name, shape, joint, pose }) => [id, name, shape, joint, pose.motion, pose.axis])]);
+        const nextModel = JSON.stringify([robot?.version, focusId, list.map(({ id, name, shape, joint, part, pose }) => [id, name, shape, joint, part, pose.motion, pose.axis])]);
         if (robot !== oldRobot || nextModel !== modelKey) build(shown, oldRobot);
         modelKey = nextModel;
         if (robot !== oldRobot) cameraKey = "";
