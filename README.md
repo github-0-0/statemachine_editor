@@ -16,6 +16,8 @@ This opens http://localhost:8000/idx.html. When you change a file, the page relo
 
 To put the editor on a website, run `npm run build` and copy the folder `dist/` there. `npm run preview` shows what is in it, at the same address.
 
+`wrangler.jsonc` has the settings to host it on [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/). There, connect this repository to a Worker called `monophonic`, with the build command `npm run build` and the deploy command `npx wrangler deploy`. Every push to `main` then updates the website.
+
 ## Guide
 
 The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/index.html, or press **Guide** at the bottom left of **FSM Editor**. Its pages are Markdown files in [guide/](guide/README.md), so you can also read them on GitHub.

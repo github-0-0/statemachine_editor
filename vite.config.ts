@@ -19,6 +19,21 @@ function copyGuide(): Plugin {
     };
 }
 
+// A website shows index.html at its bare address, so the editor is there too.
+function copyEditorToIndex(): Plugin {
+    let outDir = "";
+    return {
+        name: "copy-editor-to-index",
+        apply: "build",
+        configResolved(config) {
+            outDir = resolve(config.root, config.build.outDir);
+        },
+        writeBundle() {
+            cpSync(resolve(outDir, "idx.html"), resolve(outDir, "index.html"));
+        },
+    };
+}
+
 export default defineConfig({
     appType: "mpa", // a wrong address is an error, not the editor
     base: "./", // the built editor works in any folder of a website
@@ -27,5 +42,5 @@ export default defineConfig({
     server: { port: 8000, strictPort: true, open: "/idx.html" },
     preview: { port: 8000, strictPort: true, open: "/idx.html" },
     build: { rolldownOptions: { input: "idx.html" } },
-    plugins: [copyGuide()],
+    plugins: [copyGuide(), copyEditorToIndex()],
 });
