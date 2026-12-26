@@ -1,0 +1,179 @@
+// The shapes of the data of a project, in the store, on the boards and in a project file. Types only, no code.
+// All of it is frozen, so everything is readonly. validate.ts makes sure that a loaded file has these shapes.
+
+/* ---- Geometry ---- */
+export type Point = readonly [x: number, y: number];
+export type Size = readonly [width: number, height: number];
+export type Vector = readonly [x: number, y: number, z: number];
+
+export interface Box {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+/* ---- Triggers and substates ---- */
+export type ParamValue = string | number | boolean;
+export type Params = Readonly<Record<string, ParamValue>>;
+
+export interface FromTemplate {
+    readonly source: "template";
+    readonly templateId: string;
+    readonly params: Params;
+    readonly symbol?: undefined;
+    readonly description?: string;
+}
+
+export interface CustomCode {
+    readonly source: "custom";
+    readonly templateId?: undefined;
+    readonly params?: undefined;
+    readonly symbol?: string;
+    readonly description?: string;
+}
+
+export type Substate = { readonly id: string; readonly name: string } & (FromTemplate | CustomCode);
+
+/* ---- Entities ---- */
+// Subsystem ID to substate ID, or machine ID to state ID.
+export type Assignments = Readonly<Record<string, string>>;
+
+export interface State {
+    readonly id: string;
+    readonly kind: "state";
+    readonly name: string;
+    readonly machineId: string;
+    readonly assignments?: Assignments;
+    readonly notAwaited?: readonly string[];
+}
+
+export type Trigger = {
+    readonly id: string;
+    readonly kind: "trigger";
+    readonly name: string;
+    readonly machineId: string;
+} & (FromTemplate | CustomCode);
+
+// TalonFX settings that differ from the default, keyed like "Slot0.kP".
+export type MotorConfig = Readonly<Record<string, string | number>>;
+
+export interface Motor {
+    readonly id: string;
+    readonly kind: "motor";
+    readonly name: string;
+    readonly port: number;
+    readonly canBus?: string;
+    readonly config?: MotorConfig;
+}
+
+export type DeviceType = "DIO_DIGITAL_INPUT" | "CANRANGE" | "CANCODER" | "PIGEON2" | "VISION";
+
+export interface Sensor {
+    readonly id: string;
+    readonly kind: "sensor";
+    readonly name: string;
+    readonly deviceType: DeviceType;
+    readonly port: number;
+    readonly canBus?: string;
+    readonly inverted?: boolean;
+}
+
+export interface Follower {
+    readonly id: string;
+    readonly motorId: string; // "" is still to be chosen
+    readonly motorAlignment: "Aligned" | "Opposed";
+}
+
+export type UnitBasis = "m" | "cm" | "in" | "rot" | "rot_rpm" | "deg";
+export type Motion = "linear" | "rotational";
+export type AxisName = "x" | "y" | "z";
+
+// How a joint moves in the 3D preview.
+export interface Visualization {
+    readonly motion?: Motion;
+    readonly axis?: AxisName;
+    readonly scale?: number;
+    readonly offset?: number;
+    readonly jointName?: string;
+}
+
+export interface Subsystem {
+    readonly id: string;
+    readonly kind: "subsystem";
+    readonly name: string;
+    readonly classId?: string;
+    readonly motorId?: string; // the leader
+    readonly followers?: readonly Follower[];
+    readonly unitBasis?: UnitBasis;
+    readonly substates?: readonly Substate[];
+    readonly visualization?: Visualization;
+}
+
+export interface Machine {
+    readonly id: string;
+    readonly kind: "machine";
+    readonly name: string;
+}
+
+export interface EntityByKind {
+    state: State;
+    trigger: Trigger;
+    motor: Motor;
+    subsystem: Subsystem;
+    sensor: Sensor;
+    machine: Machine;
+}
+export type Kind = keyof EntityByKind;
+export type Entity = EntityByKind[Kind];
+
+/* ---- Boards ---- */
+export type Side = "left" | "right";
+
+export interface NodeData {
+    readonly id: string;
+    readonly itemId: string;
+    readonly position: Point;
+    readonly notSide: Side | null;
+}
+
+export interface ArrowData {
+    readonly id: string;
+    readonly startNodeId: string;
+    readonly endNodeId: string;
+    readonly waypoints: readonly Point[];
+}
+
+export interface NotBlockData {
+    readonly id: string;
+    readonly position: Point;
+    readonly machineId: string;
+}
+
+export interface Boards {
+    readonly nodes: readonly NodeData[];
+    readonly arrows: readonly ArrowData[];
+    readonly notBlocks: readonly NotBlockData[];
+}
+
+/* ---- Project ---- */
+export interface ProjectContents extends Boards {
+    readonly items: readonly Entity[];
+}
+
+export interface Project extends ProjectContents {
+    readonly format?: string; // early drafts have neither this nor a version
+    readonly version?: number;
+}
+
+// What a file contains, before validate.ts has checked it, or in a shape from an older version.
+export type Unchecked = any;
+
+/* ---- Problems ---- */
+// Something that is wrong or missing: the entity to open for it, and the path to the field in that entity's editor.
+export interface Finding {
+    readonly text: string;
+    readonly entityId: string;
+    readonly path: readonly string[];
+    readonly nodeId?: string; // if it is about one place on the board
+}

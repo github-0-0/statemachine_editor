@@ -28,11 +28,11 @@ If the task is ambiguous, or contradicts the code, stop and report the question.
 - Do only the assigned task. Report unrelated problems; do not fix them.
 - The working tree may hold the user's uncommitted work. Never discard, revert, stash or reformat it.
 - Do not commit, push or switch branches.
-- Zero build: native ES modules, with no bundler, TypeScript or new dependencies.
+- The editor is TypeScript, served and built by Vite. Keep `npm run check` free of errors, without `any` or `@ts-ignore`. Use only types that can be removed, and imports that end in `.ts`: see "Build and types" in `docs/ARCHITECTURE.md`. No new dependencies unless the task names them.
 - Entities are frozen. Change them with `store.update(id, fields)`.
 - A new kind of edit must call `changed()`, or it cannot be undone.
 - Match the style of the surrounding code.
-- For behavior changes, write a failing test first. Prefer Node, which is fast and does not depend on the page: core logic goes in `tests/core.test.js` and `tests/boards.test.js`. Add a browser check only for what a user does often, in the suite that fits: `editing_test.py` (fields, clicks, shortcuts), `saves_test.py` (saves, other tabs), `board_test.py` (gestures on the board), `building_test.py` (building a path on the board), `machines_test.py` (several state machines), `files_test.py` (odd project files), `access_test.py` (contrast, keyboard use, names), `model_test.py` (3D preview) or `browser_test.py` (main features, undo).
+- For behavior changes, write a failing test first. Prefer Node, which is fast and does not depend on the page: core logic goes in `tests/core.test.js` and `tests/boards.test.js`. Add a browser check only for what a user does often, in the suite that fits: `editing_test.py` (fields, clicks, shortcuts), `saves_test.py` (saves, other tabs), `board_test.py` (gestures on the board), `building_test.py` (building a path on the board), `machines_test.py` (several state machines), `files_test.py` (odd project files), `access_test.py` (contrast, keyboard use, names), `model_test.py` (3D preview), `build_test.py` (types and the finished build) or `browser_test.py` (main features, undo).
 - Update `docs/ARCHITECTURE.md` when the layout, data flow or project format changes.
 
 ## Tests

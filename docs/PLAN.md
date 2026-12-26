@@ -2,11 +2,11 @@
 
 Merged from the original refactor plan, its amendments and the implementation review.
 
-`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/building_test.py` for building on the board, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models.
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/building_test.py` for building on the board, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models, `python3 tests/build_test.py` for the types and the finished build.
 
 ## Decisions
 
-- Zero build: native ES modules, no bundler and no TypeScript.
+- **Vite and TypeScript** serve, check and bundle the editor. They are needed only for development: the finished editor is static files, and still has no runtime packages besides the copy of Three.js. Until step C of [the framework trial](#look-back-then-try-a-framework), there was no build step.
 - **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library. `.mono.json` project import/export stays.
 - Trigger-to-trigger chaining stays. A chain means that all of its triggers must be true.
 - **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
@@ -263,7 +263,7 @@ The coders were not the largest cost. Of all tokens, 61% went into the long main
 
 - [x] **A. Give the board its own data.** Nodes, arrows, NOT blocks and their places live in plain data like states and triggers. The page only shows them. The circle of imports goes, and checks of logic move from the browser to Node. Needed with or without a framework.
 - [x] **B. A shorter test run.** While working: Node, and Chromium for what changed. Before a push: everything in Chromium. Firefox: once before a merge into `main`. 66 of 253 browser checks are gone: those that Node also covers, rare mouse gestures, and rare cases of the 3D camera. Six slow ones try fewer cases.
-- [ ] **C. A build step with types:** Vite and TypeScript, file by file, with no change to what the editor does.
+- [x] **C. A build step with types:** Vite and TypeScript, file by file, with no change to what the editor does. The types cover all of `src/`. The tests and the guide stay plain JavaScript and Python.
 - [ ] **D. Trial: the Substates table in React.** First the same table with the same tests. Then step 5 of "More intuitive" is built on it, which shows how much work a change is. Nothing is done twice.
 - [ ] **E. Decide** with the numbers of D: port all panels and tabs, or stop there. The board comes last, if at all: React Flow could replace part of its 1866 lines, but NOT blocks, waypoints and two-way arrows are our own.
 

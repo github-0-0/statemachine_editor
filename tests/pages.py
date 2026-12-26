@@ -1,38 +1,20 @@
 """What the tests that open a new page for each check have in common: a server, a browser and shorthands."""
-import functools
-import http.server
 import json
 import pathlib
 import sys
-import threading
 import time
 
 from playwright.sync_api import sync_playwright
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from server import serve
+
 arguments = sys.argv[1:]
 BROWSER = "firefox" if "firefox" in arguments else "chromium"
 WORDS = " ".join(a for a in arguments if a not in ("firefox", "chromium") and not a.startswith("--"))
 sys.stdout.reconfigure(errors="backslashreplace")
 
 
-class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"  # keeps connections open, instead of a new one for each of the app's many files
-
-    def log_message(self, *args):
-        pass
-
-
-class Server(http.server.ThreadingHTTPServer):
-    request_queue_size = 128  # with the usual 5, the browser is refused when it asks for many files at once
-
-    def handle_error(self, request, client_address):
-        if not isinstance(sys.exc_info()[1], ConnectionError):  # closing a page drops its connections
-            super().handle_error(request, client_address)
-
-
-server = Server(("localhost", 0), functools.partial(QuietHandler, directory=ROOT))
-threading.Thread(target=server.serve_forever, daemon=True).start()
+ADDRESS = serve()
 
 
 class CurrentPage:
@@ -50,7 +32,7 @@ errors, failures = [], []
 
 
 def snapshot():
-    return page.evaluate("async () => (await import('./src/core/project.js')).serializeGraph()")
+    return page.evaluate("async () => (await import('./src/core/project.ts')).serializeGraph()")
 
 
 def tab(name):
@@ -137,7 +119,7 @@ def prepare(new_page):
     new_page.route(lambda url: url.startswith("https://fonts."), lambda route: route.abort())
     new_page.set_default_timeout(10000)  # Firefox can be slow when the computer is busy
     new_page.on("pageerror", lambda error: errors.append(str(error)))
-    new_page.goto(f"http://localhost:{server.server_port}/idx.html", timeout=60000)
+    new_page.goto(f"{ADDRESS}/idx.html", timeout=60000)
     new_page.wait_for_selector("#inspectorContent p")  # the app has started
 
 
@@ -239,7 +221,6 @@ def run(checks):
             print(f"{time.monotonic() - started:5.1f} s  {label}")
     browser.close()
     playwright.stop()
-    server.shutdown()
     for problem in failures + errors:
         print("FAIL", problem)
     print(f"{pathlib.Path(sys.argv[0]).name}: {len(chosen)} checks, {len(failures)} failed, {len(errors)} page errors")

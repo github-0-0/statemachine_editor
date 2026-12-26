@@ -1,9 +1,9 @@
 // Robot folders of AdvantageScope, such as FRCShaper exports.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attachParts, possibleParents } from "../src/preview/attachments.js";
-import { arrangeParts, loadRobotFolder, placePart, posedCorners, setMotion } from "../src/preview/model-loader.js";
-import { parseRobotFolder } from "../src/preview/robot-folder.js";
+import { attachParts, possibleParents } from "../src/preview/attachments.ts";
+import { arrangeParts, loadRobotFolder, placePart, posedCorners, setMotion } from "../src/preview/model-loader.ts";
+import { parseRobotFolder } from "../src/preview/robot-folder.ts";
 
 const TURNED = [{ axis: "z", degrees: 90 }];
 const component = (x = 0, y = 0, z = 0) => ({ zeroedRotations: TURNED, zeroedPosition: [x, y, z] });

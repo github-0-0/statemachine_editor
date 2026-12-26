@@ -10,18 +10,22 @@ Monophonic is a visual editor for the state machine of an FRC robot. You draw wh
 
 ## Start the editor
 
-The editor runs in your browser. It needs a small local server, because browsers do not load its files straight from a folder.
+The editor runs in your browser. It needs a small local server, which comes with it, and [Node](https://nodejs.org) 22.18 or newer.
 
 1. Open a terminal in the project folder.
-2. Start the server:
+2. The first time, install what the server needs:
 
    ```bash
-   python3 -m http.server 8000
+   npm install
    ```
 
-3. Open <http://localhost:8000/idx.html>.
+3. Start the server:
 
-On Windows, type `py` instead of `python3`.
+   ```bash
+   npm run dev
+   ```
+
+4. The editor opens by itself. If it does not, open <http://localhost:8000/idx.html>.
 
 ## Where to go next
 

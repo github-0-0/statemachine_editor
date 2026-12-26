@@ -1,0 +1,71 @@
+"""Browser check of the finished build: checks the types, builds the editor, and opens it as a website would show it.
+Usage: python3 tests/build_test.py [firefox]. Needs Playwright.
+The other browser tests use the source files, so this one only checks what a build can break."""
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from playwright.sync_api import expect, sync_playwright
+
+from server import ROOT, serve
+
+BROWSER = "firefox" if "firefox" in sys.argv[1:] else "chromium"
+
+
+def build(folder):
+    """The type check is a part of `npm run build`."""
+    command = [shutil.which("npm"), "run", "build", "--", "--outDir", folder]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    if result.returncode:
+        raise SystemExit(f"The build failed.\n{result.stdout}{result.stderr}")
+
+
+def check_editor(page, address):
+    page.goto(f"{address}/idx.html")
+    page.fill("#stateName", "READY")
+    page.press("#stateName", "Enter")
+    expect(page.locator("#board .node", has_text="READY")).to_be_visible()
+    page.keyboard.press("Control+s")
+    page.reload()
+    page.click("[data-view-tab=saves]")
+    expect(page.locator("#savedProjectsGrid")).to_contain_text("2 states")
+
+
+def check_preview(page):
+    """Three.js is in a file of its own, which is loaded only now."""
+    page.click("[data-view-tab=subsystems]")
+    page.fill("#subsystemName", "ARM")
+    page.press("#subsystemName", "Enter")
+    page.click("[data-view-tab=preview3d]")
+    expect(page.locator(".preview-host canvas")).to_be_visible()
+
+
+def check_guide(page, address):
+    page.goto(f"{address}/idx.html")
+    with page.expect_popup() as popup:
+        page.get_by_role("link", name="Guide").click()
+    expect(popup.value.locator("h1").first).to_be_visible()
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        build(folder)
+        browser = getattr(playwright, BROWSER).launch()
+        context = browser.new_context()
+        errors = []
+        context.on("weberror", lambda error: errors.append(str(error.error)))
+        context.on("requestfailed", lambda request: errors.append(f"not loaded: {request.url}"))
+        context.on("response", lambda response: response.status < 400 or errors.append(f"{response.status}: {response.url}"))
+        page = context.new_page()
+        address = serve(folder)
+        check_editor(page, address)
+        check_preview(page)
+        check_guide(page, address)
+        browser.close()
+        if errors:
+            raise SystemExit("\n".join(errors))
+        print("The build works.")
+
+
+main()
