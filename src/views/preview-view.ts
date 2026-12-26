@@ -140,6 +140,12 @@ function loadScene() {
     }).then(() => refreshPreview());
 }
 
+function loadingMessage() {
+    const message = element("div", "", "loading-message");
+    message.append(element("span", "", "loading-bar"), element("span", "Loading the 3D view…"));
+    return message;
+}
+
 export function refreshPreview(setpoint?: number) {
     const view = currentView(setpoint);
     const panel = view?.parent.querySelector(".preview-panel");
@@ -158,8 +164,8 @@ export function refreshPreview(setpoint?: number) {
     const host = panel.querySelector(".preview-host")!;
     if (!loading) loadScene();
     if (failure) return host.replaceChildren(element("p", failure, "inspector-hint"));
+    if (!scene) return host.replaceChildren(loadingMessage());
     if (canvas.parentElement !== host) host.replaceChildren(canvas);
-    if (!scene) return;
     scene.resize();
     scene.show(view.joints, view.focus?.id ?? view.highlighted ?? null, Boolean(view.zoom), robot);
 }

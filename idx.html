@@ -22,6 +22,22 @@
         <link rel="stylesheet" href="g.css">
     </head>
     <body>
+        <!-- Covers the page until main.ts has drawn the project -->
+        <div class="loading-screen" id="loadingScreen" role="status">
+            <div class="loading-message">
+                <strong class="nav-brand">MONOPHONIC</strong>
+                <span class="loading-bar"></span>
+                <span id="loadingText">Loading your project…</span>
+            </div>
+        </div>
+        <script>
+            // Without this, an editor that cannot start would seem to load forever.
+            window.addEventListener("error", function (event) {
+                var text = document.getElementById("loadingText");
+                var isCode = event.target === window || event.target.tagName === "SCRIPT";
+                if (text && isCode) text.textContent = "The editor could not start. Try reloading the page.";
+            }, true);
+        </script>
         <header class="nav" id="nav">
             <h1 class="nav-brand" aria-label="Monophonic">MONOPHONIC</h1>
 
@@ -66,10 +82,7 @@
                     <details class="selection states" id="states" open>
                         <summary class="selection-summary glass">states</summary>
                         <div class="selection-body">
-                            <div class="state states glass no-active add-card">
-                                <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn" aria-label="Add state">==&gt;</button></div>
-                                <label class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name" aria-label="State name"></label>
-                            </div>
+                            <button type="button" id="addStateBtn" aria-haspopup="dialog" aria-expanded="false">+ State</button>
                             <div id="statesList"></div>
                         </div>
                     </details>

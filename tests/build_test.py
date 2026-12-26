@@ -23,8 +23,9 @@ def build(folder):
 
 def check_editor(page, address):
     page.goto(f"{address}/idx.html")
-    page.fill("#stateName", "READY")
-    page.press("#stateName", "Enter")
+    page.click("#addStateBtn")
+    page.fill(".add-menu input", "READY")
+    page.keyboard.press("Enter")
     expect(page.locator("#board .node", has_text="READY")).to_be_visible()
     page.keyboard.press("Control+s")
     page.reload()

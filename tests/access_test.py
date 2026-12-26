@@ -139,9 +139,7 @@ def readable():
     start_tall(None)
     measure("an empty board", "#boardGuide")
     start_tall()
-    page.fill("#stateName", "typed")
-    measure("the card that adds a state", ".add-card")
-    page.fill("#stateName", "")
+    measure("the button that adds a state", "#addStateBtn")
     page.add_style_tag(content=".add-menu { max-height: none !important; }")  # a text cut off at its edge cannot be measured
     page.click("#addTriggerBtn")
     measure("the menu of + Trigger", ".add-menu")
@@ -364,7 +362,9 @@ def names_of_controls():
     start_tall()
     node("IDLE").click()
     check("Connect state IDLE", "Connect trigger AT L4", "Rename state IDLE", "Delete state IDLE", "Rename trigger AT L4",
-          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "State name", "+ Trigger", "Dark mode")
+          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "+ State", "+ Trigger", "Dark mode")
+    page.click("#addStateBtn")
+    check("Name of the new state", "Add state")
     page.click("#addTriggerBtn")
     check("Controller button", "Custom code", "NOT block")
     choose("Custom code")

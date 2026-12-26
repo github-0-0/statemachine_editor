@@ -123,10 +123,10 @@ def save_shortcut():
     page.keyboard.type("ready")
     page.keyboard.press("Control+s")
     assert set(items()) == {"WAIT", "READY", "DEFAULT", "MAIN"}, "the new name was not saved"
-    page.click("#stateName")
+    page.click("#addStateBtn")
     page.keyboard.type("next")
     page.keyboard.press("Control+s")
-    assert page.input_value("#stateName:focus") == "next", "the name for a new state is gone"
+    assert page.input_value(".add-menu input:focus") == "next", "the name for a new state is gone"
     page.keyboard.press("Enter")
     rename_on_board(node("READY"))
     page.keyboard.type("next")
@@ -194,6 +194,22 @@ def tab_links():
     page.evaluate("location.hash = '#gone'")
     reload_page()
     assert opened() == "fsm", "an unknown address does not open the first tab"
+
+
+def loading_screen():
+    """It covers the page until the project is drawn, and says so if the editor cannot start."""
+    start()
+    held = []
+    page.route("**/src/main.ts*", lambda route: held.append(route))
+    page.reload(wait_until="commit")
+    page.wait_for_selector("#loadingScreen:has-text('Loading your project')")
+    held[0].continue_()
+    page.wait_for_selector("#loadingScreen", state="detached")
+    assert node("DEFAULT").count() == 1, "it goes away before the project is drawn"
+    page.unroute("**/src/main.ts*")
+    page.route("**/src/main.ts*", lambda route: route.abort())
+    page.reload()
+    page.wait_for_selector("#loadingScreen:has-text('could not start')")
 
 
 def new_project():
@@ -876,6 +892,7 @@ def readable_zoom():
 
 run([
     ("tab links", tab_links),
+    ("loading screen", loading_screen),
     ("leaving the page", leaving_the_page),
     ("leaving while typing", leaving_while_typing),
     ("save shortcut", save_shortcut),

@@ -129,7 +129,7 @@ An Escape that does something else calls `preventDefault()` or stops there, so t
 `waiting.ts` holds the node where an arrow waits, which pulses. This is not part of the project.
 Every plain click on a node starts or finishes an arrow (`connect.ts`), and also selects the node. So using something outside the board cancels a waiting arrow: the next click on a node must not connect it.
 
-- `add-menu.ts` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, with a right-click, or with **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
+- `add-menu.ts` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, with a right-click, or with **+ State** or **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
 - Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
 - Undo, redo, loading and opening another state machine close the menu with `dropAddMenu()`, because what the menu lists may be gone. `drawBoard()` does that. A typed name is dropped.
 - `placeNear()` in `placement.ts` puts the new node at the place that was clicked, or at the free one closest to it.

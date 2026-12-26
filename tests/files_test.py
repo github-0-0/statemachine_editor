@@ -106,8 +106,9 @@ with sync_playwright() as playwright:
         load(project)
         tab("fsm")
         for name in ("ONE", "TWO", "THREE"):
-            page.fill("#stateName", name)
-            page.press("#stateName", "Enter")
+            page.click("#addStateBtn")
+            page.fill(".add-menu input", name)
+            page.keyboard.press("Enter")
             assert page.locator("#board .node", has_text=name).count() == 1, f"{name} is not on the board"
         ids = [node["id"] for node in json.loads(snapshot())["nodes"]]
         assert len(set(ids)) == 6 and HUGE_ID in ids, ids

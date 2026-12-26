@@ -6,7 +6,7 @@ import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/previ
 import { onGraphChange } from "./core/changes.ts";
 import { createHistory } from "./core/history.ts";
 import { byId } from "./ui/by-id.ts";
-import { renderLists, setupStateAdder } from "./views/entity-lists.ts";
+import { renderLists } from "./views/entity-lists.ts";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.ts";
 import { renderMachineBars } from "./views/machine-bar.ts";
 import "./graph/draw-board.ts";
@@ -95,7 +95,6 @@ renderDetails();
 drawMachineBars();
 setupHardwareAdders();
 setupSubsystemAdder();
-setupStateAdder();
 setupBoardMenu(() => openInspector(rightSide));
 const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box
 // During a drag, undo would drop the drag and also revert the edit before it.
@@ -111,6 +110,7 @@ setupSavesView(history);
 setupRobotModel();
 openLinkedTab();
 window.addEventListener("hashchange", openLinkedTab);
+byId("loadingScreen").remove(); // the project and its tab are drawn
 
 // Adds what comes after the waiting or selected node, or a state if there is none.
 function addNext() {

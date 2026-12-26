@@ -23,7 +23,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 ## Use
 
 1. In **Hardware**, add your motors and sensors. Each has a card with its address and settings. In **Subsystems**, add the subsystems, and choose the motors and substates of each.
-2. In **FSM Editor**, add states and triggers in the left panel. For a state, type a name under **Add State** and press Enter, then type the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
+2. In **FSM Editor**, add states and triggers in the left panel. For a state, press **+ State**, type a name and press Enter. Press Enter again for the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
@@ -34,7 +34,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 |---|---|
 | Add on the board | Double-click an empty place for a state, or right-click it for a state or trigger |
 | Add what comes next | Right-click a node, click it and then an empty place, or select it and press N |
-| Add from the sidebar | Use **Add State** or **+ Trigger**. NOT blocks are under **+ Trigger** |
+| Add from the sidebar | Use **+ State** or **+ Trigger**. NOT blocks are under **+ Trigger** |
 | Add a copy of a trigger | Press **==>** in its row in the sidebar, right-click it on the board, or select it there and press Ctrl/Cmd+D |
 | Connect two nodes | Click one, which then pulses, and click the other. Press Escape, or click the first one again, to stop |
 | Connect with the keyboard | Tab to a node and press Enter, then do the same on the next one |
