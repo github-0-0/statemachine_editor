@@ -821,7 +821,7 @@ with sync_playwright() as playwright:
         file = other.export()
         elsewhere = Editor(browser)
         elsewhere.tab("preview3d")
-        elsewhere.import_file("Bot.mono.json", file)
+        elsewhere.import_file("Bot.mono", file)
         until(lambda: elsewhere.model_name() == "Bot", "the exported file does not have the robot")
         until(lambda: "(moves with Arm <1>" in elsewhere.joint("LIFT").text_content(), "the exported file lost what the parts sit on")
         assert elsewhere.snapshot() == other.snapshot(), "the exported file gives another project"

@@ -18,7 +18,7 @@ In **Saves & Export**, press **Load** on a saved project. **New Project** starts
 
 Saved projects live in this browser only. Clearing its data deletes them. So make a file from time to time:
 
-1. In **Saves & Export**, press **Export .mono.json**.
+1. In **Saves & Export**, press **Export .mono**.
 2. On the other computer, press **Import file** and choose it. Then save it there.
 
 The file has your 3D robot too, so it can be as big as the `.zip` from FRCShaper.

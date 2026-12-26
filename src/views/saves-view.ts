@@ -61,7 +61,7 @@ export function finishedProject() {
 
 // A project name from a file name or a rename.
 function cleanName(text: string) {
-    const name = text.trim().replace(/(\.mono)?\.json$/i, "").trim();
+    const name = text.trim().replace(/(\.mono)?(\.json)?$/i, "").trim();
     return name.slice(0, 80).replace(/[\uD800-\uDBFF]$/, "").trim() || UNTITLED; // not half an emoji
 }
 
@@ -158,7 +158,7 @@ async function exportFile() {
     const parts = model?.files ? readChanges(model.name) : {};
     const content = await packProject(graph, model && { files: model, parts });
     inFile = { graph, model: packedId };
-    download(`${name}.mono.json`, content, model ? "application/octet-stream" : "application/json");
+    download(`${name}.mono`, content, model ? "application/octet-stream" : "application/json");
     if (problem) showBanner(`The project was exported. ${problem}`);
 }
 

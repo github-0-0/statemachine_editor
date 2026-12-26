@@ -724,7 +724,7 @@ def question_focus():
 
 def cleaned_names():
     start()
-    for file, name in ((".mono.json", "Untitled Project"), ("Robot.MONO.JSON", "Robot"), (" my robot .json", "my robot"), ("n" * 300 + ".mono.json", "n" * 80)):
+    for file, name in ((".mono.json", "Untitled Project"), (".mono", "Untitled Project"), ("Arm.mono", "Arm"), ("Robot.MONO.JSON", "Robot"), (" my robot .json", "my robot"), ("n" * 300 + ".mono.json", "n" * 80)):
         choose_file(file, TWO_NODES)
         page.wait_for_function("name => document.getElementById('projectName').value === name || document.getElementById('confirmDialogue').offsetWidth", arg=name)
         if question():
@@ -804,11 +804,11 @@ def export_and_import():
     before = snapshot()
     with page.expect_download() as download:
         page.click("#exportFileBtn")
-    assert download.value.suggested_filename == "robot.mono.json", download.value.suggested_filename
+    assert download.value.suggested_filename == "robot.mono", download.value.suggested_filename
     exported = pathlib.Path(download.value.path()).read_bytes().decode()
     start()
     for _ in range(2):
-        choose_file("robot.mono.json", exported)
+        choose_file("robot.mono", exported)
         banner("Loaded")
         assert snapshot() == before, "the exported file gives another project"
         assert page.input_value("#projectImportFile") == "", "the same file cannot be chosen again"
