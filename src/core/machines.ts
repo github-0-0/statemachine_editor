@@ -33,6 +33,33 @@ export function isBelow(lowerId: string, upperId: string, seen = new Set<string>
     });
 }
 
+// The subsystems or machines that the states of this machine use.
+const usedBy = <K extends "subsystem" | "machine">(machine: Machine, kind: K) => store.list(kind).filter(({ id }) => uses(machine.id, id));
+
+// One place of a machine in the tree: under each machine that runs it, or on top.
+export interface Branch {
+    readonly machine: Machine;
+    readonly subsystems: readonly Subsystem[]; // those it runs directly
+    readonly below: readonly Branch[];
+    readonly isRepeated: boolean; // what is below it is only at its first place
+}
+
+// Which machine runs which, from the top down.
+export function machineTree(): Branch[] {
+    const seen = new Set<string>();
+    const branchOf = (machine: Machine): Branch => {
+        const lower = usedBy(machine, "machine");
+        const isRepeated = seen.has(machine.id) && lower.length > 0;
+        seen.add(machine.id);
+        return { machine, subsystems: usedBy(machine, "subsystem"), below: isRepeated ? [] : lower.map(branchOf), isRepeated };
+    };
+    const machines = store.list("machine");
+    const top = machines.filter(({ id }) => !usersOf(id).length).map(branchOf);
+    // Machines that run each other in a circle, which is a problem to fix, have none on top.
+    const circles = machines.flatMap((machine) => (seen.has(machine.id) ? [] : [branchOf(machine)]));
+    return [...top, ...circles];
+}
+
 // Machines on top, such as one for each auto routine and one for teleop, take turns, so they can share what they run.
 export const canShare = (machines: readonly Machine[]) => machines.length < 2 || machines.every(({ id }) => !usersOf(id).length);
 

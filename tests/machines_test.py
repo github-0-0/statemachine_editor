@@ -39,6 +39,18 @@ SETTINGS = ["State machine"]  # what the inspector shows while nothing is select
 problems = lambda: page.locator("#problemsList .is-problem button").all_text_contents()
 
 
+tree_button = lambda name: bar().locator(f".machine-tree button[title='Open {name}']")
+
+
+def tree():
+    """The names in the machine tree, each with its level, and the open one with a >."""
+    return bar().locator(".machine-tree button").evaluate_all("""buttons => buttons.map((el) => {
+        let level = -1;
+        for (let list = el.closest("ul"); list; list = list.parentElement.closest("ul")) level++;
+        return "  ".repeat(level) + (el.getAttribute("aria-current") ? ">" : "") + el.firstChild.data;
+    })""")
+
+
 def switch(name):
     bar().locator("select").select_option(label=name)
 
@@ -60,12 +72,12 @@ def open_and_return():
     page.locator("#board .node", has_text="PLACE").click()
     inspector("robot").locator("button").click()
     assert opened() == "ROBOT", "Open does not open the lower machine"
-    back = bar().locator("button", has_text="TELEOP")
+    back = tree_button("TELEOP")
     for view in ("assign", "preview3d", "fsm"):
         tab(view)
-        assert back.count() == 1, f"no way back on {view}"
+        assert back.is_visible(), f"no way back on {view}"
     back.click()
-    assert opened() == "TELEOP" and not back.count(), "the way back does not work"
+    assert opened() == "TELEOP", "the way back does not work"
     assert snapshot() == before and not problems(), problems()
 
 
@@ -84,8 +96,8 @@ def select_in_sidebar():
     inspector("robot").locator("button").click()
     assert opened() == "ROBOT" and title() == SETTINGS, "Open cannot be reached from the sidebar"
     switch("TELEOP")
-    bar().locator("button", has_text="ROBOT").click()
-    assert opened() == "ROBOT" and bar().locator("button", has_text="TELEOP").count() == 1, "the bar does not go down"
+    tree_button("ROBOT").click()
+    assert opened() == "ROBOT", "the tree does not go down"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "selecting changed the project"
     delete_node(node("SCORE"))
     row("score").locator(".scrolling-name").click()
@@ -157,6 +169,34 @@ def build_one():
     assert settings.is_visible() and page.is_visible("#board"), "the settings do not open from another tab"
 
 
+def machine_tree():
+    """The tree shows who runs whom, follows each edit, and opens a machine."""
+    start()
+    assert not bar().locator(".machine-tree").count(), "one machine has a tree"
+    start(nested())
+    before = snapshot()
+    assert tree() == [">TELEOP", "  ROBOT"] or tree() == ["TELEOP", "  >ROBOT"], tree()
+    assert "Runs ARM" in tree_button("ROBOT").inner_text(), "it does not say what ROBOT runs"
+    assert "Not linked" not in bar().inner_text(), "linked machines are called not linked"
+    tree_button("TELEOP").focus()
+    page.keyboard.press("Enter")
+    assert tree() == [">TELEOP", "  ROBOT"], tree()
+    assert page.evaluate("document.activeElement.title") == "Open TELEOP", "opening a machine takes the focus away"
+    assert snapshot() == before and page.is_disabled("#undoBtn"), "the tree changed the project"
+    page.click("#leftSide button[title='Add a state machine']")
+    assert tree() == ["TELEOP", "  ROBOT", ">MACHINE 1"], tree()
+    assert "Not linked" in tree_button("MACHINE 1").inner_text() and "To put a machine below another" in bar().inner_text(), "it does not say how to link it"
+    node("DEFAULT").click()
+    inspector("robot").locator("select").select_option(label="SCORE")
+    assert tree() == ["TELEOP", "  ROBOT", ">MACHINE 1", "  ROBOT"], tree()
+    assert "To put a machine below another" not in bar().inner_text(), "the help stays"
+    page.click("#undoBtn")
+    assert tree() == ["TELEOP", "  ROBOT", ">MACHINE 1"], tree()
+    bar().locator("summary").click()
+    switch("ROBOT")
+    assert not bar().locator("details").evaluate("el => el.open"), "the closed tree opens by itself"
+
+
 def choices():
     """Only what is free is offered, and which subsystems must be finished is stored per state."""
     start(nested())
@@ -212,6 +252,7 @@ run([
     ("select in the sidebar", select_in_sidebar),
     ("undo shows the edit", undo_shows_the_edit),
     ("build one", build_one),
+    ("machine tree", machine_tree),
     ("choices", choices),
     ("problems and deleting", problems_and_deleting),
 ])

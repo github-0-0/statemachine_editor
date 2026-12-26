@@ -7,7 +7,7 @@ import { missingMark, scrollingName } from "./entity-lists.ts";
 import { withLinked } from "./param-fields.ts";
 import { copiedAssignments } from "../core/references.ts";
 import { choicesOf, offeredTo, openMachine, statesOf, usersOf } from "../core/machines.ts";
-import { openFromAbove } from "./machine-bar.ts";
+import { showMachine } from "../core/project.ts";
 import * as store from "../core/store.ts";
 import type { Machine, State, Subsystem } from "../core/types.ts";
 
@@ -48,7 +48,7 @@ function takenNote(machine: Machine) {
 function assignmentField(state: State, subsystem: Subsystem | Machine) {
     const row = field(subsystem.name, substateSelect(state, subsystem));
     if (subsystem.kind === "machine") {
-        row.append(named(`Open ${subsystem.name} on the board`, button("Open", "Open this state machine", () => openFromAbove(subsystem.id))));
+        row.append(named(`Open ${subsystem.name} on the board`, button("Open", "Open this state machine", () => showMachine(subsystem.id))));
     }
     return keyed(subsystem.id, row);
 }
