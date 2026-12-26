@@ -2,25 +2,17 @@
 // On the empty board, or between two states, a menu offers what can come next.
 import { clearError } from "../ui/banner.js";
 import { besidePointer, openAddMenu } from "./add-menu.js";
+import { countClick } from "./double-click.js";
 import { addArrow } from "./edit-board.js";
 import { bottomOf } from "./route.js";
 import { clientToBoard } from "./viewport.js";
 import { areStates, canConnect, cancelConnecting, waitAt, waitingNode } from "./waiting.js";
 
-// For the last press and the one before it: the node that was clicked, or null if the press was no plain click on a
-// node, such as a drag, or if it finished an arrow.
-let lastClick = null;
-let clickBefore = null;
-document.addEventListener("pointerdown", () => {
-    clickBefore = lastClick;
-    lastClick = null;
-}, true);
-
 const boxMiddle = ({ left, top, width, height }) => [left + width / 2, top + height / 2];
 
 // Opens the menu for a trigger between two states.
 function chooseBetween(from, to, event) {
-    waitAt(from, event);
+    waitAt(from);
     const [a, b] = [boxMiddle(from.box), boxMiddle(to.box)];
     const { right, bottom } = to.el.getBoundingClientRect();
     const halfHeight = from.box.height / 2;
@@ -29,7 +21,7 @@ function chooseBetween(from, to, event) {
 
 // Opens the menu for what comes after a node, at the pointer.
 export function chooseNextAt(from, event) {
-    waitAt(from, event);
+    waitAt(from);
     openAddMenu({ from, point: clientToBoard(event.clientX, event.clientY), corner: besidePointer(event) });
 }
 
@@ -46,7 +38,7 @@ export function chooseNextBelow(from) {
 // Starts an arrow at a node, or finishes the waiting one there. The keyboard has no event.
 function startOrFinish(node, event = null) {
     const source = waitingNode();
-    if (!source) return waitAt(node, event);
+    if (!source) return waitAt(node);
     if (source !== node && areStates(source, node)) return chooseBetween(source, node, event);
     cancelConnecting();
     if (!canConnect(source, node)) return;
@@ -54,16 +46,13 @@ function startOrFinish(node, event = null) {
     clearError();
 }
 
-// A click without a modifier
+// A click without a modifier. Two quick clicks can finish an arrow at a node and start the next one there. That must not
+// count as a double-click.
 export function clickNode(node, event) {
     const isEnd = ![null, node].includes(waitingNode());
     startOrFinish(node, event);
-    lastClick = isEnd ? null : node;
+    if (!isEnd) countClick(node);
 }
-
-// Two quick clicks can also finish an arrow at a node and start the next one there. The browser reports a double-click
-// for them too, and when one of the presses moved the node or had a modifier.
-export const isDoubleClick = (node) => lastClick === node && clickBefore === node;
 
 // Enter and Space do what a click does.
 export function setupKeys(node) {

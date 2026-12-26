@@ -8,7 +8,7 @@ The state **DEFAULT** is already on the board. The robot starts in it. In this t
 
 ## Say what comes next
 
-1. Click **DEFAULT**. An arrow now waits there and follows the pointer. Click an empty place below it, and a menu opens.
+1. Click **DEFAULT**. It pulses, because an arrow now waits there. Click an empty place below it, and a menu opens.
 2. Choose **Controller button**: the robot waits for the driver.
 3. Name it `INTAKE BTN` and press <kbd>Enter</kbd>.
 
@@ -39,7 +39,7 @@ To connect two nodes that are already on the board, click one and then the other
 {% endhint %}
 
 {% hint style="info" %}
-With the keyboard it is faster: <kbd>N</kbd> opens the menu for what comes next.
+The same menu opens with a right-click on a node and **Add what comes next…**, or with the <kbd>N</kbd> key.
 {% endhint %}
 
 ## Tidy up

@@ -97,8 +97,8 @@ Zoom, scroll position and hidden side panels are not part of the project, so cha
 
 `findProblems()` in `problems.js` is the only list of problems, and `findUnfinished()` in `unfinished.js` the only list of what is missing. Each item names the entity to open and the `path` to its field: the `data-key` of the field in the inspector or hardware editor. So a field that can have a problem needs a key. An item about one place on the board also has a `nodeId`.
 A thing is a problem when it contradicts something else, and unfinished when it only is not there yet. An item is in one list, not in both.
-`views/issues.js` works out both lists once for each redraw. The header, the nodes and the rows read them from there.
-`problems-view.js` draws the button and the list in the header, and goes to an item. This selects and scrolls, but changes no project data.
+`views/issues.js` works out both lists once for each redraw. The Problems tab, the nodes and the rows read them from there.
+`problems-view.js` draws the Problems tab and the number in its name, and goes to an item. This selects and scrolls, but changes no project data.
 When copies of one trigger are selected together, the inspector shows the settings they share.
 
 An error stays until it is closed, replaced, or `clearError()` is called because the next try worked. So call that when something succeeds without a message of its own. An error takes room below the view and covers nothing. A success lies over the view for 3.5 seconds.
@@ -106,14 +106,14 @@ An Escape that does something else calls `preventDefault()` or stops there, so t
 
 ### Connecting nodes
 
-`waiting.js` holds the waiting arrow: its start node, the line to the pointer and the marked target. None of it is part of the project.
+`waiting.js` holds the node where an arrow waits, which pulses. This is not part of the project.
 Every plain click on a node starts or finishes an arrow (`connect.js`), and also selects the node. So using something outside the board cancels a waiting arrow: the next click on a node must not connect it.
 
-- `add-menu.js` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, or with **+ State** and **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
+- `add-menu.js` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, with a right-click, or with **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
 - Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
 - Undo, redo, loading and opening another state machine close the menu with `dropAddMenu()`, because what the menu lists may be gone. `drawBoard()` does that. A typed name is dropped.
 - `placeNear()` in `placement.js` puts the new node at the place that was clicked, or at the free one closest to it.
-- Double-clicks on a node count only if both presses were plain clicks and the first one did not finish an arrow (`isDoubleClick()`). The browser also reports them after a drag, and for two quick clicks that finish one arrow and start the next. That is also why a double-click renames and does not delete.
+- A double-click deletes a node, NOT block or waypoint. It counts only if both presses were plain clicks and the first one did not finish an arrow (`double-click.js`). The browser also reports one after a drag, and for two quick clicks that finish one arrow and start the next.
 - `board-menu.js` says what a right-click on the board offers, and `ui/context-menu.js` shows it. If what was clicked is part of a selection, the menu is for all of it.
 - When A→B and B→A both exist, one of them is drawn around both nodes (`laneOf()` in `route.js`). The lane is worked out at each drawing and never saved. An arrow with its own waypoints has no lane. Adding the first waypoint turns the lane's corners into waypoints.
 

@@ -78,7 +78,7 @@ def select_in_sidebar():
     row("go").locator(".scrolling-name").click()
     assert title() == ["GO"] and page.locator("#board .node.selected").all_inner_texts() == ["GO"], title()
     row("score").locator(".scrolling-name").press("Enter")
-    assert title() == ["SCORE"] and page.locator("#leftSide .selection .active").count() == 1, "Enter does not select"
+    assert title() == ["SCORE"] and page.locator("#leftSide .selection [aria-pressed=true]").count() == 1, "Enter does not select"
     switch("TELEOP")
     row("place").click(position={"x": 12, "y": 25})
     inspector("robot").locator("button").click()
@@ -191,8 +191,7 @@ def problems_and_deleting():
     delete_node(node("DONE"))
     switch("TELEOP")
     assert not problems(), problems()  # a path back is no must
-    tab("hardware")
-    page.click("#problemsBtn")
+    tab("problems")
     page.locator("#problemsList button", has_text="SCORE leads nowhere yet (ROBOT)").click()
     assert page.is_visible("#board") and opened() == "ROBOT", "it does not open its machine"
     assert page.locator("#board .node.selected").all_inner_texts() == ["SCORE"], "its state is not selected"

@@ -111,17 +111,15 @@ def closing():
 
 
 def from_left_panel():
-    """+ State and + Trigger add a loose node or NOT block. Each is one undo step, and the button has the focus again."""
-    spare = {"id": "spare", "kind": "state", "name": "SPARE"}
-    start(project(("IDLE", "state", 100, 100), items=[spare]))
+    """The state card and + Trigger add a loose node or NOT block. Each is one undo step, and the focus stays for the next one."""
+    start(project(("IDLE", "state", 100, 100)))
     focused = lambda: page.evaluate("document.activeElement.id")
     title = lambda: page.inner_text("#inspectorContent h3")
-    page.focus("#addStateBtn")
+    page.focus("#stateName")
     before = snapshot()
     for name in ("one", "two", "three"):
-        page.keyboard.press("Enter")
         type_name(name)
-        assert title() == name.upper() and focused() == "addStateBtn", f"after adding {name}, {title()} is open and {focused()} has the focus"
+        assert title() == name.upper() and focused() == "stateName", f"after adding {name}, {title()} is open and {focused()} has the focus"
     for _ in range(3):
         page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == before and is_new(), "three states are not three undo steps"
@@ -130,8 +128,7 @@ def from_left_panel():
     entries = (("#addTriggerBtn", "Timer elapsed", "wait", lambda: title() == "WAIT" and item("WAIT")["templateId"] == "timer_elapsed"),
                ("#addTriggerBtn", "Custom code", "", lambda: title() == "CUSTOM" and item("CUSTOM")["source"] == "custom"),
                ("#addTriggerBtn", "NOT block", None, lambda: loose() == 1 and page.locator(".not-tile.selected").count() == 1),
-               ("#addTriggerBtn", "WAIT", None, lambda: title() == "WAIT" and node("WAIT").count() == 2),
-               ("#addStateBtn", "SPARE", None, lambda: title() == "SPARE" and node("SPARE").count() == 1))
+               ("#addTriggerBtn", "WAIT", None, lambda: title() == "WAIT" and node("WAIT").count() == 2))
     for opener, entry, name, is_added in entries:
         before = snapshot()
         node("IDLE").click()
@@ -159,19 +156,16 @@ def assert_closed_by_undo(opener):
 
 def undo_a_removal():
     """Undo puts a state back on the board and closes the menu that still offers it."""
-    start(project(("IDLE", "state", 100, 100)))
+    start(project(("IDLE", "state", 100, 100), ("WAIT", "trigger", 100, 300)))
     before = snapshot()
-    node("IDLE").locator(".node-label").click()
-    page.keyboard.press("Delete")
-    page.focus("#addStateBtn")
-    page.keyboard.press("Enter")
+    delete_node(node("IDLE"))
+    right_click(node("WAIT"), "Add what comes next…")
     page.keyboard.type("typed")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("ArrowDown")
     assert page.evaluate("document.activeElement.textContent") == "IDLE", "IDLE is not offered"
     page.keyboard.press("ControlOrMeta+z")
-    assert snapshot() == before, "undo does more than putting IDLE back"
-    assert_closed_by_undo("#addStateBtn")
+    assert snapshot() == before and not menu(), "undo does more than putting IDLE back, or leaves the menu open"
 
 
 def undo_an_addition():
@@ -186,53 +180,46 @@ def undo_an_addition():
         assert_closed_by_undo("#addTriggerBtn")
 
 
-def panel_buttons():
-    """A second click on + State or + Trigger closes its menu, and a click on the other one switches."""
-    start(project(*[(f"S{i}", "state", 300 * (i % 5), 150 * (i // 5)) for i in range(40)]))
+def panel_button():
+    """+ Trigger opens its menu beside it. A second click, Escape, scrolling the list or another tab closes it."""
+    start(project(*[(f"S{i}", "state", 300 * (i % 5), 150 * (i // 5)) for i in range(8)],
+                  *[(f"T{i}", "trigger", 300 * (i % 5), 1000 + 150 * (i // 5)) for i in range(20)]))
     focused = lambda: page.evaluate("document.activeElement.id")
-    expanded = lambda: [page.get_attribute(button, "aria-expanded") for button in ("#addStateBtn", "#addTriggerBtn")]
-    is_open = lambda heading: page.locator(".add-menu-heading").first.text_content() == heading
-    place = page.locator("#addStateBtn").bounding_box()
-    page.locator("#leftSide .side-content").evaluate("el => el.scrollTo(0, 400)")
-    assert page.locator("#leftSide .side-content").evaluate("el => el.scrollTop") == 400, "the list does not scroll"
-    assert page.locator("#addStateBtn").bounding_box() == place, "the buttons scroll with the list"
-    assert expanded() == ["false", "false"], expanded()
-    page.click("#addStateBtn")
-    assert is_open("New state") and expanded() == ["true", "false"], expanded()
+    expanded = lambda: page.get_attribute("#addTriggerBtn", "aria-expanded")
+    closed = lambda: not menu() and expanded() == "false"
+    assert closed(), "the menu is open at first"
     page.click("#addTriggerBtn")
-    assert is_open("New trigger") and expanded() == ["false", "true"], expanded()
+    assert page.locator(".add-menu-heading").first.text_content() == "New trigger" and expanded() == "true", expanded()
+    box = page.locator(".add-menu").bounding_box()
+    button = page.locator("#addTriggerBtn").bounding_box()
+    assert box["x"] >= button["x"] + button["width"] and box["y"] >= 0 and box["y"] + box["height"] <= 900, f"the menu is at {box}"
+    page.locator("#leftSide .side-content").evaluate("el => el.scrollBy(0, 100)")
+    wait_until(closed, "the menu stays where its button was after scrolling")
+    page.click("#addTriggerBtn")
     page.set_viewport_size({"width": 1024, "height": 600})
-    wait_until(lambda: not menu(), "the menu stays where its button was")
-    assert expanded() == ["false", "false"], expanded()
+    wait_until(closed, "the menu stays where its button was after a resize")
     page.click("#addTriggerBtn")
-    box, button = page.locator(".add-menu").bounding_box(), page.locator("#addTriggerBtn").bounding_box()
-    assert button["y"] + button["height"] <= box["y"] and box["y"] + box["height"] <= 600, f"the menu is at {box}"
     page.click("#addTriggerBtn")
-    assert not menu() and expanded() == ["false", "false"], "a second click does not close it"
+    assert closed(), "a second click does not close it"
     page.click("#addTriggerBtn")
     page.keyboard.press("Escape")
-    assert not menu() and focused() == "addTriggerBtn" and expanded() == ["false", "false"], f"Escape leaves the focus at {focused()}"
+    assert closed() and focused() == "addTriggerBtn", f"Escape leaves the focus at {focused()}"
     page.keyboard.down("Enter")
     page.keyboard.down("Enter")  # held down
     page.keyboard.up("Enter")
-    assert is_open("New trigger"), "holding Enter chooses something"
+    assert page.locator(".add-menu-heading").first.text_content() == "New trigger", "holding Enter chooses something"
     tab("hardware")
-    assert not menu() and expanded() == ["false", "false"], "the menu stays open over another tab"
+    assert closed(), "the menu stays open over another tab"
     tab("fsm")
-    assert is_new(), "opening and closing the menus changes the project"
+    assert is_new(), "opening and closing the menu changes the project"
 
-    for name, press in (("one", lambda: page.click("#addStateBtn")), ("two", lambda: page.click("#addTriggerBtn")),
-                        ("three", lambda: page.locator("#statesList .scrolling-name").first.click())):
-        page.click("#addStateBtn")
-        page.keyboard.type(name)
-        press()
-        assert item(name.upper()), f"the typed name {name} is lost"
-        assert menu() == (name == "two"), f"after {name}, the menu is {'open' if menu() else 'closed'}"
-        if menu():
-            page.keyboard.press("Escape")
-    assert page.inner_text("#inspectorContent h3") == "DEFAULT" and focused() != "addStateBtn", "adding takes the click from the row"
-    page.click("#toggleLeftSide")
-    assert not page.is_visible("#addStateBtn"), "the collapsed panel shows the buttons"
+    page.click("#addTriggerBtn")
+    choose("Custom code")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("typed")
+    page.locator("#triggersList .scrolling-name").first.click()
+    assert item("TYPED") and closed(), "a press outside loses the typed name"
+    assert page.inner_text("#inspectorContent h3") == "T0" and focused() != "addTriggerBtn", "adding takes the click from the row"
 
 
 def to_finish():
@@ -241,23 +228,23 @@ def to_finish():
     start(project(items=[beam]))
     texts = lambda: page.locator("#problemsList button").all_text_contents()
     marks = lambda name: node(name).locator(".issue-mark").count()
-    assert not page.is_visible("#problems"), "a new project is unfinished"
+    badge = page.locator("#problemsBadge")
+    assert badge.inner_text() == "✓" and "Nothing to fix" in page.text_content("#problemsList"), "a new project is unfinished"
     connect_to("DEFAULT", 500, 300)
     choose("Beam break")
     type_name("seen")
     page.keyboard.press("Escape")
     assert texts() == ["SEEN: choose a sensor", "SEEN leads nowhere yet"] and marks("SEEN") == 1 and not marks("DEFAULT"), texts()
-    before = snapshot()
-    page.click("#problemsBtn")
+    assert badge.inner_text() == "2" and "is-unfinished" in badge.get_attribute("class"), "the tab does not show that something is missing"
+    tab("problems")
     page.locator("#problemsList button").first.click()
     page.locator("#inspectorContent select:focus").select_option(label="BEAM")
+    tab("problems")
     page.locator("#problemsList button", has_text="leads nowhere").click()
     assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "Connect trigger SEEN", "the node has no focus"
     page.keyboard.press("n")
     type_name("run")
     assert texts() == ["RUN leads nowhere yet"], texts()
-    tab("hardware")
-    assert page.is_visible("#problemsBtn") and not page.is_visible("#problemsList"), "the list stays open over another tab"
 
 
 def default_state():
@@ -276,7 +263,7 @@ def default_state():
         attempt()
         assert refused() and snapshot() == before and default.is_visible(), "DEFAULT can be changed, or the editor does not say why not"
     default.click(button="right")
-    assert page.locator("[role=menuitem]").all_inner_texts() == ["Inspect"], "the menu offers to change it"
+    assert page.locator("[role=menuitem]").all_inner_texts() == ["Inspect", "Add what comes next…"], "the menu offers to change it"
     page.keyboard.press("Escape")
     add_state("default")
     assert page.is_visible("#statusBanner:has-text('already exists')"), "there can be two"
@@ -313,7 +300,7 @@ run([
     ("from the left panel", from_left_panel),
     ("undo of a removal", undo_a_removal),
     ("undo of an addition", undo_an_addition),
-    ("panel buttons", panel_buttons),
+    ("panel button", panel_button),
     ("to finish", to_finish),
     ("default state", default_state),
     ("buttons", buttons),

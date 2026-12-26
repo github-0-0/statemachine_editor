@@ -1,6 +1,7 @@
 // A purple "!" tile. Dropped next to a trigger, it docks on that side as a tab, and the trigger is inverted.
 import * as boards from "../core/boards.js";
 import { GraphObject, board, drawnNodes, placeElement } from "./board.js";
+import { countClick, isDoubleClick } from "./double-click.js";
 import { makeItemDraggable } from "./group-drag.js";
 import { selection } from "./selection.js";
 
@@ -32,7 +33,8 @@ export class NotBlock extends GraphObject {
         this.el.title = "NOT block - drag onto the side of a trigger";
         board.append(this.el);
 
-        makeItemDraggable(this);
+        makeItemDraggable(this, () => countClick(this));
+        this.el.addEventListener("dblclick", () => { if (isDoubleClick(this)) this.remove(); });
     }
 
     get box() {

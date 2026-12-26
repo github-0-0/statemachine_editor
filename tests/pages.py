@@ -82,15 +82,19 @@ def delete_node(target):
     page.keyboard.press("Delete")
 
 
+def rename_on_board(target):
+    """Opens the field for the new name of a node on the board."""
+    right_click(target, "Rename")
+
+
 def choose(text):
     """Presses this entry in the open menu."""
     page.locator(".add-menu").get_by_role("button", name=text, exact=True).click()
 
 
 def add_state(name):
-    page.click("#addStateBtn")
-    page.fill(".add-menu input", name)
-    page.keyboard.press("Enter")
+    page.fill("#stateName", name)
+    page.press("#stateName", "Enter")
 
 
 def add_trigger(preset, name=None):

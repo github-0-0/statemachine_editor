@@ -119,16 +119,16 @@ def save_shortcut():
     banner("Project saved. Duration (s) must be a number, 0 or more.")
     assert duration() == 2.05 and seconds.input_value() == "2.05", "the refused number did not go back"
 
-    node("IDLE").dblclick()
+    rename_on_board(node("IDLE"))
     page.keyboard.type("ready")
     page.keyboard.press("Control+s")
     assert set(items()) == {"WAIT", "READY", "DEFAULT", "MAIN"}, "the new name was not saved"
-    page.click("#addStateBtn")
+    page.click("#stateName")
     page.keyboard.type("next")
     page.keyboard.press("Control+s")
-    assert page.input_value(".add-menu input:focus") == "next", "the name for a new state is gone"
+    assert page.input_value("#stateName:focus") == "next", "the name for a new state is gone"
     page.keyboard.press("Enter")
-    node("READY").dblclick()
+    rename_on_board(node("READY"))
     page.keyboard.type("next")
     page.keyboard.press("Control+s")
     banner("Project saved. \"NEXT\" already exists.")
@@ -182,7 +182,7 @@ def tab_links():
     """A reload stays on the open tab, and the address of a tab opens it."""
     start()
     opened = lambda: page.locator(".nav-tab.active").get_attribute("data-view-tab")
-    for view, link in (("assign", "#substates"), ("hardware", "#hardware"), ("saves", "#saves"), ("preview3d", "#3d-preview"), ("fsm", "#fsm-editor")):
+    for view, link in (("assign", "#substates"), ("hardware", "#hardware"), ("saves", "#saves"), ("preview3d", "#3d-preview"), ("problems", "#problems"), ("fsm", "#fsm-editor")):
         tab(view)
         reload_page()
         assert opened() == view and page.url.endswith(link), f"after a reload of {view}, {opened()} is open at {page.url}"
@@ -706,7 +706,7 @@ def storage_full():
 
 def export_and_import():
     start(TWO_NODES)
-    node("WAIT").dblclick()
+    rename_on_board(node("WAIT"))
     edit("Größe 机器人")
     page.fill("#projectName", "robot")
     before = snapshot()

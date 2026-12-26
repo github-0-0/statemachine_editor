@@ -1,6 +1,7 @@
 import * as boards from "../core/boards.js";
 import { keepOnBoard, snap } from "../core/grid.js";
 import { GraphObject, graphObjects, setAttributes, svg, svgElement } from "./board.js";
+import { countClick, isDoubleClick } from "./double-click.js";
 import { makeDraggable } from "./drag.js";
 import { laneOf, routeOf, waypointIndex } from "./route.js";
 import { deselectAll, isAdditiveEvent, selection, setSelected } from "./selection.js";
@@ -92,8 +93,10 @@ export class Arrow extends GraphObject {
                 const [x, y] = before[index];
                 boards.move([[this.id, { waypoints: before.with(index, snap(keepOnBoard([x + dx, y + dy]))) }]]);
             },
+            onClick: () => countClick(circle),
             onCancel: () => boards.move([[this.id, { waypoints: before }]]),
         });
+        circle.addEventListener("dblclick", () => { if (isDoubleClick(circle)) this.removeWaypoint(index); });
         return circle;
     }
 }

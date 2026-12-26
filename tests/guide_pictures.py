@@ -81,9 +81,8 @@ def add_subsystem(name, unit, template, substates):
 
 
 def add_state(name):
-    page.click("#addStateBtn")
-    page.fill(".add-menu input", name)
-    page.keyboard.press("Enter")
+    page.fill("#stateName", name)
+    page.press("#stateName", "Enter")
 
 
 def add_trigger(preset, name):
@@ -184,7 +183,7 @@ assert arrows() == sorted(["DEFAULT > INTAKE BTN", "INTAKE BTN > INTAKE", "INTAK
                            "HOLD > SCORE BTN", "SCORE BTN > SCORE", "SCORE > SCORED", "SCORED > DEFAULT"]), arrows()
 
 # --- Tutorial 3: set the triggers ---
-assert page.inner_text("#problemsBtn") == "1 to finish", page.inner_text("#problemsBtn")
+assert page.inner_text("#problemsBadge") == "1", page.inner_text("#problemsBadge")
 node("INTAKE BTN").locator(".node-label").click()
 field("Button", "#inspectorContent").select_option(label="Left bumper")
 picture("trigger-settings", "#inspectorContent > *")
@@ -213,7 +212,7 @@ tab("3D Preview")
 page.select_option("#previewStatePicker select", label="SCORE")
 page.wait_for_timeout(1500)
 picture("preview")
-assert not page.is_visible("#problemsBtn"), page.inner_text("#problemsBtn")
+assert page.inner_text("#problemsBadge") == "✓", page.inner_text("#problemsBadge")
 page.fill("#projectName", "My First Robot")
 page.press("#projectName", "Enter")
 page.wait_for_selector("text=Project saved")
@@ -225,9 +224,8 @@ tab("Hardware")
 page.locator(".hw-list-item", has_text="ARM").first.click()
 field("Leader CAN ID").fill("0")
 field("Leader CAN ID").press("Enter")
-tab("FSM Editor")
-page.click("#problemsBtn")
-picture("problems", "#problems, #problemsList")
+tab("Problems")
+picture("problems", ".nav, #problemsList section")
 assert problems() == ["Duplicate CAN ID 0 on rio: LIFT, ARM"], problems()
 
 page = open_editor()

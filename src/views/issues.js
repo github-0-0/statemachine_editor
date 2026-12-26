@@ -1,4 +1,4 @@
-// All problems and unfinished things, worked out once for each redraw. The header lists them, and nodes and rows are marked.
+// All problems and unfinished things, worked out once for each redraw. The Problems tab lists them, and nodes and rows are marked.
 // CSS writes the text of the marks, so that the text of a node or row is only its name.
 import { boardOf } from "../core/boards.js";
 import { findProblems } from "../core/problems.js";
@@ -22,7 +22,7 @@ export function issueMark(entityId, nodeId = null) {
     if (!own.length) return null;
     const mark = element("span", "", `issue-mark ${own.some(({ isProblem }) => isProblem) ? "is-problem" : ""}`);
     mark.title = own.map(({ text }) => text).join("\n");
-    mark.setAttribute("aria-hidden", "true"); // the list in the header says it
+    mark.setAttribute("aria-hidden", "true"); // the Problems tab says it
     return mark;
 }
 

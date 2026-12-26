@@ -20,7 +20,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 ## Use
 
 1. In **Hardware & Subsystems**, add subsystems and sensors. For each subsystem, set up motors and substates.
-2. In **FSM Editor**, add states and triggers with **+ State** and **+ Trigger** at the top left: type a name and press Enter, then press Enter again for the next one. For a trigger, choose a preset first. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
+2. In **FSM Editor**, add states and triggers in the left panel. For a state, type a name under **Add State** and press Enter, then type the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
 3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
@@ -29,17 +29,18 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 | Action | How |
 |---|---|
-| Add on the board | Double-click it for a state. Click a node and then an empty place, or select the node and press N, to choose what comes next. Or right-click the empty board |
-| Add from the sidebar | Press **+ State** or **+ Trigger**, type a name and press Enter. NOT blocks are under **+ Trigger** |
+| Add on the board | Double-click an empty place for a state, or right-click it for a state or trigger |
+| Add what comes next | Right-click a node, click it and then an empty place, or select it and press N |
+| Add from the sidebar | Use **Add State** or **+ Trigger**. NOT blocks are under **+ Trigger** |
 | Add a copy of a trigger | Press **==>** in its row in the sidebar, right-click it on the board, or select it there and press Ctrl/Cmd+D |
-| Connect two nodes | Click one, then the other. Press Escape, or click the first one again, to stop |
+| Connect two nodes | Click one, which then pulses, and click the other. Press Escape, or click the first one again, to stop |
 | Connect with the keyboard | Tab to a node and press Enter, then do the same on the next one |
 | Select several | Drag on empty board, or Shift-click or Ctrl-click (Cmd on Mac) |
 | Show in the inspector | Right-click a node or arrow and choose **Inspect**, or click a state or trigger in the sidebar. A click on a node shows it too |
-| Rename | Double-click a state or trigger, right-click it, select it and press F2, or press ✎ in its row |
+| Rename | Right-click a state or trigger, select it and press F2, or press ✎ in its row |
 | Add or remove NOT | Right-click a trigger, or drag a NOT block onto it |
 | Add a waypoint | Click an edge to select it, then click it again |
-| Remove from board | Select it and press Delete or Backspace, or right-click it. A waypoint only has the right-click |
+| Remove from board | Double-click or right-click a node, NOT block or waypoint, or select it and press Delete or Backspace. For an edge, right-click it or select it and press Delete, because a second click adds a waypoint |
 | Cancel a drag, box selection or waiting arrow | Escape |
 | Save | Ctrl/Cmd+S, or press **Save** at the top. Text you are still typing is saved too |
 | Undo / redo | Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z |
@@ -59,7 +60,7 @@ A state and a trigger can have the same name. Two states of one state machine ca
 
 ## Problems and unfinished things
 
-The button at the top right shows on every tab what is wrong or missing. Red problems contradict something, such as two devices with the same CAN ID. Orange things are not there yet, such as a trigger without a sensor or a state that leads nowhere. Press the button to see the list, and press a line to go to the place where you can fix it. If a trigger has copies on the board, all of them are selected. The states and triggers in the list also have a **!** on the board and in the sidebar.
+The **Problems** tab lists what is wrong or missing. Its number is in the top bar on every tab, or a ✓ if there is nothing. Red problems contradict something, such as two devices with the same CAN ID. Orange things are not there yet, such as a trigger without a sensor or a state that leads nowhere. Press a line to go to the place where you can fix it. If a trigger has copies on the board, all of them are selected. The states and triggers in the list also have a **!** on the board and in the sidebar.
 
 An error message, such as for a name that is already taken, stays at the bottom until you close it or the next try works.
 

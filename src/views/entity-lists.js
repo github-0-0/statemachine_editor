@@ -1,5 +1,6 @@
 import { missingReferences } from "../core/references.js";
 import { nextPort } from "../core/devices.js";
+import { addNamed } from "../core/new-items.js";
 import { selectHardware, selectedHardware } from "./hardware-view.js";
 import { issueMark } from "./issues.js";
 // Draws the sidebar lists and the hardware view from the store.
@@ -13,7 +14,7 @@ import { selectAdded, selectNodes, selectOffBoard, selectedEntity } from "../gra
 import { showOnBoard } from "../graph/viewport.js";
 import { renameEntity, startInlineRename } from "../ui/inline-rename.js";
 import { keyed, on, redraw } from "../ui/redraw.js";
-import { clearError, showBanner } from "../ui/banner.js";
+import { clearError, showBanner, showRefusal } from "../ui/banner.js";
 import { addOnEnter, emptyField, ignoreHeldKeys, named } from "../ui/controls.js";
 
 const byId = (id) => document.getElementById(id);
@@ -129,6 +130,19 @@ export function renderLists() {
     };
     const isInView = ({ machineId }) => !machineId || machineId === openMachine().id;
     for (const [id, [kind, row]] of Object.entries(lists)) redraw(byId(id), "", () => store.list(kind).filter(isInView).map(row));
+}
+
+// The card that adds a state, in a free place on the board.
+export function setupStateAdder() {
+    const input = byId("stateName");
+    byId("addStateBtn").addEventListener("click", () => {
+        const { entity, reason } = addNamed("state", input.value);
+        if (!entity) return showRefusal(reason);
+        selectAdded(addNode(entity));
+        emptyField(input);
+        clearError();
+    });
+    addOnEnter(byId("addStateBtn"), input);
 }
 
 export function setupHardwareAdders() {

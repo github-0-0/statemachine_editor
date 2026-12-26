@@ -187,7 +187,7 @@ def size_after_rename():
     start(TWO_NODES)
     drawn = lambda: page.evaluate("[...document.querySelectorAll('#board .node')].map((el) => el.offsetWidth)")
     before = drawn()
-    node("IDLE").dblclick()
+    rename_on_board(node("IDLE"))
     page.fill("#board .inline-rename-input", "a much longer name")
     page.fill("#board .inline-rename-input", "IDLE")
     box = page.locator("#addStateBtn").bounding_box()
@@ -202,7 +202,7 @@ def size_after_rename():
 
 def right_click_rename():
     start(TWO_NODES)
-    node("IDLE").dblclick()
+    rename_on_board(node("IDLE"))
     field = page.locator("#board .inline-rename-input")
     type_unfinished(field, "ready")
     page.evaluate("addEventListener('contextmenu', (event) => { window.menuEvent = event; }, true)")
@@ -892,7 +892,7 @@ def rename_twice():
     in_list = lambda key: page.locator(f"[data-key='{key}'] > span").first.text_content()
 
     def first_on_board():
-        node("IDLE").dblclick()
+        rename_on_board(node("IDLE"))
 
     def first_in_list():
         list_button("IDLE", "Rename").click()
@@ -1164,14 +1164,14 @@ def enter_adds():
         return [node["itemId"] for node in json.loads(snapshot())["nodes"]]
 
     start()
-    page.click("#addStateBtn")
+    name = page.locator("#stateName")
+    name.click()
     page.keyboard.type("idle")
     page.keyboard.down("Enter")
     page.keyboard.down("Enter")  # held down
     page.keyboard.up("Enter")
-    assert len(on_board()) == 2 and not page.locator(".add-menu").count(), "holding Enter does more than adding"
+    assert len(on_board()) == 2 and name.input_value() == "", "holding Enter does more than adding"
     before = snapshot()
-    page.keyboard.press("Enter")
     page.keyboard.type("ready")
     page.keyboard.press("Enter")
     assert item("READY") and len(on_board()) == 3, "the second name was not added"
@@ -1180,17 +1180,15 @@ def enter_adds():
     assert snapshot() == before, "adding is not one undo step"
     page.click("#redoBtn")
     assert snapshot() == after, "redo moved the node"
-    page.focus("#addStateBtn")
+    name.focus()
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == before, "the shortcut does not undo what Enter added"
     page.keyboard.press("ControlOrMeta+y")
     assert snapshot() == after, "the shortcut does not redo it"
-    page.keyboard.press("Enter")
     page.keyboard.type("x")
     page.keyboard.press("Backspace")
     page.keyboard.press("ControlOrMeta+z")
     assert snapshot() == after, "undo in a field with its own history changed the project"
-    name = page.locator(".add-menu input")
     type_unfinished(name, "idle")
     page.keyboard.press("Enter")
     banner("already exists")
@@ -1383,7 +1381,7 @@ def scrolling_names():
         for button in row.locator("button").all():
             box = button.bounding_box()
             assert box["x"] >= name["x"] + name["width"] and box["y"] < name["y"] + name["height"], "a button is not beside the name"
-    page.focus("#triggers > summary")
+    page.focus("#addTriggerBtn")
     stops = []
     for _ in range(5):
         page.keyboard.press("Tab")
@@ -1470,9 +1468,9 @@ def hide_sides():
     page.keyboard.press("h")
     choose_file("start.mono.json", before)
     page.wait_for_selector("#statusBanner.visible:has-text('Loaded')")
-    page.click("#addStateBtn")
+    page.click("#stateName")
     page.keyboard.type("hf")
-    assert page.input_value(".add-menu input") == "hf" and width() < 900, "H in a field is not only typed"
+    assert page.input_value("#stateName") == "hf" and width() < 900, "H in a field is not only typed"
     page.focus("#statesList button")
     page.keyboard.press("Control+h")
     tab("saves")
@@ -1493,13 +1491,15 @@ def go_to_problems():
     robot["nodes"] += [{"id": f"copy-{x}", "itemId": "seen", "position": [x, 1500], "notSide": None} for x in (100, 2000)]
     start(json.dumps(robot))
     before = snapshot()
-    opener = page.locator("#problemsBtn")
-    assert page.locator("#problemsList .is-problem button").count() == 4 and opener.inner_text().endswith("to fix"), opener.inner_text()
+    badge = page.locator("#problemsBadge")
+    count = page.locator("#problemsList button").count()
+    assert page.locator("#problemsList .is-problem button").count() == 4 and badge.inner_text() == str(count), badge.inner_text()
+    assert "is-problem" in badge.get_attribute("class"), "the tab does not show that something is wrong"
     focused = lambda: page.evaluate("document.activeElement.closest('[data-key]:not(button)')?.dataset.key ?? document.activeElement.id")
-    is_open = lambda: opener.get_attribute("aria-expanded") == "true" and page.is_visible("#problemsList")
     selected = lambda: page.locator("#board .node.selected")
 
     def go(text):
+        tab("problems")
         page.locator("#problemsList button", has_text=text).click()
 
     def all_in_view():
@@ -1508,17 +1508,14 @@ def go_to_problems():
         return all(box["x"] >= view["x"] and box["y"] >= view["y"] and box["x"] + box["width"] <= view["x"] + view["width"]
                    and box["y"] + box["height"] <= view["y"] + view["height"] for box in boxes)
 
-    assert not is_open(), "the list is open at first"
     page.keyboard.press("h")
-    opener.focus()
-    page.keyboard.press("Enter")
+    tab("problems")
     page.locator("#problemsList button", has_text="state SCORE uses a deleted subsystem").focus()
     for _ in range(2):  # held down, so the key repeats
         page.keyboard.down("Enter")
     page.keyboard.up("Enter")
     assert snapshot() == before, "holding Enter also presses the button it goes to"
     assert focused() == "old" and selected().count() == 1 and all_in_view(), f"a state out of view: focus on {focused()}"
-    assert is_open(), "a redraw closed the list"
     go("trigger SCORE")
     assert focused() == "sensorId" and selected().count() == 2 and all_in_view(), f"a trigger with copies: focus on {focused()}"
     page.evaluate("document.getElementById('triggers').open = false")
@@ -1526,13 +1523,9 @@ def go_to_problems():
     assert focused() == "spare" and page.locator("#triggersList [data-key=spare]").is_visible(), f"a trigger off the board: focus on {focused()}"
     go("F1 is on canivore")
     assert focused() == "canBus" and page.is_visible("#hwDetailPane"), f"a follower: focus on {focused()}"
-    opener.click()  # going to the Hardware tab closed the list, which would lie over the field
     go("trigger SCORE")
     assert focused() == "sensorId" and page.is_visible("#board"), f"from the Hardware tab: focus on {focused()}"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "going to a problem changed the project"
-    page.locator("#problemsList button").first.focus()
-    page.keyboard.press("Escape")
-    assert not is_open() and focused() == "problemsBtn" and selected().count() == 2, "Escape does not only close the list"
 
 
 def errors_stay():

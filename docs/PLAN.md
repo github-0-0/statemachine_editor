@@ -221,7 +221,7 @@ Not included: saving by itself (Phase 6 changes how saving works), touch support
 
 Asked for by users who tried steps 1 to 3. This takes back parts of them: the dots, the START label and the slim rows.
 
-- [x] **1. The board.** Connecting by clicking one node and then the other, without dots. A right-click opens a menu with Inspect, Rename, NOT, a copy and Delete. The Delete key deletes, and a double-click renames. No START label, because there is always a state DEFAULT. The state and trigger rows look as they did at first.
+- [x] **1. The board.** Connecting by clicking one node and then the other, without dots. A right-click opens a menu with Inspect, what comes next, Rename, NOT, a copy and Delete. The Delete key and a double-click delete. No START label, because there is always a state DEFAULT. The state and trigger rows look as they did at first, and the card that adds a state is back. No line follows the pointer, and only several selected nodes have a border. Problems have a tab of their own, with their number in its name.
 - [ ] **2. A Hardware page.** One card for each motor, edited there: name, CAN ID, bus and settings. A subsystem then chooses its leader and followers from dropdowns. Today a motor exists only inside its subsystem, so this needs project format 6, and older files are converted.
 - [ ] **3. Subsystems and 3D Preview on one page.**
 

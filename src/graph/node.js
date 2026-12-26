@@ -5,7 +5,9 @@ import * as store from "../core/store.js";
 import { showRefusal } from "../ui/banner.js";
 import { renameEntity, startInlineRename } from "../ui/inline-rename.js";
 import { GraphObject, board, drawnArrows, drawnNodes, placeElement } from "./board.js";
-import { clickNode, isDoubleClick, setupKeys } from "./connect.js";
+import { clickNode, setupKeys } from "./connect.js";
+import { isDoubleClick } from "./double-click.js";
+import { removeFromBoard } from "./edit-board.js";
 import { makeItemDraggable } from "./group-drag.js";
 import { createNotTab } from "./not-tab.js";
 import { selection } from "./selection.js";
@@ -26,11 +28,14 @@ export class Node extends GraphObject {
         this.el.classList.add(kind, `${kind}s`, "glass");
         board.append(this.el);
 
+        // No focus ring after a press with the pointer, also when a key like Escape follows. It would look like a selection.
+        this.el.addEventListener("pointerdown", () => this.el.classList.add("by-pointer"));
+        this.el.addEventListener("blur", () => this.el.classList.remove("by-pointer"));
         setupKeys(this);
         makeItemDraggable(this, (e) => clickNode(this, e));
         this.el.addEventListener("dblclick", (e) => {
             e.stopPropagation();
-            if (isDoubleClick(this)) this.rename();
+            if (isDoubleClick(this)) removeFromBoard([this]);
         });
     }
 

@@ -44,7 +44,7 @@ The machine also goes there when the robot changes from auto to teleop, for exam
 - A subsystem belongs to one machine. If ROBOT runs the arm, a machine above it cannot use the arm too.
 - If there is no path to the state that is chosen from above, the machine below stays where it is. This is not an error. The editor only names states that cannot be reached from DEFAULT.
 
-What is wrong or missing is in the [list at the top right](problems.md).
+What is wrong or missing is in the [Problems tab](problems.md).
 
 {% hint style="info" %}
 The editor draws and checks the machines. It does not write robot code yet.

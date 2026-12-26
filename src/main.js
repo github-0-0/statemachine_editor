@@ -4,7 +4,7 @@ import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/previ
 import { onGraphChange } from "./core/changes.js";
 import { createHistory } from "./core/history.js";
 import * as store from "./core/store.js";
-import { renderLists, setupHardwareAdders } from "./views/entity-lists.js";
+import { renderLists, setupHardwareAdders, setupStateAdder } from "./views/entity-lists.js";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.js";
 import { renderMachineBars } from "./views/machine-bar.js";
 import "./graph/draw-board.js";
@@ -17,7 +17,7 @@ import { chooseNextBelow } from "./graph/connect.js";
 import { copySelectedTriggers, removeFromBoard } from "./graph/edit-board.js";
 import { cancelConnecting, waitingNode } from "./graph/waiting.js";
 import { findIssues } from "./views/issues.js";
-import { closeProblems, goToSettings, openInspector, renderProblems, setupProblems } from "./views/problems-view.js";
+import { goToSettings, openInspector, renderProblems } from "./views/problems-view.js";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.js";
 import { Node } from "./graph/node.js";
 import { organizeBoard } from "./graph/organize.js";
@@ -31,7 +31,6 @@ setupAppearanceToggles();
 // Nodes have no size while the board is hidden, so projects loaded or undone from
 // another tab are measured when it is shown.
 setupViewTabs((view) => {
-    if (view !== "fsm") closeProblems();
     if (view === "fsm") {
         Node.refreshLabels();
         frameIfWaiting();
@@ -85,7 +84,7 @@ onGraphChange(() => {
 renderDetails();
 drawMachineBars();
 setupHardwareAdders();
-setupProblems();
+setupStateAdder();
 setupBoardMenu(() => openInspector(rightSide));
 const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box
 // During a drag, undo would drop the drag and also revert the edit before it.

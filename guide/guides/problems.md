@@ -1,14 +1,14 @@
 # Fix problems
 
-The button at the top right shows what is wrong or missing, on every tab. When it is not there, everything the editor can check is fine.
+The **Problems** tab at the top lists what is wrong or missing. The number beside its name says how many there are:
 
-- **Red, "⚠ 1 problem":** two things do not fit together.
-- **Orange, "2 to finish":** something is not there yet.
-- **"⚠ 3 to fix":** both.
+- **Red:** at least two things do not fit together.
+- **Orange:** something is not there yet.
+- **✓:** everything the editor can check is fine.
 
 ![Two subsystems have the same CAN ID](../pictures/problems.jpg)
 
-1. Press the button to see the list.
+1. Open the **Problems** tab.
 2. Press a line. The editor goes to the place where you can fix it.
 
 States and triggers in the list also have a **!** on the board and in the list on the left. Point at it to read why.

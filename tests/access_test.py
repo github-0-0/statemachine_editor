@@ -139,9 +139,12 @@ def readable():
     start_tall(None)
     measure("an empty board", "#boardGuide")
     start_tall()
-    page.click("#addStateBtn")
-    page.keyboard.type("typed")
-    measure("the menu of + State", ".add-menu")
+    page.fill("#stateName", "typed")
+    measure("the card that adds a state", ".add-card")
+    page.fill("#stateName", "")
+    page.add_style_tag(content=".add-menu { max-height: none !important; }")  # a text cut off at its edge cannot be measured
+    page.click("#addTriggerBtn")
+    measure("the menu of + Trigger", ".add-menu")
     page.keyboard.press("Escape")
     node("IDLE").click()
     measure("a selected state")
@@ -168,9 +171,10 @@ def readable():
     measure("a decision", "#rightSide")
     click_empty_board()
     measure("the settings of the state machine", "#rightSide")
-    page.click("#problemsBtn")
+    tab("problems")
     page.hover("#problemsList button")
-    measure("the problems", "#problems")
+    measure("the problems")
+    tab("fsm")
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     measure("a collapsed side", "#leftSide")
@@ -223,7 +227,7 @@ def readable():
 FOCUSED = """() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
-    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .hw-conflict-bar, .hw-sidebar, .hw-column, .saves-shell, .preview-main, '
+    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .problems-view, .hw-sidebar, .hw-column, .saves-shell, .preview-main, '
         + '.preview-side, .inline-banner';
     const { left, top, right, bottom } = el.getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
@@ -287,7 +291,7 @@ def keyboard():
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     assert "expandLeftTab" in walk("collapsed"), "Tab does not reach a collapsed side"
-    for view in ("assign", "hardware", "preview3d", "saves"):
+    for view in ("assign", "hardware", "preview3d", "problems", "saves"):
         if view == "saves":
             save_as("robot")
             banner("Project saved")
@@ -308,7 +312,6 @@ def connect_by_keyboard():
     before = snapshot()
     page.keyboard.press("Enter")
     assert waiting() == ["IDLE"] and button("IDLE").get_attribute("aria-pressed") == "true", "Enter does not start an arrow"
-    assert not page.locator("#waitingEdge").get_attribute("d"), "a line runs to a pointer that was not used"
     page.keyboard.press("Tab")
     page.keyboard.press("Enter")
     assert ends() == [("node-1", "node-2")] and not waiting(), f"Enter does not finish it: {ends()}, {waiting()}"
@@ -376,9 +379,7 @@ def names_of_controls():
     start_tall()
     node("IDLE").click()
     check("Connect state IDLE", "Connect trigger AT L4", "Rename state IDLE", "Delete state IDLE", "Rename trigger AT L4",
-          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "+ State", "+ Trigger", "Dark mode")
-    page.click("#addStateBtn")
-    check("Name of the new state", "Add state")
+          "Add state SPARE to board", "Add another copy of trigger AT L4 to the board", "Add state", "State name", "+ Trigger", "Dark mode")
     page.click("#addTriggerBtn")
     check("Controller button", "Custom code", "NOT block")
     choose("Custom code")
@@ -404,7 +405,8 @@ def names_of_controls():
     rename_card("robot", "arm")
     check("Load arm", "Delete arm")
     tab("fsm")
-    page.click("#addStateBtn")
+    page.click("#addTriggerBtn")
+    choose("Custom code")
     assert page.get_by_role("dialog", name="Add to the board").locator("input:focus").count() == 1, "the menu does not start in its field"
 
 

@@ -3,9 +3,11 @@ import { isDefaultState } from "../core/default-state.js";
 import { openContextMenu } from "../ui/context-menu.js";
 import { besidePointer, openAddMenu } from "./add-menu.js";
 import { board, graphObjects, isNode } from "./board.js";
+import { chooseNextAt, chooseNextBelow } from "./connect.js";
 import { copySelectedTriggers, removeFromBoard } from "./edit-board.js";
 import { deselectAll, selection, setSelected } from "./selection.js";
 import { clientToBoard } from "./viewport.js";
+import { waitingNode } from "./waiting.js";
 
 const NAMES = { state: "State", trigger: "Trigger", arrow: "Arrow", not: "NOT block" };
 
@@ -28,6 +30,7 @@ function nodeItems(node, inspect) {
     const stays = isDefaultState(node.data);
     return [
         ["Inspect", inspect],
+        ["Add what comes next…", () => chooseNextBelow(node)],
         ...(stays ? [] : [["Rename", () => node.rename()]]),
         ...(node.kind === "trigger" ? [
             [node.isInverted ? "Remove NOT" : "Add NOT", () => node.setNot(node.isInverted ? null : "left")],
@@ -50,6 +53,7 @@ export function setupBoardMenu(inspect) {
     board.addEventListener("contextmenu", (event) => {
         event.preventDefault();
         const found = findObject(event.target);
+        if (!found && waitingNode()) return chooseNextAt(waitingNode(), event);
         // The menu is for all that is selected, if this is a part of it.
         if (!found || !selection.has(found.object)) deselectAll();
         if (found) setSelected(found.object, true);

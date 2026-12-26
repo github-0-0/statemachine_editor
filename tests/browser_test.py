@@ -85,9 +85,8 @@ with sync_playwright() as playwright:
             failures.append(f"{label}: {str(error).splitlines()[0]}")
 
     def add_state(name):
-        page.click("#addStateBtn")
-        page.fill(".add-menu input", name)
-        page.keyboard.press("Enter")
+        page.fill("#stateName", name)
+        page.press("#stateName", "Enter")
 
     step("add state", lambda: add_state("idle"))
     step("move node", lambda: drag(node("IDLE"), -250, -150))
@@ -161,7 +160,7 @@ with sync_playwright() as playwright:
     step("add NOT", lambda: right_click(node("TIMER"), "Add NOT"))
 
     def rename():
-        node("IDLE").dblclick()
+        right_click(node("IDLE"), "Rename")
         page.fill(".inline-rename-input", "ready")
         page.press(".inline-rename-input", "Enter")
 

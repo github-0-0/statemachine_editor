@@ -1,5 +1,5 @@
-// The button in the header with the number of problems and unfinished things, and the list that it opens. A click in the
-// list goes to the place where it can be fixed.
+// The Problems tab: what is wrong or missing, with the number in the tab itself. A click in the list goes to the place where
+// it can be fixed.
 import * as store from "../core/store.js";
 import { graphObjects, isNode, nodesOf } from "../graph/board.js";
 import { deselectAll, selectNodes } from "../graph/selection.js";
@@ -88,52 +88,31 @@ function goTo({ entityId, nodeId, path }, { leftSide, rightSide }) {
     openInspector(rightSide, path);
 }
 
-function setOpen(isOpen) {
-    byId("problemsBtn").setAttribute("aria-expanded", String(isOpen));
-    byId("problemsList").hidden = !isOpen;
-}
-// The board has room for the list. On the other tabs it would lie over what is there.
-export const closeProblems = () => setOpen(false);
-const isOpen = () => !byId("problemsList").hidden;
-
-function labelFor(problems, unfinished) {
-    if (!problems.length) return `${unfinished.length} to finish`;
-    if (unfinished.length) return `⚠ ${problems.length + unfinished.length} to fix`;
-    return `⚠ ${problems.length} ${problems.length === 1 ? "problem" : "problems"}`;
+function section(title, meaning, className, list, sides) {
+    if (!list.length) return [];
+    const el = keyed(title, element("section", "", className));
+    const items = list.map((issue) => {
+        const item = element("div");
+        item.append(button(issue.text, "Go there", () => goTo(issue, sides)));
+        return keyed([issue.entityId, issue.nodeId, ...issue.path].join(" "), item);
+    });
+    el.append(element("h2", title), element("p", meaning), ...items);
+    return [el];
 }
 
 export function renderProblems(sides) {
     markNodes();
     const issues = allIssues();
     const [problems, unfinished] = [true, false].map((isProblem) => issues.filter((issue) => issue.isProblem === isProblem));
-    const hadFocus = byId("problems").contains(document.activeElement);
 
-    const items = (list) => list.map((issue) => {
-        const item = element("div");
-        item.append(button(issue.text, "Go there", () => goTo(issue, sides)));
-        return keyed([issue.entityId, issue.nodeId, ...issue.path].join(" "), item);
-    });
-    const section = (title, className, list) => {
-        const el = keyed(title, element("section", "", className));
-        el.append(element("h2", title), ...items(list));
-        return list.length ? [el] : [];
-    };
-    redraw(byId("problemsList"), "", () => [...section("Problems", "is-problem", problems), ...section("To finish", "", unfinished)]);
+    redraw(byId("problemsList"), "", () => (issues.length ? [
+        ...section("Problems", "These do not fit together.", "is-problem", problems, sides),
+        ...section("To finish", "These are not there yet.", "", unfinished, sides),
+    ] : [element("p", "Nothing to fix. Everything that the editor can check is fine.")]));
 
-    byId("problemsBtn").textContent = labelFor(problems, unfinished);
-    byId("problemsBtn").classList.toggle("is-problem", problems.length > 0);
-    byId("problems").hidden = !issues.length;
-    if (issues.length) return;
-    setOpen(false);
-    if (hadFocus) byId("viewport").focus();
-}
-
-export function setupProblems() {
-    byId("problemsBtn").addEventListener("click", () => setOpen(!isOpen()));
-    byId("problems").addEventListener("keydown", (event) => {
-        if (event.key !== "Escape" || !isOpen()) return;
-        event.stopPropagation(); // it would also deselect
-        setOpen(false);
-        byId("problemsBtn").focus();
-    });
+    const badge = byId("problemsBadge");
+    badge.textContent = issues.length || "✓";
+    badge.title = `${problems.length} wrong, ${unfinished.length} to finish`;
+    badge.classList.toggle("is-problem", problems.length > 0);
+    badge.classList.toggle("is-unfinished", !problems.length && unfinished.length > 0);
 }

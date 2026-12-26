@@ -17,8 +17,9 @@ On a Mac, use <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd>.
 |---|---|
 | Click a node, then another one | Connect them |
 | Click a node, then an empty place | Choose what comes next, and add it there |
-| Right-click anything | Open a menu, with **Inspect**, **Rename**, **Add NOT** and **Delete from board** |
-| Double-click a state or trigger | Rename it |
+| Right-click a node | Open a menu: **Inspect**, **Add what comes next…**, **Rename**, **Add NOT**, **Delete from board** |
+| Right-click an empty place | Add a state or trigger there |
+| Double-click a node, NOT block or waypoint | Take it off the board |
 | Double-click the empty board | Add a state there |
 | <kbd>N</kbd> | The same for the selected node: add what comes next below it |
 | <kbd>F</kbd> | Show the whole graph |

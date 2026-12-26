@@ -37,13 +37,10 @@
                 <button type="button" class="nav-tab" data-view-tab="hardware" data-link="hardware" role="tab" aria-selected="false">Hardware &amp; Subsystems</button>
                 <button type="button" class="nav-tab" data-view-tab="saves" data-link="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
                 <button type="button" class="nav-tab" data-view-tab="preview3d" data-link="3d-preview" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
+                <button type="button" class="nav-tab" data-view-tab="problems" data-link="problems" role="tab" aria-selected="false" title="What is wrong or missing in this project">Problems <span class="problems-badge" id="problemsBadge" aria-live="polite"></span></button>
             </nav>
 
             <div class="nav-actions">
-                <div class="problems" id="problems" hidden>
-                    <button type="button" id="problemsBtn" aria-live="polite" title="What is wrong or missing in this project" aria-expanded="false" aria-controls="problemsList"></button>
-                    <div id="problemsList" hidden></div>
-                </div>
                 <button type="button" id="undoBtn" title="Undo (Ctrl/Cmd+Z)" disabled>&#8630; UNDO</button>
                 <button type="button" id="redoBtn" title="Redo (Ctrl/Cmd+Y or Cmd+Shift+Z)" disabled>&#8631; REDO</button>
             </div>
@@ -63,15 +60,15 @@
                     <button type="button" class="side-collapse-btn" id="toggleLeftSide" title="Collapse left panel" aria-label="Collapse left panel">&laquo;</button>
                 </div>
                 <button type="button" class="side-collapsed-tab" id="expandLeftTab" title="Expand States &amp; Triggers panel">STATES &amp; TRIGGERS</button>
-                <div class="add-bar">
-                    <button type="button" id="addStateBtn" aria-haspopup="dialog" aria-expanded="false">+ State</button>
-                    <button type="button" id="addTriggerBtn" aria-haspopup="dialog" aria-expanded="false">+ Trigger</button>
-                </div>
                 <div class="side-content">
                     <div class="machine-bar"></div>
                     <details class="selection states" id="states" open>
                         <summary class="selection-summary glass">states</summary>
                         <div class="selection-body">
+                            <div class="state states glass no-active add-card">
+                                <div class="leftright">Add State <button type="button" class="form-btn" id="addStateBtn" aria-label="Add state">==&gt;</button></div>
+                                <label class="leftright">Name: <input id="stateName" class="form-input-65" type="text" placeholder="name" aria-label="State name"></label>
+                            </div>
                             <div id="statesList"></div>
                         </div>
                     </details>
@@ -79,6 +76,7 @@
                     <details class="selection triggers" id="triggers" open>
                         <summary class="selection-summary glass">triggers &amp; logic</summary>
                         <div class="selection-body">
+                            <button type="button" id="addTriggerBtn" aria-haspopup="dialog" aria-expanded="false">+ Trigger</button>
                             <div id="triggersList"></div>
                         </div>
                     </details>
@@ -95,7 +93,6 @@
                                         <path d="M0 0L10 5L0 10z"/>
                                     </marker>
                                 </defs>
-                                <path id="waitingEdge"/>
                             </svg>
                         </div>
                     </div>
@@ -104,7 +101,7 @@
                 <div class="board-guide" id="boardGuide">
                     <ol>
                         <li>The robot starts in the state DEFAULT.</li>
-                        <li>Click it, then click an empty place below it.</li>
+                        <li>Click it, then click an empty place below it. Or right-click it.</li>
                         <li>Choose what the robot waits for, and go on from there. Right-click anything for more.</li>
                     </ol>
                     <p>Or open a project in Saves &amp; Export.</p>
@@ -205,6 +202,11 @@
                     </div>
                 </aside>
             </div>
+        </section>
+
+        <!-- ======================== VIEW 6: PROBLEMS ======================== -->
+        <section class="view-panel problems-view" data-view-panel="problems" id="problemsView">
+            <div id="problemsList"></div>
         </section>
 
         <!-- ======================== MESSAGES ======================== -->

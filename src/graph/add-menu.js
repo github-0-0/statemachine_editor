@@ -1,6 +1,6 @@
-// The menu that adds to the board. It opens where the board was clicked while an arrow waited, with a double-click,
-// or below + State and + Trigger in the left panel. The chosen item gets its name here too, so that node, name and arrow
-// are one edit.
+// The menu that adds to the board. It opens where the board was clicked while an arrow waited, with a double-click or
+// right-click there, or beside + Trigger in the left panel. The chosen item gets its name here too, so that node, name
+// and arrow are one edit.
 import { openMachine, statesOf } from "../core/machines.js";
 import { addNamed, freeTriggerName, presetFields } from "../core/new-items.js";
 import { TRIGGER_TEMPLATES } from "../core/registry.js";
@@ -15,13 +15,13 @@ import { clientToBoard, viewport } from "./viewport.js";
 import { cancelConnecting, setMenu, waitAt } from "./waiting.js";
 
 const POINTER_GAP = 8;  // px beside the pointer, so that a second click does not choose something
-const BUTTON_GAP = 4;   // px below the button in the left panel
+const BUTTON_GAP = 12;  // px beside the button in the left panel
 const EDGE_GAP = 8;     // px to the edges of the window
 const STRAIGHTEN = 40;  // px beside the start of an arrow that still count as straight below it
 
 // The open one: { el, corner, nameForm }, with { opener } for the button in the left panel, or { from, to, place } on the board.
 let menu = null;
-setMenu({ isOpen: () => menu !== null, close: closeAddMenu });
+setMenu({ close: closeAddMenu });
 
 // Adds from the left panel, in a free place. `add` puts a node or NOT block on the board.
 function placeLoose(add, { goesOn }) {
@@ -101,14 +101,10 @@ function showTriggers(title) {
         ...(existing.length ? [heading("Use one again"), ...existing.map(useAgain)] : []));
 }
 
-function showStates(title, ...others) {
-    const unused = statesOf(openMachine().id).filter(({ id }) => !nodesOf(id).length);
-    show(heading(title), nameForm("state"),
-        ...(unused.length ? [heading("Not on the board yet"), ...unused.map(useAgain)] : []), ...others);
-}
-
 function showStatesAfter({ name }) {
-    showStates(`${name} leads to a new state`,
+    const unused = statesOf(openMachine().id).filter(({ id }) => !nodesOf(id).length);
+    show(heading(`${name} leads to a new state`), nameForm("state"),
+        ...(unused.length ? [heading("Not on the board yet"), ...unused.map(useAgain)] : []),
         heading("Or it must also wait for"), item("Another trigger…", () => showTriggers(`${name}, and also…`)));
 }
 
@@ -181,14 +177,14 @@ export function openAddMenu({ kind = "state", from = null, to = null, point: [x,
     else showStatesAfter(from);
 }
 
-// The button opens the menu below it, and closes it again.
+// The button opens the menu beside it, so that the menu never covers it, and closes it again.
 function setupOpener(id, showItems) {
     const opener = ignoreHeldKeys(document.getElementById(id));
     opener.addEventListener("click", () => {
         if (menu?.opener === opener) return leaveMenu();
         cancelConnecting();
-        const { left, bottom } = opener.getBoundingClientRect();
-        createMenu({ opener, corner: [left, bottom + BUTTON_GAP] });
+        const { right, top } = opener.getBoundingClientRect();
+        createMenu({ opener, corner: [right + BUTTON_GAP, top] });
         opener.setAttribute("aria-expanded", "true");
         showItems();
     });
@@ -197,11 +193,13 @@ function setupOpener(id, showItems) {
 export const besidePointer = ({ clientX, clientY }) => [clientX + POINTER_GAP, clientY + POINTER_GAP];
 
 document.addEventListener("pointerdown", closeOutside, true);
-// The board moves away under the menu, but not under one in the left panel.
-viewport.addEventListener("scroll", () => { if (menu && !menu.opener) cancelConnecting(); });
+// The board or the button in the left panel moves away from under the menu.
+const isOpenerMoved = ({ opener, corner: [, top] }) => opener.getBoundingClientRect().top !== top;
+document.addEventListener("scroll", ({ target }) => {
+    if (menu && (menu.opener ? isOpenerMoved(menu) : target === viewport)) cancelConnecting();
+}, true);
 window.addEventListener("resize", () => { if (menu) cancelConnecting(); });
 board.addEventListener("dblclick", (event) => {
     if (event.target === board) openAddMenu({ point: clientToBoard(event.clientX, event.clientY), corner: besidePointer(event) });
 });
-setupOpener("addStateBtn", () => showStates("New state"));
 setupOpener("addTriggerBtn", () => showTriggers("New trigger"));

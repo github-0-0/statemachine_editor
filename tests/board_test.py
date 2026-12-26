@@ -330,9 +330,8 @@ with sync_playwright() as playwright:
         save()
         before = graph()
         assert places()["waypoints"] == off_board and not is_unsaved(), "the test did not start as planned"
-        page.click("#addStateBtn")
-        page.fill(".add-menu input", "extra")
-        page.keyboard.press("Enter")
+        page.fill("#stateName", "extra")
+        page.press("#stateName", "Enter")
         after = graph()
         for _ in range(2):
             page.click("#undoBtn")
@@ -414,12 +413,6 @@ with sync_playwright() as playwright:
         assert selected() == ["B"], f"a second Shift-click gives {selected()}"
         assert len(places()["waypoints"]) == 1, "Shift-click added a waypoint"
 
-    def bottom(name):
-        """Where a node's arrows start, on screen."""
-        return page.evaluate("""async (id) => {
-            const r = (await import('./src/graph/board.js')).graphObjects.get(id).el.getBoundingClientRect();
-            return [r.left + r.width / 2, r.bottom]; }""", name)
-
     def renames():
         return page.locator(".inline-rename-row").count()
 
@@ -432,27 +425,6 @@ with sync_playwright() as playwright:
         return page.evaluate("""async () => [...(await import('./src/graph/board.js')).graphObjects.values()]
             .filter(({ el }) => el.matches('.pulse')).map(({ id }) => id)""")
 
-    def marked():
-        """The nodes marked as able to take the arrow."""
-        return page.evaluate("""async () => [...(await import('./src/graph/board.js')).graphObjects.values()]
-            .filter(({ el }) => el.matches('.connect-target')).map(({ id }) => id)""")
-
-    def line():
-        """Both ends of the line to the pointer, on screen, or None."""
-        return page.evaluate("""() => {
-            const path = document.getElementById('waitingEdge');
-            if (!path.getAttribute('d')) return null;
-            return [0, path.getTotalLength()].map((at) => {
-                const { x, y } = path.getPointAtLength(at).matrixTransform(path.getScreenCTM());
-                return [x, y]; }).flat(); }""")
-
-    def assert_line(start, end):
-        found = line()
-        assert found and all(abs(a - b) < 1.5 for a, b in zip(found, [*start, *end])), f"the line is {found}, not {[*start, *end]}"
-
-    def message():
-        return page.inner_text("#statusBannerText")
-
     def click_starts():
         """A click on a node selects it and starts an arrow. The next one on another node finishes the arrow."""
         before = graph()
@@ -461,7 +433,7 @@ with sync_playwright() as playwright:
         shift_click("U")
         assert selected() == ["B", "U"] and waiting() == ["B"] and graph() == before, "Shift-click does more than select"
         click("U")
-        assert ends() == ["BU"] and waiting() == [] and line() is None, f"{ends()} made, {waiting()} waits"
+        assert ends() == ["BU"] and waiting() == [], f"{ends()} made, {waiting()} waits"
         click("A")
         assert ends() == ["BU"] and waiting() == ["A"], "the click after an arrow does not start the next one"
         click("U")
@@ -483,16 +455,14 @@ with sync_playwright() as playwright:
             load(project())
             drag("B", 40, 0)  # something to undo
             click("U")
-            mouse.move(*on_board(300, 400))
-            assert waiting() == ["U"] and line(), "no line runs to the pointer"
+            assert waiting() == ["U"], "no arrow waits"
             cancel()
             page.keyboard.press("Escape") if name == "a right-click" else None  # closes its menu
-            mouse.move(*on_board(320, 400))
-            assert waiting() == [] and line() is None, f"{name} does not cancel the arrow"
+            assert waiting() == [], f"{name} does not cancel the arrow"
             click("B")
             assert ends() == [], f"a click after {name} still connects"
         load(project())
-        assert waiting() == [] and line() is None, "loading does not cancel the arrow"
+        assert waiting() == [], "loading does not cancel the arrow"
 
     def two_states():
         before = graph()
@@ -503,53 +473,46 @@ with sync_playwright() as playwright:
         page.keyboard.press("Escape")
         assert waiting() == [] and not page.is_visible(".add-menu") and graph() == before, "Escape does not close the menu"
 
-    def possible_ends():
-        """The line follows the pointer, and a node that can take the arrow is marked."""
-        click("A")
-        for name, expected in (("U", ["U"]), ("A", []), ("not", []), ("T", [])):  # T is connected already
-            mouse.move(*center(name))
-            assert_line(bottom("A"), center(name))
-            assert marked() == expected, f"over {name}, {marked()} is marked"
-
-    def zoomed_line():
-        """The line, the marks and the targets are right when the board is zoomed and scrolled."""
-        start, step = "() => { const v = document.getElementById('viewport'); v.scrollTo(%d, %d); }", 40
+    def zoomed():
+        """The targets are right when the board is zoomed and scrolled."""
         for button, scroll in (("#zoomOutBtn", (0, 0)), ("#zoomInBtn", (60, 120))):
             load(project((), A=[100, 140], B=[400, 140], T=[100, 280], U=[400, 280]))
             page.click("#zoomLabel")
             for _ in range(3):
                 page.click(button)
-            page.evaluate(start % scroll)
+            page.evaluate("([x, y]) => document.getElementById('viewport').scrollTo(x, y)", scroll)
             click("A")
-            to = center("U")
-            mouse.move(*to, steps=3)
-            assert_line(bottom("A"), to)
-            assert marked() == ["U"], f"{marked()} is marked"
-            page.mouse.wheel(0, step)
-            page.wait_for_timeout(100)
-            assert_line(bottom("A"), to)
-            page.keyboard.down("Control")
-            page.mouse.wheel(0, -100)
-            page.keyboard.up("Control")
-            page.wait_for_timeout(100)
-            assert_line(bottom("A"), to)
             click("U")
             assert ends() == ["AU"], f"connecting when zoomed gives {ends()}"
 
+    def selection_border():
+        """Only several selected things have a border."""
+        borders = lambda: page.evaluate("""() => [...document.querySelectorAll('#board > :is(.node, .not-tile)')].filter((el) =>
+            getComputedStyle(el).outlineStyle !== 'none' || getComputedStyle(el, '::after').getPropertyValue('--ring').trim() === '4px').length""")
+        for name in ("A", "T", "not"):
+            click(name)
+            page.keyboard.press("Escape")
+            click(name)
+            assert selected() == [name] and borders() == 0, f"{borders()} borders with {name} selected"
+        shift_click("B")
+        shift_click("U")
+        assert borders() == 3, f"{borders()} borders with three selected"
+
     def double_clicks():
-        """A double-click renames, but not if its first click finished an arrow. Then the second one starts the next arrow."""
-        def twice(name):
-            click(name, click_count=2, delay=20)
+        """A double-click deletes, but not if its first click finished an arrow. Then the second one starts the next arrow."""
+        def twice(point):
+            click(point, click_count=2, delay=20)
 
         before = graph()
-        for name in "BT":
+        for name, is_gone in (("B", lambda: "B" not in places()), ("T", lambda: "T" not in places() and not graph()["arrows"]),
+                              ("not", lambda: not graph()["notBlocks"]), ("waypoint", lambda: not places()["waypoints"])):
             twice(name)
-            assert renames() == 1 and waiting() == [], f"a double-click on {name} does not only rename"
-            page.press(".inline-rename-input", "Escape")
-            assert graph() == before and no_undo_step(), "a cancelled rename left something"
+            assert is_gone() and waiting() == [], f"a double-click does not delete {name}"
+            page.click("#undoBtn")
+            assert graph() == before and no_undo_step(), f"deleting {name} is not one undo step"
         click("A")
         twice("U")
-        assert ends() == ["AU"] and waiting() == ["U"] and renames() == 0, f"{ends()} made, {waiting()} waits"
+        assert ends() == ["AU"] and waiting() == ["U"], f"{ends()} made, {waiting()} waits"
         click("B")
         assert ends() == ["AU", "UB"], "the second click of a double-click does not start the next arrow"
 
@@ -563,20 +526,20 @@ with sync_playwright() as playwright:
         page.wait_for_timeout(50)
 
     def moved_second_press():
-        """If the second press moves the node, it is a drag, not a double-click."""
+        """If the second press moves something, it is a drag, not a double-click."""
         for zoom_out, dx in ((0, 12), (4, 5)):
             load(project())
             page.click("#zoomLabel")
             for _ in range(zoom_out):
                 page.click("#zoomOutBtn")
             where = f"{dx} px at {page.inner_text('#zoomLabel')}"
-            second_press("U", dx)
-            assert places()["U"] != START["U"] and renames() == 0, f"{where}: it does not only move the node"
-            page.click("#undoBtn")
-            assert places()["U"] == START["U"] and no_undo_step(), f"{where}: the move is not one undo step"
+            for name in ("U", "not"):
+                second_press(name, dx)
+                assert places().get(name) not in (None, START[name]), f"{where}: it does not only move {name}"
+                page.click("#undoBtn")
+                assert places()[name] == START[name] and no_undo_step(), f"{where}: the move is not one undo step"
             second_press("U", 2)
-            assert renames() == 1, f"{where}: a double-click with a small wobble does nothing"
-            page.keyboard.press("Escape")
+            assert "U" not in places(), f"{where}: a double-click with a small wobble does nothing"
         page.click("#zoomLabel")
 
     def modifier_double_click():
@@ -588,7 +551,6 @@ with sync_playwright() as playwright:
                 click(name, click_count=2, delay=20)
                 page.keyboard.up(key)
                 assert waiting() == ["A"], f"{key} and a double-click on {name} ends the waiting arrow"
-                assert renames() == 0, f"{key} and a double-click renames"
         assert graph() == before and no_undo_step(), "a double-click with a modifier changed the project"
 
     def press_elsewhere():
@@ -616,11 +578,13 @@ with sync_playwright() as playwright:
     def entries():
         return page.locator("[role=menuitem]").all_inner_texts()
 
+    NEXT = "Add what comes next…"
+
     def menu_entries():
         before = graph()
         for name, find, expected in (
-                ("a state", lambda: center("A"), ["Inspect", "Rename", "Delete from board"]),
-                ("a trigger", lambda: center("T"), ["Inspect", "Rename", "Add NOT", "Add a copy", "Delete from board"]),
+                ("a state", lambda: center("A"), ["Inspect", NEXT, "Rename", "Delete from board"]),
+                ("a trigger", lambda: center("T"), ["Inspect", NEXT, "Rename", "Add NOT", "Add a copy", "Delete from board"]),
                 ("an arrow", lambda: on_edge(0.3), ["Inspect", "Delete arrow"]),
                 ("a waypoint", lambda: center("waypoint"), ["Delete waypoint", "Delete arrow"]),
                 ("a NOT block", lambda: center("not"), ["Delete NOT block"]),
@@ -657,6 +621,29 @@ with sync_playwright() as playwright:
         after = use_menu("T", "Delete these 2 from board")
         assert {"A", "T"}.isdisjoint(n["id"] for n in after["nodes"]), "not all that was selected is gone"
 
+    def menu_next():
+        """What comes next, below a node or where the board is right-clicked while a node waits. Nothing changes until it is chosen."""
+        def add_next(entry, name):
+            page.locator(".add-menu").get_by_role("button", name=entry, exact=True).click()
+            page.keyboard.type(name)
+            page.keyboard.press("Enter")
+
+        before = graph()
+        click("B", button="right")
+        page.get_by_role("menuitem", name=NEXT, exact=True).click()
+        assert "BBB goes on when" in page.inner_text(".add-menu") and graph() == before, "the menu does not say what comes after B"
+        add_next("Timer elapsed", "wait")
+        assert len(ends()) == 1 and ends()[0].startswith("B"), f"{ends()} made"
+        page.keyboard.press("Escape")
+        page.click("#undoBtn")
+        assert graph() == before and no_undo_step(), "it is not one undo step"
+        click("A")
+        click(on_board(250, 420), button="right")
+        assert "AAA goes on when" in page.inner_text(".add-menu") and page.locator("[role=menu]").count() == 0, "the board does not offer what comes after A"
+        add_next("Timer elapsed", "wait")
+        node = graph()["nodes"][-1]
+        assert len(ends()) == 1 and abs(node["position"][1] - 420) <= 20, f"{ends()} made, at {node['position']}"
+
     def menu_inspect():
         """Inspect opens a collapsed inspector. The keyboard opens the menu too."""
         page.click("#toggleRightSide")
@@ -668,8 +655,8 @@ with sync_playwright() as playwright:
         page.evaluate("""() => { const { left, top } = document.activeElement.getBoundingClientRect();
             document.activeElement.dispatchEvent(new MouseEvent('contextmenu',
                 { bubbles: true, cancelable: true, clientX: left, clientY: top })); }""")
-        page.keyboard.press("ArrowDown")
-        page.keyboard.press("Enter")
+        for key in ("ArrowDown", "ArrowDown", "Enter"):
+            page.keyboard.press(key)
         assert renames() == 1 and page.input_value(".inline-rename-input") == "AAA", "the keys do not choose Rename"
 
     def boxes():
@@ -689,8 +676,7 @@ with sync_playwright() as playwright:
     check("clicks connect", click_starts)
     check("what cancels an arrow", what_cancels)
     check("connecting two states", two_states)
-    check("where an arrow can end", possible_ends)
-    check("connecting when zoomed", zoomed_line)
+    check("connecting when zoomed", zoomed)
     page.click("#zoomLabel")
     check("double-clicks", double_clicks)
     check("a second press that moves", moved_second_press)
@@ -701,7 +687,9 @@ with sync_playwright() as playwright:
     check("a click does not scroll", no_scrolling)
     check("what the menu offers", menu_entries)
     check("edits with the menu", menu_edits)
+    check("what comes next", menu_next)
     check("Inspect", menu_inspect)
+    check("selection border", selection_border)
     check("box selection", boxes)
 
     # ---- Edges ----
@@ -929,9 +917,8 @@ with sync_playwright() as playwright:
     def drawings():
         is_drawn_right("after loading")
         first = drawing()
-        page.click("#addStateBtn")
-        page.fill(".add-menu input", "extra")
-        page.keyboard.press("Enter")
+        page.fill("#stateName", "extra")
+        page.press("#stateName", "Enter")
         is_drawn_right("after adding a node")
         page.evaluate("async () => (await import('./src/graph/board.js')).graphObjects.get('n1').rename()")
         page.fill(".inline-rename-input", "a much longer name than before")
@@ -1057,10 +1044,11 @@ with sync_playwright() as playwright:
                 page.click(".add-menu >> text=NOT block")
                 continue
             if name.startswith("S"):
-                page.click("#addStateBtn")
-            else:
-                page.click("#addTriggerBtn")
-                page.click(".add-menu >> text=Controller button")
+                page.fill("#stateName", name)
+                page.press("#stateName", "Enter")
+                continue
+            page.click("#addTriggerBtn")
+            page.click(".add-menu >> text=Controller button")
             page.fill(".add-menu input", name)
             page.keyboard.press("Enter")
 

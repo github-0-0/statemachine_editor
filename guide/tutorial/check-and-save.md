@@ -12,7 +12,7 @@ The rollers say "position unknown". That is fine: a duty cycle makes them turn, 
 
 ## Check it
 
-If something is wrong or missing, there is a red or orange button at the top right. Press it, then press a line to [go to the place where you can fix it](../guides/problems.md).
+The **Problems** tab shows a ✓ if everything is fine. If it shows a red or orange number, open it and press a line to [go to the place where you can fix it](../guides/problems.md).
 
 No button? Then the editor found nothing to fix.
 
