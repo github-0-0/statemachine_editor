@@ -1,18 +1,24 @@
 import * as boards from "../core/boards.ts";
 import { keepOnBoard, snap } from "../core/grid.ts";
+import type { ArrowData, Box, Point } from "../core/types.ts";
 import { GraphObject, graphObjects, setAttributes, svg, svgElement } from "./board.ts";
 import { countClick, isDoubleClick } from "./double-click.ts";
 import { makeDraggable } from "./drag.ts";
+import type { Node } from "./node.ts";
 import { laneOf, routeOf, waypointIndex } from "./route.ts";
 import { deselectAll, isAdditiveEvent, selection, setSelected } from "./selection.ts";
 import { clientToBoard } from "./viewport.ts";
 import { waitingNode } from "./waiting.ts";
 
-export class Arrow extends GraphObject {
-    constructor(id, kind) {
+export class Arrow extends GraphObject<"arrow", ArrowData> {
+    points: Point[] = [];
+    circles: SVGCircleElement[] = []; // the handles of the waypoints
+    readonly hitPath: SVGPathElement;
+    readonly visiblePath: SVGPathElement;
+    readonly el: SVGGElement;
+
+    constructor(id: string, kind: "arrow") {
         super(id, kind);
-        this.points = [];
-        this.circles = []; // the handles of the waypoints
         this.hitPath = svgElement("path", { class: "edge-hit" });
         this.visiblePath = svgElement("path", { class: "edge", "marker-end": "url(#arrow)" });
         this.el = svgElement("g", { class: "edge-group" });
@@ -34,12 +40,13 @@ export class Arrow extends GraphObject {
         return this.item.waypoints;
     }
 
-    get nodeBoxes() {
-        return [this.startNodeId, this.endNodeId].map((id) => graphObjects.get(id).box);
+    get nodeBoxes(): [start: Box, end: Box] {
+        const boxOf = (id: string) => (graphObjects.get(id) as Node).box;
+        return [boxOf(this.startNodeId), boxOf(this.endNodeId)];
     }
 
     // The way around both nodes if another arrow leads back. It is only drawn, never saved.
-    getLane() {
+    getLane(): Point[] {
         if (this.waypoints.length || !boards.arrowBetween(this.endNodeId, this.startNodeId)) return [];
         return laneOf(...this.nodeBoxes);
     }
@@ -63,7 +70,7 @@ export class Arrow extends GraphObject {
     }
 
     // The first click selects, and the next ones add a waypoint.
-    click(e) {
+    click(e: MouseEvent) {
         if (isAdditiveEvent(e)) return setSelected(this, !selection.has(this));
         if (!selection.has(this) || waitingNode()) { // this also cancels the waiting arrow
             deselectAll();
@@ -74,19 +81,19 @@ export class Arrow extends GraphObject {
         this.setWaypoints(waypoints.toSpliced(waypointIndex(...this.nodeBoxes, waypoints, point), 0, point));
     }
 
-    setWaypoints(points) {
+    setWaypoints(points: readonly Point[]) {
         boards.update(this.id, { waypoints: points.map(snap) });
     }
 
-    removeWaypoint(index) {
+    removeWaypoint(index: number) {
         this.setWaypoints(this.waypoints.toSpliced(index, 1));
     }
 
-    createCircle(index) {
+    createCircle(index: number) {
         const circle = svgElement("circle", { class: "waypoint", r: 8 });
         svg.append(circle);
 
-        let before = null;
+        let before: readonly Point[] = [];
         makeDraggable(circle, {
             onStart: () => { before = this.waypoints; },
             onMove: (dx, dy) => {

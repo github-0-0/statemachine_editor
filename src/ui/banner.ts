@@ -1,14 +1,15 @@
+import { byId } from "./by-id.ts";
 import { afterPress } from "./press.ts";
 
-let timer = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
 let isOldError = false; // an error that can go before it is closed
 let refusal = ""; // why typed text was refused by the last key or press
-const banner = () => document.getElementById("statusBanner");
-const text = () => document.getElementById("statusBannerText");
+const banner = () => byId("statusBanner");
+const text = () => byId("statusBannerText");
 
 // A success goes away by itself. An error is shown until it is closed, another message replaces it, or clearError()
 // is called. With `stays`, clearError() does not close it.
-export function showBanner(message, isSuccess = false, stays = false) {
+export function showBanner(message: string, isSuccess = false, stays = false) {
     refusal = "";
     afterPress(() => { // it can cover what is being clicked
         banner().setAttribute("role", isSuccess ? "status" : "alert"); // before the text, so that screen readers announce it that way
@@ -22,7 +23,7 @@ export function showBanner(message, isSuccess = false, stays = false) {
 }
 
 // Says why typed text was not stored. A message about saving repeats it with newRefusal(), instead of hiding it.
-export function showRefusal(reason) {
+export function showRefusal(reason: string) {
     showBanner(reason);
     refusal = reason;
 }

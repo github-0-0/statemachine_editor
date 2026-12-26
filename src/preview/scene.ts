@@ -1,8 +1,36 @@
 // The 3D view. Loaded only when a preview is first shown, because Three.js is large.
 import * as THREE from "../../vendor/three/three.module.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
+import type { AxisName, Motion, Vector } from "../core/types.ts";
 import { placePart, posedCorners, setMotion } from "./model-loader.ts";
 import { MAX_SPIN } from "./pose.ts";
+import type { Part, Robot, ShownJoint } from "./types.ts";
+
+// What moves for one subsystem.
+interface MovingJoint {
+    readonly motion: Motion;
+    value: number | null; // where it is, or null before its first pose
+    target: number; // where it goes
+    speed: number;
+    // Of a robot model:
+    readonly part?: Part;
+    // Of the placeholder:
+    readonly moving?: THREE.Object3D;
+    readonly axis?: THREE.Vector3;
+    x?: number;
+}
+interface Label {
+    readonly sprite: THREE.Sprite;
+    readonly y: number;
+    readonly ratio: number;
+}
+// What the view shows. `focusId` is a subsystem, or the name of a part.
+interface Shown {
+    readonly list: readonly ShownJoint[];
+    readonly focusId: string | null;
+    readonly robot: Robot | null; // null for the placeholder
+}
+export type PreviewScene = ReturnType<typeof createScene>;
 
 const SPACING = 1.5;       // meters between subsystems on the placeholder robot
 const BASE_HEIGHT = 0.3;
@@ -15,10 +43,13 @@ const REFIT_MARGIN = 1.1;
 const SPARE = 0.01;        // how much narrower the view may get before the camera moves back
 const MAX_GAP = 1e6;       // meters or radians; a joint jumps over more, which would take minutes or overflow
 const FOCUS_LAYER = 1;     // has only the lights and the colored part
-const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+const AXES: Record<AxisName, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const COLORS = { base: 0x4b5563, frame: 0x9ca3af, moving: 0xec320d, dim: 0x8b8f98 };
 
-export function createScene(canvas) {
+// Only the placeholder's axes and those that a user chose have names. The others are vectors.
+const namedAxis = (axis: AxisName | Vector) => AXES[axis as AxisName] as THREE.Vector3 | undefined;
+
+export function createScene(canvas: HTMLCanvasElement) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, 1, NEAR, FAR);
@@ -36,28 +67,28 @@ export function createScene(canvas) {
     }
 
     let model = new THREE.Group();
-    let joints = new Map(); // subsystem ID to { moving and axis, or part, motion, value, target, speed }
+    let joints = new Map<string, MovingJoint>(); // by the subsystem's ID
     let hasFocus = false; // whether a part of the robot model is colored
-    let tinted = []; // copies of the robot model's materials
-    let labels = [];
+    let tinted: THREE.Material[] = []; // copies of the robot model's materials
+    let labels: Label[] = [];
     let modelKey = "";
     let cameraKey = "";
     let aimed = { aspect: 0, widest: 1 }; // the view's shape when the camera was aimed; above `widest`, only its height matters
     let poseKey = "";
-    let widened = null; // the box in view when a pose does not fit the usual view
-    let frame = null;
+    let widened: THREE.Box3 | null = null; // the box in view when a pose does not fit the usual view
+    let frame: number | null = null;
     let last = 0;
 
-    const mesh = (geometry, color, parent, position = [0, 0, 0]) => {
+    const mesh = (geometry: THREE.BufferGeometry, color: number, parent: THREE.Object3D, position: Vector = [0, 0, 0]) => {
         const result = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.15 }));
         result.position.set(...position);
         parent.add(result);
         return result;
     };
 
-    function label(text, parent, y) {
+    function label(text: string, parent: THREE.Object3D, y: number) {
         const picture = document.createElement("canvas");
-        const context = picture.getContext("2d");
+        const context = picture.getContext("2d")!;
         const font = "600 44px Montserrat, sans-serif";
         context.font = font;
         picture.width = Math.ceil(context.measureText(text).width) + 40;
@@ -79,8 +110,8 @@ export function createScene(canvas) {
     }
 
     // Placeholder parts, used when no robot model is loaded.
-    function buildJoint({ id, name, shape, pose }, station, color) {
-        const axis = AXES[pose.axis];
+    function buildJoint({ name, shape, pose }: ShownJoint, station: THREE.Object3D, color: number): MovingJoint {
+        const axis = namedAxis(pose.axis)!;
         const mount = new THREE.Group();
         const moving = new THREE.Group();
         station.add(mount);
@@ -107,13 +138,13 @@ export function createScene(canvas) {
             if (shape === "arm") bar.position.copy(along).multiplyScalar(length / 2);
         }
         label(name, station, BASE_HEIGHT - 0.42);
-        return { id, moving, axis, motion: pose.motion, value: null, target: 0, speed: 0 };
+        return { moving, axis, motion: pose.motion, value: null, target: 0, speed: 0 };
     }
 
     // Shows which parts a joint moves, or gives every part its own material back.
     // Parts can share a material, so only copies are changed.
     // `focus` is a part, and `parts` are the ones that are not colored just because they are attached to it.
-    function tint({ meshes }, focus, parts) {
+    function tint({ meshes }: Robot, focus: Part | null | undefined, parts: readonly (Part | undefined)[] = []) {
         hasFocus = Boolean(focus);
         for (const { mesh: object, material } of meshes) {
             object.material = material;
@@ -122,40 +153,40 @@ export function createScene(canvas) {
         for (const material of tinted) material.dispose();
         tinted = [];
         if (!focus) return;
-        const owners = new Map(parts.map((part) => [part.node, part]));
-        const copies = new Map([[true, new Map()], [false, new Map()]]);
+        const owners = new Map<THREE.Object3D | null, Part>(parts.filter((part) => part !== undefined).map((part) => [part.node, part]));
+        const copies = { focused: new Map<THREE.Material, THREE.Material>(), others: new Map<THREE.Material, THREE.Material>() };
         for (const { mesh: object, material } of meshes) {
-            let part = object;
+            let part: THREE.Object3D | null = object;
             while (part && !owners.has(part)) part = part.parent;
             const isFocused = owners.get(part) === focus;
             if (isFocused) object.layers.enable(FOCUS_LAYER);
-            const made = copies.get(isFocused);
+            const made = isFocused ? copies.focused : copies.others;
             if (!made.has(material)) {
-                const copy = material.clone();
+                const copy = material.clone() as Partial<THREE.MeshStandardMaterial> & THREE.Material;
                 Object.assign(copy, { map: null, emissiveMap: null, vertexColors: false });
                 copy.color?.setHex(isFocused ? COLORS.moving : COLORS.dim);
                 copy.emissive?.setHex(0);
                 made.set(material, copy);
                 tinted.push(copy);
             }
-            object.material = made.get(material);
+            object.material = made.get(material)!;
         }
     }
 
-    function buildRobot(robot, list, focusId) {
+    function buildRobot(robot: Robot, list: readonly ShownJoint[], focusId: string | null) {
         scene.add(robot.root);
         for (const part of robot.parts.values()) placePart(part, 0);
         for (const { id, joint, pose } of list) {
             if (!joint) continue;
-            const part = robot.parts.get(joint);
-            setMotion(part, { motion: pose.motion, axis: AXES[pose.axis]?.toArray() ?? pose.axis });
+            const part = robot.parts.get(joint)!;
+            setMotion(part, { motion: pose.motion, axis: namedAxis(pose.axis)?.toArray() ?? pose.axis as Vector });
             joints.set(id, { part, motion: pose.motion, value: null, target: 0, speed: 0 });
         }
-        const linked = joints.get(focusId)?.part;
-        tint(robot, linked ?? robot.parts.get(focusId), linked ? [...joints.values()].map(({ part }) => part) : [...robot.parts.values()]);
+        const linked = joints.get(focusId!)?.part;
+        tint(robot, linked ?? robot.parts.get(focusId!), linked ? [...joints.values()].map(({ part }) => part) : [...robot.parts.values()]);
     }
 
-    function buildPlaceholder(list, focusId) {
+    function buildPlaceholder(list: readonly ShownJoint[], focusId: string | null) {
         const width = Math.max(1, list.length) * SPACING;
         mesh(new THREE.BoxGeometry(width, 0.16, 0.9), COLORS.base, model, [0, BASE_HEIGHT - 0.08, 0]);
         list.forEach((item, index) => {
@@ -168,15 +199,16 @@ export function createScene(canvas) {
         });
     }
 
-    function build({ list, focusId, robot }, oldRobot) {
+    function build({ list, focusId, robot }: Shown, oldRobot: Robot | null) {
         if (oldRobot && oldRobot !== robot) {
             tint(oldRobot, null);
             scene.remove(oldRobot.root);
         }
         model.traverse((object) => {
-            object.geometry?.dispose();
-            object.material?.map?.dispose();
-            object.material?.dispose();
+            const { geometry, material } = object as Partial<THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>>;
+            geometry?.dispose();
+            material?.map?.dispose();
+            material?.dispose();
         });
         scene.remove(model);
         model = new THREE.Group();
@@ -195,9 +227,9 @@ export function createScene(canvas) {
     // Joints can carry parts out of the usual view, which shows a sphere around the model's box. Returns
     // the box to show instead, or null while the usual view is enough. Refitting loses the user's zoom, so
     // parts that are only just outside may stay there if they can be seen, and `current` is kept while it serves.
-    function reach(robot, targets, direction, current) {
+    function reach(robot: Robot, targets: ReadonlyMap<string, number>, direction: THREE.Vector3, current: THREE.Box3 | null) {
         const corners = posedCorners(robot, targets);
-        const shows = (box) => {
+        const shows = (box: THREE.Box3) => {
             const { center, size, distance } = framing(box);
             const farthest = Math.max(...corners.map((corner) => corner.distanceTo(center)));
             if (farthest <= size * 1.0001 || !(farthest < Infinity)) return true;
@@ -210,7 +242,7 @@ export function createScene(canvas) {
     }
 
     // Whether points are in view for a camera at that distance and direction from `center`.
-    function isVisible(points, center, distance, direction) {
+    function isVisible(points: readonly THREE.Vector3[], center: THREE.Vector3, distance: number, direction: THREE.Vector3) {
         const viewer = new THREE.PerspectiveCamera(camera.fov, camera.aspect, distance / 100, distance * 100);
         viewer.position.copy(direction).setLength(distance).add(center);
         viewer.lookAt(center);
@@ -222,7 +254,7 @@ export function createScene(canvas) {
     }
 
     // The sphere around a box, and how far away the camera has to be to show all of it.
-    function framing(box) {
+    function framing(box: THREE.Box3) {
         const { center, radius } = box.getBoundingSphere(new THREE.Sphere());
         const isEmpty = !(radius > 0 && radius < Infinity);
         if (isEmpty) center.set(0, 0, 0);
@@ -232,27 +264,27 @@ export function createScene(canvas) {
     }
 
     // Fits any model in view, from a few centimeters to many meters.
-    function aimAtRobot(box, direction) {
+    function aimAtRobot(box: THREE.Box3, direction: THREE.Vector3) {
         const { center, size, distance } = framing(box);
         aimed = { aspect: camera.aspect, widest: 1 };
         setDepth(size / 100, size * 1000, size / 10, size * 50);
         look(center, distance * (1 + SPARE), direction);
     }
 
-    function setDepth(near, far, minDistance, maxDistance) {
+    function setDepth(near: number, far: number, minDistance: number, maxDistance: number) {
         Object.assign(camera, { near, far });
         camera.updateProjectionMatrix();
         Object.assign(controls, { minDistance, maxDistance });
     }
 
-    function look(target, distance, direction = VIEW_DIRECTION) {
+    function look(target: THREE.Vector3, distance: number, direction = VIEW_DIRECTION) {
         controls.target.copy(target);
         camera.position.copy(target).add(direction.clone().setLength(distance));
         controls.update();
     }
 
-    function aimAtPlaceholder({ list, focusId }) {
-        const focus = joints.get(focusId);
+    function aimAtPlaceholder({ list, focusId }: Shown) {
+        const focus = joints.get(focusId!);
         const width = focus ? SPACING * 1.3 : Math.max(1, list.length) * SPACING + 0.4;
         const height = 3;
         const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -272,10 +304,10 @@ export function createScene(canvas) {
         });
     }
 
-    function place(joint) {
-        if (joint.part) placePart(joint.part, joint.value);
-        else if (joint.motion === "linear") joint.moving.position.copy(joint.axis).multiplyScalar(joint.value);
-        else joint.moving.quaternion.setFromAxisAngle(joint.axis, joint.value);
+    function place({ part, motion, moving, axis }: MovingJoint, value: number) {
+        if (part) placePart(part, value);
+        else if (motion === "linear") moving!.position.copy(axis!).multiplyScalar(value);
+        else moving!.quaternion.setFromAxisAngle(axis!, value);
     }
 
     // Draws the colored part once more, over everything, because it can be inside the robot.
@@ -288,25 +320,26 @@ export function createScene(canvas) {
         renderer.autoClear = true;
     }
 
-    function tick(now) {
+    function tick(now: number) {
         frame = null;
         if (!canvas.isConnected || !canvas.clientWidth) return;
         const seconds = Math.min(0.05, Math.max(0, (now - last) / 1000)); // a frame can be stamped before start()
         last = now;
         let busy = false;
         for (const joint of joints.values()) {
+            const value = joint.value ?? 0;
             if (joint.speed && !stillness.matches) {
-                joint.value += Math.max(-MAX_SPIN, Math.min(MAX_SPIN, joint.speed)) * seconds;
+                joint.value = value + Math.max(-MAX_SPIN, Math.min(MAX_SPIN, joint.speed)) * seconds;
                 busy = true;
             } else if (joint.value !== joint.target) {
-                const gap = joint.target - joint.value;
+                const gap = joint.target - value;
                 // Far away, numbers are too coarse to come closer than this.
                 const isClose = Math.abs(gap) < Math.max(0.0005, Math.abs(joint.target) * 1e-9);
                 const arrived = stillness.matches || isClose || Math.abs(gap) > MAX_GAP;
-                joint.value = arrived ? joint.target : joint.value + gap * (1 - Math.exp(-9 * seconds));
+                joint.value = arrived ? joint.target : value + gap * (1 - Math.exp(-9 * seconds));
                 busy ||= !arrived;
             }
-            place(joint);
+            place(joint, joint.value ?? 0);
         }
         sizeLabels();
         renderer.render(scene, camera);
@@ -337,14 +370,13 @@ export function createScene(canvas) {
     // Three.js recovers by itself, but does not draw.
     canvas.addEventListener("webglcontextrestored", () => start());
 
-    let shown = { list: [], focusId: null, robot: null };
+    let shown: Shown = { list: [], focusId: null, robot: null };
     new ResizeObserver(() => {
         resize();
         show(shown.list, shown.focusId, controls.enableZoom, shown.robot);
     }).observe(canvas);
 
-    // `robot` is what loadRobot returns, or null for the placeholder. `focusId` is a subsystem, or the name of a part.
-    function show(list, focusId, zoom, robot) {
+    function show(list: readonly ShownJoint[], focusId: string | null, zoom: boolean, robot: Robot | null) {
         const oldRobot = shown.robot;
         shown = { list, focusId, robot };
         controls.enableZoom = zoom; // elsewhere the wheel scrolls the page
@@ -360,12 +392,12 @@ export function createScene(canvas) {
             joint.target = pose.value;
             joint.speed = pose.speed;
             // Leave a wheel at a small angle, so stopping does not unwind every turn.
-            if (wasSpinning && !pose.speed && pose.motion === "rotational" && Math.abs(joint.value) > 4 * Math.PI) joint.value %= 2 * Math.PI;
+            if (wasSpinning && !pose.speed && pose.motion === "rotational" && Math.abs(joint.value ?? 0) > 4 * Math.PI) joint.value! %= 2 * Math.PI;
             joint.value ??= pose.value;
         }
         if (canvas.clientWidth) {
             const isNewView = nextCamera !== cameraKey;
-            const targets = new Map(robot && [...joints.values()].map(({ part, target }) => [part.joint.name, target]));
+            const targets = new Map(robot && [...joints.values()].map(({ part, target }) => [part!.joint.name, target]));
             const nextPose = JSON.stringify([robot?.version, ...targets]);
             if (robot && (isNewView || nextPose !== poseKey)) {
                 // The pose alone changes how much is shown, not the direction the user turned to.

@@ -1,13 +1,15 @@
 import * as store from "../core/store.ts";
 import { clearError, showRefusal } from "./banner.ts";
 import { afterPress } from "./press.ts";
+import { byId } from "./by-id.ts";
 import { STORE_TYPING } from "./redraw.ts";
+import type { Entity } from "../core/types.ts";
 
 let removeRow = () => {}; // of the last rename
 
 // The field and the button that opens it can take each other's place. So the second press of a double-click is dropped.
 function dropSecondPress() {
-    for (const type of ["mousedown", "click"]) {
+    for (const type of ["mousedown", "click"] as const) {
         document.addEventListener(type, (event) => {
             if (event.detail < 2) return;
             event.preventDefault();
@@ -16,18 +18,18 @@ function dropSecondPress() {
     }
 }
 
-export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => {}) {
-    if (!labelEl || labelEl.dataset.renaming) return;
+export function startInlineRename(labelEl: HTMLElement, currentName: string, onCommit: (name: string) => void, onEnd = () => {}) {
+    if (labelEl.dataset.renaming) return;
     removeRow();
-    const opener = document.activeElement;
+    const opener = document.activeElement as HTMLElement | null;
     labelEl.dataset.renaming = "true";
 
-    const template = document.getElementById("tpl-inline-rename");
-    const row = template.content.firstElementChild.cloneNode(true);
-    const input = row.querySelector(".inline-rename-input");
+    const template = byId<HTMLTemplateElement>("tpl-inline-rename");
+    const row = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    const input = row.querySelector<HTMLInputElement>(".inline-rename-input")!;
     let finished = false;
 
-    function finish(save, hasLeft = false) {
+    function finish(save: boolean, hasLeft = false) {
         if (finished) return; // removing the row fires focusout again
         finished = true;
         const nextName = input.value.trim();
@@ -53,7 +55,7 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
     row.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        const button = event.target.closest("button");
+        const button = (event.target as Element).closest("button");
         if (!button) return;
         finish(button.matches(".inline-rename-ok"));
         dropSecondPress();
@@ -66,7 +68,7 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
     });
     // Save on blur, unless focus moved to the row's own buttons.
     row.addEventListener("focusout", (event) => {
-        if (!row.contains(event.relatedTarget)) finish(true, true);
+        if (!row.contains(event.relatedTarget as Node | null)) finish(true, true);
     });
 
     row.addEventListener(STORE_TYPING, () => { if (input.isTyping) finish(true); });
@@ -84,8 +86,8 @@ export function startInlineRename(labelEl, currentName, onCommit, onEnd = () => 
 }
 
 // Gives a state, trigger, subsystem or sensor the name that was typed.
-export function renameEntity(entity, value) {
-    if (!store.get(entity?.id)) return;
+export function renameEntity(entity: Entity | undefined, value: string) {
+    if (!entity || !store.get(entity.id)) return;
     const reason = store.rename(entity.id, value);
     if (reason) return showRefusal(reason);
     clearError();

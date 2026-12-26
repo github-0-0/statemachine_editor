@@ -7,7 +7,11 @@ export const STORAGE_FULL = "Browser storage is full. Delete a saved project or 
 export const NO_BACKUP = "Not saved. The earlier saves could not be read, and there is no room to keep a backup of them. Export a file instead.";
 const BACKUP_KEY = `${STORAGE_KEY}_backup`;
 
-function parse(raw) {
+// What is stored for a project: { json, savedAt }, or only the text. A damaged one can be anything.
+export type SavedEntry = unknown;
+export type SavedProjects = Map<string, SavedEntry>;
+
+function parse(raw: string | null): SavedProjects | null {
     if (raw === null) return new Map();
     try {
         const projects = JSON.parse(raw);
@@ -17,16 +21,16 @@ function parse(raw) {
 }
 
 export const isUnreadable = () => parse(readSetting(STORAGE_KEY)) === null;
-export const readProjects = () => parse(readSetting(STORAGE_KEY)) ?? new Map();
+export const readProjects = (): SavedProjects => parse(readSetting(STORAGE_KEY)) ?? new Map();
 
 // The project's text, or null if the entry is missing or damaged. The oldest entries are only the text.
-export function textOf(entry) {
-    const text = typeof entry === "string" ? entry : entry?.json;
+export function textOf(entry: SavedEntry) {
+    const text = typeof entry === "string" ? entry : (entry as { json?: unknown } | null | undefined)?.json;
     return typeof text === "string" ? text : null;
 }
 
 // Never replaces an earlier backup, unless it is the same.
-function backUp(raw) {
+function backUp(raw: string) {
     for (let n = 1; ; n++) {
         const key = n === 1 ? BACKUP_KEY : `${BACKUP_KEY}_${n}`;
         const kept = readSetting(key);
@@ -36,8 +40,9 @@ function backUp(raw) {
 }
 
 // Returns what went wrong, or "" if the projects were written.
-export function writeProjects(projects) {
-    if (isUnreadable() && !backUp(readSetting(STORAGE_KEY))) return NO_BACKUP;
+export function writeProjects(projects: SavedProjects) {
+    const current = readSetting(STORAGE_KEY);
+    if (parse(current) === null && !backUp(current!)) return NO_BACKUP; // only text can be unreadable
     const text = JSON.stringify(Object.fromEntries(projects));
     const error = writeSetting(STORAGE_KEY, text);
     if (!error) return "";

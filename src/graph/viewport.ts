@@ -2,14 +2,17 @@
 // size, so the scrollbars match what is on screen. Everything else works in board space (pixels at 100%).
 import { isDefaultState } from "../core/default-state.ts";
 import { GRID } from "../core/grid.ts";
-import { board, drawnNodes } from "./board.ts";
+import type { Box, Point } from "../core/types.ts";
+import { byId } from "../ui/by-id.ts";
+import { board, drawnNodes, type DrawnObject } from "./board.ts";
+import type { Selectable } from "./selection.ts";
 
-export const viewport = document.getElementById('viewport');
-const boardSizer = document.getElementById('boardSizer');
-const zoomLabel = document.getElementById('zoomLabel');
-const zoomInBtn = document.getElementById('zoomInBtn');
-const zoomOutBtn = document.getElementById('zoomOutBtn');
-const fitBtn = document.getElementById('fitBtn');
+export const viewport = byId('viewport');
+const boardSizer = byId('boardSizer');
+const zoomLabel = byId('zoomLabel');
+const zoomInBtn = byId<HTMLButtonElement>('zoomInBtn');
+const zoomOutBtn = byId<HTMLButtonElement>('zoomOutBtn');
+const fitBtn = byId('fitBtn');
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3;
@@ -22,18 +25,18 @@ export const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.us
 
 export let zoom = 1;
 
-export function clamp(value, min, max) {
+export function clamp(value: number, min: number, max: number) {
     return Math.min(max, Math.max(min, value));
 }
 
 // Screen position -> board position
-export function clientToBoard(clientX, clientY) {
+export function clientToBoard(clientX: number, clientY: number): Point {
     const rect = board.getBoundingClientRect();
     return [(clientX - rect.left) / zoom, (clientY - rect.top) / zoom];
 }
 
 // The part of the board currently scrolled into view, in board space
-export function getVisibleBoardBox() {
+export function getVisibleBoardBox(): Box {
     const left = viewport.scrollLeft / zoom;
     const top = viewport.scrollTop / zoom;
     const right = Math.min(board.offsetWidth, (viewport.scrollLeft + viewport.clientWidth) / zoom);
@@ -48,9 +51,9 @@ export function getVisibleBoardBox() {
 
 // How far the board must scroll to show a box with a small margin, in board space. [0, 0] if it is in view.
 // A box larger than the view is shown from its left or top edge.
-export function getOffsetFromView({ left, top, width, height }) {
+export function getOffsetFromView({ left, top, width, height }: Box): Point {
     const view = getVisibleBoardBox();
-    const offset = (start, end, viewStart, viewEnd) =>
+    const offset = (start: number, end: number, viewStart: number, viewEnd: number) =>
         start < viewStart ? start - viewStart : clamp(end - viewEnd, 0, start - viewStart);
     return [
         offset(left, left + width, view.left + GRID, view.left + view.width - GRID),
@@ -58,7 +61,7 @@ export function getOffsetFromView({ left, top, width, height }) {
     ];
 }
 
-export function scrollIntoView(box) {
+export function scrollIntoView(box: Box) {
     const [x, y] = getOffsetFromView(box);
     if (x || y) viewport.scrollBy(x * zoom, y * zoom);
 }
@@ -75,7 +78,7 @@ function applyZoom() {
 
 // Zooms while keeping the board point under (anchorX, anchorY) - screen coords,
 // defaulting to the center of the viewport - fixed on screen.
-function setZoom(next, anchorX = null, anchorY = null) {
+function setZoom(next: number, anchorX: number | null = null, anchorY: number | null = null) {
     next = clamp(Math.round(next * 1000) / 1000, ZOOM_MIN, ZOOM_MAX);
     if (next === zoom) return;
 
@@ -92,7 +95,7 @@ function setZoom(next, anchorX = null, anchorY = null) {
     viewport.dispatchEvent(new Event("boardzoom"));
 }
 
-function stepZoom(direction) {
+function stepZoom(direction: 1 | -1) {
     const epsilon = 0.001;
     const next = direction > 0
         ? ZOOM_LEVELS.find(level => level > zoom + epsilon)
@@ -107,8 +110,10 @@ export function finishSlides() {
     }
 }
 
+type DrawnElement = DrawnObject["el"];
+
 // The box around these elements, in board space
-function getBoxAround(elements) {
+function getBoxAround(elements: readonly Element[]) {
     const boxes = elements.map((el) => el.getBoundingClientRect());
     const [left, top] = clientToBoard(Math.min(...boxes.map((box) => box.left)), Math.min(...boxes.map((box) => box.top)));
     const [right, bottom] = clientToBoard(Math.max(...boxes.map((box) => box.right)), Math.max(...boxes.map((box) => box.bottom)));
@@ -117,17 +122,21 @@ function getBoxAround(elements) {
 
 // Puts these in the middle, at a zoom between the two. If they do not fit, shows the part around `first`, which goes to
 // the top and the middle, or else their top left part.
-function fit(elements, largestZoom, { smallestZoom = ZOOM_MIN, first = null } = {}) {
+interface FitOptions {
+    smallestZoom?: number;
+    first?: DrawnElement | null;
+}
+function fit(elements: readonly Element[], largestZoom: number, { smallestZoom = ZOOM_MIN, first = null }: FitOptions = {}) {
     const { left, top, right, bottom } = getBoxAround(elements);
     const start = first ? getBoxAround([first]) : { left, right: left, top };
 
     // Measured with the scrollbars, which can come and go with the zoom.
-    const fits = (viewSize, size) => (viewSize - 2 * FIT_MARGIN) / size;
+    const fits = (viewSize: number, size: number) => (viewSize - 2 * FIT_MARGIN) / size;
     const wholeZoom = Math.min(fits(viewport.offsetWidth, right - left), fits(viewport.offsetHeight, bottom - top));
     setZoom(clamp(wholeZoom, smallestZoom, largestZoom));
 
     // `wanted` is what the view should start with if there is more than fits, in screen px.
-    const scrollTo = (viewSize, from, to, wanted) => {
+    const scrollTo = (viewSize: number, from: number, to: number, wanted: number) => {
         const free = viewSize - (to - from) * zoom;
         if (free > FIT_MARGIN) return from * zoom - free / 2;
         const [earliest, latest] = [from * zoom - FIT_MARGIN, to * zoom + FIT_MARGIN - viewSize];
@@ -138,7 +147,7 @@ function fit(elements, largestZoom, { smallestZoom = ZOOM_MIN, first = null } = 
         scrollTo(viewport.clientHeight, top, bottom, start.top * zoom - FIT_MARGIN));
 }
 
-function fitBoard(options) {
+function fitBoard(options?: FitOptions) {
     finishSlides();
     const elements = [...board.querySelectorAll(".node, .not-tab, .not-tile, .edge")];
     if (elements.length) fit(elements, 1, options);
@@ -162,9 +171,9 @@ export function frameIfWaiting() {
 }
 
 // Moves the view only if one of these nodes or NOT blocks is out of it, or under something that lies over the board.
-export function showOnBoard(items) {
+export function showOnBoard(items: readonly Selectable[]) {
     finishSlides();
-    const isShown = ({ el, box }) => {
+    const isShown = ({ el, box }: Selectable) => {
         const { left, top, width, height } = el.getBoundingClientRect();
         return getOffsetFromView(box).every((offset) => offset === 0)
             && el.contains(document.elementFromPoint(left + width / 2, top + height / 2));

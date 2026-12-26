@@ -1,8 +1,16 @@
 // Reads the .glb files of a robot model and moves its parts. Works without WebGL.
-import { Box3, Group, LoadingManager, MathUtils, Matrix4, Quaternion, Vector3 } from "../../vendor/three/three.module.js";
+import {
+    Box3, Group, LoadingManager, MathUtils, Matrix4, Quaternion, Vector3,
+    type InstancedMesh, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture,
+} from "../../vendor/three/three.module.js";
 import { GLTFLoader } from "../../vendor/three/GLTFLoader.js";
+import type { Motion, Unchecked, Vector } from "../core/types.ts";
 import { readJson } from "../core/validate.ts";
-import { BODY, partFile } from "./robot-folder.ts";
+import type { FilesByName } from "./robot-files.ts";
+import { BODY, partFile, type Placement, type RobotFolder } from "./robot-folder.ts";
+import type { ColoredMesh, Disposable3D, Part, Robot, RobotJoint, Section } from "./types.ts";
+
+export type FolderRobot = Robot & Required<Pick<Robot, "nodes" | "middles">>;
 
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
@@ -11,15 +19,15 @@ const COMPRESSED = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KH
 // There are no surroundings to reflect, so fully metal parts would look black.
 const MAX_METALNESS = 0.3;
 
-const asList = (value) => (Array.isArray(value) ? value : []);
+const asList = (value: unknown): Unchecked[] => (Array.isArray(value) ? value : []);
 
-function check(ok, problem) {
+function check(ok: unknown, problem: string) {
     if (!ok) throw new Error(problem);
 }
 
-function readContents(glb) {
+function readContents(glb: ArrayBuffer) {
     const view = new DataView(glb);
-    const word = (index) => view.getUint32(index * 4, true);
+    const word = (index: number) => view.getUint32(index * 4, true);
     check(glb.byteLength >= HEADER_SIZE && word(0) === GLB_MAGIC && word(4) === JSON_CHUNK, "It is not a .glb file.");
     check(word(1) === 2, "It is not a glTF 2.0 file.");
     check(word(2) <= glb.byteLength && HEADER_SIZE + word(3) <= glb.byteLength, "The file is incomplete.");
@@ -27,7 +35,7 @@ function readContents(glb) {
 }
 
 // Loading must never fetch anything, so everything has to be inside the file.
-function checkSelfContained({ buffers, images, extensionsUsed, extensionsRequired }) {
+function checkSelfContained({ buffers, images, extensionsUsed, extensionsRequired }: Unchecked) {
     for (const [index, buffer] of asList(buffers).entries()) {
         check(isInside(buffer?.uri) || (index === 0 && buffer?.uri === undefined), "It needs other files. Export it as one .glb with everything inside.");
     }
@@ -38,12 +46,12 @@ function checkSelfContained({ buffers, images, extensionsUsed, extensionsRequire
     check(!compressed, `It is compressed (${compressed}). Export it without compression.`);
 }
 
-const isInside = (uri) => typeof uri === "string" && /^data:/i.test(uri);
+const isInside = (uri: unknown) => typeof uri === "string" && /^data:/i.test(uri);
 
 // Indexes of the nodes in the scene that is displayed.
-function displayedNodes({ nodes, scenes, scene = 0 }) {
+function displayedNodes({ nodes, scenes, scene = 0 }: Unchecked) {
     check(asList(scenes)[scene], "It has no scene to show.");
-    const found = new Set();
+    const found = new Set<number>();
     const waiting = [...asList(scenes[scene].nodes)];
     while (waiting.length) {
         const index = waiting.pop();
@@ -55,14 +63,14 @@ function displayedNodes({ nodes, scenes, scene = 0 }) {
 }
 
 // The loader changes names, so parts are found by the names in the file.
-function findNode({ nodes }, displayed, { name, node }) {
+function findNode({ nodes }: Unchecked, displayed: readonly number[], { name, node }: RobotJoint) {
     const matches = displayed.filter((index) => asList(nodes)[index]?.name === node);
     check(matches.length > 0, `Joint "${name}": it has no part named "${node}".`);
     check(matches.length === 1, `Joint "${name}": it has ${matches.length} parts named "${node}".`);
     return matches[0];
 }
 
-function parse(glb) {
+function parse(glb: ArrayBuffer) {
     const manager = new LoadingManager();
     manager.setURLModifier((url) => {
         check(/^(data|blob):/i.test(url), "It needs other files.");
@@ -83,33 +91,34 @@ function parse(glb) {
     });
 }
 
-function collectResources(root) {
-    const resources = new Set();
+function collectResources(root: Object3D) {
+    const resources = new Set<Disposable3D>();
     root.traverse((object) => {
-        const { geometry, material, skeleton } = object;
-        for (const item of [geometry, material, skeleton, object.isInstancedMesh && object]) if (item) resources.add(item);
+        const { geometry, material, skeleton, isInstancedMesh } = object as Partial<SkinnedMesh & InstancedMesh>;
+        for (const item of [geometry, material as MeshStandardMaterial | undefined, skeleton]) if (item) resources.add(item);
+        if (isInstancedMesh) resources.add(object as InstancedMesh);
         for (const value of Object.values(material ?? {})) if (value?.isTexture) resources.add(value);
     });
     return resources;
 }
 
-async function readGlb(glb) {
+async function readGlb(glb: ArrayBuffer) {
     const contents = readContents(glb);
     checkSelfContained(contents);
     return { contents, displayed: displayedNodes(contents) };
 }
 
-// Reads one .glb (an ArrayBuffer) for the joints from parseRobotModel, or throws. The joints name parts in it.
-export async function loadRobot(glb, joints) {
+// Reads one .glb for the joints from parseRobotModel, or throws. The joints name parts in it.
+export async function loadRobot(glb: ArrayBuffer, joints: readonly RobotJoint[]) {
     const { contents, displayed } = await readGlb(glb);
     const indexes = joints.map((joint) => findNode(contents, displayed, joint));
     const { scene: root, parser } = await parse(glb);
-    const nodes = await Promise.all(indexes.map((index) => parser.getDependency("node", index)));
+    const nodes: Object3D[] = await Promise.all(indexes.map((index) => parser.getDependency("node", index)));
     return createRobot(root, joints, nodes);
 }
 
 // What rotations and positions in robot coordinates do, one after the other.
-function matrixOf({ turns, position }) {
+function matrixOf({ turns, position }: Placement) {
     const rotation = new Quaternion();
     for (const { axis, degrees } of turns) {
         rotation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(Number(axis === "x"), Number(axis === "y"), Number(axis === "z")), MathUtils.degToRad(degrees)));
@@ -119,7 +128,7 @@ function matrixOf({ turns, position }) {
 
 // Reads the .glb files of a robot folder, by name, with what parseRobotFolder says about them, or throws. Each moving
 // part has a file of its own, and all of them are drawn where they are in the CAD. arrangeParts() can change the joints.
-export async function loadRobotFolder(files, { body, joints }) {
+export async function loadRobotFolder(files: FilesByName, { body, joints }: Pick<RobotFolder, "body" | "joints">): Promise<FolderRobot> {
     const names = [BODY, ...joints.map((_, index) => partFile(index))];
     const [fixed, ...nodes] = await Promise.all(names.map(async (name) => {
         try {
@@ -127,7 +136,7 @@ export async function loadRobotFolder(files, { body, joints }) {
             await readGlb(files[name]);
             return (await parse(files[name])).scene;
         } catch (error) {
-            throw new Error(`${name}: ${error.message}`);
+            throw new Error(`${name}: ${(error as Error).message}`);
         }
     }));
 
@@ -143,53 +152,52 @@ export async function loadRobotFolder(files, { body, joints }) {
 }
 
 // Attaches the parts of a robot folder to each other as the joints say, with every part at rest.
-function attachNodes(root, joints, nodes, middles) {
+function attachNodes(root: Object3D, joints: readonly RobotJoint[], nodes: readonly Object3D[], middles: readonly Vector[]) {
     const byName = new Map(joints.map(({ name }, index) => [name, nodes[index]]));
     for (const node of nodes) root.attach(node);
-    for (const [index, { parent }] of joints.entries()) if (parent) byName.get(parent).attach(nodes[index]);
+    for (const [index, { parent }] of joints.entries()) if (parent) byName.get(parent)!.attach(nodes[index]);
     // Without a known pivot, a part turns about its middle, which is right for rollers and wheels.
     return joints.map((joint, index) => ({ ...joint, pivot: joint.pivot ?? middles[index] }));
 }
 
 // Changes which part of a robot folder sits on which. `joints` has the same parts, in the same order.
-export function arrangeParts(robot, joints) {
+export function arrangeParts(robot: FolderRobot, joints: readonly RobotJoint[]) {
     for (const part of robot.parts.values()) placePart(part, 0);
     robot.root.updateMatrixWorld();
     setParts(robot, attachNodes(robot.root, joints, robot.nodes, robot.middles), robot.nodes);
 }
 
-function middleOf(node) {
+function middleOf(node: Object3D): Vector {
     const box = new Box3().setFromObject(node);
     return box.isEmpty() ? [0, 0, 0] : box.getCenter(new Vector3()).toArray();
 }
 
-// `nodes` are what the joints move, in the same order. In what this returns, `parts` maps joint names to what placePart
-// needs, `meshes` keeps each mesh's own material, `box` is the space the model needs, including its joints' travel,
-// `sections` is for posedCorners, and `version` grows when the joints change.
-function createRobot(root, joints, nodes) {
-    const meshes = [];
+// `nodes` are what the joints move, in the same order.
+function createRobot(root: Group, joints: readonly RobotJoint[], nodes: readonly Object3D[]) {
+    const meshes: ColoredMesh[] = [];
     root.traverse((object) => {
-        const { material } = object;
+        const mesh = object as Mesh;
+        const material = mesh.material as MeshStandardMaterial | undefined; // the loader gives each mesh one
         if (!material) return;
         if (material.metalness > MAX_METALNESS) material.metalness = MAX_METALNESS;
-        meshes.push({ mesh: object, material });
+        meshes.push({ mesh, material });
     });
-    const robot = { root, meshes, resources: collectResources(root), version: 0 };
+    const robot = { root, meshes, resources: collectResources(root), version: 0 } as unknown as Robot; // setParts() adds the rest
     setParts(robot, joints, nodes);
     return robot;
 }
 
-function setParts(robot, joints, nodes) {
+function setParts(robot: Robot, joints: readonly RobotJoint[], nodes: readonly Object3D[]) {
     robot.root.updateMatrixWorld(true);
-    const parts = new Map(joints.map((joint, index) => {
+    const parts = new Map<string, Part>(joints.map((joint, index) => {
         const node = nodes[index];
-        const fromParent = node.parent.matrixWorld.clone().invert();
+        const fromParent = node.parent!.matrixWorld.clone().invert();
         return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone(), leader: null, stages: [] }];
     }));
     for (const part of parts.values()) {
         part.node.matrixAutoUpdate = false;
         if (!part.joint.isStage) continue;
-        part.leader = parts.get(part.joint.parent);
+        part.leader = parts.get(part.joint.parent!)!;
         part.leader.stages.push(part);
     }
     Object.assign(robot, { joints, parts });
@@ -199,20 +207,20 @@ function setParts(robot, joints, nodes) {
 }
 
 // A stage moves as the part that it slides out with, which can be a stage too.
-const leaderOf = (part) => (part.leader ? leaderOf(part.leader) : part);
+const leaderOf = (part: Part): Part => (part.leader ? leaderOf(part.leader) : part);
 
 // The space the model takes up now. Box3 alone would miss that a joint attached to a moved part moved too.
-export function boxOf(root) {
+export function boxOf(root: Object3D) {
     root.updateMatrixWorld();
     return new Box3().setFromObject(root);
 }
 
 // The space the model takes up at rest and at its joints' limits, so moving parts stay in view.
-function measure({ root, parts }) {
+function measure({ root, parts }: Robot) {
     const rest = boxOf(root);
     const farthest = rest.isEmpty() ? 0 : rest.getSize(new Vector3()).length();
     const box = rest.clone();
-    for (const end of [0, 1]) {
+    for (const end of [0, 1] as const) {
         for (const part of parts.values()) {
             const { motion: kind, limits } = part.joint;
             const value = limits?.[end] ?? 0;
@@ -226,17 +234,18 @@ function measure({ root, parts }) {
     return box;
 }
 
-// What each joint moves by itself, and what never moves: the corners of a box around it, with every joint
-// at rest. `outer` is the joint it is attached to.
-function findSections({ root, parts }) {
-    const byNode = new Map([...parts.values()].map((part) => [part.node, { part, outer: null, box: new Box3() }]));
-    const fixed = { part: null, outer: null, box: new Box3() };
+// What each joint moves by itself, and what never moves.
+function findSections({ root, parts }: Robot): Section[] {
+    const createSection = (part: Part | null): Section => ({ part, outer: null, box: new Box3(), corners: [] });
+    const byNode = new Map([...parts.values()].map((part) => [part.node, createSection(part)]));
+    const fixed = createSection(null);
     const own = new Box3();
-    const visit = (object, outer) => {
+    const visit = (object: Object3D, outer: Section) => {
         const section = byNode.get(object) ?? outer;
         if (section !== outer) section.outer = outer;
         // measure() has already worked these boxes out, as Box3.setFromObject does.
-        const box = object.boundingBox ?? object.geometry?.boundingBox;
+        const { boundingBox, geometry } = object as Partial<SkinnedMesh>;
+        const box = boundingBox ?? geometry?.boundingBox;
         if (box) section.box.union(own.copy(box).applyMatrix4(object.matrixWorld));
         for (const child of object.children) visit(child, section);
     };
@@ -251,11 +260,11 @@ function findSections({ root, parts }) {
 
 // Points around the model with its joints at `values` (joint name to value), without moving it. With
 // thousands of parts this is far faster than boxOf, which looks at each of them.
-export function posedCorners({ sections }, values) {
-    const moved = ({ part, outer }) => {
+export function posedCorners({ sections }: Robot, values: ReadonlyMap<string, number>) {
+    const moved = ({ part, outer }: Section): Matrix4 => {
         if (!part) return new Matrix4();
         const own = movePart(new Matrix4(), part, values.get(leaderOf(part).joint.name) ?? 0);
-        return own.premultiply(moved(outer));
+        return own.premultiply(moved(outer!));
     };
     return sections.flatMap((section) => {
         const matrix = moved(section);
@@ -267,40 +276,41 @@ const motion = new Matrix4();
 const vector = new Vector3();
 
 // Only sliding is passed on to the stages. They turn with their parent anyway.
-function movePart(matrix, part, value) {
+function movePart(matrix: Matrix4, part: Part, value: number) {
     const { joint } = leaderOf(part);
     return part.leader && joint.motion !== "linear" ? matrix.identity() : moveJoint(matrix, joint, value);
 }
 
 // Sets a matrix to what a joint does at a value, in the model's coordinates.
-function moveJoint(matrix, joint, value) {
+function moveJoint(matrix: Matrix4, joint: RobotJoint, value: number) {
     if (!joint.motion) return matrix.identity(); // there is no joint in the CAD, and nobody chose how it moves
-    vector.fromArray(joint.axis);
+    vector.fromArray(joint.axis!);
     if (joint.motion === "linear") return matrix.makeTranslation(vector.multiplyScalar(value));
     matrix.makeRotationAxis(vector, value);
-    const [x, y, z] = joint.pivot;
+    const [x, y, z] = joint.pivot!;
     vector.set(x, y, z).applyMatrix4(matrix);
     return matrix.setPosition(x - vector.x, y - vector.y, z - vector.z);
 }
 
-// Sets how a part moves that has no joint in the CAD. `axis` is a vector.
-export function setMotion(part, chosen) {
+// Sets how a part moves that has no joint in the CAD.
+export function setMotion(part: Part, chosen: { motion: Motion; axis: Vector }) {
     part.joint = { ...part.joint, ...chosen };
 }
 
 // Moves a part to a joint value in meters or radians. Zero is the part as exported.
 // The axis and pivot are in the model's coordinates with every joint at rest, so the motion goes
 // between the part's and its parent's rest positions. Attached parts then follow by themselves. Stages also slide.
-export function placePart(part, value) {
+export function placePart(part: Part, value: number) {
     const { node, fromParent, rest, stages } = part;
     node.matrix.multiplyMatrices(fromParent, movePart(motion, part, value)).multiply(rest);
     node.matrixWorldNeedsUpdate = true;
     for (const stage of stages) placePart(stage, value);
 }
 
-export function disposeRobot({ resources }) {
+export function disposeRobot({ resources }: Robot) {
     for (const item of resources) {
         item.dispose();
-        if (item.isTexture) item.source.data?.close?.(); // frees an ImageBitmap
+        const texture = item as Texture;
+        if (texture.isTexture) (texture.source.data as Partial<ImageBitmap> | null)?.close?.();
     }
 }

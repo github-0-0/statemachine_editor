@@ -5,20 +5,20 @@ import * as store from "../core/store.ts";
 import { isDefaultState } from "../core/default-state.ts";
 import { openMachine } from "../core/machines.ts";
 import { removeEntity } from "../core/project.ts";
+import type { Entity, State, Subsystem, Trigger } from "../core/types.ts";
 import { nodesOf } from "../graph/board.ts";
 import { addNode } from "../graph/edit-board.ts";
 import { selectAdded, selectNodes, selectOffBoard, selectedEntity } from "../graph/selection.ts";
 import { showOnBoard } from "../graph/viewport.ts";
 import { renameEntity, startInlineRename } from "../ui/inline-rename.ts";
-import { keyed, on, redraw } from "../ui/redraw.ts";
+import { keyed, on, redraw, type HandlerOf } from "../ui/redraw.ts";
 import { clearError, showRefusal } from "../ui/banner.ts";
+import { byId } from "../ui/by-id.ts";
 import { addOnEnter, emptyField, ignoreHeldKeys, named } from "../ui/controls.ts";
 import { issueMark } from "./issues.ts";
 import { selectSubsystem, selectedSubsystem } from "./selected-subsystem.ts";
 
-const byId = (id) => document.getElementById(id);
-
-function button(label, title, onClick) {
+function button(label: string, title: string, onClick: HandlerOf<HTMLButtonElement, "click">) {
     const el = document.createElement("button");
     el.type = "button";
     el.textContent = label;
@@ -28,7 +28,7 @@ function button(label, title, onClick) {
 }
 
 // Shows a state or trigger in the inspector, and all its places on the board.
-function selectInInspector(id) {
+function selectInInspector(id: string) {
     const nodes = nodesOf(id);
     if (!nodes.length) return selectOffBoard(id);
     selectNodes(nodes);
@@ -36,13 +36,13 @@ function selectInInspector(id) {
 }
 
 // Clicking a row, or pressing Enter on its name, opens it: in the inspector, or in the Subsystems tab.
-function makeSelectable(el, name, isSelected, open) {
+function makeSelectable(el: HTMLElement, name: HTMLElement, isSelected: boolean, open: () => void) {
     el.classList.toggle("active", isSelected);
     name.tabIndex = 0;
     name.setAttribute("role", "button");
     name.setAttribute("aria-pressed", String(isSelected));
     on(el, "click", (event) => {
-        if (!event.target.closest("button, .inline-rename-row")) open();
+        if (!(event.target as Element).closest("button, .inline-rename-row")) open();
     });
     on(name, "keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -52,7 +52,7 @@ function makeSelectable(el, name, isSelected, open) {
 }
 
 // One line that scrolls sideways when it is too long. Browsers let Tab reach it only then.
-export function scrollingName(name) {
+export function scrollingName(name: string) {
     const el = document.createElement("span");
     el.className = "scrolling-name";
     el.textContent = name;
@@ -61,7 +61,7 @@ export function scrollingName(name) {
 }
 
 // A list with the ⚠ for an entity that uses something deleted, or an empty one.
-export function missingMark(entity) {
+export function missingMark(entity: Entity) {
     const missing = missingReferences(entity, store.get);
     if (!missing.length) return [];
     const warning = document.createElement("span");
@@ -71,13 +71,13 @@ export function missingMark(entity) {
     return [warning];
 }
 
-function marksOf(entity) {
+function marksOf(entity: Entity) {
     const missing = missingMark(entity);
-    return missing.length ? missing : [issueMark(entity.id)].filter(Boolean);
+    return missing.length ? missing : [issueMark(entity.id)].filter((mark) => mark !== null);
 }
 
 // Puts a state on the board, or one more copy of a trigger.
-function placeButton(entity, fullName, isOnBoard) {
+function placeButton(entity: State | Trigger, fullName: string, isOnBoard: boolean) {
     const place = button("==>", isOnBoard ? "Add a copy to the board" : "Put on the board", () => {
         const current = store.get(entity.id);
         if (!current || (current.kind === "state" && nodesOf(current.id).length)) return;
@@ -89,17 +89,17 @@ function placeButton(entity, fullName, isOnBoard) {
     return keyed("place", ignoreHeldKeys(place)); // the same key for both, so it keeps focus
 }
 
-function renameButton(entity, fullName) {
-    return named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(currentTarget.parentElement.firstElementChild,
-        store.get(entity.id)?.name, (value) => renameEntity(entity, value))));
+function renameButton(entity: Entity, fullName: string) {
+    return named(`Rename ${fullName}`, button("✎", "Rename", ({ currentTarget }) => startInlineRename(
+        currentTarget.parentElement!.firstElementChild as HTMLElement, store.get(entity.id)?.name ?? "", (value) => renameEntity(entity, value))));
 }
 
-function deleteButton(entity, fullName) {
+function deleteButton(entity: Entity, fullName: string) {
     return named(`Delete ${fullName}`, button("×", "Delete", () => removeEntity(entity.id)));
 }
 
 // A state or trigger in the left panel
-function boardRow(entity) {
+function boardRow(entity: State | Trigger) {
     const isOnBoard = nodesOf(entity.id).length > 0;
     const fullName = `${entity.kind} ${entity.name}`; // a state and a trigger can have the same name
     const el = document.createElement("div");
@@ -113,7 +113,7 @@ function boardRow(entity) {
 }
 
 // A subsystem on the Subsystems tab.
-function subsystemRow(entity) {
+function subsystemRow(entity: Subsystem) {
     const fullName = `${entity.kind} ${entity.name}`;
     const el = document.createElement("div");
     el.className = "hw-list-item";
@@ -126,17 +126,15 @@ function subsystemRow(entity) {
 }
 
 export function renderLists() {
-    const lists = {
-        statesList: ["state", boardRow], triggersList: ["trigger", boardRow],
-        subsystemsList: ["subsystem", subsystemRow],
-    };
-    const isInView = ({ machineId }) => !machineId || machineId === openMachine().id;
-    for (const [id, [kind, row]] of Object.entries(lists)) redraw(byId(id), "", () => store.list(kind).filter(isInView).map(row));
+    const isInView = ({ machineId }: State | Trigger) => machineId === openMachine().id;
+    redraw(byId("statesList"), "", () => store.list("state").filter(isInView).map(boardRow));
+    redraw(byId("triggersList"), "", () => store.list("trigger").filter(isInView).map(boardRow));
+    redraw(byId("subsystemsList"), "", () => store.list("subsystem").map(subsystemRow));
 }
 
 // The card that adds a state, in a free place on the board.
 export function setupStateAdder() {
-    const input = byId("stateName");
+    const input = byId<HTMLInputElement>("stateName");
     byId("addStateBtn").addEventListener("click", () => {
         const { entity, reason } = addNamed("state", input.value);
         if (!entity) return showRefusal(reason);

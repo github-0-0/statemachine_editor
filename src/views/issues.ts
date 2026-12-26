@@ -2,11 +2,15 @@
 // CSS writes the text of the marks, so that the text of a node or row is only its name.
 import { boardOf } from "../core/boards.ts";
 import { findProblems } from "../core/problems.ts";
+import type { Finding } from "../core/types.ts";
 import { findUnfinished } from "../core/unfinished.ts";
 import { drawnNodes } from "../graph/board.ts";
 import { element } from "../ui/controls.ts";
 
-let issues = []; // { text, entityId, nodeId, path, isProblem }
+export interface Issue extends Finding {
+    readonly isProblem: boolean; // or else it is only unfinished
+}
+let issues: Issue[] = [];
 export const allIssues = () => issues;
 
 export function findIssues() {
@@ -17,7 +21,7 @@ export function findIssues() {
 }
 
 // The "!" for a state or trigger that has issues, or null. With a node, only those that are about this place.
-export function issueMark(entityId, nodeId = null) {
+export function issueMark(entityId: string, nodeId: string | null = null) {
     const own = issues.filter((issue) => issue.entityId === entityId && (!nodeId || !issue.nodeId || issue.nodeId === nodeId));
     if (!own.length) return null;
     const mark = element("span", "", `issue-mark ${own.some(({ isProblem }) => isProblem) ? "is-problem" : ""}`);

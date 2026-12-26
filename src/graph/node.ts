@@ -2,7 +2,9 @@ import * as boards from "../core/boards.ts";
 import { DEFAULT_STAYS, isDefaultState } from "../core/default-state.ts";
 import { GRID } from "../core/grid.ts";
 import * as store from "../core/store.ts";
+import type { Box, NodeData, Side, Size, State, Trigger } from "../core/types.ts";
 import { showRefusal } from "../ui/banner.ts";
+import { byId } from "../ui/by-id.ts";
 import { renameEntity, startInlineRename } from "../ui/inline-rename.ts";
 import { GraphObject, board, drawnArrows, drawnNodes, placeElement } from "./board.ts";
 import { clickNode, setupKeys } from "./connect.ts";
@@ -13,18 +15,20 @@ import { createNotTab } from "./not-tab.ts";
 import { selection } from "./selection.ts";
 import { cancelConnecting, waitingNode } from "./waiting.ts";
 
-const isRenaming = ({ el }) => Boolean(el.querySelector(".inline-rename-row"));
+const isRenaming = ({ el }: Node) => Boolean(el.querySelector(".inline-rename-row"));
+const labelOf = ({ el }: Node) => el.querySelector<HTMLElement>(".node-label")!;
 
-export class Node extends GraphObject {
-    constructor(id, kind) {
+export class Node extends GraphObject<"state" | "trigger", NodeData> {
+    size: Size = [0, 0]; // of the element, for drawing arrows without a layout
+    shownName: string | null = null;
+    notTabEl: SVGSVGElement | null = null; // the tab, and the side it is on
+    shownSide: Side | null = null;
+    notPreviewEl: SVGSVGElement | null = null;
+    readonly el: HTMLElement;
+
+    constructor(id: string, kind: "state" | "trigger") {
         super(id, kind);
-        this.size = [0, 0]; // of the element, for drawing arrows without a layout
-        this.shownName = null;
-        this.notTabEl = null; // the tab, and the side it is on
-        this.shownSide = null;
-        this.notPreviewEl = null;
-
-        this.el = document.getElementById("tpl-node").content.firstElementChild.cloneNode(true);
+        this.el = byId<HTMLTemplateElement>("tpl-node").content.firstElementChild!.cloneNode(true) as HTMLElement;
         this.el.classList.add(kind, `${kind}s`, "glass");
         board.append(this.el);
 
@@ -44,7 +48,7 @@ export class Node extends GraphObject {
     }
 
     get data() {
-        return store.get(this.entityId);
+        return store.get(this.entityId) as State | Trigger;
     }
 
     get name() {
@@ -60,7 +64,7 @@ export class Node extends GraphObject {
         return this.notSide !== null;
     }
 
-    get box() {
+    get box(): Box {
         const [left, top] = this.item.position;
         const [width, height] = this.size;
         return { left, top, width, height };
@@ -84,11 +88,11 @@ export class Node extends GraphObject {
     }
 
     // Docks a NOT tab on the given side of a trigger, or removes it when side is null.
-    setNot(side) {
+    setNot(side: Side | null) {
         if (this.kind === "trigger") boards.update(this.id, { notSide: side });
     }
 
-    showNotPreview(side) {
+    showNotPreview(side: Side) {
         this.clearNotPreview();
         this.notPreviewEl = createNotTab(side, true);
         this.el.append(this.notPreviewEl);
@@ -101,8 +105,7 @@ export class Node extends GraphObject {
 
     rename() {
         if (isDefaultState(this.data)) return showRefusal(DEFAULT_STAYS);
-        const label = this.el.querySelector(".node-label");
-        startInlineRename(label, this.name, (value) => renameEntity(this.data, value));
+        startInlineRename(labelOf(this), this.name, (value) => renameEntity(this.data, value));
         // refreshLabels skips the node until the rename field is gone, which can be after the rename ends.
         new MutationObserver((_, observer) => {
             if (isRenaming(this)) return;
@@ -120,7 +123,7 @@ export class Node extends GraphObject {
         nodes = nodes.filter((node) => !isRenaming(node)); // the rename field would be measured too
         for (const node of nodes) {
             node.shownName = node.name;
-            node.el.querySelector(".node-label").textContent = node.name;
+            labelOf(node).textContent = node.name;
             node.el.style.width = "max-content";
         }
         const sizes = nodes.map(({ el }) => [el.offsetWidth, el.offsetHeight]);

@@ -6,36 +6,42 @@ const ENTRY_SIZE = 46;
 const LOCAL_SIZE = 30;
 const LONGEST_COMMENT = 0xffff;
 const ENCRYPTED = 1;
-const METHODS = { 0: null, 8: "deflate-raw" };
+const METHODS: Readonly<Record<number, CompressionFormat | null>> = { 0: null, 8: "deflate-raw" };
 
-function check(ok, problem) {
+export interface PackedFile {
+    readonly path: string;
+    readonly read: () => Promise<ArrayBuffer>;
+}
+
+function check(ok: boolean, problem: string) {
     if (!ok) throw new Error(problem);
 }
 
 // The list of contents is at the end of the file, before an optional comment.
-function findEnd(view) {
+function findEnd(view: DataView) {
     const first = Math.max(0, view.byteLength - END_SIZE - LONGEST_COMMENT);
     for (let at = view.byteLength - END_SIZE; at >= first; at--) if (view.getUint32(at, true) === END) return at;
     throw new Error("It is not a .zip file, or it is incomplete.");
 }
 
-async function unpack(bytes, method) {
-    if (!METHODS[method]) return bytes.slice().buffer;
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(METHODS[method]));
+async function unpack(bytes: Uint8Array<ArrayBuffer>, method: number) {
+    const format = METHODS[method];
+    if (!format) return bytes.slice().buffer;
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
     return new Response(stream).arrayBuffer();
 }
 
-// Returns a list of { path, read }, without the folders. `read` gives the contents as an ArrayBuffer.
-export function listZip(zip) {
+// Returns the files, without the folders.
+export function listZip(zip: ArrayBuffer) {
     const view = new DataView(zip);
     const end = findEnd(view);
     const count = view.getUint16(end + 10, true);
     let at = view.getUint32(end + 16, true);
-    const entries = [];
+    const entries: PackedFile[] = [];
     for (let n = 0; n < count; n++) {
         check(at + ENTRY_SIZE <= end && view.getUint32(at, true) === ENTRY, "The .zip is damaged.");
-        const short = (offset) => view.getUint16(at + offset, true);
-        const long = (offset) => view.getUint32(at + offset, true);
+        const short = (offset: number) => view.getUint16(at + offset, true);
+        const long = (offset: number) => view.getUint32(at + offset, true);
         const [flags, method, size, nameLength] = [short(8), short(10), long(20), short(28)];
         const local = long(42);
         const path = new TextDecoder().decode(new Uint8Array(zip, at + ENTRY_SIZE, nameLength));

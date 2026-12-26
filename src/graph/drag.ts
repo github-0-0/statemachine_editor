@@ -1,23 +1,42 @@
 // The basic gesture: press, move past a small threshold, release. Movement is reported in board space, measured
-// from the press, so zoom and scrolling cause no drift. makeItemDraggable() in selection.js builds on it.
+// from the press, so zoom and scrolling cause no drift. makeItemDraggable() in selection.ts builds on it.
 import { changed } from "../core/changes.ts";
 import { viewport, DRAG_THRESHOLD, IS_MAC, zoom } from "./viewport.ts";
 
 // A right-click during a drag must not open a menu. The menu event can come after the
 // drag, when the right button is released last, so then it stays blocked until the next press.
-const blockMenu = (e) => {
+const blockMenu = (e: Event) => {
     e.preventDefault();
     e.stopPropagation();
 };
 const allowMenu = () => document.removeEventListener("contextmenu", blockMenu, true);
 document.addEventListener("pointerdown", allowMenu, true);
 
-// onEnd gets whether the press moved.
-// onClick runs after onEnd when the press did not move. onCancel (Escape) replaces both.
-export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd, onClick, onCancel } = {}) {
-    let drag = null; // the press being followed
+interface DragHandlers {
+    accepts?: (e: PointerEvent) => boolean;
+    onStart?: (e: PointerEvent) => void;
+    onMove?: (dx: number, dy: number, e: PointerEvent) => void;
+    onEnd?: (wasMoved: boolean) => void;
+    onClick?: (e: PointerEvent) => void; // after onEnd when the press did not move
+    onCancel?: () => void; // for Escape, instead of the other two
+}
+interface Drag {
+    moved: boolean;
+    last: PointerEvent;
+    readonly x: number;
+    readonly y: number;
+    readonly scrollX: number;
+    readonly scrollY: number;
+}
 
-    el.addEventListener('pointerdown', (e) => {
+export function makeDraggable(el: HTMLElement | SVGElement, { accepts = () => true, onStart, onMove, onEnd, onClick, onCancel }: DragHandlers) {
+    let drag: Drag | null = null; // the press being followed
+
+    // As a function, because the events of an HTML and an SVG element have different types.
+    const listen = (type: "pointerdown" | "pointermove" | "pointerup", handler: (e: PointerEvent) => void) =>
+        (el as HTMLElement).addEventListener(type, handler);
+
+    listen('pointerdown', (e) => {
         if (e.button !== 0 || drag || !accepts(e)) return;
         if (IS_MAC && e.ctrlKey) return; // a right-click
         e.stopPropagation();
@@ -34,6 +53,7 @@ export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd
 
     // Scrolling counts as movement too, so the item stays under the pointer.
     function update() {
+        if (!drag) return;
         const dx = drag.last.clientX - drag.x + viewport.scrollLeft - drag.scrollX;
         const dy = drag.last.clientY - drag.y + viewport.scrollTop - drag.scrollY;
         if (!drag.moved && Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
@@ -41,14 +61,14 @@ export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd
         onMove?.(dx / zoom, dy / zoom, drag.last);
     }
 
-    function follow(e) {
-        drag.last = e;
+    function follow(e: PointerEvent) {
+        drag!.last = e;
         update();
     }
 
     // Returns the finished drag, or null if its element was deleted in the meantime.
     function stop() {
-        const stopped = drag;
+        const stopped = drag!;
         drag = null;
         viewport.removeEventListener("scroll", update);
         document.removeEventListener("keydown", onKeyDown, true);
@@ -59,14 +79,14 @@ export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd
         return el.isConnected ? stopped : null;
     }
 
-    function finish(e, isRelease) {
+    function finish(e: PointerEvent, isRelease: boolean) {
         const stopped = stop();
         if (stopped) onEnd?.(stopped.moved);
         if (stopped && isRelease && !stopped.moved) onClick?.(e);
         changed();
     }
 
-    function onKeyDown(e) {
+    function onKeyDown(e: KeyboardEvent) {
         if (e.key !== "Escape") return;
         e.stopPropagation(); // it would also deselect
         if (stop()) onCancel?.();
@@ -74,18 +94,18 @@ export function makeDraggable(el, { accepts = () => true, onStart, onMove, onEnd
     }
 
     // Also when the browser takes the pointer away, or the element is deleted.
-    function onLost(e) {
-        if (e.pointerId === drag.last.pointerId) finish(e, false);
+    function onLost(e: PointerEvent) {
+        if (isFollowed(e)) finish(e, false);
     }
 
-    const isFollowed = (e) => drag && e.pointerId === drag.last.pointerId;
-    el.addEventListener('pointermove', (e) => {
+    const isFollowed = (e: PointerEvent) => drag !== null && e.pointerId === drag.last.pointerId;
+    listen('pointermove', (e) => {
         if (!isFollowed(e)) return;
         follow(e);
         // Releasing the left button sends no pointerup while another button is held.
         if (!(e.buttons & 1)) finish(e, false);
     });
-    el.addEventListener('pointerup', (e) => {
+    listen('pointerup', (e) => {
         if (!isFollowed(e)) return;
         follow(e);
         finish(e, true);

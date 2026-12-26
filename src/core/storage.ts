@@ -1,5 +1,5 @@
 // localStorage can throw (private mode, quota), so every access goes through here.
-export function readSetting(key) {
+export function readSetting(key: string) {
     try {
         return localStorage.getItem(key);
     } catch {
@@ -8,11 +8,11 @@ export function readSetting(key) {
 }
 
 // Returns null, or the error if the value was not written.
-export function writeSetting(key, value) {
+export function writeSetting(key: string, value: string) {
     try {
         localStorage.setItem(key, value);
         return null;
     } catch (error) {
-        return error;
+        return error as DOMException;
     }
 }

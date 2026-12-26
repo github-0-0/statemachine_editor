@@ -1,20 +1,21 @@
 // The node where an arrow waits for its other end. It pulses. This is not part of the project.
 import * as boards from "../core/boards.ts";
+import type { Node } from "./node.ts";
 
-let source = null;
+let source: Node | null = null;
 
-// The menu for what comes next. add-menu.js puts itself here.
+// The menu for what comes next. add-menu.ts puts itself here.
 let menu = { close() {} };
-export function setMenu(addMenu) {
+export function setMenu(addMenu: typeof menu) {
     menu = addMenu;
 }
 
 export const waitingNode = () => source;
 
-export const areStates = (...nodes) => nodes.every(({ kind }) => kind === "state");
-export const canConnect = (from, to) => from !== to && !areStates(from, to) && !boards.arrowBetween(from.id, to.id);
+export const areStates = (...nodes: Node[]) => nodes.every(({ kind }) => kind === "state");
+export const canConnect = (from: Node, to: Node) => from !== to && !areStates(from, to) && !boards.arrowBetween(from.id, to.id);
 
-export function waitAt(node) {
+export function waitAt(node: Node) {
     cancelConnecting();
     source = node;
     node.el.classList.add("pulse");
@@ -33,5 +34,5 @@ export function cancelConnecting() {
 // Every click on a node starts an arrow, also one to see its settings. After using those, the next click on a node must
 // not finish it.
 document.addEventListener("focusin", ({ target }) => {
-    if (source && !target.closest(".workspace, .add-menu")) cancelConnecting();
+    if (source && !(target as Element).closest(".workspace, .add-menu")) cancelConnecting();
 });

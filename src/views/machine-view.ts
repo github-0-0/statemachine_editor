@@ -2,12 +2,13 @@
 import * as store from "../core/store.ts";
 import { offeredTo, usersOf } from "../core/machines.ts";
 import { removeMachine } from "../core/project.ts";
+import type { Entity, Machine } from "../core/types.ts";
 import { buttonRow, button, element, field, named, textInput } from "../ui/controls.ts";
 import { keyed } from "../ui/redraw.ts";
 
-const namesOf = (entities) => entities.map(({ name }) => name).join(", ");
+const namesOf = (entities: readonly Entity[]) => entities.map(({ name }) => name).join(", ");
 
-export function machineFields(machine) {
+export function machineFields(machine: Machine) {
     const { id, name } = machine;
     const above = usersOf(id);
     const below = offeredTo(machine).filter((entity) => usersOf(entity.id).includes(machine));

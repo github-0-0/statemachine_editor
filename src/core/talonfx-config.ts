@@ -1,10 +1,17 @@
 // The TalonFXConfiguration subset from the plan. Each field is [name, default, enum options or limits].
 // Limits are the documented ones for Phoenix 6 26.3.1.
+import type { Limits } from "./registry.ts";
+import type { MotorConfig } from "./types.ts";
+
+export type ConfigField = readonly [name: string, fallback: string | number, allowed: Limits | readonly string[]];
+// New settings, keyed like "Slot0.kP". An undefined one goes back to its default.
+export type ConfigChanges = Readonly<Record<string, string | number | undefined>>;
+
 const GAIN = { min: 0, max: 3.4e38 };
 const SIGNED_GAIN = { min: -128, max: 127 };
 const MOTION = { min: 0, max: 9999 };
 
-export const TALON_FX_CONFIG_SCHEMA = {
+export const TALON_FX_CONFIG_SCHEMA: Readonly<Record<string, readonly ConfigField[]>> = {
     MotorOutput: [
         ["Inverted", "CounterClockwise_Positive", ["CounterClockwise_Positive", "Clockwise_Positive"]],
         ["NeutralMode", "Coast", ["Coast", "Brake"]],
@@ -28,17 +35,17 @@ const DEFAULTS = Object.fromEntries(Object.entries(TALON_FX_CONFIG_SCHEMA)
     .flatMap(([group, fields]) => fields.map(([name, fallback]) => [`${group}.${name}`, fallback])));
 
 // Corrects what the editor accepted before: a ratio of 0, which the device turns into 1, and gains above the limit.
-export function upgradeConfig(config) {
-    const isGain = (key) => TALON_FX_CONFIG_SCHEMA.Slot0.some(([name, , limits]) => limits === GAIN && key === `Slot0.${name}`);
+export function upgradeConfig(config: Record<string, unknown>) {
+    const isGain = (key: string) => TALON_FX_CONFIG_SCHEMA.Slot0.some(([name, , limits]) => limits === GAIN && key === `Slot0.${name}`);
     return Object.fromEntries(Object.entries(config)
         .filter(([key, value]) => key !== "Feedback.SensorToMechanismRatio" || value !== 0)
-        .map(([key, value]) => [key, isGain(key) && Number.isFinite(value) ? Math.min(value, GAIN.max) : value]));
+        .map(([key, value]) => [key, isGain(key) && Number.isFinite(value) ? Math.min(value as number, GAIN.max) : value]));
 }
 
 // The fields to store in a motor for new settings, keyed like "Slot0.kP". Only values that differ from
 // the default are stored. Returns no fields if no setting changes, so that it is not an undo step.
-export function changeConfig(config = {}, next) {
+export function changeConfig(config: MotorConfig = {}, next: ConfigChanges): { config?: MotorConfig } {
     if (Object.keys(DEFAULTS).every((key) => (config[key] ?? DEFAULTS[key]) === (next[key] ?? DEFAULTS[key]))) return {};
     const kept = Object.entries(next).filter(([key, value]) => (value ?? DEFAULTS[key]) !== DEFAULTS[key]);
-    return { config: kept.length ? Object.fromEntries(kept) : undefined };
+    return { config: kept.length ? Object.fromEntries(kept) as MotorConfig : undefined };
 }

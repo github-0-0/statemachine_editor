@@ -5,31 +5,32 @@ import { addMachine, showMachine } from "../core/project.ts";
 import { button, element, ignoreHeldKeys, named, select } from "../ui/controls.ts";
 import { redraw } from "../ui/redraw.ts";
 
-let above = []; // the IDs of the machines that led to the open one, from the top down
+type OpenSettings = (machineId: string) => void;
 
-export function openFromList(id) {
+let above: string[] = []; // the IDs of the machines that led to the open one, from the top down
+
+export function openFromList(id: string) {
     if (id === openMachine().id) return;
     above = [];
     showMachine(id);
 }
 
-export function openFromAbove(id) {
+export function openFromAbove(id: string) {
     above = [...above, openMachine().id];
     showMachine(id);
 }
 
-// `openSettings` gets the ID of the machine.
-function addAndOpen(openSettings) {
+function addAndOpen(openSettings: OpenSettings) {
     openSettings(addMachine(store.freeName("MACHINE", store.list("machine").map(({ name }) => name))).id);
 }
 
-function bar(openSettings) {
+function bar(openSettings: OpenSettings) {
     const open = openMachine();
-    const machines = above.map((id) => store.get(id));
+    const machines = above.map((id) => store.getAs("machine", id));
     if (machines.includes(undefined) || machines.includes(open)) above = []; // by an undo or a delete
     const path = element("div", "", "machine-path");
     path.append(...above.map((id, level) => {
-        const { name } = store.get(id);
+        const { name } = store.get(id)!;
         return named(`Back to ${name}`, button(`${name} ›`, `Back to ${name}`, () => {
             above = above.slice(0, level);
             showMachine(id);
@@ -48,6 +49,6 @@ function bar(openSettings) {
     return [...(above.length ? [path] : []), row, ...(lower.length ? [below] : [])];
 }
 
-export function renderMachineBars(openSettings) {
-    for (const area of document.querySelectorAll(".machine-bar")) redraw(area, "", () => bar(openSettings));
+export function renderMachineBars(openSettings: OpenSettings) {
+    for (const area of document.querySelectorAll<HTMLElement>(".machine-bar")) redraw(area, "", () => bar(openSettings));
 }

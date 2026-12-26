@@ -1,14 +1,30 @@
 // Dragging nodes and NOT blocks: all selected ones move together, and take the waypoints between them along.
 import * as boards from "../core/boards.ts";
 import { BOARD_SIZE, keepOnBoard, snap } from "../core/grid.ts";
-import { drawnArrows } from "./board.ts";
+import type { Box, Point } from "../core/types.ts";
+import { drawnArrows, type DrawnObject } from "./board.ts";
 import { makeDraggable } from "./drag.ts";
-import { clearSelection, isAdditiveEvent, isSelectable, restoreSelection, selection, setSelected } from "./selection.ts";
+import type { NotBlock } from "./not-block.ts";
+import { clearSelection, isAdditiveEvent, isSelectable, restoreSelection, selection, setSelected, type Selectable } from "./selection.ts";
 import { clamp } from "./viewport.ts";
 
-const isNotBlock = ({ kind }) => kind === "not";
+// An arrow that touches a moving node, with its waypoints from before the drag.
+interface TouchedArrow {
+    readonly id: string;
+    readonly waypoints: readonly Point[];
+    readonly startMoves: boolean;
+    readonly endMoves: boolean;
+}
+interface GroupDrag {
+    readonly members: readonly { view: Selectable; box: Box }[]; // `box` is where it was before
+    readonly arrows: readonly TouchedArrow[];
+    readonly bounds: { minDx: number; maxDx: number; minDy: number; maxDy: number };
+    delta: Point;
+}
 
-function beginGroupDrag(selected) {
+const isNotBlock = (object: DrawnObject): object is NotBlock => object.kind === "not";
+
+function beginGroupDrag(selected: readonly DrawnObject[]): GroupDrag {
     const members = selected.filter(isSelectable).map((view) => ({ view, box: view.box })); // arrows follow their nodes
     const movingIds = new Set(members.map(({ view }) => view.id));
 
@@ -38,48 +54,48 @@ function beginGroupDrag(selected) {
 //  - one end moves   -> waypoints move by a share that fades from 100% at the
 //                       moving node to 0% at the fixed one, so the route
 //                       stretches smoothly instead of tangling around old points
-function movedWaypoints({ startMoves, endMoves, waypoints }, delta) {
+function movedWaypoints({ startMoves, endMoves, waypoints }: TouchedArrow, delta: Point) {
     return waypoints.map(([x, y], index) => {
         const t = (index + 1) / (waypoints.length + 1);   // 0 at the start node, 1 at the end node
         const follow = (startMoves ? 1 - t : 0) + (endMoves ? t : 0);
-        const point = [x + delta[0] * follow, y + delta[1] * follow];
+        const point: Point = [x + delta[0] * follow, y + delta[1] * follow];
         return snap(startMoves && endMoves ? point : keepOnBoard(point));
     });
 }
 
-function moveGroup(drag, dx, dy) {
+function moveGroup(drag: GroupDrag, dx: number, dy: number) {
     const { members, arrows, bounds } = drag;
     const [snappedX, snappedY] = snap([dx, dy]);
-    const delta = [clamp(snappedX, bounds.minDx, bounds.maxDx), clamp(snappedY, bounds.minDy, bounds.maxDy)];
+    const delta: Point = [clamp(snappedX, bounds.minDx, bounds.maxDx), clamp(snappedY, bounds.minDy, bounds.maxDy)];
     if (delta[0] === drag.delta[0] && delta[1] === drag.delta[1]) return;
     drag.delta = delta;
 
     boards.move([
-        ...members.map(({ view, box }) => [view.id, { position: [box.left + delta[0], box.top + delta[1]] }]),
-        ...arrows.map((arrow) => [arrow.id, { waypoints: movedWaypoints(arrow, delta) }]),
+        ...members.map(({ view, box }) => [view.id, { position: [box.left + delta[0], box.top + delta[1]] }] as const),
+        ...arrows.map((arrow) => [arrow.id, { waypoints: movedWaypoints(arrow, delta) }] as const),
     ]);
     for (const { view } of members) if (isNotBlock(view)) view.updatePreview();
 }
 
 // Dropping a NOT block onto a trigger docks (and removes) it
-function endGroupDrag({ members }) {
+function endGroupDrag({ members }: GroupDrag) {
     for (const { view } of members) if (isNotBlock(view)) view.dropOnTrigger();
 }
 
 // Puts everything back where the drag started.
-function cancelGroupDrag({ members, arrows }) {
+function cancelGroupDrag({ members, arrows }: GroupDrag) {
     boards.move([
-        ...members.map(({ view, box }) => [view.id, { position: [box.left, box.top] }]),
-        ...arrows.map(({ id, waypoints }) => [id, { waypoints }]),
+        ...members.map(({ view, box }) => [view.id, { position: [box.left, box.top] }] as const),
+        ...arrows.map(({ id, waypoints }) => [id, { waypoints }] as const),
     ]);
     for (const { view } of members) if (isNotBlock(view)) view.clearPreview();
 }
 
 // onClick runs for a click without a modifier. A modifier-click only edits the selection.
-export function makeItemDraggable(item, onClick = () => {}) {
-    let drag = null;
+export function makeItemDraggable(item: Selectable, onClick: (e: PointerEvent) => void) {
+    let drag: GroupDrag; // from the start of the gesture
     let deselectOnRelease = false;
-    let selectedBefore = [];
+    let selectedBefore: DrawnObject[] = [];
 
     makeDraggable(item.el, {
         onStart(e) {

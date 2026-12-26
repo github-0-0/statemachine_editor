@@ -1,30 +1,38 @@
 import { deselectAll } from "../graph/selection.ts";
 import { frameBoard } from "../graph/viewport.ts";
 import { startInlineRename } from "../ui/inline-rename.ts";
-import { NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, readProjects, textOf, writeProjects } from "../core/saved-projects.ts";
+import type { History } from "../core/history.ts";
+import {
+    NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isUnreadable, readProjects, textOf, writeProjects, type SavedEntry, type SavedProjects,
+} from "../core/saved-projects.ts";
 import { KINDS, nameOrNext } from "../core/store.ts";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "../core/project.ts";
 import { parseProject } from "../core/validate.ts";
+import { byId } from "../ui/by-id.ts";
 import { addOnEnter, element, named } from "../ui/controls.ts";
 import { afterPress } from "../ui/press.ts";
-import { commitFocusedField, keyed, on, redraw, storeTyping } from "../ui/redraw.ts";
+import { commitFocusedField, keyed, on, redraw, storeTyping, type HandlerOf } from "../ui/redraw.ts";
 import { clearError, showBanner, showRefusal, newRefusal } from "../ui/banner.ts";
 import { confirmAction } from "../ui/modal.ts";
 
-const byId = (id) => document.getElementById(id);
 const UNTITLED = "Untitled Project";
-const projectName = () => byId("projectName").value.trim() || UNTITLED;
+const nameField = () => byId<HTMLInputElement>("projectName");
+const projectName = () => nameField().value.trim() || UNTITLED;
 
-// What this tab last stored or loaded: { name, graph, text }. `text` is the project as it is in browser storage,
-// or null for a new project. `saved` itself is null if this project is not stored.
-let saved = null;
-let inFile = null; // the content of the last file that was exported or imported
+interface SavedState {
+    name: string;
+    readonly graph: string;
+    readonly text: string | null; // the project as it is in browser storage, or null for a new project
+}
+// What this tab last stored or loaded. Null if this project is not stored.
+let saved: SavedState | null = null;
+let inFile: string | null = null; // the content of the last file that was exported or imported
 let isListStale = false; // the list changed while a card was being renamed
 
-const isActive = (name) => saved !== null && saved.text !== null && saved.name === name;
+const isActive = (name: string) => saved !== null && saved.text !== null && saved.name === name;
 // Whether the stored copy was changed or deleted elsewhere. Reads storage each time, because the event about it can be late.
-const isReplaced = () => saved.text !== null && textOf(readProjects().get(saved.name)) !== saved.text;
-const isDirty = () => saved?.name !== projectName() || saved.graph !== serializeGraph() || isReplaced();
+const isReplaced = ({ name, text }: SavedState) => text !== null && textOf(readProjects().get(name)) !== text;
+const isDirty = () => saved?.name !== projectName() || saved.graph !== serializeGraph() || isReplaced(saved);
 
 export function refreshDirty() {
     const dirty = isDirty();
@@ -40,26 +48,26 @@ function finishedProject() {
 }
 
 // A project name from a file name or a rename.
-function cleanName(text) {
+function cleanName(text: string) {
     const name = text.trim().replace(/(\.mono)?\.json$/i, "").trim();
     return name.slice(0, 80).replace(/[\uD800-\uDBFF]$/, "").trim() || UNTITLED; // not half an emoji
 }
 
 // Asks before unsaved changes are lost. `action` says what would replace them.
-async function canReplace(action) {
+async function canReplace(action: string) {
     commitFocusedField(document.body); // it belongs to the project being replaced
     return !isDirty() || confirmAction(`"${projectName()}" has changes that are not saved in this browser. Discard them and ${action}?`);
 }
 
-function openProject(name, text, history) {
+function openProject(name: string, text: string, history: History) {
     deselectAll(); // the new project can use the same IDs
     restoreGraph(text);
     frameBoard();
-    byId("projectName").value = name;
+    nameField().value = name;
     history.reset();
 }
 
-async function newProject(history) {
+async function newProject(history: History) {
     if (!(await canReplace("start a new project"))) return;
     openProject(nameOrNext(UNTITLED, [...readProjects().keys()]), EMPTY_PROJECT, history);
     saved = { name: projectName(), graph: serializeGraph(), text: null };
@@ -67,41 +75,42 @@ async function newProject(history) {
     showBanner("Started a new project.", true);
 }
 
-async function load(name, text, history, isFile = false) {
+async function load(name: string, text: string | null, history: History, isFile = false) {
     try {
-        parseProject(text);
+        parseProject(text!); // null is refused too, for a damaged entry
     } catch (error) {
-        return showBanner(`That project could not be read. ${error.message}`);
+        return showBanner(`That project could not be read. ${(error as Error).message}`);
     }
     if (!(await canReplace(`load "${name}"`))) return;
-    openProject(name, text, history);
+    openProject(name, text!, history);
     saved = textOf(readProjects().get(name)) === text ? { name, graph: serializeGraph(), text } : null;
     if (isFile) inFile = serializeGraph();
     renderProjects(history);
     showBanner(`Loaded "${name}".`, true);
 }
 
-function store(projects, refusal = "") {
+function store(projects: SavedProjects, refusal = "") {
     const problem = writeProjects(projects);
     if (problem) showBanner(`${problem} ${refusal}`.trim(), false, [STORAGE_FULL, NO_BACKUP].includes(problem));
     return !problem;
 }
 
-function describe(entry) {
+function describe(entry: SavedEntry) {
     try {
-        const { items } = parseProject(textOf(entry));
-        const counts = KINDS.map((kind) => [items.filter((item) => item.kind === kind).length, kind])
+        const { items } = parseProject(textOf(entry)!);
+        const { savedAt } = entry as { savedAt?: number };
+        const counts = KINDS.map((kind) => [items.filter((item) => item.kind === kind).length, kind] as const)
             // Only what says something: no state machines if there is just one.
             .filter(([count, kind]) => kind !== "machine" || count > 1)
             .map(([count, kind]) => `${count} ${kind === "machine" ? "state machine" : kind}s`);
-        return [entry.savedAt ? new Date(entry.savedAt).toLocaleString() : "Save date unknown", ...counts].join(" · ");
+        return [savedAt ? new Date(savedAt).toLocaleString() : "Save date unknown", ...counts].join(" · ");
     } catch {
         return "Unreadable";
     }
 }
 
 // Reads the saves again, because another tab may have changed them. Says so if the project is gone.
-function findProject(name, history) {
+function findProject(name: string, history: History) {
     const projects = readProjects();
     if (projects.has(name)) return projects;
     renderProjects(history);
@@ -109,12 +118,12 @@ function findProject(name, history) {
     return null;
 }
 
-function loadProject(name, history) {
+function loadProject(name: string, history: History) {
     const projects = findProject(name, history);
     if (projects) load(name, textOf(projects.get(name)), history);
 }
 
-function renameProject(from, value, history) {
+function renameProject(from: string, value: string, history: History) {
     const projects = findProject(from, history);
     const name = cleanName(value);
     if (!projects || name === from) return;
@@ -122,17 +131,17 @@ function renameProject(from, value, history) {
     projects.set(name, projects.get(from));
     projects.delete(from);
     if (!store(projects)) return;
-    keyed(name, cardOf(from));
+    keyed(name, cardOf(from)!);
     if (isActive(from)) {
         // Keep a new name that was typed but not saved yet.
-        if (projectName() === from) byId("projectName").value = name;
-        saved.name = name;
+        if (projectName() === from) nameField().value = name;
+        saved!.name = name;
     }
     renderProjects(history);
     clearError();
 }
 
-function duplicateProject(name, history) {
+function duplicateProject(name: string, history: History) {
     const projects = findProject(name, history);
     if (!projects) return;
     let copy = `${name} copy`;
@@ -144,9 +153,9 @@ function duplicateProject(name, history) {
     clearError();
 }
 
-async function deleteProject(name, history) {
+async function deleteProject(name: string, history: History) {
     let projects = findProject(name, history);
-    let agreed; // the entry the user agreed to delete
+    let agreed: string | undefined; // the entry the user agreed to delete
     while (projects && JSON.stringify(projects.get(name)) !== agreed) {
         const entry = JSON.stringify(projects.get(name));
         if (!(await confirmAction(agreed === undefined
@@ -163,13 +172,13 @@ async function deleteProject(name, history) {
     clearError();
 }
 
-export async function saveProject(history) {
+export async function saveProject(history: History) {
     // Kept from before the question, so the badge is right if something changes meanwhile.
     const { name, graph, refusal } = finishedProject();
     const stored = () => readProjects().get(name);
-    let agreed; // the entry the user agreed to replace
+    let agreed: string | undefined; // the entry the user agreed to replace
     for (let entry = stored(); entry !== undefined && JSON.stringify(entry) !== agreed; entry = stored()) {
-        if (isActive(name) && textOf(entry) === saved.text) break; // replacing its own earlier copy
+        if (isActive(name) && textOf(entry) === saved!.text) break; // replacing its own earlier copy
         if (!(await confirmAction(isActive(name)
             ? `"${name}" was changed elsewhere, for example in another tab, since you opened or saved it here. Replace that copy?`
             : `Replace the saved project "${name}"?`))) return;
@@ -183,7 +192,7 @@ export async function saveProject(history) {
     showBanner(`${message} ${refusal}`.trim(), !refusal);
 }
 
-function button(label, onClick) {
+function button(label: string, onClick: HandlerOf<HTMLButtonElement, "click">) {
     const el = document.createElement("button");
     el.type = "button";
     el.textContent = label;
@@ -191,30 +200,32 @@ function button(label, onClick) {
     return keyed(label, el);
 }
 
-const cardOf = (name) => [...byId("savedProjectsGrid").children].find((card) => card.dataset.key === name);
+const cardOf = (name: string) => ([...byId("savedProjectsGrid").children] as HTMLElement[]).find((card) => card.dataset.key === name);
 
-function projectCard(name, entry, history) {
+function projectCard(name: string, entry: SavedEntry, history: History) {
     const card = element("div", "", "save-project-card");
     // A card can have a new name that is not drawn yet, so the buttons ask for it.
-    const act = (action) => ({ currentTarget }) => action(currentTarget.parentElement.dataset.key, history);
+    const nameOf = (control: HTMLElement) => control.parentElement!.dataset.key!;
+    const act = (action: (name: string, history: History) => void): HandlerOf<HTMLButtonElement, "click"> =>
+        ({ currentTarget }) => action(nameOf(currentTarget), history);
     card.append(element("strong", name), element("small", describe(entry)),
         named(`Load ${name}`, button("Load", act(loadProject))),
         named(`Rename ${name}`, button("Rename", ({ currentTarget }) => {
-            const { firstElementChild: title, dataset: { key: current } } = currentTarget.parentElement;
-            startInlineRename(title, current, (value) => renameProject(current, value, history),
+            const current = nameOf(currentTarget);
+            startInlineRename(currentTarget.parentElement!.firstElementChild as HTMLElement, current, (value) => renameProject(current, value, history),
                 () => { if (isListStale) renderProjects(history); });
         })),
         named(`Duplicate ${name}`, button("Duplicate", act(duplicateProject))),
         named(`Delete ${name}`, button("Delete", act(deleteProject))));
     if (isActive(name)) {
         card.setAttribute("aria-current", "true");
-        card.firstElementChild.after(element("span", "Open", "open-mark"));
+        card.firstElementChild!.after(element("span", "Open", "open-mark"));
     }
     return keyed(name, card);
 }
 
 // Shows what is in browser storage now: the cards and the badge.
-function renderProjects(history) {
+function renderProjects(history: History) {
     const projects = readProjects();
     refreshDirty();
     const grid = byId("savedProjectsGrid");
@@ -227,9 +238,9 @@ function renderProjects(history) {
     });
 }
 
-export function setupSavesView(history) {
+export function setupSavesView(history: History) {
     byId("saveProjectBtn").addEventListener("click", () => saveProject(history));
-    addOnEnter(byId("saveProjectBtn"), byId("projectName"));
+    addOnEnter(byId("saveProjectBtn"), nameField());
     byId("newProjectBtn").addEventListener("click", () => newProject(history));
 
     byId("exportFileBtn").addEventListener("click", () => {
@@ -242,22 +253,22 @@ export function setupSavesView(history) {
         URL.revokeObjectURL(link.href);
     });
 
-    const fileInput = byId("projectImportFile");
+    const fileInput = byId<HTMLInputElement>("projectImportFile");
     byId("importFileBtn").addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", async () => {
-        const [file] = fileInput.files;
+        const [file] = fileInput.files!;
         fileInput.value = ""; // so the same file can be chosen again
         if (!file) return;
         let text;
         try {
             text = await file.text();
         } catch (error) {
-            return showBanner(`"${file.name}" could not be read. ${error.message}`);
+            return showBanner(`"${file.name}" could not be read. ${(error as Error).message}`);
         }
         load(cleanName(file.name), text, history, true);
     });
 
-    byId("projectName").addEventListener("input", refreshDirty);
+    nameField().addEventListener("input", refreshDirty);
     saved = { name: projectName(), graph: serializeGraph(), text: null };
     renderProjects(history);
     if (isUnreadable()) showBanner("The projects saved in this browser could not be read. Nothing was deleted.");

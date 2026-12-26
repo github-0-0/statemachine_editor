@@ -113,7 +113,9 @@ test("the path of an arrow", () => {
 test("no modules import each other in a circle", () => {
     const root = new URL("../src/", import.meta.url);
     const files = readdirSync(root, { recursive: true }).filter((name) => name.endsWith(".ts")).map((name) => new URL(name.replaceAll("\\", "/"), root).href);
-    const imports = new Map(files.map((file) => [file, [...readFileSync(new URL(file), "utf8").matchAll(/(?:from|import)\s*\(?["'](\.[^"']+)["']/g)]
+    // `import type` leaves nothing behind when the page runs.
+    const codeOf = (file) => readFileSync(new URL(file), "utf8").replaceAll(/^(import|export) type [^;]*? from [^;]*;/gm, "");
+    const imports = new Map(files.map((file) => [file, [...codeOf(file).matchAll(/(?:from|import)\s*\(?["'](\.[^"']+)["']/g)]
         .map(([, path]) => new URL(path, file).href).filter((path) => files.includes(path))]));
     const done = new Set();
     function visit(file, path) {

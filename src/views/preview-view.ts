@@ -3,33 +3,49 @@
 import * as store from "../core/store.ts";
 import { allAssignments, openMachine, statesOf } from "../core/machines.ts";
 import { inRange } from "../core/registry.ts";
+import type { AxisName, Subsystem, Substate, Visualization } from "../core/types.ts";
 import { attachParts } from "../preview/attachments.ts";
 import { jointOf, poseOf, statePoses } from "../preview/pose.ts";
 import { readStoredModel, writeStoredModel } from "../preview/model-storage.ts";
-import { readRobotFiles } from "../preview/robot-files.ts";
+import { readRobotFiles, type FilesByName, type PairFiles, type RobotFiles } from "../preview/robot-files.ts";
 import { CONFIG, NOTES, parseRobotFolder } from "../preview/robot-folder.ts";
+import type { FolderRobot } from "../preview/model-loader.ts";
 import { parseRobotModel } from "../preview/robot-model.ts";
+import type { PreviewScene } from "../preview/scene.ts";
+import type { PartChanges, Robot, RobotJoint, ShownJoint } from "../preview/types.ts";
 import { connectionCard, readChanges, writeChanges } from "./robot-parts.ts";
 import { selectedEntity } from "../graph/selection.ts";
 import { selectedSubsystem } from "./selected-subsystem.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { afterPress } from "../ui/press.ts";
-import { element, field, numberInput, select } from "../ui/controls.ts";
+import { byId } from "../ui/by-id.ts";
+import { element, field, numberInput, select, type SelectOption } from "../ui/controls.ts";
 import { keyed, on, redraw } from "../ui/redraw.ts";
 
-const byId = (id) => document.getElementById(id);
-let canvas = null;
-let scene = null;
-let loading = null;
+interface PairRobot extends Robot {
+    readonly unknownKeys: readonly string[]; // in its robot-model.json
+    readonly name?: undefined;
+    readonly exported?: undefined;
+}
+type ConnectableRobot = FolderRobot & {
+    readonly unknownKeys: readonly string[];
+    readonly name: string;
+    readonly exported: readonly RobotJoint[]; // the joints without the user's changes
+};
+type LoadedRobot = PairRobot | ConnectableRobot;
+
+let canvas: HTMLCanvasElement; // exists once `loading` is set
+let scene: PreviewScene | null = null;
+let loading: Promise<void> | null = null;
 let failure = "";
-let shown = []; // the joints on screen, for tests
-let substateId = null; // chosen in the subsystem editor
-let stateId = null; // chosen in the 3D tab
-let highlighted = null; // the subsystem (its id) or the part (its name) whose settings are used in the 3D tab
-let robot = null; // the loaded robot model, or null for the placeholder
+let shown: readonly ShownJoint[] = []; // the joints on screen, for tests
+let substateId: string | null = null; // chosen in the subsystem editor
+let stateId: string | null = null; // chosen in the 3D tab
+let highlighted: string | null = null; // the subsystem (its id) or the part (its name) whose settings are used in the 3D tab
+let robot: LoadedRobot | null = null; // the loaded robot model, or null for the placeholder
 let robotName = ""; // its file name, also when the stored model could not be read
 let robotWork = Promise.resolve();
-let restored = null;
+let restored: Promise<void> | null = null;
 
 export function previewPanel() {
     const panel = keyed("preview", element("div", "", "preview-panel"));
@@ -43,7 +59,7 @@ export const loadedRobot = () => robot; // for tests
 export const previewCamera = () => scene?.camera ?? null; // for tests
 
 // The substate the subsystem editor is showing: the chosen one, or the first with a position.
-export function previewedSubstate({ substates = [] }) {
+export function previewedSubstate({ substates = [] }: Subsystem): Substate | undefined {
     return substates.find((s) => s.id === substateId)
         ?? substates.find((s) => s.templateId?.startsWith("talonfx.position")) ?? substates[0];
 }
@@ -51,8 +67,8 @@ export function previewedSubstate({ substates = [] }) {
 const refreshChosen = () => refreshPreview();
 
 // Shows a substate when its box is used, and follows its setpoint while it is typed.
-export function followSubstate(box, substate) {
-    const choose = ({ currentTarget }) => {
+export function followSubstate(box: HTMLElement, substate: Substate) {
+    const choose = ({ currentTarget }: { currentTarget: HTMLElement }) => {
         // Deleting a substate removes its box before the click gets here.
         if (substateId === substate.id || !currentTarget.isConnected) return;
         substateId = substate.id;
@@ -63,9 +79,10 @@ export function followSubstate(box, substate) {
     on(box, "click", choose);
     on(box, "focusin", choose);
     on(box, "input", (event) => {
-        const param = event.target.closest("[data-param]")?.dataset.param;
-        const value = Number(event.target.value);
-        if (param === "setpoint" && event.target.value !== "" && inRange(value)) refreshPreview(value);
+        const input = event.target as HTMLInputElement;
+        const param = input.closest<HTMLElement>("[data-param]")?.dataset.param;
+        const value = Number(input.value);
+        if (param === "setpoint" && input.value !== "" && inRange(value)) refreshPreview(value);
     });
 }
 
@@ -75,9 +92,17 @@ function chosenState() {
         ?? (stateId === "" ? undefined : states.find((s) => s.id === selectedEntity()?.entity.id) ?? states[0]);
 }
 
-function currentView(setpoint) {
+interface View {
+    readonly parent: HTMLElement; // has the panel for the preview
+    readonly joints: readonly ShownJoint[];
+    readonly focus?: ShownJoint;
+    readonly zoom?: boolean;
+    readonly highlighted?: string | null;
+}
+
+function currentView(setpoint?: number): View | null {
     const subsystems = store.list("subsystem");
-    const view = document.querySelector(".view-panel.active").dataset.viewPanel;
+    const view = document.querySelector<HTMLElement>(".view-panel.active")!.dataset.viewPanel;
     if (!subsystems.length && !(robot && view === "preview3d")) return null;
     if (view === "fsm") {
         const state = selectedEntity()?.entity;
@@ -89,7 +114,7 @@ function currentView(setpoint) {
         if (!subsystem) return null;
         const substate = previewedSubstate(subsystem);
         const joints = statePoses(subsystems, {}, robot);
-        const focus = joints.find((joint) => joint.id === subsystem.id);
+        const focus = joints.find((joint) => joint.id === subsystem.id)!;
         focus.substate = substate?.name;
         if (focus.pose.type !== "unlinked") focus.pose = poseOf(subsystem, substate, setpoint, robot, "No substates yet");
         return { parent: byId("subsystemPane"), joints, focus };
@@ -112,22 +137,22 @@ function loadScene() {
     }).then(() => refreshPreview());
 }
 
-export function refreshPreview(setpoint) {
+export function refreshPreview(setpoint?: number) {
     const view = currentView(setpoint);
     const panel = view?.parent.querySelector(".preview-panel");
-    if (!panel) {
+    if (!view || !panel) {
         shown = [];
         canvas?.remove();
         return;
     }
     shown = view.joints;
-    panel.querySelector(".preview-status").replaceChildren(...(view.focus ? [view.focus] : view.joints).map(({ name, substate, pose }) => {
+    panel.querySelector(".preview-status")!.replaceChildren(...(view.focus ? [view.focus] : view.joints).map(({ name, substate, pose }) => {
         const item = element("li", `${name}: ${substate ? `${substate}, ` : ""}${pose.text}`);
         item.classList.toggle("is-uncertain", ["unknown", "unlinked"].includes(pose.type) || Boolean(pose.limited));
         return item;
     }));
 
-    const host = panel.querySelector(".preview-host");
+    const host = panel.querySelector(".preview-host")!;
     if (!loading) loadScene();
     if (failure) return host.replaceChildren(element("p", failure, "inspector-hint"));
     if (canvas.parentElement !== host) host.replaceChildren(canvas);
@@ -137,7 +162,7 @@ export function refreshPreview(setpoint) {
 }
 
 // Loading and removing run one at a time, so the last one wins, on screen and in storage.
-function queueRobotWork(work) {
+function queueRobotWork(work: () => Promise<void>) {
     robotWork = robotWork.then(work).catch((error) => {
         console.warn("Robot model:", error);
         showBanner(`Something went wrong with the robot model. ${error.message}`);
@@ -146,31 +171,32 @@ function queueRobotWork(work) {
 }
 
 // Checks everything, and throws a message that names the file with the problem. `model` is from readRobotFiles().
-async function readRobot(model) {
+async function readRobot(model: RobotFiles): Promise<LoadedRobot> {
     return model.files ? readFolder(model.files) : readPair(model);
 }
 
-async function readFolder(files) {
-    const text = (name) => new TextDecoder().decode(files[name] ?? new ArrayBuffer(0));
+async function readFolder(files: FilesByName): Promise<ConnectableRobot> {
+    const text = (name: string) => new TextDecoder().decode(files[name] ?? new ArrayBuffer(0));
     const folder = parseRobotFolder(text(CONFIG), text(NOTES));
     const joints = attachParts(folder.joints, readChanges(folder.name));
     const { loadRobotFolder } = await import("../preview/model-loader.ts");
     return Object.assign(await loadRobotFolder(files, { ...folder, joints }), { name: folder.name, exported: folder.joints, unknownKeys: [] });
 }
 
-// Changes what parts of a robot folder sit on. See attachments.js for `changes`.
-function changeParts(changes) {
+// Changes what parts of a robot folder sit on. See attachments.ts for `changes`.
+function changeParts(changes: PartChanges) {
     queueRobotWork(async () => {
         const { arrangeParts } = await import("../preview/model-loader.ts");
-        arrangeParts(robot, attachParts(robot.exported, changes));
-        const isStored = writeChanges(robot.name, changes);
+        const { name, exported } = robot as ConnectableRobot;
+        arrangeParts(robot as ConnectableRobot, attachParts(exported, changes));
+        const isStored = writeChanges(name, changes);
         showRobot();
         if (!isStored) showBanner("This browser could not store how the parts are connected. It will not be remembered.");
     });
 }
 
-async function readPair({ name, glb, json, jsonName = "robot-model.json" }) {
-    const about = (file) => (error) => {
+async function readPair({ name, glb, json, jsonName = "robot-model.json" }: PairFiles): Promise<PairRobot> {
+    const about = (file: string) => (error: Error): never => {
         throw new Error(`${file} could not be used. ${error.message}`);
     };
     const { joints, unknownKeys } = await Promise.resolve(json).then(parseRobotModel).catch(about(jsonName));
@@ -185,7 +211,7 @@ function showRobot() {
     });
 }
 
-async function setRobot(next, name) {
+async function setRobot(next: LoadedRobot | null, name: string) {
     const old = robot;
     robot = next;
     robotName = name;
@@ -208,22 +234,22 @@ function restoreRobot() {
             await setRobot(await readRobot(stored), stored.name);
         } catch (error) {
             await setRobot(null, stored.name);
-            showBanner(`The stored robot model could not be read. ${error.message}`);
+            showBanner(`The stored robot model could not be read. ${(error as Error).message}`);
         }
     });
     return restored;
 }
 
-function loadRobotFiles(files) {
+function loadRobotFiles(files: readonly File[]) {
     queueRobotWork(async () => {
-        let model;
-        let next;
+        let model: RobotFiles;
+        let next: LoadedRobot;
         try {
             model = await readRobotFiles(files);
             next = await readRobot(model);
             model.name = next.name ?? model.name; // a robot folder has a name of its own
         } catch (error) {
-            return showBanner(`The robot model was not loaded. ${error.message}`);
+            return showBanner(`The robot model was not loaded. ${(error as Error).message}`);
         }
         await setRobot(next, model.name);
         const { unknownKeys: unknown } = next;
@@ -246,10 +272,10 @@ function removeRobot() {
 }
 
 export function setupRobotModel() {
-    const fileInput = byId("robotModelFiles");
+    const fileInput = byId<HTMLInputElement>("robotModelFiles");
     byId("loadRobotBtn").addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", () => {
-        const files = [...fileInput.files];
+        const files = [...fileInput.files!];
         fileInput.value = ""; // so the same files can be chosen again
         if (files.length) loadRobotFiles(files);
     });
@@ -257,52 +283,53 @@ export function setupRobotModel() {
 }
 
 // Which part of the robot model the subsystem moves.
-function partSelect({ id, visualization }, set) {
+function partSelect({ id, visualization }: Subsystem, joints: readonly RobotJoint[], save: (name: string) => void) {
     const chosen = visualization?.jointName;
-    const options = robot.joints.map(({ name, parent, isStage }) => {
+    const options = joints.map(({ name, parent, isStage }): SelectOption => {
         const owner = store.list("subsystem").find((other) => other.visualization?.jointName === name);
         const notes = [parent && `${isStage ? "slides out" : "moves"} with ${parent}`, owner && owner.id !== id && `used by ${owner.name}`].filter(Boolean);
         return [name, notes.length ? `${name} (${notes.join(", ")})` : name];
     });
     if (chosen && !options.some(([name]) => name === chosen)) options.push([chosen, `⚠ Missing: ${chosen}`]);
-    return select([["", "Not linked"], ...options], chosen, (name) => set("jointName", name, ""));
+    return select([["", "Not linked"], ...options], chosen, save);
 }
 
 // The axes of the 3D view. A robot faces right in it, and the placeholder has no front.
-const PLACEHOLDER_AXES = { x: "X, sideways", y: "Y, up", z: "Z, toward you" };
-const ROBOT_AXES = { x: "Front to back", y: "Up and down", z: "Side to side" };
+const PLACEHOLDER_AXES: Readonly<Record<AxisName, string>> = { x: "X, sideways", y: "Y, up", z: "Z, toward you" };
+const ROBOT_AXES: Readonly<Record<AxisName, string>> = { x: "Front to back", y: "Up and down", z: "Side to side" };
 
 // While a control in the card has the focus, its part is colored. `id` is a subsystem's, or the name of a part.
-function followCard(card, id) {
-    const highlight = (next) => {
+function followCard(card: HTMLElement, id: string) {
+    const highlight = (next: string | null) => {
         if (highlighted === next) return;
         highlighted = next;
         afterPress(refreshChosen);
     };
     on(card, "focusin", () => highlight(id));
     on(card, "focusout", ({ currentTarget, relatedTarget }) => {
-        if (!currentTarget.contains(relatedTarget)) highlight(null);
+        if (!currentTarget.contains(relatedTarget as Node | null)) highlight(null);
     });
 }
 
 // How one subsystem's joint moves in the preview. Only values that differ from the default are stored.
-function setupCard(subsystem) {
+function setupCard(subsystem: Subsystem) {
     const joint = jointOf(subsystem, robot);
     const link = robot?.joints.find(({ name }) => name === subsystem.visualization?.jointName);
-    const set = (key, value, fallback) => store.edit(subsystem.id, ({ visualization = {} }) => {
-        const { [key]: old = fallback, ...others } = visualization;
-        if (value === old) return {}; // not an undo step
-        const next = value === fallback ? others : { ...others, [key]: value };
-        return { visualization: Object.keys(next).length ? next : undefined };
-    });
+    const set = (key: keyof Visualization, value: string | number, fallback: string | number) =>
+        store.edit(subsystem.id, ({ visualization = {} }: Subsystem) => {
+            const { [key]: old = fallback, ...others } = visualization;
+            if (value === old) return {}; // not an undo step
+            const next = value === fallback ? others : { ...others, [key]: value };
+            return { visualization: Object.keys(next).length ? next : undefined };
+        });
     const card = element("div", "", "subsystem glass no-active");
     card.append(element("h3", subsystem.name));
     followCard(card, subsystem.id);
-    if (robot) card.append(keyed("part", field("Part", partSelect(subsystem, set))));
+    if (robot) card.append(keyed("part", field("Part", partSelect(subsystem, robot.joints, (name) => set("jointName", name, "")))));
     if (robot && (!link || link.isStage)) return keyed(subsystem.id, card); // it moves nothing
     if (link && !link.motion) card.append(element("p", "The export has no joint here, so choose how it moves.", "inspector-hint"));
     const axisNames = link ? ROBOT_AXES : PLACEHOLDER_AXES;
-    const autoAxis = jointOf({ ...subsystem, visualization: { motion: joint.motion } }).axis;
+    const autoAxis = jointOf({ ...subsystem, visualization: { motion: joint.motion } }).axis as AxisName; // no vector without a model
     // The robot model decides how a part with a joint moves.
     if (!link?.motion) card.append(
         keyed("motion", field("Motion", select([["", `Auto (${joint.natural})`], ["linear", "Linear"], ["rotational", "Rotational"]],
@@ -321,8 +348,9 @@ function setupCard(subsystem) {
 // Only the parts of a robot folder can be connected in another way.
 function connections() {
     if (!robot?.exported?.length) return [];
+    const connected = robot;
     const cards = robot.joints.map((joint) => {
-        const card = connectionCard(joint, robot, changeParts);
+        const card = connectionCard(joint, connected, changeParts);
         followCard(card, joint.name);
         return keyed(`part ${joint.name}`, card);
     });
@@ -336,7 +364,7 @@ export function renderPreviewTab() {
     byId("removeRobotBtn").hidden = !robotName;
     byId("previewEmpty").hidden = subsystems.length > 0;
     byId("previewJoints").hidden = !subsystems.length;
-    const states = statesOf(openMachine().id).map((state) => [state.id, state.name]);
+    const states = statesOf(openMachine().id).map((state) => [state.id, state.name] as const);
     redraw(byId("previewStatePicker"), "", () => [field("State", select([["", "None (at rest)"], ...states], chosenState()?.id ?? "", (id) => {
         stateId = id;
         refreshPreview();

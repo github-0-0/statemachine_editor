@@ -2,7 +2,7 @@
 let listener = () => {};
 let queued = false;
 
-export function onGraphChange(callback) {
+export function onGraphChange(callback: () => void) {
     listener = callback;
 }
 

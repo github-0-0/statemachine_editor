@@ -2,18 +2,35 @@
 // "sensor", "subsystem" and "machine" params hold an entity ID.
 // A "button" param holds one of BUTTONS.
 // Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
-const NOT_NEGATIVE = { min: 0 };
+import type { DeviceType, Params, ParamValue } from "./types.ts";
+
+export interface Limits {
+    readonly min?: number;
+    readonly max?: number;
+    readonly integer?: boolean;
+    readonly notZero?: boolean;
+}
+type ParamOf<Type, Value, Extra = undefined> = readonly [key: string, label: string, type: Type, fallback: Value, limits?: Extra];
+export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button", string>
+    | ParamOf<"sensor", string, readonly DeviceType[]> | ParamOf<"subsystem" | "machine", string>;
+export interface Template {
+    readonly label: string;
+    readonly params: readonly Param[];
+    readonly hint?: string;
+}
+
+const NOT_NEGATIVE: Limits = { min: 0 };
 
 // Names, defaults and units follow the Phoenix 6 26.3.1 control requests.
 // "position" and "velocity" are shown in the subsystem's unit basis.
-const setpoint = (unit, limits) => ["setpoint", `Setpoint (${unit})`, "number", 0, limits];
-const FOC = ["enableFOC", "Enable FOC", "boolean", true];
-const closedLoop = (unit) => [
+const setpoint = (unit: string, limits?: Limits): Param => ["setpoint", `Setpoint (${unit})`, "number", 0, limits];
+const FOC: Param = ["enableFOC", "Enable FOC", "boolean", true];
+const closedLoop = (unit: string): Param[] => [
     ["feedforward", `Feedforward (${unit})`, "number", 0],
     ["slot", "Gain slot", "number", 0, { min: 0, max: 2, integer: true }],
 ];
 
-export const SUBSTATE_TEMPLATES = {
+export const SUBSTATE_TEMPLATES: Readonly<Record<string, Template>> = {
     "talonfx.neutral": { label: "Neutral", params: [] },
     "talonfx.duty_cycle": { label: "Duty cycle", params: [setpoint("-1 to 1", { min: -1, max: 1 }), FOC] },
     "talonfx.voltage": { label: "Voltage", params: [setpoint("V"), FOC] },
@@ -34,14 +51,14 @@ export const SUBSTATE_TEMPLATES = {
 };
 
 // The buttons of an Xbox controller, by their names in WPILib.
-export const BUTTONS = {
+export const BUTTONS: Readonly<Record<string, string>> = {
     a: "A", b: "B", x: "X", y: "Y",
     leftBumper: "Left bumper", rightBumper: "Right bumper", leftTrigger: "Left trigger", rightTrigger: "Right trigger",
     leftStick: "Left stick pressed", rightStick: "Right stick pressed", back: "Back", start: "Start",
     povUp: "D-pad up", povDown: "D-pad down", povLeft: "D-pad left", povRight: "D-pad right",
 };
 
-export const TRIGGER_TEMPLATES = {
+export const TRIGGER_TEMPLATES: Readonly<Record<string, Template>> = {
     button: { label: "Controller button", params: [
         ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }], ["buttonName", "Button", "button", "a"],
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
@@ -64,17 +81,19 @@ export const TRIGGER_TEMPLATES = {
     decision: { label: "Decision", params: [], hint: "The state machine turns this on when the way to its target leads through it." },
 };
 
-export const inRange = (value, { min = -Infinity, max = Infinity, integer = false, notZero = false } = {}) =>
-    Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value)) && !(notZero && value === 0);
+export const inRange = (value: unknown, { min = -Infinity, max = Infinity, integer = false, notZero = false }: Limits = {}) =>
+    isFiniteNumber(value) && value >= min && value <= max && (!integer || Number.isInteger(value)) && !(notZero && value === 0);
 
-export function isParamValue([, , type, , limits], value) {
+const isFiniteNumber = (value: unknown): value is number => Number.isFinite(value);
+
+export function isParamValue([, , type, , limits]: Param, value: unknown) {
     if (type === "number") return inRange(value, limits);
     return typeof value === (type === "boolean" ? "boolean" : "string");
 }
 
 // Default values for a template. Values from a previous template are kept where
 // the parameter means the same thing, including its unit.
-export function defaultParams(template, previous, values = {}) {
+export function defaultParams(template: Template | undefined, previous?: Template, values: Params = {}): Record<string, ParamValue> {
     return Object.fromEntries((template?.params ?? []).map(([key, label, , fallback]) => {
         const same = previous?.params?.some(([k, l]) => k === key && l === label);
         return [key, same ? values[key] ?? fallback : fallback];

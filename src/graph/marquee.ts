@@ -1,16 +1,24 @@
 // Drawing a box on the empty board selects everything that it touches.
 import { isModalOpen } from "../ui/modal.ts";
-import { board, graphObjects } from "./board.ts";
+import type { Point } from "../core/types.ts";
+import { board, graphObjects, type DrawnObject } from "./board.ts";
 import { chooseNextAt } from "./connect.ts";
 import { makeDraggable } from "./drag.ts";
+import type { Node } from "./node.ts";
 import { deselectAll, isAdditiveEvent, isSelectable, restoreSelection, selection, setSelected } from "./selection.ts";
 import { clientToBoard, viewport } from "./viewport.ts";
 import { waitingNode } from "./waiting.ts";
 
-let marquee = null;
-let waiting = null; // the node where an arrow waited before the press
+interface Marquee {
+    readonly box: HTMLElement;
+    readonly before: readonly DrawnObject[]; // what was selected
+    readonly origin: Point;
+    readonly kept: ReadonlySet<DrawnObject>;
+}
+let marquee: Marquee; // from the start of the gesture
+let waiting: Node | null = null; // the node where an arrow waited before the press
 
-const onStart = (e) => {
+const onStart = (e: PointerEvent) => {
     const before = [...selection];
     waiting = waitingNode();
     if (!isAdditiveEvent(e)) deselectAll();
@@ -26,7 +34,7 @@ const onStart = (e) => {
     };
 };
 
-const onMove = (dx, dy, e) => {
+const onMove = (_dx: number, _dy: number, e: PointerEvent) => {
     const [x, y] = clientToBoard(e.clientX, e.clientY);
     const [originX, originY] = marquee.origin;
     const rect = {

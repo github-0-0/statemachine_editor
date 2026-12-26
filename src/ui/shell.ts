@@ -1,11 +1,10 @@
 import { readSetting, writeSetting } from "../core/storage.ts";
-
-const byId = (id) => document.getElementById(id);
+import { byId } from "./by-id.ts";
 
 export function setupAppearanceToggles() {
     const root = document.documentElement;
-    const theme = byId("theme-toggle");
-    const style = byId("style-toggle");
+    const theme = byId<HTMLInputElement>("theme-toggle");
+    const style = byId<HTMLInputElement>("style-toggle");
     theme.checked = root.dataset.theme === "dark";
     style.checked = root.dataset.style === "flat";
 
@@ -19,19 +18,32 @@ export function setupAppearanceToggles() {
     });
 }
 
-export function setupSidebar({ sideId, toggleId, expandId, storageKey, openSymbol, closedSymbol }) {
+interface SidebarOptions {
+    sideId: string;
+    toggleId: string;
+    expandId: string;
+    storageKey: string;
+    openSymbol: string;
+    closedSymbol: string;
+}
+export interface Sidebar {
+    isCollapsed: () => boolean;
+    set: (collapsed: boolean) => void;
+}
+
+export function setupSidebar({ sideId, toggleId, expandId, storageKey, openSymbol, closedSymbol }: SidebarOptions): Sidebar {
     const side = byId(sideId);
     const toggle = byId(toggleId);
 
-    function apply(collapsed) {
+    function apply(collapsed: boolean) {
         side.classList.toggle("collapsed", collapsed);
         toggle.textContent = collapsed ? closedSymbol : openSymbol;
         const action = collapsed ? "Expand" : "Collapse";
         toggle.title = `${action} panel (H for both)`;
-        toggle.setAttribute("aria-label", `${action} ${byId(expandId).textContent.toLowerCase()}`);
+        toggle.setAttribute("aria-label", `${action} ${byId(expandId).textContent!.toLowerCase()}`);
     }
     const isCollapsed = () => side.classList.contains("collapsed");
-    function set(collapsed) {
+    function set(collapsed: boolean) {
         if (side.contains(document.activeElement)) toggle.focus(); // the control that has focus can be hidden next
         apply(collapsed);
         writeSetting(storageKey, String(collapsed));
@@ -43,13 +55,16 @@ export function setupSidebar({ sideId, toggleId, expandId, storageKey, openSymbo
     return { isCollapsed, set };
 }
 
-export function showView(name) {
-    document.querySelector(`[data-view-tab="${name}"]:not(.active)`)?.click();
+export function showView(name: ViewName) {
+    document.querySelector<HTMLElement>(`[data-view-tab="${name}"]:not(.active)`)?.click();
 }
 
-export function setupViewTabs(onShow = () => {}) {
-    const tabs = document.querySelectorAll("[data-view-tab]");
-    const panels = document.querySelectorAll("[data-view-panel]");
+// The tabs, by their `data-view-tab` in idx.html.
+export type ViewName = "fsm" | "assign" | "hardware" | "subsystems" | "saves" | "preview3d" | "problems";
+
+export function setupViewTabs(onShow: (view: ViewName) => void = () => {}) {
+    const tabs = document.querySelectorAll<HTMLElement>("[data-view-tab]");
+    const panels = document.querySelectorAll<HTMLElement>("[data-view-panel]");
 
     for (const tab of tabs) {
         tab.addEventListener("click", () => {
@@ -62,7 +77,7 @@ export function setupViewTabs(onShow = () => {}) {
             }
             // Without a step for the browser's Back button, which would leave the open tab by surprise.
             history.replaceState(null, "", `#${tab.dataset.link}`);
-            onShow(tab.dataset.viewTab);
+            onShow(tab.dataset.viewTab as ViewName);
         });
     }
 }
@@ -70,5 +85,5 @@ export function setupViewTabs(onShow = () => {}) {
 // Opens the tab that the address names, such as #hardware. So a reload stays on its tab.
 export function openLinkedTab() {
     const link = CSS.escape(location.hash.slice(1));
-    document.querySelector(`[data-link="${link}"]:not(.active)`)?.click();
+    document.querySelector<HTMLElement>(`[data-link="${link}"]:not(.active)`)?.click();
 }

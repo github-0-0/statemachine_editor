@@ -1,4 +1,5 @@
 // The purple tab of an inverted trigger. It is a child of the trigger's element, so it moves along with it.
+import type { Side } from "../core/types.ts";
 import { svgElement } from "./board.ts";
 
 // 60x60 box. The inner edge (right side) is notched to match the pointed
@@ -29,8 +30,8 @@ function ensureGloss() {
     document.body.append(defs);
 }
 
-// Builds the SVG tab for the given side ("left" | "right").
-export function createNotTab(side, ghost = false) {
+// Builds the SVG tab for the given side.
+export function createNotTab(side: Side, ghost = false) {
     ensureGloss();
     const mirrored = side === "right";
     const tab = svgElement("svg", {
