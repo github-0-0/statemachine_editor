@@ -7,9 +7,19 @@ A project can hold several state machines, each with its own board. A machine on
 
 A new project has one state machine, called MAIN.
 
-## Add a machine on top
+## Add a machine above or below
 
-1. At the top left of **FSM Editor**, press **+** next to the machine's name. A new, empty board opens. Type a name for it in the inspector.
+The **+** next to the machine's name, at the top left of **FSM Editor**, asks where the new machine goes:
+
+- **Above** the open one: the new machine controls it.
+- **Below** the open one: the new machine is controlled by it. An ARMLEVATOR below ROBOT is an example.
+- **Not linked**: on its own, to be linked later.
+
+The editor makes the link with the two DEFAULT states: while the upper machine is in its DEFAULT, the lower one goes to its own. You can change that like any other choice.
+
+For example, to put TELEOP on top of ROBOT:
+
+1. Open ROBOT, press **+** and choose **Above ROBOT**. A new, empty board opens. Type a name for it in the inspector.
 2. Add its states, such as `DRIVE` and `PLACE`.
 3. Right-click `PLACE` and choose **Inspect**. In the inspector, choose what the machine below should do, such as **ROBOT** → **SCORE**.
 
@@ -25,7 +35,11 @@ With two or more machines, the **Machine tree** at the top left shows which mach
 - A machine that several others share, such as ROBOT, is under each of them. What is below it is shown only the first time.
 - A new machine is **Not linked to another machine** until a state chooses one of its states, or one of its own states chooses a state of another machine.
 
-The tree only shows the links. To change them, change what the states choose.
+- **×** deletes a machine with its states and triggers. The machines below it stay. **Undo** brings it back.
+
+If states other than DEFAULT chose a state of the deleted machine, the [Problems tab](problems.md) lists them.
+
+To change the links, change what the states choose.
 
 ## Settings of a machine
 

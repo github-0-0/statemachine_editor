@@ -14,7 +14,7 @@ import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js"
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.ts";
 import { MOTOR_COLORS, newMotorLook } from "../src/core/motors.ts";
 import { conflicts, nextPort, sharedDevices, strayFollowers, straySwerveDevices } from "../src/core/devices.ts";
-import { allAssignments, machineTree, offeredTo, pathToOpen, setOpenMachine } from "../src/core/machines.ts";
+import { allAssignments, machineTree, offeredTo, pathToOpen, setOpenMachine, whyNotAbove } from "../src/core/machines.ts";
 import { findProblems } from "../src/core/problems.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { presetFields } from "../src/core/new-items.ts";
@@ -1156,6 +1156,19 @@ test("the path to the open machine goes through the one that the user came from"
     store.update("high", { assignments: { robot: "idle" } });
     assert.equal(pathAfter("robot").split(" > ").at(-1), "ROBOT", "machines in a circle never end");
     setOpenMachine(null);
+});
+
+test("a new machine cannot be above one that another machine runs at the same time", () => {
+    const { state } = nested();
+    store.add("machine", { id: "lift", name: "LIFT" });
+    store.add("state", state("high", "lift"));
+    store.update("ready", { assignments: { lift: "high" } });
+    const why = (id) => whyNotAbove(store.get(id));
+    assert.equal(why("robot"), "", "machines on top can share");
+    assert.equal(why("lift"), "LIFT is already below ROBOT, and only machines on top can share one.");
+    assert.equal(why("auto"), "AUTO shares what it runs with TELEOP, so both must stay on top.");
+    store.update("place", { assignments: {} });
+    assert.equal(why("teleop"), "", "it shares nothing now");
 });
 
 // The default state of a project with these states and nodes: [ID, name, position].

@@ -44,11 +44,16 @@ tree_button = lambda name: bar().locator(f".machine-tree button[title='Open {nam
 
 def tree():
     """The names in the machine tree, each with its level, and the open one with a >."""
-    return bar().locator(".machine-tree button").evaluate_all("""buttons => buttons.map((el) => {
+    return bar().locator(".machine-tree .tree-open").evaluate_all("""buttons => buttons.map((el) => {
         let level = -1;
         for (let list = el.closest("ul"); list; list = list.parentElement.closest("ul")) level++;
         return "  ".repeat(level) + (el.getAttribute("aria-current") ? ">" : "") + el.firstChild.data;
     })""")
+
+
+def add_machine(place):
+    page.click("#leftSide button[title='Add a state machine']")
+    page.get_by_role("menuitem", name=place, exact=True).click()
 
 
 def switch(name):
@@ -139,7 +144,7 @@ def build_one():
     """A machine on top, made through the interface: its states choose states of the one below."""
     start()
     add_state("idle")
-    page.click("#leftSide button[title='Add a state machine']")
+    add_machine("Not linked")
     assert opened() == "MACHINE 1" and on_board() == ["DEFAULT"], "the new machine is not open, or has more than its default state"
     add_state("idle")  # the name is free here
     assert not page.is_visible("#statusBanner"), "two machines cannot both have an IDLE"
@@ -183,7 +188,7 @@ def machine_tree():
     assert tree() == [">TELEOP", "  ROBOT"], tree()
     assert page.evaluate("document.activeElement.title") == "Open TELEOP", "opening a machine takes the focus away"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "the tree changed the project"
-    page.click("#leftSide button[title='Add a state machine']")
+    add_machine("Not linked")
     assert tree() == ["TELEOP", "  ROBOT", ">MACHINE 1"], tree()
     assert "Not linked" in tree_button("MACHINE 1").inner_text() and "To put a machine below another" in bar().inner_text(), "it does not say how to link it"
     node("DEFAULT").click()
@@ -195,6 +200,49 @@ def machine_tree():
     bar().locator("summary").click()
     switch("ROBOT")
     assert not bar().locator("details").evaluate("el => el.open"), "the closed tree opens by itself"
+
+
+def above_and_below():
+    """A new machine goes above or below the open one, and the tree deletes machines."""
+    start()
+    empty = snapshot()
+    delete = lambda name: bar().get_by_role("button", name=f"Delete state machine {name}", exact=True).first.click()
+    add_machine("Below MAIN")
+    assert page.evaluate("document.activeElement.value") == "MACHINE 1", "its name does not have the focus"
+    page.keyboard.type("lift")
+    page.keyboard.press("Enter")
+    assert tree() == ["MAIN", "  >LIFT"], tree()
+    page.locator("#machinePath button", has_text="MAIN").click()
+    add_machine("Above MAIN")
+    assert tree() == [">MACHINE 1", "  MAIN", "    LIFT"], tree()
+    page.click("#undoBtn")
+    assert tree() == [">MAIN", "  LIFT"], f"adding is more than one undo step: {tree()}"
+    page.click("#redoBtn")
+    switch("MAIN")
+    add_machine("Above MAIN")
+    assert tree() == ["MACHINE 1", "  MAIN", "    LIFT", ">MACHINE 2", "  MAIN"], tree()
+    before = snapshot()
+    switch("LIFT")
+    add_machine("Above LIFT")
+    banner("LIFT is already below MAIN")
+    switch("MACHINE 2")
+    add_machine("Above MACHINE 2")
+    banner("MACHINE 2 shares what it runs with MACHINE 1")
+    assert snapshot() == before, "a refused machine was added"
+
+    switch("LIFT")
+    delete("LIFT")
+    assert opened() == "MAIN" and tree() == ["MACHINE 1", "  >MAIN", "MACHINE 2", "  >MAIN"], tree()
+    assert not problems(), problems()
+    page.click("#undoBtn")
+    assert snapshot() == before, "one undo does not bring it back"
+    delete("MAIN")
+    assert sorted(name.strip(" >") for name in tree()) == ["LIFT", "MACHINE 1", "MACHINE 2"], tree()
+    assert not problems(), problems()
+    delete("MACHINE 1")
+    delete("MACHINE 2")
+    assert not bar().locator(".machine-tree").count() and opened() == "LIFT", "the last machine is still in a tree"
+    assert len(json.loads(snapshot())["items"]) == len(json.loads(empty)["items"]), "something of a deleted machine is left"
 
 
 def machine_path():
@@ -213,7 +261,7 @@ def machine_path():
     line.locator("button").click()
     assert opened() == "TELEOP" and path() == ["TELEOP"], path()
     assert snapshot() == before and page.is_disabled("#undoBtn"), "the path changed the project"
-    page.click("#leftSide button[title='Add a state machine']")
+    add_machine("Not linked")
     node("DEFAULT").click()
     inspector("robot").locator("select").select_option(label="SCORE")
     for upper, name in ((0, ["TELEOP"]), (1, ["MACHINE", "1"])):
@@ -277,6 +325,7 @@ run([
     ("undo shows the edit", undo_shows_the_edit),
     ("build one", build_one),
     ("machine tree", machine_tree),
+    ("above and below", above_and_below),
     ("machine path", machine_path),
     ("choices", choices),
     ("problems and deleting", problems_and_deleting),
