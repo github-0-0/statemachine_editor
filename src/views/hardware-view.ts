@@ -114,6 +114,10 @@ function sensorCard(sensor: Sensor) {
     const { deviceType } = sensor;
     const type = element("p", deviceType, "device-type");
     if (deviceType === "VISION") return deviceCard(sensor, "sensor-block", [type, element("p", "Cameras have no settings yet.", "inspector-hint")]);
+    if (deviceType === "CANANDCOLOR") {
+        // Its library, ReduxLib, takes only an ID.
+        return deviceCard(sensor, "sensor-block", [type, portField("CAN ID", sensor), element("p", "Connect it to the roboRIO's own CAN bus.", "inspector-hint")]);
+    }
     const isDio = deviceType === "DIO_DIGITAL_INPUT";
     return deviceCard(sensor, "sensor-block", [
         type,
@@ -128,7 +132,7 @@ export function renderHardware() {
 }
 
 export function setupHardwareAdders() {
-    const types: DeviceType[] = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANCODER", "PIGEON2", "VISION"];
+    const types: DeviceType[] = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANANDCOLOR", "CANCODER", "PIGEON2", "VISION"];
     byId("sensorTypeSelect").replaceChildren(...types.map((type) => new Option(type)));
 
     // `add` puts the device with this name in the store.

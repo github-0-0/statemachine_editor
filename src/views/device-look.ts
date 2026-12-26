@@ -8,6 +8,7 @@ const PICTURES: Readonly<Record<MotorModel | DeviceType, URL>> = {
     X44: new URL("../pictures/kraken-x44.svg", import.meta.url),
     DIO_DIGITAL_INPUT: new URL("../pictures/beam-break.svg", import.meta.url),
     CANRANGE: new URL("../pictures/canrange.svg", import.meta.url),
+    CANANDCOLOR: new URL("../pictures/color-sensor.svg", import.meta.url),
     CANCODER: new URL("../pictures/cancoder.svg", import.meta.url),
     PIGEON2: new URL("../pictures/pigeon2.svg", import.meta.url),
     VISION: new URL("../pictures/camera.svg", import.meta.url),

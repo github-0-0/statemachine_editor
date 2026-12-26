@@ -56,7 +56,7 @@ Done when invalid projects cannot partly replace the workspace, invalid edits fa
 
 Implemented:
 - [x] Motors with CAN ID and bus, subsystems with unit basis, a leader and followers (aligned or opposed)
-- [x] Sensors: DIO, CANrange, CANcoder, Pigeon 2, vision camera
+- [x] Sensors: DIO, CANrange, Canandcolor, CANcoder, Pigeon 2, vision camera
 - [x] Duplicate CAN ID (per bus and device type) and DIO port warnings
 - [x] TalonFX editor with per-field and per-group reset, copy and paste
 
@@ -79,7 +79,7 @@ Verified:
 
 ## Phase 3: templates and custom entries
 
-- [x] Trigger templates: button, beam break, at setpoint, current spike, timer, vision aligned
+- [x] Trigger templates: button, beam break, object near, color seen, at setpoint, current spike, timer, vision aligned
 - [x] Substate templates: neutral, duty cycle, voltage, velocity voltage, Motion Magic position, custom
 - [x] Explicit `source: "template" | "custom"` on triggers and substates (`kind` is the entity type)
 - [x] Validate parameters against the registry, and TalonFX settings against CTRE's limits

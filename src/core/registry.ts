@@ -1,6 +1,6 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
 // "sensor", "subsystem" and "machine" params hold an entity ID.
-// A "button" param holds one of BUTTONS.
+// A "button" or "color" param holds one of its CHOICES.
 // Limits are { min, max, integer, notZero }, or for a sensor the device types that fit.
 import type { DeviceType, Params, ParamValue } from "./types.ts";
 
@@ -11,7 +11,7 @@ export interface Limits {
     readonly notZero?: boolean;
 }
 type ParamOf<Type, Value, Extra = undefined> = readonly [key: string, label: string, type: Type, fallback: Value, limits?: Extra];
-export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button", string>
+export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button" | "color", string>
     | ParamOf<"sensor", string, readonly DeviceType[]> | ParamOf<"subsystem" | "machine", string>;
 export interface Template {
     readonly label: string;
@@ -51,22 +51,34 @@ export const SUBSTATE_TEMPLATES: Readonly<Record<string, Template>> = {
 };
 
 // The buttons of an Xbox controller, by their names in WPILib.
-export const BUTTONS: Readonly<Record<string, string>> = {
+const BUTTONS: Readonly<Record<string, string>> = {
     a: "A", b: "B", x: "X", y: "Y",
     leftBumper: "Left bumper", rightBumper: "Right bumper", leftTrigger: "Left trigger", rightTrigger: "Right trigger",
     leftStick: "Left stick pressed", rightStick: "Right stick pressed", back: "Back", start: "Start",
     povUp: "D-pad up", povDown: "D-pad down", povLeft: "D-pad left", povRight: "D-pad right",
 };
 
+// What a color sensor can tell apart. Their hues are 0, 30, 60, 120, 220 and 280 degrees.
+const COLORS: Readonly<Record<string, string>> = {
+    red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple",
+};
+
+// The values and labels of each type of param that is chosen from a fixed list.
+const CHOICES: Readonly<Record<string, Readonly<Record<string, string>>>> = { button: BUTTONS, color: COLORS };
+export const choicesOf = (type: Param[2]) => (Object.hasOwn(CHOICES, type) ? CHOICES[type] : undefined);
+
 export const TRIGGER_TEMPLATES: Readonly<Record<string, Template>> = {
     button: { label: "Controller button", params: [
         ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }], ["buttonName", "Button", "button", "a"],
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     beam_break: { label: "Beam break", params: [
-        ["sensorId", "Sensor", "sensor", "", ["DIO_DIGITAL_INPUT"]], ["inverted", "Sensor inverted", "boolean", false]] },
+        ["sensorId", "Sensor", "sensor", "", ["DIO_DIGITAL_INPUT", "CANRANGE"]], ["inverted", "Sensor inverted", "boolean", false]] },
     object_near: { label: "Object near", params: [
         ["sensorId", "Sensor", "sensor", "", ["CANRANGE"]], ["maxDistM", "Max distance (m)", "number", 0.1, NOT_NEGATIVE],
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
+    color_seen: { label: "Color seen", params: [
+        ["sensorId", "Sensor", "sensor", "", ["CANANDCOLOR"]], ["color", "Color", "color", "red"],
+        ["hueTolDeg", "Hue tolerance (deg)", "number", 15, { min: 0, max: 180 }], ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     at_setpoint: { label: "At setpoint", params: [
         ["subsystemId", "Subsystem", "subsystem", ""], ["tolerance", "Tolerance", "number", 0, NOT_NEGATIVE],
         ["holdTimeSec", "Hold (s)", "number", 0, NOT_NEGATIVE]] },
