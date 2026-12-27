@@ -24,6 +24,8 @@
 | `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
 | `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
 | `src/core/java/` | Writes the project as Java for the robot library, see [below](#java-export) |
+| `src/core/robot-project.ts` | The editor's files in the folder of a robot project, see [below](#robot-project) |
+| `src/core/database.ts` | Safe access to one value in IndexedDB |
 | `src/core/motors.ts` | Models of motors, and which color a motor gets |
 | `src/core/saved-projects.ts` | Projects saved in this browser, and backups of unreadable ones |
 | `src/graph/draw-board.ts` | Draws the data of the open board |
@@ -266,7 +268,24 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - Each use of a trigger calls its method, so it is a new `SmTrigger`: a debounce or timer remembers what it has seen. A decision is one field, because `NOT` must see the same one.
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
+- **What cannot be written yet** (swerve drives, vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
+  - States leave the drive's substate out.
+  - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
+  - "Finished" and "Arrived" that wait for the end of a drive's path are such triggers (`whyNotYet()`). They must not count as finished, or the robot would go on too early.
 - `tests/java-expected/` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
+
+## Robot project
+
+`robot-project.ts` reads and writes the files in the folder of a robot project: `monophonic/<name>.mono` and the generated Java. It works with any folder object, so its tests use one in memory. `robot-project-view.ts` draws the section on Saves & Export and asks the questions.
+
+- Saving always stores the project in the browser first. `saveProject()` then calls `saveToFolder()`, which writes the files one save after the other.
+- `known` holds what the editor last read or wrote, by path. It is stored with the folder in IndexedDB. A file is replaced or deleted without a question only if it is still that, or already what the editor would write.
+- The robot project's build formats all Java, and git can change line breaks, so files are compared by their `essence`: Java without spaces, stars and slashes, JSON as data. A file with the same essence is not written again.
+- A generated file that is no longer needed, for example of a deleted subsystem, is deleted. It is recognized by its first line (`GENERATED`), so no other file is.
+- If something is missing for the Java, only the project is written.
+- The robot model is not in the folder yet. A project that is opened from there keeps the model of its copy in this browser, or else the one in the preview.
+- The browser can ask for access again after a reload. It allows that only after a click or key press.
+- `tests/robot_project_test.py` uses a folder in the browser's own storage, because a test cannot answer the browser's dialog.
 
 ## Robot models
 

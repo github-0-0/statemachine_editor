@@ -2,7 +2,7 @@
 
 Merged from the original refactor plan, its amendments and the implementation review.
 
-`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/building_test.py` for building on the board, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models, `python3 tests/build_test.py` for the types and the finished build.
+`[x]` means implemented. Tests: `npm test` for the core, `python3 tests/machines_test.py` for several state machines, `python3 tests/building_test.py` for building on the board, `python3 tests/browser_test.py` for undo and the main features, `python3 tests/editing_test.py` for fields, clicks and shortcuts, `python3 tests/saves_test.py` for saves, `python3 tests/robot_project_test.py` for the robot project's folder, `python3 tests/board_test.py` for gestures on the board, `python3 tests/files_test.py` for odd project files, `python3 tests/access_test.py` for contrast, keyboard use and names, `python3 tests/model_test.py` for robot models, `python3 tests/build_test.py` for the types and the finished build.
 
 ## Decisions
 
@@ -287,16 +287,16 @@ Target: the robot library at [github-0-0/states](https://github.com/github-0-0/s
 
 The editor works inside the robot code project, like PathPlanner, so the state machine is versioned in git with the code that uses it.
 
-- [ ] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
-- [ ] **Save writes the project and its Java**, with Ctrl+S or the save button:
+- [x] **Open robot project:** choose the project's folder once. The editor recognizes it by `.wpilib/wpilib_preferences.json`, lists the state machines in it, and remembers it for the next visit.
+- [x] **Save writes the project and its Java**, with Ctrl+S or the save button:
   - the project, as `monophonic/<name>.mono` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
   - the generated Java, in a `generated` package: one file per subsystem, like `mechanisms/Arm.java` of the robot project, and one class that builds the `StateMachine`s. They are never edited by hand, and say so at the top.
-- [ ] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java files stay.
+- [x] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java files stay.
 - [x] **Java as a download:** **Export Java** in Saves & Export writes the files for the package `org.redtierobotics.generated` as a `.zip`. This is also what Firefox and Safari keep.
-- [ ] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the files instead.
+- [x] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the files instead.
 - [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
 - [x] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
-- [ ] **Test:** the generated code of an example project compiles against the library. Done by hand on 2026-12-26 for `tests/java-expected/`, with the sources of WPILib 2027 alpha 7 and DogLog and a stand-in for Phoenix, whose downloads were blocked. Still to do with the real Phoenix.
+- [x] **Test:** the generated code of an example project compiles against the library. Done by hand on 2026-12-26 for `tests/java-expected/`, with the sources of WPILib 2027 alpha 7 and DogLog and a stand-in for Phoenix, whose downloads were blocked. On 2026-12-27, the export of a real project was built in the robot project with the real Phoenix.
 - [ ] **Try it with a mock robot,** once the export works: the generated state machine runs in a simulated robot project.
 
 How the project maps to the library:
@@ -310,7 +310,7 @@ How the project maps to the library:
 | State | `machine.createSuperstate(Substates.of(...), name)` |
 | Path from state to state | `registerTransition(from, trigger, to)`. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
-| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" is refused, because a camera has no settings yet, and "Color seen", because the robot project does not have ReduxLib |
+| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" and "Color seen" are never true for now, because a camera has no settings yet and the robot project does not have ReduxLib. The export says so |
 | Finished, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |

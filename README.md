@@ -138,6 +138,7 @@ python3 tests/guide_pictures.py # follows the tutorial and renews the guide's pi
 python3 tests/browser_test.py   # undo and the main features (needs Playwright and Chromium)
 python3 tests/editing_test.py   # fields, clicks and shortcuts (needs the same)
 python3 tests/saves_test.py     # saves, files and other tabs (needs the same)
+python3 tests/robot_project_test.py  # saving into a robot project (needs the same)
 python3 tests/machines_test.py  # several state machines (needs the same)
 python3 tests/board_test.py     # dragging, selecting and connecting on the board (needs the same)
 python3 tests/files_test.py     # odd and damaged project files (needs the same)
