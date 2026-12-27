@@ -139,7 +139,7 @@ test("the export names what a swerve drive misses", () => {
         ["drive", withParams("dPoint", { maxVelocity: 0 }), /DRIVE: enter a limit above 0 for TO FEEDER/],
         ["drive", { substates: store.get("drive").substates.map((substate) => ({ ...substate, name: "SAME" })) }, /DRIVE has two substates called SAME/],
         ["frontLeftSteer", { config: undefined }, /FL STEER: enter its kP/],
-        ["stalled", { params: { ...store.get("stalled").params, subsystemId: "drive" } }, /STALLED: DRIVE has no single motor/],
+        ["stalled", { params: { ...store.get("stalled").params, subsystemId: "drive" } }, /STALLED of MAIN uses DRIVE, which is a swerve drive/],
     ];
     for (const [id, fields, expected] of cases) {
         restoreGraph(javaProjectWithDrive);

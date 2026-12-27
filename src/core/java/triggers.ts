@@ -116,7 +116,6 @@ function conditionOf(trigger: Trigger, params: Params, from: State, context: Tri
             return `() -> ${isNear(subsystem, context.fieldOf(subsystem.id), measured, tolerance, context)}`;
         }
         case "current_spike":
-            if (subsystem?.swerve) context.report(trigger.id, ["subsystemId"], `${trigger.name}: ${subsystem.name} has no single motor to measure`);
             return subsystem
                 ? `() -> Math.abs(${context.fieldOf(subsystem.id)}.motor.getCurrent().in(${imports.unit("Amps")})) > ${number(Number(params.thresholdAmps))}` : null;
         case "finished":
