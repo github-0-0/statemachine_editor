@@ -12,7 +12,7 @@ import {
 } from "../ui/controls.ts";
 import { keyed, on, redraw } from "../ui/redraw.ts";
 import { GROUP_NAMES, isShown, optionLabel, settingLabel } from "./config-names.ts";
-import { afterDrawing, goToSubsystem } from "./go-to.ts";
+import { goToSubsystem } from "./go-to.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
 import { issueMark } from "./issues.ts";
 
@@ -148,8 +148,6 @@ export function setupHardwareAdders() {
         if (store.isNameTaken({ kind, name })) return showBanner(`"${name}" already exists.`);
         add(name);
         emptyField(input);
-        // The new card comes before the one that adds, and pushes it down.
-        afterDrawing(() => input.parentElement!.scrollIntoView({ block: "nearest" }));
         clearError();
     }
     byId("addMotorBtn").addEventListener("click", () => {

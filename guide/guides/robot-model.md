@@ -21,7 +21,7 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 
 ## Load it
 
-1. In **3D Preview**, press **Load robot** and choose the `.zip`.
+1. In **3D Preview**, press **Load robot** and choose the `.zip`. Save the project to keep the robot.
 2. Under **What each subsystem moves**, choose a **Part** for each subsystem. While you use its settings, its part is red, also when it is inside the robot.
 3. If the export has no joint there, choose the **Motion** and the **Axis**.
 4. Choose a **State** to see its pose. If a part moves the wrong way, use **Scale** with a minus, such as `-1`. If it starts in the wrong place, change the **Offset**.
@@ -46,7 +46,7 @@ The parts of a telescope could look like this:
 | Stage 2 | Stage 1 | Slide out further, as the next stage |
 | End effector | Stage 2 | |
 
-This is kept in your browser, and used again when you load a new export of the same robot.
+This is kept in your browser, and used again when you load a new export of the same robot. An exported project has it too.
 
 ## Without FRCShaper
 
@@ -79,5 +79,5 @@ You can also load two files together: one `.glb` with the whole robot, and a `ro
 - **The file is refused:** everything must be inside the `.glb` files, without Draco, Meshopt or KTX2 compression.
 
 {% hint style="info" %}
-The model stays in this browser. It is not part of the project file.
+The robot is saved with the project, and is in the file when you export it. So send that file only to people who may have your CAD.
 {% endhint %}

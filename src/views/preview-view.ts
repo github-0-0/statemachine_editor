@@ -4,10 +4,11 @@ import * as store from "../core/store.ts";
 import { allAssignments, openMachine, statesOf } from "../core/machines.ts";
 import { inRange } from "../core/registry.ts";
 import { isSwerve } from "../core/swerve.ts";
+import type { ModelId } from "../core/saved-projects.ts";
 import type { AxisName, State, Subsystem, Substate, Visualization } from "../core/types.ts";
 import { attachParts, leadOf } from "../preview/attachments.ts";
 import { jointOf, poseOf, statePoses } from "../preview/pose.ts";
-import { readStoredModel, writeStoredModel } from "../preview/model-storage.ts";
+import { changeModel, cleanUpModels, idOf, modelId, onModelChange, openedProject, readModel } from "../preview/project-model.ts";
 import { readRobotFiles, type FilesByName, type PairFiles, type RobotFiles } from "../preview/robot-files.ts";
 import { CONFIG, NOTES, parseRobotFolder } from "../preview/robot-folder.ts";
 import { MATES } from "../preview/mates.ts";
@@ -48,10 +49,12 @@ const substateIds = new Map<string, string>(); // where each subsystem is while 
 let stateId: string | null = null; // chosen in the 3D tab
 let rowId: string | null = null; // the state whose row was last used in the Substates tab
 let highlighted: string | null = null; // the subsystem (its id) or the part (its name) whose settings are used in the 3D tab
+const UNKNOWN_ROBOT = "The robot of this project";
 let robot: LoadedRobot | null = null; // the loaded robot model, or null for the placeholder
 let robotName = ""; // its file name, also when the stored model could not be read
 let robotWork = Promise.resolve();
-let restored: Promise<void> | null = null;
+// The project's model that was last shown, also if it could not be read. Null until a preview needs one.
+let shownModel: { readonly id: ModelId; readonly files: RobotFiles | null } | null = null;
 
 // A swerve drive moves the whole robot, not a part of it, so it is not in the preview.
 export const movingSubsystems = () => store.list("subsystem").filter((subsystem) => !isSwerve(subsystem));
@@ -249,14 +252,23 @@ async function readFolder(files: FilesByName): Promise<ConnectableRobot> {
     return Object.assign(await loadRobotFolder(files, { ...folder, joints }), { name, exported, gaps, unknownKeys: [] });
 }
 
+async function arrange(connected: ConnectableRobot, changes: PartChanges) {
+    const { arrangeParts } = await import("../preview/model-loader.ts");
+    arrangeParts(connected, attachParts(connected.exported, changes));
+    showRobot();
+}
+
+// Call this after the stored changes to the parts were replaced.
+export function rearrangeParts() {
+    queueRobotWork(async () => { if (robot?.exported) await arrange(robot, readChanges(robot.name)); });
+}
+
 // Changes what parts of a robot folder sit on. See attachments.ts for `changes`.
 function changeParts(changes: PartChanges) {
     queueRobotWork(async () => {
-        const { arrangeParts } = await import("../preview/model-loader.ts");
-        const { name, exported } = robot as ConnectableRobot;
-        arrangeParts(robot as ConnectableRobot, attachParts(exported, changes));
-        const isStored = writeChanges(name, changes);
-        showRobot();
+        const connected = robot as ConnectableRobot;
+        await arrange(connected, changes);
+        const isStored = writeChanges(connected.name, changes);
         if (!isStored) showBanner("This browser could not store how the parts are connected. It will not be remembered.");
     });
 }
@@ -285,28 +297,44 @@ async function setRobot(next: LoadedRobot | null, name: string) {
     if (old) (await import("../preview/model-loader.ts")).disposeRobot(old);
 }
 
-// Brings back the stored model, once, when a preview or the 3D tab is first shown.
+// Shows the model of the open project. Called when a preview or the 3D tab is shown, and does nothing if it is there already.
 function restoreRobot() {
-    restored ??= queueRobotWork(async () => {
+    const isShown = () => shownModel !== null && shownModel.id === modelId();
+    return isShown() ? robotWork : queueRobotWork(async () => {
+        if (isShown()) return;
+        const id = modelId();
+        const shownFiles = shownModel?.files;
+        shownModel = { id, files: null };
+        const giveUp = async (name: string, problem: string) => {
+            await setRobot(null, name);
+            showBanner(problem);
+        };
         let stored;
         try {
-            stored = await readStoredModel();
+            stored = await readModel();
         } catch (error) {
             console.warn("Robot model storage:", error);
-            return showBanner("This browser's storage could not be read. If a robot model was saved, it could not be loaded.");
+            return giveUp(id ? UNKNOWN_ROBOT : "", "This browser's storage could not be read. If a robot model was saved, it could not be loaded.");
         }
-        if (!stored) return;
+        if (id !== modelId()) return; // another project was opened, and its model comes next
+        shownModel = { id, files: stored };
+        if (stored && stored === shownFiles) return; // only its ID is new, because an older project was saved
+        if (!stored) {
+            return id ? giveUp(UNKNOWN_ROBOT, "The robot model of this project is not in this browser. Load it again.") : setRobot(null, "");
+        }
         try {
             await setRobot(await readRobot(stored), stored.name);
         } catch (error) {
-            await setRobot(null, stored.name);
-            showBanner(`The stored robot model could not be read. ${(error as Error).message}`);
+            await giveUp(stored.name, `The stored robot model could not be read. ${(error as Error).message}`);
         }
     });
-    return restored;
 }
 
+// If no preview was needed so far, the model of the next project can wait too.
+onModelChange(() => { if (shownModel) restoreRobot(); });
+
 function loadRobotFiles(files: readonly File[]) {
+    const project = openedProject();
     queueRobotWork(async () => {
         let model: RobotFiles;
         let next: LoadedRobot;
@@ -317,23 +345,28 @@ function loadRobotFiles(files: readonly File[]) {
         } catch (error) {
             return showBanner(`The robot model was not loaded. ${(error as Error).message}`);
         }
+        const id = await idOf(model);
+        if (project !== openedProject()) return (await import("../preview/model-loader.ts")).disposeRobot(next);
+        shownModel = { id, files: model };
+        changeModel(id, model);
         await setRobot(next, model.name);
         const { unknownKeys: unknown } = next;
         const named = unknown.slice(0, 3).join(", ") + (unknown.length > 3 ? ` and ${unknown.length - 3} more` : "");
         const note = unknown.length ? ` ${model.jsonName} has unknown keys, which were ignored: ${named}.` : "";
-        if (await writeStoredModel(model)) return showBanner(`Loaded "${model.name}".${note}`, !note);
-        // Otherwise the model it replaced would come back.
-        const isCleared = await writeStoredModel(null);
-        showBanner(`Loaded "${model.name}", but this browser could not store it. It will not be remembered.${
-            isCleared ? "" : " A model stored earlier may come back after a reload."}${note}`);
+        showBanner(`Loaded "${model.name}". Save the project to keep it.${note}`, !note);
     });
 }
 
 function removeRobot() {
+    const project = openedProject();
     queueRobotWork(async () => {
+        if (project !== openedProject()) return;
+        const isShared = modelId() === undefined;
+        shownModel = { id: null, files: null };
+        changeModel(null, null);
         await setRobot(null, "");
-        if (await writeStoredModel(null)) return clearError();
-        showBanner("The robot model could not be removed from browser storage. It may come back.");
+        if (isShared) cleanUpModels({ alsoShared: true });
+        clearError();
     });
 }
 

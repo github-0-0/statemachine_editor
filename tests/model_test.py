@@ -161,6 +161,34 @@ class Editor:
         self.choose((name, glb), ("robot-model.json", model_json(joints)))
         self.banner(f'Loaded "{name}"')
 
+    def confirm(self):
+        """Answers yes if there is a question, such as about replacing a project."""
+        if self.page.is_visible("#confirmDialogue"):
+            self.page.click("#confirmOkBtn")
+
+    def save(self, name="robot"):
+        """Saves the project, and waits until its robot model is stored too."""
+        self.page.evaluate("document.getElementById('statusBannerText').textContent = ''")
+        self.page.fill("#projectName", name)
+        self.page.click("#saveProjectBtn")
+        self.confirm()
+        self.banner("Project saved")
+        until(lambda: not self.page.is_visible("#projectDirtyBadge"), "the project still counts as unsaved")
+
+    def import_file(self, name, content):
+        self.page.evaluate("document.getElementById('statusBannerText').textContent = ''")
+        self.page.set_input_files("#projectImportFile", files=[
+            {"name": name, "mimeType": "application/octet-stream", "buffer": content}])
+        until(lambda: self.page.is_visible("#confirmDialogue") or "Loaded" in self.page.text_content("#statusBannerText"), "the file was not read")
+        self.confirm()
+        self.banner("Loaded")
+
+    def export(self):
+        self.tab("saves")
+        with self.page.expect_download() as download:
+            self.page.click("#exportFileBtn")
+        return pathlib.Path(download.value.path()).read_bytes()
+
     def model_name(self):
         return self.page.inner_text("#robotModelName")
 
@@ -285,7 +313,8 @@ with sync_playwright() as playwright:
         assert editor.joint("ARM").count() == 0, "joints can be linked without a model"
         before = editor.project_state()
         editor.load()
-        assert editor.project_state() == before, "loading a model changed the project"
+        assert editor.project_state()[:3] == before[:3], "loading a model changed the project or its history"
+        assert page.is_visible("#projectDirtyBadge"), "a loaded model does not count as unsaved"
         assert editor.model_name() == "robot.glb" and page.is_visible("#removeRobotBtn"), "the model's name is not shown"
         assert "ARM: OUT, Not linked to a part" in editor.status(), editor.status()
         assert page.locator("#preview3dView .is-uncertain").count() == 3, "unlinked subsystems are not marked"
@@ -428,6 +457,7 @@ with sync_playwright() as playwright:
     check("missing joint", missing_joint)
 
     def reload_page():
+        editor.save()
         linked = editor.snapshot()
         before = len(requests)
         editor.open(linked)
@@ -443,6 +473,7 @@ with sync_playwright() as playwright:
         for name in ("first.glb", "second.glb"):
             editor.choose((name, GLB), ("robot-model.json", model_json()))
         editor.banner('Loaded "second.glb"')
+        editor.save()
         editor.open()
         editor.tab("preview3d")
         until(lambda: editor.model_name() == "second.glb", "the last model was not stored")
@@ -450,8 +481,9 @@ with sync_playwright() as playwright:
         editor.choose(("third.glb", GLB), ("robot-model.json", model_json()))
         page.click("#removeRobotBtn")
         until(lambda: "placeholder" in editor.model_name() and not page.is_visible("#removeRobotBtn"), "the model was not removed")
-        assert editor.project_state() == before, "removing a model changed the project"
+        assert editor.project_state()[:3] == before[:3], "removing a model changed the project"
         assert "ARM: OUT, 90 deg" in editor.status() and editor.joint("ARM").count() == 0, "the placeholder is not back"
+        editor.save()
         editor.open()
         editor.tab("preview3d")
         page.wait_for_function("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
@@ -460,10 +492,12 @@ with sync_playwright() as playwright:
     check("last action wins", last_action_wins)
 
     def broken_storage():
-        editor.load()
+        """Also the one model that the browser kept for all projects before they had their own."""
         page.evaluate("""async () => {
-            const { writeStoredModel } = await import('./src/preview/model-storage.ts');
-            await writeStoredModel({ name: 'old.glb', glb: new ArrayBuffer(9), json: '{}' });
+            const { SHARED_MODEL, writeStoredModel } = await import('./src/preview/model-storage.ts');
+            await writeStoredModel(SHARED_MODEL, { name: 'old.glb', glb: new ArrayBuffer(9), json: '{}' });
+            localStorage.clear();
+            sessionStorage.clear();
         }""")
         editor.open()
         editor.tab("preview3d")
@@ -472,8 +506,71 @@ with sync_playwright() as playwright:
         page.wait_for_selector("#preview3dView canvas")
         page.click("#removeRobotBtn")
         until(lambda: "placeholder" in editor.model_name(), "the unreadable model cannot be removed")
+        editor.save()
+        editor.open()
+        editor.tab("preview3d")
+        page.wait_for_function("async () => (await import('./src/views/preview-view.ts')).previewInfo().values")
+        assert "placeholder" in editor.model_name(), "the removed model came back"
 
     check("unreadable stored model", broken_storage)
+
+    def own_models():
+        """Each saved project has its own model. An older one has the model that the browser kept for all of them."""
+        own = Editor(browser)
+        shows = lambda name: until(lambda: name in own.model_name(), lambda: f"{own.model_name()} is shown, not {name}")
+        stored = lambda: own.page.evaluate("""() => new Promise((resolve) => {
+            indexedDB.open('monophonic_robot_model').onsuccess = ({ target: { result } }) => {
+                result.transaction('models').objectStore('models').getAllKeys().onsuccess = ({ target }) => { result.close(); resolve(target.result); };
+            }; })""")
+
+        def load_project(name):
+            own.tab("saves")
+            own.page.locator(".save-project-card", has=own.page.locator(f"strong:text-is('{name}')")).get_by_role("button", name="Load").click()
+            own.banner(f'Loaded "{name}"')
+            own.tab("preview3d")
+
+        own.tab("preview3d")
+        own.load("one.glb")
+        own.save("one")
+        own.load("two.glb", make_glb(NODES, BOXES, extras=2))
+        assert own.page.is_visible("#projectDirtyBadge"), "another model does not count as a change"
+        own.save("two")
+        own.page.click("#removeRobotBtn")
+        shows("placeholder")
+        own.save("none")
+        for name, model in (("one", "one.glb"), ("two", "two.glb"), ("none", "placeholder"), ("one", "one.glb")):
+            load_project(name)
+            shows(model)
+            assert not own.page.is_visible("#projectDirtyBadge"), f"opening {name} counts as a change"
+        own.page.reload()
+        shows("one.glb")
+        assert len(stored()) == 2, stored()
+        own.tab("saves")
+        own.page.click("#newProjectBtn")
+        own.tab("preview3d")
+        shows("placeholder")
+
+        # As an earlier editor left it: one model for all, and projects that do not name one.
+        own.page.evaluate("""async () => {
+            const { SHARED_MODEL, readStoredModel, writeStoredModel } = await import('./src/preview/model-storage.ts');
+            const { STORAGE_KEY, modelOf, readProjects } = await import('./src/core/saved-projects.ts');
+            const saves = Object.fromEntries(readProjects());
+            await writeStoredModel(SHARED_MODEL, { ...await readStoredModel(modelOf(saves.one)), name: "shared.glb" });
+            delete saves.none.model;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(saves));
+        }""")
+        load_project("none")
+        shows("shared.glb")
+        assert not own.page.is_visible("#projectDirtyBadge"), "opening an older project counts as a change"
+        own.save("none")
+        until(lambda: own.page.evaluate("""async () => {
+            const { modelOf, readProjects } = await import('./src/core/saved-projects.ts');
+            return typeof modelOf(readProjects().get("none")) === "string"; }"""), "the older project did not get the model")
+        load_project("two")
+        load_project("none")
+        shows("shared.glb")
+
+    check("own models", own_models)
 
     def no_subsystems():
         editor.open(json.dumps({"format": "monophonic-project", "version": 3, "items": [], "nodes": [], "arrows": [], "notBlocks": []}))
@@ -505,7 +602,10 @@ with sync_playwright() as playwright:
         full = Editor(browser, NO_STORAGE)
         full.tab("preview3d")
         full.choose(("robot.glb", GLB), ("robot-model.json", model_json()))
-        full.banner("will not be remembered")
+        full.banner('Loaded "robot.glb"')
+        full.page.click("#saveProjectBtn")
+        full.banner("The project was saved. This browser could not store its robot model")
+        assert full.page.is_visible("#projectDirtyBadge"), "a project without its model counts as saved"
         full.link("ARM", "arm")
         full.at(arm=(0, 1.05, 0))
 
@@ -713,10 +813,26 @@ with sync_playwright() as playwright:
         assert other.project_state() == project, "how the robot is built changed the project"
         assert "(moves with Arm <1>" in other.joint("LIFT").text_content(), "the list of parts does not say what it sits on"
 
+        other.save()
         other.open(other.snapshot())
         other.tab("preview3d")
         until(lambda: other.model_name() == "Bot", "the robot was not remembered")
         until(lambda: middle("Roller <2>") == [0.7, 0.5, 0.1], "the settings were lost")
+
+        # On another computer, the exported file has the robot and what its parts sit on.
+        file = other.export()
+        elsewhere = Editor(browser)
+        elsewhere.tab("preview3d")
+        elsewhere.import_file("Bot.mono", file)
+        until(lambda: elsewhere.model_name() == "Bot", "the exported file does not have the robot")
+        until(lambda: "(moves with Arm <1>" in elsewhere.joint("LIFT").text_content(), "the exported file lost what the parts sit on")
+        assert elsewhere.snapshot() == other.snapshot(), "the exported file gives another project"
+        elsewhere.save("Bot")
+        elsewhere.page.reload()
+        until(lambda: elsewhere.model_name() == "Bot", "the imported robot was not saved")
+        elsewhere.page.context.close()
+
+        other.tab("preview3d")
         attached.select_option("")
         until(lambda: middle("Roller <2>") == [0.5, 0.3, 0.1], "the roller did not go back to the frame")
         other.choose(("empty.zip", b"PK\x05\x06" + bytes(18)))
@@ -774,6 +890,7 @@ with sync_playwright() as playwright:
 
         other.link("LIFT", "Stage 1")
         check_pose()
+        other.save()
         setup = other.page.inner_text("#previewSetup")
         assert 'The relation "Gear 1" is not supported' in setup, "nothing says that the gear is left out"
         assert "slides together with Stage 1: 200 mm for each 100 mm" in setup, "nothing says what the second stage follows"

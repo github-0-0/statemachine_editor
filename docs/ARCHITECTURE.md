@@ -44,7 +44,9 @@
 | `src/preview/attachments.ts` | Changes which part of a robot folder sits on which, no graphics |
 | `src/preview/robot-model.ts` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.ts` | Reads `.glb` files and moves their parts, works without WebGL |
-| `src/preview/model-storage.ts` | Keeps the robot model in IndexedDB |
+| `src/preview/project-model.ts` | Which robot model the open project has, and saving it |
+| `src/preview/project-file.ts` | The file of an exported project, with its robot model |
+| `src/preview/model-storage.ts` | Keeps robot models in IndexedDB |
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
 | `src/pictures/` | Drawings of motors and sensors, made for this editor, so they are free to publish. The makers do not allow copies of their photos |
@@ -190,7 +192,7 @@ A `motorId` that is `""` is still to be chosen. A motor that only follows keeps 
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`). The card shows plainer names, from `src/views/config-names.ts`. Substate templates are called like the `ControlMode` values of the robot library. Their IDs in project files keep the names of Phoenix.
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `simulation` has a `mechanism` (`elevator`, `arm` or `roller`) and its `params`, from `MECHANISMS` in `src/core/simulation.ts`. It is missing if the subsystem is not simulated. Its units are fixed and do not follow `unitBasis`. The gear ratio and the motors are not repeated there. `VERSION` was not raised for it, because nothing needs converting.
-`jointName` links the subsystem to a robot model joint. The model is not part of the project, so the name is not checked against it.
+`jointName` links the subsystem to a robot model joint. The model is saved beside the project's JSON, not in it, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
 Raise `VERSION` in `validate.ts` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.ts` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board. Up to version 5, motors were part of their subsystem: each leader and follower becomes a motor of its own, with the name of its subsystem or follower.
 
@@ -238,7 +240,7 @@ A state machine on top chooses the target, or robot code does.
 
 ### Saves in this browser
 
-`localStorage` holds one object under `monophonic_graph_projects`: project name to `{ json, savedAt }`. The oldest entries are only the text.
+`localStorage` holds one object under `monophonic_graph_projects`: project name to `{ json, savedAt, model }`. `model` is the ID of its [robot model](#loading-and-storage), or null. The oldest entries are only the text.
 
 - Every way of saving or exporting starts with `finishedProject()` in `saves-view.ts`. It stores text still being typed (`storeTyping()`), and returns the name, the JSON, and why that text was refused, if it was. The field keeps the text as typed until it is left.
 - The open project is the one this tab last saved or loaded. The name field in the header can already hold another name for the next save.
@@ -281,6 +283,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - The robot project's build formats all Java, and git can change line breaks, so files are compared by their `essence`: Java without spaces, stars and slashes, JSON as data. A file with the same essence is not written again.
 - A generated file that is no longer needed, for example of a deleted subsystem, is deleted. It is recognized by its first line (`GENERATED`), so no other file is.
 - If something is missing for the Java, only the project is written.
+- The robot model is not in the folder yet. A project that is opened from there keeps the model of its copy in this browser, or else the one in the preview.
 - The browser can ask for access again after a reload. It allows that only after a click or key press.
 - `tests/robot_project_test.py` uses a folder in the browser's own storage, because a test cannot answer the browser's dialog.
 
@@ -315,7 +318,7 @@ FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
   - A mate that holds no part closes a loop of parts, so they are a linkage. See below.
   - Relations that are not supported are named to the user. So is a loop with a mate that moves in several ways.
   - A damaged file, or one of a newer format, is refused with the reason.
-- These changes describe the robot, not the project, so they are not part of the project file or of undo. They are in localStorage (`monophonic_robot_parts`), by the names of the robot and its parts, and are used again for later exports.
+- These changes describe the robot, not the project, so they are not part of the project's JSON or of undo. They are in localStorage (`monophonic_robot_parts`), by the names of the robot and its parts, and are used again for later exports. An exported project has them in its file, and importing it replaces the ones in the browser.
 
 #### Linkages
 
@@ -374,10 +377,17 @@ The 3D tab loads all files of a model together. `preview-view.ts` holds the load
 
 1. All files are checked in full before the current model is replaced. Each `node` must be in the displayed scene exactly once, by its name in the file (the Three.js loader renames parts).
 2. A `.glb` must contain everything. Files that refer to other files, or use Draco, Meshopt or KTX2 compression, are refused.
-3. The model is stored in IndexedDB (`monophonic_robot_model`): one per browser, shared by all projects. If that fails, it lasts until the page closes.
+3. The model belongs to the open project. Until it is saved, the project counts as unsaved.
 
-Loading and removing run one at a time, so the last one wins. They never change the project, so they do not call `changed()`.
-The stored model is read when a preview or the 3D tab is first shown. If it cannot be read, the placeholder is used.
+`project-model.ts` knows the project's model by its ID, a hash of the files. The JSON and undo do not have it.
+
+- Saving writes the project first, at once, and then its model into IndexedDB (`monophonic_robot_model`), by ID. Projects with the same model share it. The project counts as unsaved until both are stored. Models that no project has any more are deleted.
+- A save without `model` is from before projects had their own. It uses the one model that the browser kept for all of them, under the key `current`. Saving gives the project its ID. That model is only deleted if the user removes it.
+- An exported project with a model is a `.zip`, whatever its name ends in: `project.json`, `robot.json` (the robot's name and the changes to its parts) and the files in `robot/`. Without a model it is only the JSON. Importing looks at the first bytes. A file with only JSON does not say if there is a model, so the one that is loaded stays.
+- `packRobot()` and `readPackedRobot()` do the same for a model alone, for a file beside the JSON in a robot project.
+
+Loading and removing run one at a time, so the last one wins. They never change the project's JSON, so they do not call `changed()`.
+The stored model is read when a preview or the 3D tab is first shown. If it cannot be read, the placeholder is used. Opening another project replaces it.
 Lights in the `.glb` are left out, because the 3D view has its own.
 The camera moves back when a pose does not fit the usual view. That check uses one stored box per moving part (`posedCorners`), because measuring every mesh is slow.
 Each frame computes parts from their rest positions, so errors do not add up. The subsystem editor tints copies of the materials, because parts can share them. So does the 3D tab while a subsystem's settings have the focus. The tinted part is drawn once more over everything else, because it can be inside the robot.

@@ -8,7 +8,7 @@ export const NO_BACKUP = "Not saved. The earlier saves could not be read, and th
 const BACKUP_KEY = `${STORAGE_KEY}_backup`;
 const LAST_OPEN_KEY = "monophonic_last_project";
 
-// What is stored for a project: { json, savedAt }, or only the text. A damaged one can be anything.
+// What is stored for a project: { json, savedAt, model }, or only the text. A damaged one can be anything.
 export type SavedEntry = unknown;
 export type SavedProjects = Map<string, SavedEntry>;
 
@@ -29,6 +29,17 @@ export function textOf(entry: SavedEntry) {
     const text = typeof entry === "string" ? entry : (entry as { json?: unknown } | null | undefined)?.json;
     return typeof text === "string" ? text : null;
 }
+
+// The ID of a project's robot model, or null if it has none. Undefined in a save from before projects had their own model:
+// it uses the one that the browser kept for all projects.
+export type ModelId = string | null | undefined;
+export function modelOf(entry: SavedEntry): ModelId {
+    const model = (entry as { model?: unknown } | null | undefined)?.model;
+    return typeof model === "string" || model === null ? model : undefined;
+}
+
+// Whether two entries hold the same project.
+export const isSameProject = (a: SavedEntry, b: SavedEntry) => textOf(a) === textOf(b) && modelOf(a) === modelOf(b);
 
 // Never replaces an earlier backup, unless it is the same.
 function backUp(raw: string) {
