@@ -604,7 +604,7 @@ with sync_playwright() as playwright:
         full.choose(("robot.glb", GLB), ("robot-model.json", model_json()))
         full.banner('Loaded "robot.glb"')
         full.page.click("#saveProjectBtn")
-        full.banner("The project was saved. This browser could not store its robot model")
+        full.banner("Project saved. This browser could not store its robot model")
         assert full.page.is_visible("#projectDirtyBadge"), "a project without its model counts as saved"
         full.link("ARM", "arm")
         full.at(arm=(0, 1.05, 0))

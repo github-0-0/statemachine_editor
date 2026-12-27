@@ -291,6 +291,7 @@ The editor works inside the robot code project, like PathPlanner, so the state m
 - [x] **Save writes the project and its Java**, with Ctrl+S or the save button:
   - the project, as `monophonic/<name>.mono` in the root of the robot project. Not in `src/main/deploy`, because the robot does not read it.
   - the generated Java, in a `generated` package: one file per subsystem, like `mechanisms/Arm.java` of the robot project, and one class that builds the `StateMachine`s. They are never edited by hand, and say so at the top.
+  - the 3D robot, in `assets/Robot_<robot>/`, only when it changed. AdvantageScope can open the `assets` folder. Not in `src/main/deploy`, which is copied to the robot.
 - [x] **Nothing is lost:** the editor writes only its own files, and asks before replacing one that changed since it was opened, for example through `git pull`. If the project cannot be turned into Java yet, it is still saved, and the old Java files stay.
 - [x] **Java as a download:** **Export Java** in Saves & Export writes the files for the package `org.redtierobotics.generated` as a `.zip`. This is also what Firefox and Safari keep.
 - [x] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the files instead.

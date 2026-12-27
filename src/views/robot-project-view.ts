@@ -7,12 +7,16 @@ import { exportJava, type JavaExport } from "../core/java/export.ts";
 import {
     changedOutside, isRobotProject, listProjects, pathOf, planFiles, readProject, writeFiles, type KnownFiles,
 } from "../core/robot-project.ts";
+import type { PackedRobot } from "../preview/project-file.ts";
+import { modelForFile } from "../preview/project-model.ts";
+import { isRobotChangedOutside, isRobotNew, knownRobot, planRobot, readRobotAssets, writeRobot } from "../preview/robot-assets.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import { button, element, named } from "../ui/controls.ts";
 import { confirmAction } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { count, leftOutNote, listFindings } from "./java-view.ts";
+import { readChanges } from "./robot-parts.ts";
 import { openFromFolder, type SaveOutcome } from "./saves-view.ts";
 
 // Not in TypeScript's own types, because only Chromium has them.
@@ -37,6 +41,8 @@ let folder: OpenFolder | null = null;
 let isAllowed = false; // the browser can ask again after a reload
 let projects: readonly { readonly name: string; readonly isChanged: boolean }[] = [];
 const keptOut = new Set<string>(); // projects that the user did not want in the folder, until the page is reloaded
+
+const keptRobots = new Set<string>(); // the same for robots that should not replace the one in the folder
 
 const messageOf = (error: unknown) => (error as Error).message;
 
@@ -67,7 +73,7 @@ function draw(history: History) {
         const hint = (text: string) => element("p", text, "inspector-hint");
         if (!window.showDirectoryPicker) return [hint("Chrome and Edge can save straight into the folder of your robot project. Here, export the project and its Java instead.")];
         if (!folder) {
-            return [hint("Choose the folder of your robot project. Saving then also writes the project and its Java files there."),
+            return [hint("Choose the folder of your robot project. Saving then also writes the project, its Java files and its 3D robot there."),
                 actions(button("Open robot project", "Choose the folder that has build.gradle in it", () => chooseFolder(history)))];
         }
         const { root } = folder;
@@ -88,8 +94,11 @@ async function refresh(history: History) {
     if (current && isAllowed) {
         try {
             const names = await listProjects(current.root);
-            const read = await Promise.all(names.map(async (name) =>
-                ({ name, isChanged: await readProject(current.root, name) !== current.known[pathOf(name)] })));
+            const read = await Promise.all(names.map(async (name) => ({
+                name,
+                isChanged: await readProject(current.root, name) !== current.known[pathOf(name)]
+                    || await isRobotNew(current.root, name, current.known).catch(() => true),
+            })));
             if (folder?.root !== current.root) return; // another one was opened in the meantime
             projects = read;
         } catch (error) {
@@ -115,6 +124,7 @@ async function chooseFolder(history: History) {
     }
     isAllowed = true;
     keptOut.clear();
+    keptRobots.clear();
     const isStored = await remember({ root, known: {} });
     clearError();
     showBanner(`Opened ${root.name}.${isStored ? "" : " This browser cannot remember it after a reload."}`, true);
@@ -146,16 +156,48 @@ async function loadProject(name: string, history: History) {
         showBanner(`"${name}" is no longer in ${root.name}.`);
         return refresh(history);
     }
-    if (!(await openFromFolder(name, text, known[pathOf(name)], root.name, history))) return;
+    let assets = null;
+    let problem = "";
+    try {
+        assets = await readRobotAssets(root, name);
+    } catch (error) {
+        problem = `Its 3D robot could not be read. ${messageOf(error)}`;
+    }
+    const lastModel = knownRobot(name, known);
+    const isRobotRemoved = !assets && !problem && lastModel !== undefined;
+    const project = { text, robot: assets?.robot ?? null, isRobotRemoved, problem };
+    if (!(await openFromFolder(name, project, { text: known[pathOf(name)], model: lastModel }, root.name, history))) return;
     // Java files that this editor did not write stay unknown, so saving asks before it replaces them.
-    await remember({ root, known: { ...known, [pathOf(name)]: text } });
+    await remember({ root, known: { ...known, [pathOf(name)]: text, ...assets?.known } });
     await refresh(history);
 }
 
 /* ---- Saving ---- */
-async function write(name: string, json: string, java: JavaExport): Promise<SaveOutcome | null> {
+// Writes the project's robot into the assets folder. Returns what to add to the message, or "".
+async function writeAssets(name: string, robot: PackedRobot | null) {
+    const { root, known } = folder!;
+    const plan = await planRobot(root, name, robot);
+    if (!plan) return "";
+    const kept = `${name} ${plan.id}`;
+    if (await isRobotChangedOutside(root, plan, known)) {
+        if (keptRobots.has(kept)) return " The 3D robot there stays as it is.";
+        const isAgreed = await confirmAction(robot
+            ? `The 3D robot in ${root.name}/${plan.folder} is not the one that you last opened or saved here. Another project may use it too. Replace it?`
+            : `"${name}" has another 3D robot in ${root.name} than when you last opened or saved it here. Save it without a robot?`);
+        if (!isAgreed) {
+            keptRobots.add(kept);
+            return " The 3D robot there stays as it is.";
+        }
+    }
+    const { known: next, isWritten } = await writeRobot(root, plan, known);
+    await remember({ root, known: next });
+    return isWritten ? ` The 3D robot is in ${plan.folder}.` : "";
+}
+
+async function write(name: string, json: string, java: JavaExport, robot: PackedRobot | null | undefined): Promise<SaveOutcome | null> {
     if (!folder || keptOut.has(name)) return null;
     const { root, known } = folder;
+    let robotNote = "";
     const failed = (reason: string) => ({ message: `Saved in this browser, but not in ${root.name}. ${reason}`, isSuccess: false });
     try {
         isAllowed = await root.queryPermission(ACCESS) === "granted" || await root.requestPermission(ACCESS) === "granted";
@@ -175,18 +217,31 @@ async function write(name: string, json: string, java: JavaExport): Promise<Save
         return failed(messageOf(error));
     }
     listFindings(java);
-    if (java.files) return { message: `Saved in ${root.name}, with ${count(java.files, "Java file", "Java files")}.${leftOutNote(java)}`, isSuccess: true };
-    return { message: `Saved in ${root.name}. Its Java was not updated, because ${count(java.findings, "thing is", "things are")} missing. See Saves & Export.`, isSuccess: true };
+    try {
+        if (robot !== undefined) robotNote = await writeAssets(name, robot);
+    } catch (error) {
+        return { message: `Saved in ${root.name}, but without the 3D robot. ${messageOf(error)}`, isSuccess: false };
+    }
+    if (java.files) return { message: `Saved in ${root.name}, with ${count(java.files, "Java file", "Java files")}.${leftOutNote(java)}${robotNote}`, isSuccess: true };
+    return { message: `Saved in ${root.name}. Its Java was not updated, because ${count(java.findings, "thing is", "things are")} missing. See Saves & Export.${robotNote}`, isSuccess: true };
 }
 
 // Saves run one after the other, so that the last one wins.
 let lastSave: Promise<unknown> = Promise.resolve();
 
+// The robot of the open project, null if it has none, or undefined if it cannot be read.
+async function openRobot(): Promise<PackedRobot | null | undefined> {
+    const { model, problem } = await modelForFile();
+    if (problem) return undefined;
+    return model && { files: model, parts: model.files ? readChanges(model.name) : {} };
+}
+
 // Call this right after saving in the browser. Null if the project does not go into a folder.
 export function saveToFolder(name: string, json: string, history: History): Promise<SaveOutcome | null> {
     if (!folder) return Promise.resolve(null);
     const java = exportJava(name, boardOf); // now, before anything is changed
-    const save = lastSave.then(() => write(name, json, java)).finally(() => refresh(history));
+    const robot = openRobot();
+    const save = lastSave.then(async () => write(name, json, java, await robot)).finally(() => refresh(history));
     lastSave = save.catch(() => {});
     return save;
 }

@@ -18,7 +18,7 @@ interface PlannedFile {
 }
 
 // Windows allows the fewest names. A dot at the start would hide the file.
-const fileNameOf = (project: string, ending: string) =>
+export const fileNameOf = (project: string, ending: string) =>
     `${project.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/^\.+/, "-").replace(/[. ]+$/, "") || "-"}${ending}`;
 
 // The same project, whatever its line breaks and spaces are.
@@ -42,24 +42,27 @@ async function folderAt(root: FileSystemDirectoryHandle, names: readonly string[
 }
 
 // Null if there is no such file. Any other error is thrown, so that it is not taken for a missing file.
-async function readFile(root: FileSystemDirectoryHandle, path: string) {
+async function readAt<T>(root: FileSystemDirectoryHandle, path: string, read: (file: File) => T | Promise<T>) {
     const names = path.split("/");
     try {
         const folder = await folderAt(root, names.slice(0, -1), false);
-        return await (await (await folder.getFileHandle(names.at(-1)!)).getFile()).text();
+        return await read(await (await folder.getFileHandle(names.at(-1)!)).getFile());
     } catch (error) {
         if (isMissing(error)) return null;
         throw error;
     }
 }
 
+export const readFile = (root: FileSystemDirectoryHandle, path: string) => readAt(root, path, (file) => file.text());
+export const openFile = (root: FileSystemDirectoryHandle, path: string) => readAt(root, path, (file) => file);
+
 // The browser replaces the file only when all of it is written.
-async function writeFile(root: FileSystemDirectoryHandle, path: string, text: string) {
+export async function writeFile(root: FileSystemDirectoryHandle, path: string, content: string | ArrayBuffer) {
     const names = path.split("/");
     const folder = await folderAt(root, names.slice(0, -1), true);
     const stream = await (await folder.getFileHandle(names.at(-1)!, { create: true })).createWritable();
     try {
-        await stream.write(text);
+        await stream.write(content);
     } catch (error) {
         await stream.abort().catch(() => {});
         throw error;
@@ -67,7 +70,7 @@ async function writeFile(root: FileSystemDirectoryHandle, path: string, text: st
     await stream.close();
 }
 
-async function deleteFile(root: FileSystemDirectoryHandle, path: string) {
+export async function deleteFile(root: FileSystemDirectoryHandle, path: string) {
     const names = path.split("/");
     await (await folderAt(root, names.slice(0, -1), false)).removeEntry(names.at(-1)!);
 }

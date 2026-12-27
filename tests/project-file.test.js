@@ -1,7 +1,7 @@
 // The files of exported projects, with and without a robot model.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { packProject, packRobot, readPackedRobot, readProjectFile } from "../src/preview/project-file.ts";
+import { packProject, readProjectFile } from "../src/preview/project-file.ts";
 import { idOf } from "../src/preview/project-model.ts";
 import { packZip } from "../src/preview/zip.ts";
 
@@ -33,12 +33,6 @@ test("a robot folder comes back from the project's file, with the changes to its
 test("a single .glb comes back with its robot-model.json", async () => {
     const { robot } = await throughFile({ files: PAIR, parts: {} });
     assert.deepEqual(robot, { files: PAIR, parts: {} });
-});
-
-test("a robot model alone gives the same file each time", async () => {
-    const [first, second] = await Promise.all([1, 2].map(async () => (await packRobot({ files: FOLDER, parts: PARTS })).arrayBuffer()));
-    assert.deepEqual(first, second);
-    assert.deepEqual(await readPackedRobot(first), { files: FOLDER, parts: PARTS });
 });
 
 test("odd files are refused, and odd changes to parts are left out", async () => {

@@ -3,8 +3,11 @@
 Run from the project root: python3 tests/robot_project_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
 Only Chromium can write into a folder. A folder in the browser's own storage stands for the one that a person would choose.
 """
+import io
 import json
+import struct
 import sys
+import zipfile
 
 sys.dont_write_bytecode = True
 from pages import *
@@ -217,6 +220,76 @@ def remembered():
     assert read("monophonic/BOT.mono"), "closing the folder deleted a file"
 
 
+def robot_zip(offset=0):
+    """A robot as FRCShaper exports it, called Bot, with one moving part. `offset` makes another version of it."""
+    def glb(name):
+        contents = json.dumps({"asset": {"version": "2.0"}, "scenes": [{"nodes": [0]}], "nodes": [{"name": name, "translation": [offset, 0, 0]}]}).encode()
+        contents += b" " * (-len(contents) % 4)
+        return struct.pack("<5I", 0x46546C67, 2, 20 + len(contents), len(contents), 0x4E4F534A) + contents
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as folder:
+        folder.writestr("Robot_Bot/config.json", json.dumps({"name": "Bot", "components": [{"zeroedPosition": [0, 0, 0]}]}))
+        folder.writestr("Robot_Bot/model.glb", glb("Frame"))
+        folder.writestr("Robot_Bot/model_0.glb", glb("Arm"))
+    return packed.getvalue()
+
+
+def load_robot(content):
+    tab("preview3d")
+    page.set_input_files("#robotModelFiles", files=[{"name": "Robot_Bot.zip", "mimeType": "application/zip", "buffer": content}])
+    banner('Loaded "Bot"')
+    tab("saves")
+
+
+def robot_in_assets():
+    """The 3D robot goes into the assets folder, and comes back from there in another browser."""
+    config, note = "assets/Robot_Bot/config.json", "monophonic/BOT.robot.json"
+    open_folder()
+    load_robot(robot_zip())
+    save_as("BOT")
+    answer('Add "BOT"', True)
+    banner("Saved in Robot, with 2 Java files. The 3D robot is in assets/Robot_Bot.")
+    assert json.loads(read(config))["name"] == "Bot" and "Bot" in read(note) and not badge()
+    page.click("#saveProjectBtn")
+    page.wait_for_function("() => document.getElementById('statusBannerText').textContent === 'Saved in Robot, with 2 Java files.'")
+
+    # Without the copies in this browser, as in another one.
+    page.evaluate("""async () => { localStorage.clear(); sessionStorage.clear();
+        for (const name of ["monophonic_robot_model", "monophonic_robot_project"]) indexedDB.deleteDatabase(name); }""")
+    reload_page()
+    stand_in_for_dialog()
+    press("Open robot project")
+    banner("Opened Robot.")
+    load = page.get_by_role("button", name="Load BOT from the robot project")
+    load.click()
+    banner('Loaded "BOT" from Robot.')
+    robot_name = page.locator("#robotModelName")
+    tab("preview3d")
+    wait_until(lambda: robot_name.inner_text() == "Bot", "the robot did not come back")
+    tab("saves")
+    wait_until(lambda: "As you last opened" in robot().inner_text() and not badge(), "it counts as changed")
+
+    # Another version in the folder is replaced only after a yes.
+    write(config, read(config).replace("0, 0, 0", "0, 0, 1"))
+    page.evaluate("dispatchEvent(new Event('focus'))")
+    wait_until(lambda: "Changed outside this browser" in robot().inner_text(), "the card does not say that the robot changed")
+    page.click("#saveProjectBtn")
+    page.wait_for_selector("#confirmDialogue[open]")
+    if "3D robot" not in question():
+        answer(".java", True)  # they are not known after opening the project
+    answer("The 3D robot in Robot/assets/Robot_Bot is not the one", False)
+    banner("The 3D robot there stays as it is.")
+    assert "0, 0, 1" in read(config)
+
+    tab("preview3d")
+    page.click("#removeRobotBtn")
+    wait_until(lambda: "None" in robot_name.inner_text(), "the robot was not removed")
+    tab("saves")
+    page.click("#saveProjectBtn")
+    wait_until(lambda: read(note) is None, "the project still has the robot in the folder")
+    assert read(config), "the files that AdvantageScope uses were deleted"
+
+
 def not_supported():
     """Firefox and Safari cannot open a folder, and say so."""
     start()
@@ -238,6 +311,7 @@ run([("not supported", not_supported)] if BROWSER == "firefox" else [
     ("missing for Java", missing_for_java),
     ("left out", left_out),
     ("load from folder", load_from_folder),
+    ("robot in assets", robot_in_assets),
     ("remembered", remembered),
     ("not supported", not_supported),
 ])
