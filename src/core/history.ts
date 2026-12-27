@@ -32,6 +32,11 @@ export function createHistory({ serialize, restore, onChange = () => {}, limit =
             current = next;
             notify();
         },
+        // Makes what changed since the last step a part of that step.
+        amend() {
+            current = serialize();
+            notify();
+        },
         reset() {
             undoStack.length = redoStack.length = 0;
             current = serialize();

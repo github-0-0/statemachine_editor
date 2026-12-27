@@ -61,7 +61,11 @@ def points():
     assert "Add a swerve drive" in page.inner_text("#pathsList")
     add_drive()
     tab("paths")
+    enter(setting("New point name"), "reef")
+    assert substates()[1]["name"] == "POINT REEF" and setting("New point name").input_value() == "", substates()
+    page.click("#undoBtn")
     page.click("text=+ Add point")
+    assert substates()[1]["name"] == "POINT 1", substates()
     point = lambda: {key: substates()[1]["params"][key] for key in ("x", "y", "heading")}
     assert point() == {"x": 2, "y": 4, "heading": 0}, point()
     drag(handle("point"), 100, -50)
@@ -138,28 +142,48 @@ def badge_of_path(name):
 
 
 def choose_path():
-    """A new path gets a substate, and a substate chooses among the paths of the robot project."""
+    """Each path gets a substate by itself, and a substate chooses among the paths of the robot project."""
     open_paths({"Score": SCORE, "Broken": "{"})
+    names = lambda: [substate["name"] for substate in substates()]
+    assert names() == ["DRIVE", "PATH SCORE"], names()
     assert "⚠ UNREADABLE" in row("Broken").inner_text().upper()
     enter(setting("New path name"), "score")
     banner('"score" already exists.')
     enter(setting("New path name"), "Left to Reef")
+    with_path = ["DRIVE", "PATH SCORE", "PATH LEFT TO REEF"]
+    assert names() == with_path and substates()[2]["params"]["pathName"] == "Left to Reef", substates()
+    page.click("#undoBtn")
+    assert names() == ["DRIVE", "PATH SCORE"] and not row("Left to Reef").count(), "one undo takes back the path and its substate"
+    page.click("#redoBtn")
+    assert names() == with_path, names()
     page.click("text=+ Substate of DRIVETRAIN")
-    assert substates()[1]["name"] == "LEFT TO REEF" and substates()[1]["params"]["pathName"] == "Left to Reef", substates()
-    page.click("text=DRIVETRAIN: LEFT TO REEF")
-    choice = page.locator("#subsystemPane [data-param=pathName] select")
+    assert names() == [*with_path, "PATH LEFT TO REEF 2"], names()
+    page.click("#undoBtn")
+    row("Left to Reef").click()
+    page.click("text=DRIVETRAIN: PATH LEFT TO REEF")
+    choice = page.locator("#subsystemPane [data-param=pathName] select").last  # after that of PATH SCORE
     assert choice.locator("option").all_text_contents() == ["Choose…", "Broken", "Left to Reef", "Score"]
     choice.select_option(label="Score")
-    page.click("[aria-label='Show LEFT TO REEF on the field']")
+    page.click("[aria-label='Show PATH LEFT TO REEF on the field']")
     assert row("Score").evaluate("el => el.classList.contains('active')")
     save_with_paths()
     banner("Saved 1 path.")
     assert len(saved_path("Left to Reef")["waypoints"]) == 2
 
+    # A deleted substate does not come back, and a path that another program adds gets one.
+    page.evaluate("""async () => {
+        const store = await import('./src/core/store.ts');
+        const { id, substates } = store.list('subsystem')[0];
+        store.update(id, { substates: substates.filter(({ name }) => name !== 'PATH SCORE') });
+    }""")
+    write(f"{PATHS}/Pickup.path", SCORE)
+    page.evaluate("dispatchEvent(new Event('focus'))")
+    wait_until(lambda: names() == ["DRIVE", "PATH LEFT TO REEF", "PATH PICKUP"], "the substates do not follow the paths in the folder")
+
     # Another program deletes the path that the substate follows.
     delete(f"{PATHS}/Score.path")
     page.evaluate("dispatchEvent(new Event('focus'))")
-    wait_until(lambda: 'the path "Score" of LEFT TO REEF is not in the robot project' in page.text_content("#problemsList"), "a missing path is no problem")
+    wait_until(lambda: 'the path "Score" of PATH LEFT TO REEF is not in the robot project' in page.text_content("#problemsList"), "a missing path is no problem")
 
 
 def picture(width, height):

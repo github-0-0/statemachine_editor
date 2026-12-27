@@ -7,6 +7,7 @@ import { onGraphChange } from "./core/changes.ts";
 import { createHistory } from "./core/history.ts";
 import { byId } from "./ui/by-id.ts";
 import { renderLists } from "./views/entity-lists.ts";
+import { loadPathSubstates } from "./core/path-substates.ts";
 import { restorePaths, serializePaths } from "./core/robot-paths.ts";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.ts";
 import { renderMachineBars } from "./views/machine-bar.ts";
@@ -101,6 +102,7 @@ function redrawViews() {
 }
 onGraphChange(() => {
     history.commit();
+    if (loadPathSubstates()) history.amend(); // undo is for what the user did
     afterPress(redrawViews);
 });
 renderDetails();

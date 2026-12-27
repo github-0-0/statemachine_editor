@@ -12,6 +12,7 @@ import {
 import { FIELD_2026, fieldFromFile, fieldWidth, pixelsPerMeter, sizeProblem } from "../src/core/fields.ts";
 import { findProblems } from "../src/core/problems.ts";
 import * as store from "../src/core/store.ts";
+import { loadPathSubstates } from "../src/core/path-substates.ts";
 import { newSwerve } from "../src/core/swerve.ts";
 import { folderOf } from "./folder.js";
 
@@ -216,6 +217,29 @@ test("a substate whose path is not in the open robot project is a problem", asyn
     assert.deepEqual(found(), [["b", "pathName"]]);
     showPaths(null);
     assert.deepEqual(found(), []);
+});
+
+test("each path gets a substate once, and a deleted one does not come back", async () => {
+    const drive = () => store.get("drive");
+    const names = () => drive().substates.map(({ name }) => name);
+    store.replaceAll([{ id: "drive", kind: "subsystem", name: "DRIVE", swerve: newSwerve(), substates: [
+        { id: "a", name: "A", source: "template", templateId: "swerve.follow_path", params: { pathName: "Score", mirrorForRed: true } },
+        { id: "b", name: "PATH PICKUP", source: "custom" },
+    ] }]);
+    showPaths(null);
+    assert.equal(loadPathSubstates(), false, "no robot project is open");
+    await open({ [at("Score")]: SCORE, [at("Pickup")]: SCORE, [at("Broken")]: "{" });
+    assert.equal(loadPathSubstates(), true);
+    assert.deepEqual(names(), ["A", "PATH PICKUP", "PATH PICKUP 2"]);
+    assert.equal(drive().substates[2].params.pathName, "Pickup");
+    assert.equal(loadPathSubstates(), false);
+
+    store.update("drive", { substates: [] });
+    assert.equal(loadPathSubstates(), false);
+    addPath("Left to Reef");
+    assert.equal(loadPathSubstates(), true);
+    assert.deepEqual(names(), ["PATH LEFT TO REEF"]);
+    showPaths(null);
 });
 
 /* ---- Fields ---- */

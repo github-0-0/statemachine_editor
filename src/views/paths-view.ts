@@ -1,14 +1,14 @@
 // The Paths tab: the paths of PathPlanner and the points of the swerve drive, drawn on the field.
-import { SUBSTATE_TEMPLATES, defaultParams } from "../core/registry.ts";
+import { SUBSTATE_TEMPLATES } from "../core/registry.ts";
 import {
     angleTo, appendWaypoint, directionOf, distance, endAt, insertWaypoint, moveControl, moveWaypoint, placeOnPath, removeWaypoint,
     setControlLength, setDirection, setEnd, setLocked, setRotationTargets, wrapAngle,
     type Control, type End, type FieldPath, type Place, type RotationTarget,
 } from "../core/path-file.ts";
+import { FOLLOW_PATH, GO_TO_POINT, addPathSubstate, addPointSubstate, drives } from "../core/path-substates.ts";
 import { addPath, arePathsOpen, editPath, pathNamed, pathNames, problemOf, robotSize, unsavedPaths } from "../core/robot-paths.ts";
 import * as store from "../core/store.ts";
-import { isSwerve } from "../core/swerve.ts";
-import type { FromTemplate, Params, Substate, Subsystem } from "../core/types.ts";
+import type { FromTemplate, Params, Substate } from "../core/types.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import { addOnEnter, button, buttonRow, checkbox, element, emptyField, field, ignoreHeldKeys, named, numberInput } from "../ui/controls.ts";
@@ -19,9 +19,6 @@ import { setupFieldChoice } from "./field-choice.ts";
 import { drawField, frontOf, setupField, type FieldHandle, type FieldRobot, type FieldScene } from "./field-view.ts";
 import { goToSubsystem } from "./go-to.ts";
 import { paramFields } from "./param-fields.ts";
-
-const FOLLOW_PATH = "swerve.follow_path";
-const GO_TO_POINT = "swerve.go_to_point";
 
 type PointSubstate = Substate & FromTemplate;
 interface PointRef {
@@ -37,7 +34,6 @@ let selectedWaypoint = 0;
 let draggedPath: FieldPath | null = null;
 let draggedPoint: Params | null = null;
 
-const drives = () => store.list("subsystem").filter(isSwerve);
 const substatesOf = (templateId: string) => drives().flatMap((drive) =>
     (drive.substates ?? []).filter((substate): substate is PointSubstate => substate.templateId === templateId).map((substate) => ({ drive, substate })));
 const pointOf = ({ driveId, substateId }: PointRef) =>
@@ -97,35 +93,34 @@ function pathsClosed() {
     ];
 }
 
-function addPathRow() {
-    const input = named("New path name", element("input"));
-    input.placeholder = "Name of a new path";
-    const add = button("+ Add path", "Add a path to the robot project", () => {
-        const typed = byId("pathsList").querySelector<HTMLInputElement>("[data-key='new path'] input")!;
-        const name = typed.value.trim();
-        const reason = addPath(name);
+// `add` returns the reason if there cannot be one with this name.
+function addRow(kind: "path" | "point", hoverText: string, add: (name: string) => string | undefined) {
+    const input = named(`New ${kind} name`, element("input"));
+    input.placeholder = `Name of a new ${kind}`;
+    const addButton = button(`+ Add ${kind}`, hoverText, () => {
+        const typed = byId("pathsList").querySelector<HTMLInputElement>(`[data-key='new ${kind}'] input`)!;
+        const reason = add(typed.value.trim());
         if (reason) return showBanner(reason);
         emptyField(typed);
-        choose({ path: name });
     });
-    addOnEnter(add, input);
-    const row = keyed("new path", element("div", "", "hw-add-row"));
+    addOnEnter(addButton, input);
+    const row = keyed(`new ${kind}`, element("div", "", "hw-add-row"));
     row.dataset.keep = ""; // the name that is being typed
-    row.append(input, add);
+    row.append(input, addButton);
     return row;
 }
 
-function addPoint() {
-    const [drive] = drives(); // a robot has only one
-    const names = (drive.substates ?? []).map(({ name }) => name);
-    const params = { ...defaultParams(SUBSTATE_TEMPLATES[GO_TO_POINT]), x: 2, y: 4 }; // where it can be seen
-    addSubstate(drive.id, { id: crypto.randomUUID(), name: store.freeName("POINT", names), source: "template", templateId: GO_TO_POINT, params });
+function addNamedPath(name: string) {
+    const reason = addPath(name);
+    if (!reason) choose({ path: name });
+    return reason;
 }
 
-function addSubstate(driveId: string, substate: Substate) {
-    store.edit(driveId, ({ substates = [] }: Subsystem): Partial<Subsystem> => ({ substates: [...substates, substate] }));
-    clearError();
-    if (substate.templateId === GO_TO_POINT) choose({ point: { driveId, substateId: substate.id } });
+function addPoint(name: string) {
+    const [{ id: driveId }] = drives(); // a robot has only one
+    const substateId = addPointSubstate(driveId, name, { x: 2, y: 4 }); // where it can be seen
+    choose({ point: { driveId, substateId } });
+    return undefined;
 }
 
 function lists(shown: Chosen | null) {
@@ -136,9 +131,9 @@ function lists(shown: Chosen | null) {
         shown !== null && "point" in shown && shown.point.substateId === substate.id, drives().length > 1 ? drive.name : "",
         () => choose({ point: { driveId: drive.id, substateId: substate.id } })));
     return [
-        listCard("paths", "PATHS", ...(pathsClosed() ?? [addPathRow(), ...paths])),
+        listCard("paths", "PATHS", ...(pathsClosed() ?? [addRow("path", "Add a path to the robot project", addNamedPath), ...paths])),
         listCard("points", "POINTS TO GO TO", ...(drives().length
-            ? [buttonRow(ignoreHeldKeys(button("+ Add point", "Add a substate that goes to a point", addPoint))), ...points]
+            ? [addRow("point", "Add a substate that goes to a point", addPoint), ...points]
             : [hint("Add a swerve drive on the Subsystems tab to go to points.")])),
     ];
 }
@@ -235,13 +230,7 @@ function rotationsCard(name: string, path: FieldPath) {
 function usesCard(name: string) {
     const users = substatesOf(FOLLOW_PATH).filter(({ substate }) => substate.params.pathName === name);
     const [drive] = drives();
-    const add = drive && button(`+ Substate of ${drive.name}`, "Add a substate that follows this path", () => {
-        const names = (drive.substates ?? []).map((substate) => substate.name);
-        addSubstate(drive.id, {
-            id: crypto.randomUUID(), name: store.nameOrNext(name.toUpperCase(), names), source: "template", templateId: FOLLOW_PATH,
-            params: { ...defaultParams(SUBSTATE_TEMPLATES[FOLLOW_PATH]), pathName: name },
-        });
-    });
+    const add = drive && button(`+ Substate of ${drive.name}`, "Add a substate that follows this path", () => addPathSubstate(drive.id, name));
     return settingsCard("uses", "Followed by",
         ...(users.length ? [] : [hint(drive ? "No substate follows this path yet." : "Add a swerve drive on the Subsystems tab to follow this path.")]),
         buttonRow(...users.map(({ drive: { id, name: driveName }, substate }) =>
