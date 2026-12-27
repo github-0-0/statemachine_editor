@@ -12,7 +12,7 @@ import { CLASS_NAMES } from "./imports.ts";
 import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
 import { needsRobotCode, subsystemFile } from "./subsystems.ts";
-import { SWERVE_CLASS, swerveClassFile, swerveFile } from "./swerve.ts";
+import { SWERVE_CLASS, swerveClasses, swerveFile } from "./swerve.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
 import { isDecision, isNotYetSupported, stepCode, whyNotYet, type TriggerContext } from "./triggers.ts";
 
@@ -306,8 +306,9 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
     ].filter(Boolean).join("\n\n");
     const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
     const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)];
-    if (store.list("subsystem").some(isSwerve)) {
-        files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClassFile(`${packageName}.${MECHANISMS_FOLDER}`) });
+    const drive = store.list("subsystem").find(isSwerve);
+    for (const [name, classCode] of Object.entries(drive ? swerveClasses(drive, `${packageName}.${MECHANISMS_FOLDER}`) : {})) {
+        files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${name}.java`, code: classCode });
     }
     return { className, leftOut, files };
 }

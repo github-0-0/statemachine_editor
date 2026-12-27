@@ -396,13 +396,13 @@ In the editor:
 - [x] Own fields from a picture.
 - [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`).
 
-- [x] Export it as Java. Every project with a drive gets the same class `SwerveSubsystem`, and a file with its own wheels and substates.
+- [x] Export it as Java. It builds on CTRE's own `CommandSwerveDrivetrain`, copied from its example with PathPlanner. The class `SwerveSubsystem` extends it with the substates, and each project has a file with its own wheels and substates.
 
 The mapping:
 
 | Editor | Java |
 |---|---|
-| Swerve drive | A `Subsystem` of the robot library around CTRE's `SwerveDrivetrain`, with constants from the editor's values |
+| Swerve drive | CTRE's `CommandSwerveDrivetrain` as a `Subsystem` of the robot library, with constants from the editor's values |
 | Drive with a controller | `SwerveRequest.FieldCentric` or `RobotCentric` |
 | Follow path | `PathPlannerPath.fromPathFile(name)`, followed until its end |
 | Go to point | PathPlanner's way to a pose, around obstacles, with the substate's limits |
@@ -412,11 +412,14 @@ The mapping:
 Settled:
 - **PathPlanner's commands without a scheduler:** the robot library uses no commands, but PathPlanner is built on Commands v2. The substate runs PathPlanner's command itself: `initialize` in `onEnter`, `execute` in `periodic`, `end` in `onExit`, and `isFinished` for "Finished". The robot project needs `CommandsV2.json` in `vendordeps` instead of `CommandsV3.json`, which nothing uses, because WPILib does not allow both.
 - **Where an auto starts:** the substate of the first path has "The robot starts here". It sets the position to the start of the path.
-- **The last part to a point:** PathPlanner's way to a point ends by time, and it plans none below 0.5 m. So the substate drives the last part straight, and is finished within the tolerances of the drive.
+- **The last part to a point:** PathPlanner's way to a point ends by time, and it plans none below 0.5 m. So its controller drives the last part and holds the point. The substate is finished when the robot is within the tolerances of the drive and stands still.
 - **How it was tried:** on 2026-12-27, the drive of `tests/java-expected/` was compiled with the sources of WPILib 2027 alpha 7, PathPlannerLib 2027.0.0-alpha-4.1 and the robot library. Phoenix was a stand-in, because its download was blocked. With the same stand-in, a simulated robot followed a path and went to points, for blue and red. Not yet tried: a build with the real Phoenix, and a robot.
 
 Still open:
-- **Phoenix 27 beta** changes the names of the swerve classes, and CTRE's example mirrors paths for blue instead of red. `SwerveSubsystem` has to follow when the robot project moves there.
+- **WPILib 2027 beta 1 and Phoenix 27 beta:** CTRE has a newer example for them (`2027_beta1`, 9ccc71c). The export uses the one for alpha 7 for now, for two reasons, checked on 2026-12-27:
+  - PathPlannerLib 2027.0.0-alpha-4.1, the newest release and the one in that example, does not work with beta 1. It reads each path with `org.wpilib.math.util.Units`, which beta 1 no longer has.
+  - The robot project and its library are on alpha 7.
+  - To move: replace the text in `ctre-drivetrain.ts`, and write the Pigeon with its new type. Poses of Phoenix then start at the red alliance, so paths are mirrored for blue, and a path that is not mirrored has to be turned around.
 - **What the editor does not read** from `TunerConstants.java`: settings of the Pigeon 2 and simulation.
 
 ## Work order

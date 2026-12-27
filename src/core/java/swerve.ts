@@ -1,9 +1,10 @@
-// The file of a swerve drive: its wheels, gyro and substates for the class in swerve-subsystem.ts.
+// The files of a swerve drive: its wheels, gyro and substates, and the classes that they build on.
 import { busOf } from "../devices.ts";
 import { FOLLOW_PATH } from "../path-substates.ts";
 import * as store from "../store.ts";
 import { CORNERS, type SwerveSubsystem } from "../swerve.ts";
 import type { Corner, FromTemplate, Motor, MotorConfig, Substate } from "../types.ts";
+import { TUNER_SWERVE_DRIVETRAIN, commandSwerveDrivetrain } from "./ctre-drivetrain.ts";
 import type { JavaClass, Unit } from "./imports.ts";
 import { HEADER, createJavaFile, type JavaContext, type Report } from "./java-file.ts";
 import { checkNames, needsRobotCode, settingGroups, settingsOf, symbolOf } from "./subsystems.ts";
@@ -11,7 +12,16 @@ import { SWERVE_SUBSYSTEM } from "./swerve-subsystem.ts";
 import { call, comment, createNames, indent, number, text } from "./text.ts";
 
 export const SWERVE_CLASS = "SwerveSubsystem";
-export const swerveClassFile = (packageName: string) => `${HEADER}\npackage ${packageName};\n\n${SWERVE_SUBSYSTEM}`;
+
+// The classes that the file of a drive builds on, by their names.
+export function swerveClasses({ swerve }: SwerveSubsystem, packageName: string) {
+    const file = (code: string) => `${HEADER}\npackage ${packageName};\n\n${code}`;
+    return {
+        [SWERVE_CLASS]: file(SWERVE_SUBSYSTEM),
+        CommandSwerveDrivetrain: file(commandSwerveDrivetrain(numberOf(swerve, "pathPositionGain"), numberOf(swerve, "pathRotationGain"))),
+        TunerSwerveDrivetrain: file(TUNER_SWERVE_DRIVETRAIN),
+    };
+}
 
 // A substate has params, and so do the drive and each wheel.
 type WithParams = Pick<FromTemplate, "params">;

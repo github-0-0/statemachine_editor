@@ -33,7 +33,7 @@ export type Unit = "Amps" | "Degrees" | "DegreesPerSecond" | "DegreesPerSecondPe
 const packageOf = new Map<string, string>(Object.entries(PACKAGES).flatMap(([name, classes]) => classes.map((className) => [className, name])));
 
 // What the generated classes cannot be called.
-export const CLASS_NAMES: readonly string[] = [...packageOf.keys(), "RobotCode", "SwerveSubsystem", "Boolean", "Math", "Object", "Override", "String"];
+export const CLASS_NAMES: readonly string[] = [...packageOf.keys(), "RobotCode", "SwerveSubsystem", "CommandSwerveDrivetrain", "TunerSwerveDrivetrain", "Boolean", "Math", "Object", "Override", "String"];
 
 export function createImports() {
     const classes = new Set<string>();
