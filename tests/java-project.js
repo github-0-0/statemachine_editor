@@ -121,6 +121,7 @@ const drive = {
     },
     substates: [
         driveSubstate("dPath", "TO REEF", "follow_path", { pathName: "Left to reef", startsHere: true }),
+        driveSubstate("dUnused", "PATH MIDDLE", "follow_path", { pathName: "Middle" }), // no state uses it, so it is not written
         driveSubstate("dIdle", "IDLE", "idle"),
         driveSubstate("dDrive", "DRIVE", "drive"),
         driveSubstate("dSlow", "SLOW", "drive", { fieldCentric: false, speed: 0.3, controllerPort: 1 }),

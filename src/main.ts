@@ -7,6 +7,8 @@ import { onGraphChange } from "./core/changes.ts";
 import { createHistory } from "./core/history.ts";
 import { byId } from "./ui/by-id.ts";
 import { renderLists } from "./views/entity-lists.ts";
+import { loadPathSubstates } from "./core/path-substates.ts";
+import { restorePaths, serializePaths } from "./core/robot-paths.ts";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "./core/project.ts";
 import { renderMachineBars } from "./views/machine-bar.ts";
 import "./graph/draw-board.ts";
@@ -21,6 +23,7 @@ import { cancelConnecting, waitingNode } from "./graph/waiting.ts";
 import { findIssues } from "./views/issues.ts";
 import { goToSettings, openInspector } from "./views/go-to.ts";
 import { renderJava, setupJavaExport } from "./views/java-view.ts";
+import { renderPaths, setupPaths } from "./views/paths-view.ts";
 import { renderProblems } from "./views/problems-view.ts";
 import { saveToFolder, setupRobotProject } from "./views/robot-project-view.ts";
 import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.ts";
@@ -41,6 +44,7 @@ setupViewTabs((view) => {
         frameIfWaiting();
     } else cancelConnecting();
     if (view === "assign") renderAssignments();
+    if (view === "paths") renderPaths();
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
     refreshPreview();
 });
@@ -62,9 +66,14 @@ byId("closeBannerBtn").addEventListener("click", hideBanner);
 const undoBtn = byId<HTMLButtonElement>("undoBtn");
 const redoBtn = byId<HTMLButtonElement>("redoBtn");
 restoreGraph(EMPTY_PROJECT);
+// A step is the project and the paths of the robot project. Neither has a line break in it.
 const history = createHistory({
-    serialize: serializeGraph,
-    restore: (json) => restoreGraph(json, { exact: true }),
+    serialize: () => `${serializeGraph()}\n${serializePaths()}`,
+    restore(step) {
+        const [graph, paths] = step.split("\n");
+        if (graph !== serializeGraph()) restoreGraph(graph, { exact: true });
+        if (paths !== serializePaths()) restorePaths(paths);
+    },
     onChange({ canUndo, canRedo }) {
         undoBtn.disabled = !canUndo;
         redoBtn.disabled = !canRedo;
@@ -76,6 +85,7 @@ function renderDetails() {
     renderInspector();
     renderHardware();
     renderSubsystem();
+    renderPaths();
     renderAssignments();
     renderPreviewTab();
     refreshPreview();
@@ -92,12 +102,14 @@ function redrawViews() {
 }
 onGraphChange(() => {
     history.commit();
+    if (loadPathSubstates()) history.amend(); // undo is for what the user did
     afterPress(redrawViews);
 });
 renderDetails();
 drawMachineBars();
 setupHardwareAdders();
 setupSubsystemAdder();
+setupPaths();
 setupBoardMenu(() => openInspector(rightSide));
 const isDragging = () => document.querySelector(".is-dragging") !== null; // also while drawing a selection box
 // During a drag, undo would drop the drag and also revert the edit before it.

@@ -1,5 +1,6 @@
 // The files of the editor in the folder of a robot project. Only the project files and the generated Java files are
 // ever changed. Works with any folder that has the methods below, so it can be tested without a browser.
+import { deleteFile, jsonEssence, listFiles, readFile, writeFile } from "./folder-files.ts";
 import { JAVA_PACKAGE, MECHANISMS_FOLDER, type JavaFile } from "./java/export.ts";
 import { GENERATED } from "./java/java-file.ts";
 
@@ -21,70 +22,9 @@ interface PlannedFile {
 export const fileNameOf = (project: string, ending: string) =>
     `${project.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/^\.+/, "-").replace(/[. ]+$/, "") || "-"}${ending}`;
 
-// The same project, whatever its line breaks and spaces are.
-export function projectEssence(text: string) {
-    try {
-        return JSON.stringify(JSON.parse(text));
-    } catch {
-        return text;
-    }
-}
 // The robot project formats all Java files when it is built. That moves line breaks, and with them the stars and slashes
 // that start a line of a comment.
 export const javaEssence = (text: string) => text.replace(/[\s*/]+/g, "");
-
-const isMissing = (error: unknown) => (error as DOMException).name === "NotFoundError";
-
-async function folderAt(root: FileSystemDirectoryHandle, names: readonly string[], create: boolean) {
-    let folder = root;
-    for (const name of names) folder = await folder.getDirectoryHandle(name, { create });
-    return folder;
-}
-
-// Null if there is no such file. Any other error is thrown, so that it is not taken for a missing file.
-async function readAt<T>(root: FileSystemDirectoryHandle, path: string, read: (file: File) => T | Promise<T>) {
-    const names = path.split("/");
-    try {
-        const folder = await folderAt(root, names.slice(0, -1), false);
-        return await read(await (await folder.getFileHandle(names.at(-1)!)).getFile());
-    } catch (error) {
-        if (isMissing(error)) return null;
-        throw error;
-    }
-}
-
-export const readFile = (root: FileSystemDirectoryHandle, path: string) => readAt(root, path, (file) => file.text());
-export const openFile = (root: FileSystemDirectoryHandle, path: string) => readAt(root, path, (file) => file);
-
-// The browser replaces the file only when all of it is written.
-export async function writeFile(root: FileSystemDirectoryHandle, path: string, content: string | ArrayBuffer) {
-    const names = path.split("/");
-    const folder = await folderAt(root, names.slice(0, -1), true);
-    const stream = await (await folder.getFileHandle(names.at(-1)!, { create: true })).createWritable();
-    try {
-        await stream.write(content);
-    } catch (error) {
-        await stream.abort().catch(() => {});
-        throw error;
-    }
-    await stream.close();
-}
-
-export async function deleteFile(root: FileSystemDirectoryHandle, path: string) {
-    const names = path.split("/");
-    await (await folderAt(root, names.slice(0, -1), false)).removeEntry(names.at(-1)!);
-}
-
-// The names of the files in a folder. None if there is no such folder.
-async function listFiles(root: FileSystemDirectoryHandle, path: string) {
-    const names: string[] = [];
-    try {
-        for await (const [name, { kind }] of await folderAt(root, path.split("/"), false)) if (kind === "file") names.push(name);
-    } catch (error) {
-        if (!isMissing(error)) throw error;
-    }
-    return names;
-}
 
 export const isRobotProject = async (root: FileSystemDirectoryHandle) => (await readFile(root, MARK)) !== null;
 
@@ -101,7 +41,7 @@ export const pathOf = (project: string, ending = ENDING) => `${PROJECTS}/${fileN
 // The text of a project as the editor writes it, or null if it is not there.
 export async function readProject(root: FileSystemDirectoryHandle, project: string) {
     const text = await readFile(root, pathOf(project)) ?? await readFile(root, pathOf(project, OLD_ENDING));
-    return text === null ? null : projectEssence(text);
+    return text === null ? null : jsonEssence(text);
 }
 
 // The generated files next to these that are no longer needed, for example of a deleted subsystem.
@@ -123,7 +63,7 @@ export async function planFiles(root: FileSystemDirectoryHandle, project: string
     const newJava = java.map(({ path, code }) => ({ path: `${JAVA_FOLDER}/${path}`, text: code, essence: javaEssence }));
     const old = java.length ? await oldJava(root, newJava.map(({ path }) => path)) : [];
     return [
-        { path: pathOf(project), text: lines, essence: projectEssence },
+        { path: pathOf(project), text: lines, essence: jsonEssence },
         // Deleted first: where capital letters make no difference, a new file can have the name of an old one.
         ...old.map((path) => ({ path, text: null, essence: javaEssence })),
         ...newJava,

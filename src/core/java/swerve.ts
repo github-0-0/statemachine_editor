@@ -1,5 +1,6 @@
 // The file of a swerve drive: its wheels, gyro and substates for the class in swerve-subsystem.ts.
 import { busOf } from "../devices.ts";
+import { FOLLOW_PATH } from "../path-substates.ts";
 import * as store from "../store.ts";
 import { CORNERS, type SwerveSubsystem } from "../swerve.ts";
 import type { Corner, FromTemplate, Motor, MotorConfig, Substate } from "../types.ts";
@@ -131,7 +132,7 @@ function substateCode(subsystem: SwerveSubsystem, substate: Substate, context: J
                 name, named("controllerPort", numberOf(substate, "controllerPort")), flag("fieldCentric"), named("speed", numberOf(substate, "speed")),
                 context.imports.amount("RotationsPerSecond", numberOf(substate, "turnRate")), named("deadband", numberOf(substate, "deadband")),
             ]);
-        case "swerve.follow_path":
+        case FOLLOW_PATH:
             return call("drive.followPath", [name, text(String(params.pathName)), flag("mirrorForRed"), flag("startsHere")]);
         case "swerve.go_to_point":
             return call("drive.goToPoint", [name, ...pointCode(subsystem, substate, context)]);
@@ -141,6 +142,10 @@ function substateCode(subsystem: SwerveSubsystem, substate: Substate, context: J
             return `drive.idle(${name})`;
     }
 }
+
+// The editor gives every path of the robot project a substate. Those that no state chooses are not written, because the
+// robot reads the file of each when it starts, and stops if one is gone.
+const isChosen = ({ id }: Substate) => store.list("state").some(({ assignments = {} }) => Object.values(assignments).includes(id));
 
 /* ---- The file ---- */
 function drivetrainCode({ swerve }: SwerveSubsystem, { imports, busName }: JavaContext) {
@@ -167,7 +172,7 @@ export function swerveFile(subsystem: SwerveSubsystem, packageName: string, clas
     const creation = call(`new ${SWERVE_CLASS}`, [text(name), "FULL_SPEED", followingCode(subsystem, context), drivetrainCode(subsystem, context), ...wheels]);
     const steps = [
         `${SWERVE_CLASS} drive = ${creation};`,
-        ...substates.map((substate) => `${call("drive.addSubstate", [substateCode(subsystem, substate, context)])};`),
+        ...substates.filter((substate) => substate.templateId !== FOLLOW_PATH || isChosen(substate)).map((substate) => `${call("drive.addSubstate", [substateCode(subsystem, substate, context)])};`),
         "return drive;",
     ];
     const linearVelocity = imports.use("LinearVelocity");

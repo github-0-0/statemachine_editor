@@ -10,6 +10,7 @@ In Chrome and Edge, the editor can work inside the folder of your robot project.
 | The project | `monophonic/ROBOT 2027.mono` |
 | Its [3D robot](robot-model.md) | `assets/Robot_juan/` |
 | Which 3D robot it has, and what its parts sit on | `monophonic/ROBOT 2027.robot.json` |
+| Changed [paths of PathPlanner](paths.md) | `src/main/deploy/pathplanner/paths/` |
 | Its Java, see [Export Java](java-export.md) | `src/main/java/org/redtierobotics/generated/robot2027/` |
 
 The project is also saved in this browser, as before.
@@ -24,7 +25,7 @@ If you loaded your robot as the `.zip` from FRCShaper, AdvantageScope can use th
 
 ## What happens to your files
 
-- The editor changes only its own files. If one of them was changed by someone else, it asks before it replaces it.
+- The editor changes only its own files, and the paths that you change on the **Paths** tab. If one of them was changed by someone else, it asks before it replaces it.
 - If you delete a subsystem, saving deletes its Java file.
 - The 3D robot is written only when it changed. If the project gets another robot, or none, the old one stays in `assets`. Delete it yourself if nothing uses it.
 - If something is missing for the Java, the project is still saved and the old Java files stay. **Saves & Export** lists what is missing.

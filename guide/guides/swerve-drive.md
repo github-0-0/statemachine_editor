@@ -30,8 +30,8 @@ Choose the motors and sensors from the dropdowns, or press **Add missing devices
 | Template | Asks for |
 |---|---|
 | Drive with a controller | Controller port, field-centric or not, speed, turn rate and deadband |
-| Follow path | The name of a path in PathPlanner, and whether the robot starts there |
-| Go to point | X, Y and heading on the field, and how fast to go |
+| Follow path | A [path of PathPlanner](paths.md), from your robot project or by its name, and whether the robot starts there |
+| Go to point | X, Y and heading [on the field](paths.md#go-to-a-point), and how fast to go |
 | Lock wheels (X) | Nothing. The wheels form an X, so that the robot is hard to push |
 | Idle | Nothing. The motors get no output |
 | Custom code | Your own code, by its Java symbol |
@@ -71,9 +71,9 @@ The [Java export](java-export.md) writes the drive for WPILib 2027 alpha 7, Phoe
 1. In `vendordeps`, delete `CommandsV3.json` and add [CommandsV2.json](https://github.com/CrossTheRoadElec/Phoenix6-Examples/blob/110f8c3/java/SwerveWithPathPlanner/vendordeps/CommandsV2.json). PathPlannerLib is built on Commands v2, and WPILib does not allow both. Your own code needs no commands.
 2. Install PathPlannerLib with this link: `https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLibSystemCoreAlpha.json`
 3. Open the robot project in the PathPlanner app and enter the mass, wheels and motors of the robot in its settings. It saves them as `src/main/deploy/pathplanner/settings.json`.
-4. Draw the paths there. Their names are the ones that **Follow path** asks for.
+4. Draw the paths there, or on the [Paths tab](paths.md). Their names are the ones that **Follow path** asks for.
 
-If a path or the settings are missing, the robot code stops when it starts, and the message names the file.
+The Java has only the paths that a state uses. If one of them or the settings are missing, the robot code stops when it starts, and the message names the file.
 
 {% hint style="warning" %}
 Try the drive with the wheels off the ground first, then slowly on the floor. Check that every wheel turns the right way before you follow a path.

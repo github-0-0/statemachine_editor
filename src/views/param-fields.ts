@@ -1,6 +1,7 @@
 // The controls for the parameters of a trigger or substate.
 import { offeredTo, openMachine } from "../core/machines.ts";
 import { choicesOf, type Param, type Template } from "../core/registry.ts";
+import { arePathsOpen, pathNames } from "../core/robot-paths.ts";
 import { isSwerve } from "../core/swerve.ts";
 import * as store from "../core/store.ts";
 import type { FromTemplate, Kind, Params, ParamValue, Sensor } from "../core/types.ts";
@@ -18,6 +19,14 @@ export function withLinked(options: readonly SelectOption[], value: string | und
 function choiceSelect(choices: Readonly<Record<string, string>>, value: string, save: (value: string) => void) {
     const options = Object.entries(choices);
     return select(Object.hasOwn(choices, value) ? options : [[value, value ? `⚠ ${value}` : "Choose…"], ...options], value, save);
+}
+
+// The paths of the open robot project. Without one, the name is typed.
+function pathControl(value: string, save: (value: string) => void) {
+    if (!arePathsOpen()) return textInput(value, save);
+    const names = pathNames();
+    const missing: SelectOption[] = value && !names.includes(value) ? [[value, `⚠ ${value} is not in the robot project`]] : [];
+    return select([["", "Choose…"], ...missing, ...names.map((name) => [name, name] as const)], value, save);
 }
 
 // What a parameter that holds an ID can link to, or null for one that holds a value.
@@ -43,7 +52,7 @@ export function paramControl(param: Param, params: Params, save: (value: ParamVa
     const choices = choicesOf(type);
     if (choices) return choiceSelect(choices, value as string, save);
     if (type === "number") return numberInput(value as number, limits, save);
-    return textInput(value as string, save);
+    return pathControl(value as string, save);
 }
 
 // One labelled control per template parameter. `change` gets a function from the trigger or substate as it is now to the new one.
