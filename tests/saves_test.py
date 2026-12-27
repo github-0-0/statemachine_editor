@@ -682,11 +682,11 @@ def second_question():
 def unreadable_file():
     start()
     tab("saves")
-    page.evaluate("() => { window.readText = File.prototype.text; File.prototype.text = () => Promise.reject(new Error('gone')); }")
+    page.evaluate("() => { window.readFile = File.prototype.arrayBuffer; File.prototype.arrayBuffer = () => Promise.reject(new Error('gone')); }")
     choose_file("robot.mono.json", TWO_NODES)
     banner("could not be read")
     assert page.input_value("#projectImportFile") == "", "the same file cannot be chosen again"
-    page.evaluate("() => { File.prototype.text = window.readText; }")
+    page.evaluate("() => { File.prototype.arrayBuffer = window.readFile; }")
     choose_file("robot.mono.json", TWO_NODES)
     banner("Loaded")
 

@@ -124,6 +124,7 @@ Model and data:
 - [x] Optional `visualization` on each subsystem: `motion` (`linear` or `rotational`), `axis`, `scale`, `offset`
 - [x] Load a binary glTF (`.glb`) plus `robot-model.json` for joint pivot, axis, motion type and limits. Adds `jointName` to `visualization`.
 - [x] Load the `.zip` that FRCShaper exports, or any AdvantageScope robot folder. Tested with two real robots, one with a sliding joint.
+- [x] Save the model with its project, in the browser and in the exported file.
 - [x] Let the user correct which part sits on which, and move the stages of a telescope or elevator together.
 
 Rules:
