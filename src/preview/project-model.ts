@@ -1,5 +1,6 @@
 // Which robot model the open project has. It is saved with the project, but is not part of its JSON or of undo.
 import { isUnreadable, modelOf, readProjects, type ModelId } from "../core/saved-projects.ts";
+import { hashOf, hashOfFile, toHex } from "./hash.ts";
 import { SHARED_MODEL, deleteUnusedModels, readStoredModel, writeStoredModel } from "./model-storage.ts";
 import type { RobotFiles } from "./robot-files.ts";
 
@@ -16,17 +17,14 @@ export const markModelSaved = (stored: ModelId) => { savedId = stored; };
 export const openedProject = () => timesOpened;
 export const onModelChange = (listener: () => void) => { listeners.push(listener); };
 
-const toHex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-
 // The same files always have the same ID.
 export async function idOf(model: RobotFiles) {
-    const { subtle } = crypto;
-    // Browsers have it only on https and localhost. Without it, equal models are just not recognized.
-    if (!subtle) return toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
-    const encode = (text: string) => new TextEncoder().encode(text);
+    // Without hashes, equal models are just not recognized.
+    if (!crypto.subtle) return toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+    const encode = (text: string) => new TextEncoder().encode(text).buffer;
     const contents = Object.entries(model.files ?? { [model.name]: model.glb, "robot-model.json": encode(model.json) });
-    const hashes = contents.map(async ([name, bytes]) => [name, toHex(await subtle.digest("SHA-256", bytes))]);
-    return toHex(await subtle.digest("SHA-256", encode(JSON.stringify((await Promise.all(hashes)).sort()))));
+    const hashes = contents.map(async ([name, bytes]) => [name, await hashOfFile(name, bytes)]);
+    return hashOf(encode(JSON.stringify((await Promise.all(hashes)).sort())));
 }
 
 function set(nextId: ModelId, nextFiles: RobotFiles | null) {

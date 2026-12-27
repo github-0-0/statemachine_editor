@@ -1,4 +1,5 @@
 // A project that uses everything the Java export can write. tests/java-expected/ is what it becomes.
+import { newSwerve } from "../src/core/swerve.ts";
 import { defaultParams, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "../src/core/registry.ts";
 
 const motor = (id, name, port, others) => ({ id, kind: "motor", name, model: "X60", color: "blue", port, canBus: "CV", ...others });
@@ -97,3 +98,30 @@ way("tIntake", "startButton", "tDefault");
 way("tScore", "scored", "tDefault");
 
 export const javaProject = JSON.stringify({ format: "monophonic-project", version: 6, items, nodes, arrows, notBlocks: [] });
+
+// The same with what the export cannot write yet: a swerve drive, vision and a color sensor.
+items.push(
+    { id: "auto", kind: "machine", name: "AUTO" },
+    { id: "camera", kind: "sensor", name: "CAMERA", deviceType: "VISION", port: 1 },
+    { id: "color", kind: "sensor", name: "COLOR", deviceType: "CANANDCOLOR", port: 30 },
+    { id: "drive", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive", swerve: newSwerve(), substates: [
+        { id: "dPath", name: "TO REEF", source: "template", templateId: "swerve.follow_path", params: { pathName: "reef", mirrorForRed: true } },
+        { id: "dIdle", name: "IDLE", source: "template", templateId: "swerve.idle", params: {} }] },
+    state("oDefault", "auto", "DEFAULT", { main: "mDefault", drive: "dIdle" }),
+    state("oPath", "auto", "TO REEF", { drive: "dPath" }),
+    state("oScore", "auto", "SCORE", { main: "mScore", drive: "dIdle" }),
+    trigger("soon", "auto", "SOON", "timer_elapsed", { durationSec: 0.5 }),
+    trigger("there", "auto", "THERE", "finished"),
+    trigger("scoredAuto", "auto", "SCORED", "finished"),
+    trigger("aligned", "main", "ALIGNED", "vision_aligned", { sensorId: "camera" }),
+    trigger("isRed", "main", "IS RED", "color_seen", { sensorId: "color" }),
+);
+way("oDefault", "soon", "oPath");
+way("oPath", "there", "oScore");
+way("oPath", "!there#2", "oDefault");
+way("oScore", "scoredAuto", "oDefault");
+way("mIntake", "!isRed", "mHold"); // besides other ways between the same two states
+way("mDefault", "!aligned", "mScore");
+way("mScore", "aligned#2", "mHold");
+
+export const javaProjectWithDrive = JSON.stringify({ format: "monophonic-project", version: 6, items, nodes, arrows, notBlocks: [] });

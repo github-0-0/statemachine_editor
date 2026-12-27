@@ -3,7 +3,7 @@
 //   robot.json     the robot's name, and what the user changed about its parts
 //   robot/         the files that the user loaded
 import type { PartChange, PartChanges } from "./types.ts";
-import { readRobotFiles, type RobotFiles } from "./robot-files.ts";
+import { readRobotFiles, type FilesByName, type RobotFiles } from "./robot-files.ts";
 import { deflate, listZip, packZip, type PackedFile } from "./zip.ts";
 
 const PROJECT = "project.json";
@@ -16,22 +16,23 @@ export interface PackedRobot {
     readonly parts: PartChanges; // see attachments.ts
 }
 
-function packRobotFiles({ files, parts }: PackedRobot) {
-    const encode = (text: string) => new TextEncoder().encode(text).buffer;
-    const contents = files.files ?? { [files.name]: files.glb, [files.jsonName ?? "robot-model.json"]: encode(files.json) };
-    const packed = Object.entries(contents).map(([name, content]) => deflate(FOLDER + name, content));
+const encode = (text: string) => new TextEncoder().encode(text).buffer;
+
+// The files that the user loaded, by name.
+export const contentsOf = (files: RobotFiles): FilesByName =>
+    files.files ?? { [files.name]: files.glb, [files.jsonName ?? "robot-model.json"]: encode(files.json) };
+
+function packRobot({ files, parts }: PackedRobot) {
+    const packed = Object.entries(contentsOf(files)).map(([name, content]) => deflate(FOLDER + name, content));
     return Promise.all([deflate(ROBOT, encode(JSON.stringify({ name: files.name, parts }))), ...packed]);
 }
 
 // What to write into the file of a project.
 export const packProject = async (text: string, robot: PackedRobot | null) =>
-    (robot ? packZip([{ path: PROJECT, text }, ...await packRobotFiles(robot)]) : text);
-
-// A robot model alone, for a file beside the project's JSON. The same model always gives the same file.
-export const packRobot = async (robot: PackedRobot) => packZip(await packRobotFiles(robot));
+    (robot ? packZip([{ path: PROJECT, text }, ...await packRobot(robot)]) : text);
 
 // Leaves out what is not a change to a part.
-function readParts(parts: unknown): PartChanges {
+export function readParts(parts: unknown): PartChanges {
     const isChange = (change: unknown): change is PartChange => {
         const { parent, isStage } = (change ?? {}) as Partial<PartChange>;
         return (parent === null || typeof parent === "string") && ["undefined", "boolean"].includes(typeof isStage);
@@ -50,13 +51,6 @@ async function readRobot(entries: readonly PackedFile[]): Promise<PackedRobot | 
         new File([await file.read()], file.path.slice(FOLDER.length)))));
     if (typeof name === "string") files.name = name;
     return { files, parts: readParts(parts) };
-}
-
-// Reads what packRobot() wrote. Throws a message for the user.
-export async function readPackedRobot(file: ArrayBuffer) {
-    const robot = await readRobot(listZip(file));
-    if (!robot) throw new Error("It has no robot model.");
-    return robot;
 }
 
 // Reads what packProject() wrote. The project itself is not checked here. Throws a message for the user.

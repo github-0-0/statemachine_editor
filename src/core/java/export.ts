@@ -13,7 +13,7 @@ import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
 import { needsRobotCode, subsystemFile } from "./subsystems.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
-import { isDecision, stepCode, type TriggerContext } from "./triggers.ts";
+import { isDecision, isNotYetSupported, stepCode, whyNotYet, type TriggerContext } from "./triggers.ts";
 
 export const JAVA_PACKAGE = "org.redtierobotics.generated";
 
@@ -21,10 +21,11 @@ export interface JavaFile {
     readonly path: string; // from the folder of JAVA_PACKAGE
     readonly code: string;
 }
-// Either the files, with the class of the state machines first, or what is still to be fixed.
+// Either the files, with the class of the state machines first, or what is still to be fixed. `leftOut` is what the files
+// do not have, because the export cannot write it yet.
 export type JavaExport =
-    | { readonly className: string; readonly files: readonly JavaFile[]; readonly findings?: undefined }
-    | { readonly files?: undefined; readonly findings: readonly Finding[] };
+    | { readonly className: string; readonly files: readonly JavaFile[]; readonly leftOut: readonly Finding[]; readonly findings?: undefined }
+    | { readonly files?: undefined; readonly leftOut?: undefined; readonly findings: readonly Finding[] };
 type BoardOf = (machineId: string) => Boards;
 
 // Each project has a package of its own, so that two projects can both have an "Arm".
@@ -36,12 +37,12 @@ function namesOf(projectName: string) {
     return { newClass, className, folder, packageName: `${JAVA_PACKAGE}.${folder}` };
 }
 type Names = ReturnType<typeof namesOf>;
-const MECHANISMS_FOLDER = "mechanisms"; // as in the robot project
+export const MECHANISMS_FOLDER = "mechanisms"; // as in the robot project
 
-// What the states of a machine choose something for: subsystems and lower machines.
+// What the states of a machine choose something for: motor subsystems and lower machines.
 const usedBy = (machine: Machine) => {
     const ids = new Set(statesOf(machine.id).flatMap(({ assignments = {} }) => Object.keys(assignments)));
-    return store.list("subsystem", "machine").filter(({ id }) => ids.has(id));
+    return store.list("subsystem", "machine").filter((used) => ids.has(used.id) && !(used.kind === "subsystem" && isSwerve(used)));
 };
 
 // Each machine after those below it, because it needs their states.
@@ -56,13 +57,41 @@ function machinesFromBelow() {
 }
 
 // What the editor lists anyway and that makes the code wrong or impossible. A state may lead nowhere, such as the last
-// one of an auto routine. A swerve drive only matters if a state uses it.
+// one of an auto routine. What is left out anyway does not have to be finished.
 function knownFindings(boardOf: BoardOf) {
     const isInTheWay = ({ entityId }: Finding) => {
         const entity = store.get(entityId);
+        if (entity?.kind === "trigger") return !isNotYetSupported(entity);
         return entity?.kind !== "state" && !(entity?.kind === "subsystem" && isSwerve(entity));
     };
     return [...findProblems(), ...findUnfinished(boardOf).filter(isInTheWay)];
+}
+
+/* ---- What is left out ---- */
+// The first trigger on a path that cannot be written yet, and why.
+function blockOf({ from, steps }: Path) {
+    for (const { triggerId } of steps) {
+        const trigger = store.getAs("trigger", triggerId)!;
+        const why = whyNotYet(trigger, store.getAs("state", from)!);
+        if (why) return { trigger, why };
+    }
+    return undefined;
+}
+
+const inMachine = (machineId: string) => (store.list("machine").length > 1 ? ` of ${store.get(machineId)!.name}` : "");
+
+function findLeftOut(paths: readonly Path[]): Finding[] {
+    const drives = store.list("subsystem").filter(isSwerve).map(({ id, name }) =>
+        ({ entityId: id, path: [], text: `${name}: a swerve drive cannot be exported yet, so the robot does not drive` }));
+    const blocked = paths.flatMap((path) => {
+        const block = blockOf(path);
+        return block ? [{ ...block, way: `from ${store.get(path.from)!.name} to ${store.get(path.to)!.name}` }] : [];
+    });
+    const triggers = [...Map.groupBy(blocked, ({ trigger }) => trigger)].map(([{ id, name, machineId }, uses]) => {
+        const ways = [...new Set(uses.map(({ way }) => way))].join(" or ");
+        return { entityId: id, path: [], text: `${name}: ${uses[0].why}, so it never leads ${ways}${inMachine(machineId)}` };
+    });
+    return [...drives, ...triggers];
 }
 
 /* ---- Parts of the class ---- */
@@ -183,22 +212,25 @@ function transitionCode({ context }: JavaClassParts, machine: Machine, paths: re
     return statesOf(machine.id).flatMap((state) => sorted.filter(([{ from }]) => from === state.id)).map((joined) => {
         const [{ from, to }] = joined;
         const state = store.getAs("state", from)!;
-        const conditions = joined.map(({ steps }) => {
+        const conditions = joined.filter((path) => !blockOf(path)).map(({ steps }) => {
             const [first, ...others] = steps.map((step) => stepCode(step, state, machineField, context) ?? "missing");
             return first + others.map((step) => `.and(${step})`).join("");
         });
-        const [first, ...others] = conditions;
+        // A way that cannot be written yet stays in the machine, but is never taken. Without it, the library could take a
+        // detour to its target, or stop the robot code because there is no way at all.
+        const blocks = joined.flatMap((path) => blockOf(path) ?? []);
+        const notes = new Set(blocks.map(({ trigger, why }) => `// Never by ${comment(trigger.name)}: ${comment(why)}.\n`));
+        const [first = `new ${context.imports.use("SmTrigger")}(() -> false, ${text(blocks[0]?.trigger.name ?? "")})`, ...others] = conditions;
         const condition = first + others.map((other) => `\n\t\t.or(${other})`).join("");
-        return `${call(`${machineField}.registerTransition`, [context.fieldOf(from), condition, context.fieldOf(to)])};`;
+        return `${[...notes].join("")}${call(`${machineField}.registerTransition`, [context.fieldOf(from), condition, context.fieldOf(to)])};`;
     });
 }
 
 // DEFAULT comes first, so nothing before it could have moved what it leaves out.
 function checkDefault({ context }: JavaClassParts, machine: Machine, state: State) {
-    const where = store.list("machine").length > 1 ? ` of ${machine.name}` : "";
     for (const { id, name, kind } of usedBy(machine)) {
         if (Object.hasOwn(state.assignments ?? {}, id)) continue;
-        context.report(state.id, [id], `${state.name}${where}: choose a ${kind === "machine" ? "state" : "substate"} for ${name}, because the machine starts there`);
+        context.report(state.id, [id], `${state.name}${inMachine(machine.id)}: choose a ${kind === "machine" ? "state" : "substate"} for ${name}, because the machine starts there`);
     }
 }
 
@@ -208,13 +240,10 @@ function machineParts(parts: JavaClassParts, machine: Machine, paths: readonly P
     const field = nameField(machine.id, camelCase(machine.name, "machine"));
     const states = statesOf(machine.id);
     for (const { id, name } of states) nameField(id, field + pascalCase(name, "State"));
-    const usedTriggers = new Set(paths.flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
+    const usedTriggers = new Set(paths.filter((path) => !blockOf(path)).flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
     const decisions = store.list("trigger").filter((trigger) => usedTriggers.has(trigger.id) && isDecision(trigger));
     for (const { id, name } of decisions) nameField(id, field + pascalCase(name, "Decision"));
 
-    for (const drive of usedBy(machine)) {
-        if (drive.kind === "subsystem" && isSwerve(drive)) context.report(drive.id, [], `${drive.name}: a swerve drive cannot be exported yet`);
-    }
     const defaultState = states.find(isDefaultState)!;
     checkDefault(parts, machine, defaultState);
     const stateMachine = imports.use("StateMachine");
@@ -240,6 +269,9 @@ const ABOUT = `/**
  * then its {@code periodic()} and {@code log()} in every loop. It runs the machines below it.
  */`;
 
+const leftOutCode = (leftOut: readonly Finding[]) =>
+    (leftOut.length ? `// Left out:\n${leftOut.map((finding) => `// - ${comment(finding.text)}.\n`).join("")}` : "");
+
 // `boardOf` gives the nodes and arrows of a state machine.
 export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
     const findings = knownFindings(boardOf);
@@ -252,7 +284,9 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
     });
     const { declarations, sensors } = parts;
     const pathsOf = new Map(machines.map(({ id }) => [id, pathsOn(boardOf(id), (itemId) => store.get(itemId)?.kind === "state")]));
-    const usedTriggers = new Set([...pathsOf.values()].flat().flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
+    const paths = [...pathsOf.values()].flat();
+    const leftOut = findLeftOut(paths);
+    const usedTriggers = new Set(paths.filter((path) => !blockOf(path)).flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
 
     declarations.push([]); // of the subsystems
     const subsystems = store.list("subsystem").filter((subsystem) => !isSwerve(subsystem)).map((subsystem) => subsystemParts(parts, subsystem, names));
@@ -270,6 +304,6 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
         `public ${className}(${robotInterface ? "RobotCode robotCode" : ""}) {\n${indent([constructor, ...machineCode].filter(Boolean).join("\n\n"))}\n}`,
         ...parts.methodCode(),
     ].filter(Boolean).join("\n\n");
-    const code = parts.fileCode(packageName, ABOUT, className, body);
-    return { className, files: [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)] };
+    const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
+    return { className, leftOut, files: [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)] };
 }

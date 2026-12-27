@@ -24,6 +24,8 @@
 | `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
 | `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
 | `src/core/java/` | Writes the project as Java for the robot library, see [below](#java-export) |
+| `src/core/robot-project.ts` | The editor's files in the folder of a robot project, see [below](#robot-project) |
+| `src/core/database.ts` | Safe access to one value in IndexedDB |
 | `src/core/motors.ts` | Models of motors, and which color a motor gets |
 | `src/core/saved-projects.ts` | Projects saved in this browser, and backups of unreadable ones |
 | `src/graph/draw-board.ts` | Draws the data of the open board |
@@ -43,6 +45,7 @@
 | `src/preview/robot-model.ts` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.ts` | Reads `.glb` files and moves their parts, works without WebGL |
 | `src/preview/project-model.ts` | Which robot model the open project has, and saving it |
+| `src/preview/robot-assets.ts` | A project's robot model in the folder of a robot project |
 | `src/preview/project-file.ts` | The file of an exported project, with its robot model |
 | `src/preview/model-storage.ts` | Keeps robot models in IndexedDB |
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
@@ -266,7 +269,27 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - Each use of a trigger calls its method, so it is a new `SmTrigger`: a debounce or timer remembers what it has seen. A decision is one field, because `NOT` must see the same one.
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
+- **What cannot be written yet** (swerve drives, vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
+  - States leave the drive's substate out.
+  - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
+  - "Finished" and "Arrived" that wait for the end of a drive's path are such triggers (`whyNotYet()`). They must not count as finished, or the robot would go on too early.
 - `tests/java-expected/` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
+
+## Robot project
+
+`robot-project.ts` reads and writes the files in the folder of a robot project: `monophonic/<name>.mono` and the generated Java. It works with any folder object, so its tests use one in memory. `robot-project-view.ts` draws the section on Saves & Export and asks the questions.
+
+- Saving always stores the project in the browser first. `saveProject()` then calls `saveToFolder()`, which writes the files one save after the other.
+- `known` holds what the editor last read or wrote, by path. It is stored with the folder in IndexedDB. A file is replaced or deleted without a question only if it is still that, or already what the editor would write.
+- The robot project's build formats all Java, and git can change line breaks, so files are compared by their `essence`: Java without spaces, stars and slashes, JSON as data. A file with the same essence is not written again.
+- A generated file that is no longer needed, for example of a deleted subsystem, is deleted. It is recognized by its first line (`GENERATED`), so no other file is.
+- If something is missing for the Java, only the project and its robot are written.
+- `src/preview/robot-assets.ts` keeps the project's robot model there too: its files as they were loaded, in `assets/Robot_<robot>/`, which is what AdvantageScope expects in a folder of custom assets. `monophonic/<name>.robot.json` says which robot the project has, and what its parts sit on.
+  - Its files are compared by hash. `known` also has their size and date, so that a file that nobody touched is not read again at each save.
+  - Several projects can use the same robot, so what is known of it is kept for each project. If another project wrote a newer version, saving asks before it replaces that.
+  - A file is only deleted if the note listed it and a new version of the same robot does not have it. If a project has no robot any more, only its note goes.
+- The browser can ask for access again after a reload. It allows that only after a click or key press.
+- `tests/robot_project_test.py` uses a folder in the browser's own storage, because a test cannot answer the browser's dialog.
 
 ## Robot models
 
@@ -365,7 +388,6 @@ The 3D tab loads all files of a model together. `preview-view.ts` holds the load
 - Saving writes the project first, at once, and then its model into IndexedDB (`monophonic_robot_model`), by ID. Projects with the same model share it. The project counts as unsaved until both are stored. Models that no project has any more are deleted.
 - A save without `model` is from before projects had their own. It uses the one model that the browser kept for all of them, under the key `current`. Saving gives the project its ID. That model is only deleted if the user removes it.
 - An exported project with a model is a `.zip`, whatever its name ends in: `project.json`, `robot.json` (the robot's name and the changes to its parts) and the files in `robot/`. Without a model it is only the JSON. Importing looks at the first bytes. A file with only JSON does not say if there is a model, so the one that is loaded stays.
-- `packRobot()` and `readPackedRobot()` do the same for a model alone, for a file beside the JSON in a robot project.
 
 Loading and removing run one at a time, so the last one wins. They never change the project's JSON, so they do not call `changed()`.
 The stored model is read when a preview or the 3D tab is first shown. If it cannot be read, the placeholder is used. Opening another project replaces it.

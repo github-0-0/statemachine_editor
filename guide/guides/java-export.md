@@ -2,6 +2,8 @@
 
 The editor can write your project as Java for the robot library: one file for each subsystem, and one class with the state machines and triggers.
 
+In Chrome and Edge, the editor can also [save straight into your robot project](robot-project.md).
+
 1. In **Saves & Export**, press **Export Java**.
 2. If something is missing, it is listed below the button. Press a line to go there, then export again.
 3. Unpack the `.zip` into `src/main/java/org/redtierobotics/generated/` of your robot project. If you exported this project before, delete its old folder there first.
@@ -58,6 +60,13 @@ If several ways out of a state are possible at the same moment, those with a dec
 
 ## What it cannot do yet
 
-- A swerve drive that a state uses
-- The triggers **Vision aligned** and **Color seen**
-- Gain slots other than 0
+These are left out, and everything else is written. The editor lists them after the export, and so does the top of the Java file:
+
+- **Swerve drives.** The robot does not drive. States that also move other subsystems still do that. A **Finished** or **Arrived** that waits for a path or point never becomes true, so the state machine waits there.
+- **Vision aligned** and **Color seen.** Paths with these triggers are never taken, also with a NOT.
+
+{% hint style="warning" %}
+A state machine can stop at such a place and wait. Look at the list before you run the robot.
+{% endhint %}
+
+Gain slots other than 0 are not possible yet either. Those must be changed before the export.
