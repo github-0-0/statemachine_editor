@@ -306,7 +306,7 @@ The paths of PathPlanner belong to the robot project, not to the project of the 
 - The file of an unsaved path stays known as it was before the changes. So saving asks if PathPlanner wrote it meanwhile.
 - `saveToFolder()` writes the changed paths after the project, also if the project itself is not kept in the folder.
 - `field-view.ts` knows only places in meters and handles with a key. `paths-view.ts` says what they mean. While something is dragged, it is in `draggedPath` or `draggedPoint`, and becomes an edit when it is dropped.
-- `field-choice.ts` has the fields to choose from: that of the season (`FIELD_2026` in `fields.ts` and its picture) and the user's own. Those are in IndexedDB, with their pictures. They are not part of the project or of undo, because places are in meters.
+- `field-choice.ts` has the fields to choose from: that of the season (`FIELD_2026` in `fields.ts` and its picture) and the user's own. Those are in IndexedDB, with their pictures. They are not part of the project or of undo, because places are in meters. The background behind the picture is a setting of this browser too. What is drawn on the field has light and dark edges, so it can be seen on any picture.
 
 ## Robot models
 

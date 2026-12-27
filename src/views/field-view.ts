@@ -87,18 +87,23 @@ export function drawField({ curve, lines, markers, robots, handles }: FieldScene
             group.append(circle(at, 9, "dot"));
             return group;
         }),
-        ...lines.map(([from, to]) => line(from, to, "field-control-line")),
+        ...lines.flatMap(([from, to]) => [line(from, to, "field-control-edge"), line(from, to, "field-control-line")]),
         ...handles.map(drawHandle),
     );
 }
 
 // Replaces the field. What is on it has to be drawn again after that.
-export function showFieldPicture(href: string, field: FieldScale) {
+export function showFieldPicture(href: string, field: FieldScale, look = "") {
     const { length, margin } = field;
     shown = { length, margin, width: fieldWidth(field) };
     const [x, y, width, height] = [-margin, -margin, length + 2 * margin, shown.width + 2 * margin].map((value) => value * 100);
     drawing().setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
-    drawing().replaceChildren(shape("image", { href, x, y, width, height }));
+    drawing().replaceChildren(shape("image", { href, x, y, width, height, class: look }));
+}
+
+// "light", "dark", or "" for that of the theme.
+export function showFieldBackground(background: string) {
+    drawing().dataset.background = background;
 }
 
 /* ---- Dragging ---- */

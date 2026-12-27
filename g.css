@@ -1765,8 +1765,13 @@ h3 { overflow-wrap: anywhere; }
 .field-choice .leftright { margin: 0; }
 .field-choice .form-input-65 { width: 110px; }
 .field-choice :is(select, [data-key="name"] input).form-input-65 { width: 170px; text-transform: none; }
-/* The drawing of the field has black lines and no background, so it stays light in dark mode. */
+/* The background is seen where the picture is transparent. It is dark in dark mode, unless the user chose another. */
 .field { flex: 0 1 auto; width: 100%; min-height: 0; border-radius: 10px; background: #e6e8ec; user-select: none; }
+.field[data-background="dark"],
+:root[data-theme="dark"] .field:not([data-background="light"]) { background: #1b1e25; }
+/* The black lines of this picture become gray on a dark background. Its white lines stay white. */
+.field[data-background="dark"] .field-2026,
+:root[data-theme="dark"] .field:not([data-background="light"]) .field-2026 { filter: contrast(0.6) brightness(1.5); }
 .field-path-edge { fill: none; stroke: #fff; stroke-width: 13; }
 .field-path { fill: none; stroke: #b0126b; stroke-width: 7; }
 .field-robot rect { fill: rgba(255, 255, 255, 0.55); stroke: #333; stroke-width: 5; }
@@ -1774,6 +1779,7 @@ h3 { overflow-wrap: anywhere; }
 .field-robot.end rect { stroke: #b91c1c; }
 .field-robot.point rect { stroke: #b0126b; }
 .field-robot.target rect { stroke-dasharray: 12 8; }
+.field-control-edge { stroke: #fff; stroke-width: 8; }
 .field-control-line { stroke: #111; stroke-width: 4; }
 .field-marker .dot { fill: #f59e0b; stroke: #111; stroke-width: 3; }
 .field-handle { cursor: grab; touch-action: none; }

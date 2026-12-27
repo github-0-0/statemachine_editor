@@ -1,7 +1,7 @@
 """Browser test: the Paths tab, with the paths of a robot project and the points of a swerve drive. Each check starts on a new page.
 
 Run from the project root: python3 tests/paths_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
-Only Chromium can open a folder, so Firefox checks only the points and fields.
+Only Chromium can open a folder, so Firefox checks only the points and the fields.
 """
 import json
 import pathlib
@@ -179,7 +179,7 @@ def own_field():
     tab("paths")
     page.click("text=+ Add point")
     before = snapshot()
-    chosen = lambda: page.locator("#fieldChoice select").evaluate("el => el.selectedOptions[0].label")
+    chosen = lambda: page.locator("#fieldChoice [data-key=field] select").evaluate("el => el.selectedOptions[0].label")
     view = lambda: page.locator(FIELD).get_attribute("viewBox")
     choose_picture = lambda name, content: page.set_input_files("#fieldPicture", files=[{"name": name, "mimeType": "image/png", "buffer": content}])
     usual = view()
@@ -211,7 +211,23 @@ def own_field():
     page.click("text=Remove field")
     answer('Remove the field "Gym"', True)
     wait_until(lambda: chosen() == "Rebuilt (2026)" and view() == usual, "the usual field does not come back")
-    assert page.locator("#fieldChoice option").all_text_contents() == ["Rebuilt (2026)", "Shop"]
+    assert page.locator("#fieldChoice [data-key=field] option").all_text_contents() == ["Rebuilt (2026)", "Shop"]
+
+
+def background():
+    """The field is dark in dark mode, unless another background is chosen. The choice stays after a reload."""
+    start()
+    tab("paths")
+    is_dark = lambda: page.locator(FIELD).evaluate("el => parseInt(getComputedStyle(el).backgroundColor.slice(4)) < 100")
+    is_lightened = lambda: page.locator(f"{FIELD} image").evaluate("el => getComputedStyle(el).filter !== 'none'")
+    choice = page.locator("#fieldChoice [data-key=background] select")
+    for theme, chosen, expected in [("light", "", False), ("dark", "", True), ("dark", "light", False), ("light", "dark", True)]:
+        page.evaluate("theme => { document.documentElement.dataset.theme = theme; }", theme)
+        choice.select_option(chosen)
+        assert is_dark() == is_lightened() == expected, f"{chosen or 'the theme'} in {theme} mode"
+    reload_page()
+    tab("paths")
+    assert choice.input_value() == "dark" and is_dark()
 
 
 def changed_in_path_planner():
@@ -240,9 +256,10 @@ def changed_in_path_planner():
     assert not page.locator(f"{FIELD} .anchor").count()
 
 
-run([("points", points), ("own field", own_field)] if BROWSER == "firefox" else [
+run([("points", points), ("own field", own_field), ("background", background)] if BROWSER == "firefox" else [
     ("points", points),
     ("own field", own_field),
+    ("background", background),
     ("edit path", edit_path),
     ("waypoints", waypoints),
     ("choose path", choose_path),

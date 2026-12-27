@@ -45,6 +45,10 @@ The tab starts with the field of the 2026 season. To use another one, such as th
 
 Your fields stay in this browser. They are not part of the project, and choosing another one does not move your paths and points.
 
+## Light or dark background
+
+The field is dark in dark mode. **Background** below the drawing makes it always light or always dark. A picture of your own shows it only where the picture is transparent. If its lines are black, choose the light background.
+
 ## The drawing of the 2026 field
 
 It comes from PathPlanner, Copyright (c) 2022 Michael Jansen, under the [MIT license](https://github.com/mjansen4857/pathplanner/blob/main/LICENSE).

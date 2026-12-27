@@ -9,7 +9,7 @@ import { byId } from "../ui/by-id.ts";
 import { button, element, field, ignoreHeldKeys, numberInput, select, textInput } from "../ui/controls.ts";
 import { confirmAction } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
-import { showFieldPicture } from "./field-view.ts";
+import { showFieldBackground, showFieldPicture } from "./field-view.ts";
 
 interface CustomField extends FieldScale {
     readonly id: string;
@@ -19,10 +19,13 @@ interface CustomField extends FieldScale {
 const NAME_2026 = "Rebuilt (2026)";
 const PICTURE_2026 = new URL("../../vendor/pathplanner/field26.png", import.meta.url).href;
 const CHOSEN = "monophonic_field"; // the ID of the chosen field, or "" for that of 2026
+const BACKGROUND = "monophonic_field_background";
+const BACKGROUNDS = [["", "Like the theme"], ["light", "Light"], ["dark", "Dark"]] as const;
 const access = databaseStore("monophonic_fields", "fields");
 
 let fields: readonly CustomField[] = [];
 let chosenId = readSetting(CHOSEN) ?? "";
+let background = readSetting(BACKGROUND) ?? "";
 const addresses = new Map<string, string>(); // of the pictures, by the ID of their field
 let redrawPaths = () => {};
 
@@ -35,7 +38,9 @@ function addressOf({ id, picture }: CustomField) {
 
 function show() {
     const custom = chosenField();
-    showFieldPicture(custom ? addressOf(custom) : PICTURE_2026, custom ?? FIELD_2026);
+    if (custom) showFieldPicture(addressOf(custom), custom);
+    else showFieldPicture(PICTURE_2026, FIELD_2026, "field-2026");
+    showFieldBackground(background);
     redraw(byId("fieldChoice"), chosenId, draw);
     redrawPaths();
 }
@@ -45,6 +50,12 @@ function choose(id: string) {
     writeSetting(CHOSEN, id);
     clearError();
     show();
+}
+
+function chooseBackground(next: string) {
+    background = next;
+    writeSetting(BACKGROUND, next);
+    showFieldBackground(next);
 }
 
 // Shows the field even if the browser cannot keep it.
@@ -126,6 +137,7 @@ function draw() {
     const options = [["", NAME_2026], ...fields.map(({ id, name }) => [id, name])] as [string, string][];
     return [
         keyed("field", field("Field", select(options, custom?.id ?? "", choose))),
+        keyed("background", field("Background", select(BACKGROUNDS, background, chooseBackground))),
         button("+ Add field", "Add your own field from a picture of it, seen from above", () => byId("fieldPicture").click()),
         ...(custom ? settings(custom) : []),
     ];
