@@ -33,7 +33,7 @@ function goToField(area: HTMLElement, path: readonly string[]) {
 }
 
 // The edits and selections before this are drawn first.
-export const afterDrawing = (work: () => void) => queueMicrotask(() => afterPress(work));
+const afterDrawing = (work: () => void) => queueMicrotask(() => afterPress(work));
 
 function goToRow({ id, kind }: Entity) {
     byId<HTMLDetailsElement>(`${kind}s`).open = true;
