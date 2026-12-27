@@ -5,15 +5,18 @@ package org.redtierobotics.generated.robotwithdrive.mechanisms;
 import static org.wpilib.units.Units.MetersPerSecond;
 import static org.wpilib.units.Units.RadiansPerSecond;
 
+import com.ctre.phoenix6.Utils;
 import com.ctre.phoenix6.swerve.SwerveDrivetrainConstants;
 import com.ctre.phoenix6.swerve.SwerveModule.DriveRequestType;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.config.PIDConstants;
+import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.PPHolonomicDriveController;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.pathfinding.Pathfinding;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import com.pathplanner.lib.util.FlippingUtil;
 import dev.doglog.DogLog;
@@ -25,26 +28,35 @@ import java.util.function.Supplier;
 import org.redtierobotics.lib.subsystem.Subsystem;
 import org.redtierobotics.lib.subsystem.statemachine.State;
 import org.wpilib.command2.Command;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.driverstation.XboxController;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.system.Notifier;
+import org.wpilib.system.RobotController;
 import org.wpilib.units.measure.AngularVelocity;
 import org.wpilib.units.measure.LinearVelocity;
 
 /**
- * CTRE's drivetrain as a subsystem with substates. CTRE's class sets up the motors, the simulation and PathPlanner. This one
- * runs the commands of PathPlanner inside the substates, without a command scheduler.
+ * CTRE's {@link TunerSwerveDrivetrain} as a subsystem with substates. PathPlanner follows the paths. Its commands run inside
+ * the substates, without a command scheduler.
  *
  * <p>Robot code can use everything that CTRE's drivetrain has, such as {@code seedFieldCentric()}, {@code resetPose(pose)}
  * and {@code addVisionMeasurement(pose, timestamp)}.
  */
-public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Subsystem {
+public final class SwerveSubsystem extends TunerSwerveDrivetrain implements Subsystem {
+	private static final double LOOP_SECONDS = 0.02;
+	private static final double SIMULATION_SECONDS = 0.004; // faster than the loop, so that the gains behave as on the robot
 	private static final double PATHFINDING_METERS = 0.5; // PathPlanner looks for no way to a point that is closer
 	private static final double STILL_METERS_PER_SECOND = 0.1;
 
+	private static final double[] NO_FORCES = {};
+
 	/**
-	 * How a point is reached.
+	 * How paths and points are followed.
 	 *
 	 * @param positionGain meters per second for each meter that the robot is off
 	 * @param rotationGain radians per second for each radian that the robot is off
@@ -56,7 +68,11 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 	private final String key;
 	private final LinearVelocity fullSpeed;
 	private final Following following;
+	private final PPHolonomicDriveController controller;
+	private final SwerveRequest.ApplyRobotVelocity velocityRequest = new SwerveRequest.ApplyRobotVelocity();
 	private final Map<String, State> substates = new LinkedHashMap<>();
+	private boolean knowsForward;
+	private Notifier simulation; // null on a real robot
 
 	public SwerveSubsystem(
 			String key,
@@ -68,6 +84,11 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 		this.key = key;
 		this.fullSpeed = fullSpeed;
 		this.following = following;
+		controller = new PPHolonomicDriveController(
+				new PIDConstants(following.positionGain(), 0, 0), new PIDConstants(following.rotationGain(), 0, 0));
+		if (Utils.isSimulation()) {
+			simulate();
+		}
 	}
 
 	/* ---- Substates ---- */
@@ -241,7 +262,6 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 	}
 
 	private final class PathState extends EndingState {
-		private final SwerveRequest standStill = new SwerveRequest.ApplyRobotVelocity();
 		private final PathPlannerPath path;
 		private final Pose2d start; // null unless the robot stands there
 		private final Command follow;
@@ -249,6 +269,7 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 
 		PathState(String name, String pathName, boolean mirrorForRed, boolean startsHere) {
 			super(name);
+			configurePathPlanner();
 			path = readPath(pathName);
 			path.preventFlipping |= !mirrorForRed;
 			start = startsHere ? path.getStartingHolonomicPose().orElseThrow(() -> new IllegalStateException(
@@ -270,7 +291,7 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 			super.periodic(subsystem);
 			if (!isRunning()) {
 				finished = true;
-				setControl(standStill); // also after a path that ends in motion, if nothing follows it
+				driveAt(new ChassisVelocities()); // also after a path that ends in motion, if nothing follows it
 			}
 		}
 
@@ -282,9 +303,6 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 
 	/** PathPlanner finds the way until the robot is near. Then its controller leads to the point. */
 	private final class PointState extends EndingState {
-		private final SwerveRequest.ApplyRobotVelocity holdRequest = new SwerveRequest.ApplyRobotVelocity();
-		private final PPHolonomicDriveController holdController = new PPHolonomicDriveController(
-				new PIDConstants(following.positionGain(), 0, 0), new PIDConstants(following.rotationGain(), 0, 0));
 		private final Pose2d point;
 		private final boolean mirrorForRed;
 		private final PathConstraints limits;
@@ -295,12 +313,14 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 			this.point = point;
 			this.mirrorForRed = mirrorForRed;
 			this.limits = limits;
-			AutoBuilder.pathfindToPose(point, limits); // so that missing robot settings are noticed when the robot starts
+			configurePathPlanner();
+			Pathfinding.ensureInitialized(); // takes a moment, so not in a match
 		}
 
 		@Override
 		public void onEnter(Subsystem subsystem) {
 			target = mirrorForRed && AutoBuilder.shouldFlip() ? FlippingUtil.flipFieldPose(point) : point;
+			controller.reset(getState().Pose, getState().Velocity);
 			if (distance() >= PATHFINDING_METERS) {
 				start(AutoBuilder.pathfindToPose(target, limits));
 			}
@@ -318,12 +338,12 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 		private void hold() {
 			var goal = new PathPlannerTrajectoryState();
 			goal.pose = target;
-			ChassisVelocities velocity = holdController.calculateRobotRelativeSpeeds(getState().Pose, goal);
+			ChassisVelocities velocity = controller.calculateRobotRelativeSpeeds(getState().Pose, goal);
 			double maxSpeed = Math.min(limits.maxVelocityMPS(), Math.sqrt(2 * limits.maxAccelerationMPSSq() * distance()));
 			double scale = Math.min(1, maxSpeed / Math.max(1e-6, Math.hypot(velocity.vx, velocity.vy)));
 			double maxTurnRate = limits.maxAngularVelocityRadPerSec();
-			setControl(holdRequest.withVelocity(new ChassisVelocities(
-					velocity.vx * scale, velocity.vy * scale, Math.clamp(velocity.omega, -maxTurnRate, maxTurnRate))));
+			driveAt(new ChassisVelocities(
+					velocity.vx * scale, velocity.vy * scale, Math.clamp(velocity.omega, -maxTurnRate, maxTurnRate)));
 		}
 
 		private double distance() {
@@ -344,6 +364,39 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 		}
 	}
 
+	/* ---- PathPlanner ---- */
+	/** Reads the robot settings of PathPlanner. Called for each path and point, so a drive without them needs no settings. */
+	private void configurePathPlanner() {
+		if (AutoBuilder.isConfigured()) {
+			return;
+		}
+		RobotConfig config;
+		try {
+			config = RobotConfig.fromGUISettings();
+		} catch (Exception error) {
+			throw new IllegalStateException(
+					key + " cannot read deploy/pathplanner/settings.json. Enter the robot settings in PathPlanner.", error);
+		}
+		AutoBuilder.configure(
+				() -> getState().Pose,
+				this::resetPose,
+				() -> getState().Velocity,
+				(velocity, feedforwards) -> setControl(velocityRequest
+						.withVelocity(velocity.discretize(LOOP_SECONDS))
+						.withWheelForceFeedforwardsX(feedforwards.robotRelativeForcesXNewtons())
+						.withWheelForceFeedforwardsY(feedforwards.robotRelativeForcesYNewtons())),
+				controller,
+				config,
+				() -> MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED);
+	}
+
+	private void driveAt(ChassisVelocities velocity) {
+		setControl(velocityRequest
+				.withVelocity(velocity.discretize(LOOP_SECONDS))
+				.withWheelForceFeedforwardsX(NO_FORCES)
+				.withWheelForceFeedforwardsY(NO_FORCES));
+	}
+
 	private PathPlannerPath readPath(String pathName) {
 		try {
 			PathPlannerPath.clearCache(); // so that two substates with the same path can mirror it differently
@@ -359,6 +412,18 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 		return key;
 	}
 
+	/** Tells the drivetrain which way the driver looks. That does not change while the robot is enabled. */
+	@Override
+	public void periodic() {
+		if (knowsForward && RobotState.isEnabled()) {
+			return;
+		}
+		MatchState.getAlliance().ifPresent(alliance -> {
+			setOperatorForwardDirection(alliance == Alliance.RED ? Rotation2d.PI : Rotation2d.ZERO);
+			knowsForward = true;
+		});
+	}
+
 	@Override
 	public void log() {
 		var state = getState();
@@ -366,5 +431,23 @@ public final class SwerveSubsystem extends CommandSwerveDrivetrain implements Su
 		DogLog.log(key + "/Velocity", state.Velocity);
 		DogLog.log(key + "/ModuleVelocities", state.ModuleVelocities);
 		DogLog.log(key + "/ModuleTargets", state.ModuleTargets);
+	}
+
+	private void simulate() {
+		double[] last = {Utils.getCurrentTimeSeconds()};
+		simulation = new Notifier(() -> {
+			double now = Utils.getCurrentTimeSeconds();
+			updateSimState(now - last[0], RobotController.getBatteryVoltage());
+			last[0] = now;
+		});
+		simulation.startPeriodic(SIMULATION_SECONDS);
+	}
+
+	@Override
+	public void close() {
+		if (simulation != null) {
+			simulation.close();
+		}
+		super.close();
 	}
 }

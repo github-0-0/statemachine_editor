@@ -270,7 +270,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 | `subsystems.ts` | The file of a motor subsystem, with its config for `MechanismConfigs` |
 | `swerve.ts` | The file of a swerve drive: its wheels, gyro and substates |
 | `swerve-subsystem.ts` | Nothing. It is the Java class `SwerveSubsystem`, which gives CTRE's drivetrain the substates |
-| `ctre-drivetrain.ts` | Nothing. It is CTRE's own Java from its example with PathPlanner. Do not change it, so that a newer example can replace it |
+| `tuner-swerve-drivetrain.ts` | Nothing. It is CTRE's own `TunerSwerveDrivetrain`. Do not change it, so that a newer one can replace it |
 | `java-file.ts` | What all files have: header, package, imports, CAN buses |
 | `triggers.ts` | One method for each trigger, and the checks of "Finished" and "Arrived" |
 | `paths.ts` | Nothing. It finds the ways from state to state on a board |

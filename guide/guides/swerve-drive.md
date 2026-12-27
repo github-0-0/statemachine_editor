@@ -66,7 +66,7 @@ These are in the settings of the drive:
 
 ## Prepare the robot project
 
-The [Java export](java-export.md) builds the drive on CTRE's own `CommandSwerveDrivetrain`, from its [example with PathPlanner](https://github.com/CrossTheRoadElec/Phoenix6-Examples/tree/110f8c3/java/SwerveWithPathPlanner) for WPILib 2027 alpha 7, Phoenix 26.70.0-alpha-2 and PathPlannerLib 2027.0.0-alpha-4.1. Do this once in the robot project:
+The [Java export](java-export.md) builds the drive on CTRE's own `TunerSwerveDrivetrain`, from its [example with PathPlanner](https://github.com/CrossTheRoadElec/Phoenix6-Examples/tree/110f8c3/java/SwerveWithPathPlanner) for WPILib 2027 alpha 7, Phoenix 26.70.0-alpha-2 and PathPlannerLib 2027.0.0-alpha-4.1. Do this once in the robot project:
 
 1. In `vendordeps`, delete `CommandsV3.json` and add [CommandsV2.json](https://github.com/CrossTheRoadElec/Phoenix6-Examples/blob/110f8c3/java/SwerveWithPathPlanner/vendordeps/CommandsV2.json). PathPlannerLib is built on Commands v2, and WPILib does not allow both. Your own code needs no commands.
 2. Install PathPlannerLib with this link: `https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLibSystemCoreAlpha.json`

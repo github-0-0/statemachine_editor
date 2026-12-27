@@ -59,6 +59,7 @@ public final class Drive {
 				.withSlipCurrent(Amps.of(120))
 				.withDriveMotorClosedLoopOutput(ClosedLoopOutputType.Voltage)
 				.withSteerMotorClosedLoopOutput(ClosedLoopOutputType.Voltage)
+				.withEncoderInitialConfigs(new CANcoderConfiguration())
 				.withFeedbackSource(SteerFeedbackType.FusedCANcoder);
 	}
 

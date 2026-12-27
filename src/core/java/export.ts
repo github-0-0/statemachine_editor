@@ -306,8 +306,8 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
     ].filter(Boolean).join("\n\n");
     const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
     const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)];
-    const drive = store.list("subsystem").find(isSwerve);
-    for (const [name, classCode] of Object.entries(drive ? swerveClasses(drive, `${packageName}.${MECHANISMS_FOLDER}`) : {})) {
+    const hasDrive = store.list("subsystem").some(isSwerve);
+    for (const [name, classCode] of Object.entries(hasDrive ? swerveClasses(`${packageName}.${MECHANISMS_FOLDER}`) : {})) {
         files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${name}.java`, code: classCode });
     }
     return { className, leftOut, files };

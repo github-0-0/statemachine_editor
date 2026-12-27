@@ -4,21 +4,20 @@ import { FOLLOW_PATH } from "../path-substates.ts";
 import * as store from "../store.ts";
 import { CORNERS, type SwerveSubsystem } from "../swerve.ts";
 import type { Corner, FromTemplate, Motor, MotorConfig, Substate } from "../types.ts";
-import { TUNER_SWERVE_DRIVETRAIN, commandSwerveDrivetrain } from "./ctre-drivetrain.ts";
 import type { JavaClass, Unit } from "./imports.ts";
 import { HEADER, createJavaFile, type JavaContext, type Report } from "./java-file.ts";
 import { checkNames, needsRobotCode, settingGroups, settingsOf, symbolOf } from "./subsystems.ts";
 import { SWERVE_SUBSYSTEM } from "./swerve-subsystem.ts";
+import { TUNER_SWERVE_DRIVETRAIN } from "./tuner-swerve-drivetrain.ts";
 import { call, comment, createNames, indent, number, text } from "./text.ts";
 
 export const SWERVE_CLASS = "SwerveSubsystem";
 
 // The classes that the file of a drive builds on, by their names.
-export function swerveClasses({ swerve }: SwerveSubsystem, packageName: string) {
+export function swerveClasses(packageName: string) {
     const file = (code: string) => `${HEADER}\npackage ${packageName};\n\n${code}`;
     return {
         [SWERVE_CLASS]: file(SWERVE_SUBSYSTEM),
-        CommandSwerveDrivetrain: file(commandSwerveDrivetrain(numberOf(swerve, "pathPositionGain"), numberOf(swerve, "pathRotationGain"))),
         TunerSwerveDrivetrain: file(TUNER_SWERVE_DRIVETRAIN),
     };
 }
@@ -65,8 +64,7 @@ function motorSettings(kind: "Drive" | "Steer", { config = {} }: Motor, { consta
     const limits = settingsIn(config, kind === "Drive" ? "CurrentLimits.Supply" : "CurrentLimits.");
     return [
         `.with${kind}MotorGains(${constant(`${name}_GAINS`, "Slot0Configs", gains)})`,
-        ...(Object.keys(limits).length
-            ? [`.with${kind}MotorInitialConfigs(${constant(`${name}_SETTINGS`, "TalonFXConfiguration", settingsOf(limits, context))})`] : []),
+        `.with${kind}MotorInitialConfigs(${constant(`${name}_SETTINGS`, "TalonFXConfiguration", settingsOf(limits, context))})`,
     ];
 }
 
@@ -105,6 +103,7 @@ function commonCode({ swerve }: SwerveSubsystem, context: JavaContext) {
         `.withSlipCurrent(${amount("Amps", "slipCurrent")})`,
         `.withDriveMotorClosedLoopOutput(${imports.use("ClosedLoopOutputType")}.${params.driveOutput})`,
         `.withSteerMotorClosedLoopOutput(${imports.use("ClosedLoopOutputType")}.${params.steerOutput})`,
+        `.withEncoderInitialConfigs(new ${imports.use("CANcoderConfiguration")}())`, // Phoenix needs all three, also without a setting
         `.withFeedbackSource(${imports.use("SteerFeedbackType")}.${params.steerFeedback})`,
     ];
     const type = moduleType(context);
