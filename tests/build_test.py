@@ -21,6 +21,11 @@ def build(folder):
         raise SystemExit(f"The build failed.\n{result.stdout}{result.stderr}")
 
 
+def check_bare_address(page, address):
+    page.goto(f"{address}/")
+    expect(page.locator("#addStateBtn")).to_be_visible()
+
+
 def check_editor(page, address):
     page.goto(f"{address}/idx.html")
     page.click("#addStateBtn")
@@ -60,6 +65,7 @@ def main():
         context.on("response", lambda response: response.status < 400 or errors.append(f"{response.status}: {response.url}"))
         page = context.new_page()
         address = serve(folder)
+        check_bare_address(page, address)
         check_editor(page, address)
         check_preview(page)
         check_guide(page, address)

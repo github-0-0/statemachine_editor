@@ -57,7 +57,7 @@ TEXTS = """(root) => {
         const [x, y] = [(left + right) / 2, (top + bottom) / 2];
         const hit = document.elementFromPoint(x, y);
         const isBoardText = getComputedStyle(el).pointerEvents === 'none';
-        if (!opacityOf(el)) return; // nobody sees it, like the buttons of a row that is not pointed at
+        if (!opacityOf(el) || !el.checkVisibility({ visibilityProperty: true })) return; // nobody sees it, like the buttons of a row that is not pointed at
         if (right - left < 2 || el.closest(':disabled, .look-switch') || !(isBoardText || hit === el || el.contains(hit) || hit?.contains(el))) return;
         const { fontSize, fontWeight } = getComputedStyle(el);
         const isLarge = parseFloat(fontSize) >= 24 || (parseFloat(fontSize) >= 18.66 && fontWeight >= 700);
@@ -209,7 +209,7 @@ def readable():
 FOCUSED = """() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
-    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .problems-view, .hw-sidebar, .hw-column, .device-card, .device-adder, .saves-shell, .preview-main, '
+    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .problems-view, .hw-sidebar, .hw-column, .device-card, .device-adder, .saves-shell, .save-project-card, .preview-main, '
         + '.preview-side, .inline-banner';
     const { left, top, right, bottom } = el.getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,
@@ -337,6 +337,15 @@ def switches():
         assert look() != first, f"Space does not work on {switch}"
         page.click(f"label:has({switch})")
         assert look() == first, f"clicking {switch} does not work"
+
+
+def flat_by_default():
+    style = lambda: page.evaluate("document.documentElement.dataset.style")
+    start()
+    assert style() == "flat" and page.is_checked("#style-toggle"), "the style is not flat at first"
+    page.click("label:has(#style-toggle)")
+    reload_page()
+    assert style() == "original" and not page.is_checked("#style-toggle"), "a reload forgets the chosen style"
 
 
 # --- Names ---
@@ -503,6 +512,7 @@ run([
     ("keyboard", keyboard),
     ("connecting by keyboard", connect_by_keyboard),
     ("switches", switches),
+    ("flat by default", flat_by_default),
     ("names of controls", names_of_controls),
     ("headings and title", headings),
     ("place of messages", message_place),
