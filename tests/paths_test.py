@@ -223,8 +223,10 @@ def own_field():
     enter(setting("Room around it (m)"), "40")
     banner("nothing is left of the field")
     assert view() == "-50 -50 1000 500"
-    drag(handle("point"), 3000, 0)
-    assert substates()[1]["params"]["x"] == 9, "a point can be dragged off the field"
+    field, point = page.locator(FIELD).bounding_box(), handle("point").bounding_box()
+    drag(handle("point"), field["x"] + field["width"] + 40 - point["x"], 0)  # Firefox drops moves outside the window
+    x = substates()[1]["params"]["x"]
+    assert x == 9, f"a point can be dragged off the field, to {x}"
     page.click("#undoBtn")
     assert snapshot() == before, "a field is a part of the project"
 
