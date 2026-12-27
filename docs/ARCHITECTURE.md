@@ -265,6 +265,10 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - Each use of a trigger calls its method, so it is a new `SmTrigger`: a debounce or timer remembers what it has seen. A decision is one field, because `NOT` must see the same one.
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
+- **What cannot be written yet** (swerve drives, vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
+  - States leave the drive's substate out.
+  - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
+  - "Finished" and "Arrived" that wait for the end of a drive's path are such triggers (`whyNotYet()`). They must not count as finished, or the robot would go on too early.
 - `tests/java-expected/` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
 
 ## Robot project
@@ -273,7 +277,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 
 - Saving always stores the project in the browser first. `saveProject()` then calls `saveToFolder()`, which writes the files one save after the other.
 - `known` holds what the editor last read or wrote, by path. It is stored with the folder in IndexedDB. A file is replaced or deleted without a question only if it is still that, or already what the editor would write.
-- The robot project's build formats all Java, and git can change line breaks, so files are compared by their `essence`: Java without spaces and stars, JSON as data. A file with the same essence is not written again.
+- The robot project's build formats all Java, and git can change line breaks, so files are compared by their `essence`: Java without spaces, stars and slashes, JSON as data. A file with the same essence is not written again.
 - A generated file that is no longer needed, for example of a deleted subsystem, is deleted. It is recognized by its first line (`GENERATED`), so no other file is.
 - If something is missing for the Java, only the project is written.
 - The browser can ask for access again after a reload. It allows that only after a click or key press.

@@ -60,6 +60,13 @@ If several ways out of a state are possible at the same moment, those with a dec
 
 ## What it cannot do yet
 
-- A swerve drive that a state uses
-- The triggers **Vision aligned** and **Color seen**
-- Gain slots other than 0
+These are left out, and everything else is written. The editor lists them after the export, and so does the top of the Java file:
+
+- **Swerve drives.** The robot does not drive. States that also move other subsystems still do that. A **Finished** or **Arrived** that waits for a path or point never becomes true, so the state machine waits there.
+- **Vision aligned** and **Color seen.** Paths with these triggers are never taken, also with a NOT.
+
+{% hint style="warning" %}
+A state machine can stop at such a place and wait. Look at the list before you run the robot.
+{% endhint %}
+
+Gain slots other than 0 are not possible yet either. Those must be changed before the export.

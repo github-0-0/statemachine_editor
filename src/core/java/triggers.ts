@@ -17,10 +17,13 @@ const BUTTONS: Readonly<Record<string, string>> = {
 const ANALOG_BUTTONS: Readonly<Record<string, string>> = { leftTrigger: "getLeftTrigger", rightTrigger: "getRightTrigger" };
 const PRESSED = 0.5; // how far an analog trigger must be pulled
 
-const UNSUPPORTED: Readonly<Record<string, string>> = {
-    vision_aligned: "a camera has no settings yet",
-    color_seen: "it needs the ReduxLib library, which the export does not use yet",
+// What the export cannot write yet.
+const NOT_YET: Readonly<Record<string, string>> = {
+    vision_aligned: "vision cannot be exported yet",
+    color_seen: "color sensors cannot be exported yet",
 };
+// The substates of a swerve drive that come to an end. The others count as finished at once.
+const ENDING_DRIVES = ["swerve.follow_path", "swerve.go_to_point"];
 
 export interface TriggerContext extends JavaContext {
     fieldOf(entityId: string): string; // of a subsystem, sensor, machine, state or decision
@@ -32,6 +35,31 @@ export interface TriggerContext extends JavaContext {
 // Something that a state chooses, and that must be finished before the state is.
 function* awaitedBy({ assignments = {}, notAwaited = [] }: State) {
     for (const [id, chosenId] of Object.entries(assignments)) if (!notAwaited.includes(id)) yield [id, chosenId] as const;
+}
+
+// The swerve drive that must be at the end of its way before this state is finished.
+function awaitedDrive(state: State): Subsystem | undefined {
+    for (const [id, chosenId] of awaitedBy(state)) {
+        const lower = store.getAs("state", chosenId);
+        const subsystem = store.getAs("subsystem", id);
+        const substate = subsystem?.substates?.find((other) => other.id === chosenId);
+        const drive = lower ? awaitedDrive(lower) : ENDING_DRIVES.includes(substate?.templateId ?? "") ? subsystem : undefined;
+        if (drive) return drive;
+    }
+    return undefined;
+}
+
+export const isNotYetSupported = ({ templateId }: Trigger) => Object.hasOwn(NOT_YET, templateId ?? "");
+
+// Why a trigger that leads out of this state cannot be written yet, if that is so. It must not become true or false
+// instead: the robot would move at the wrong time.
+export function whyNotYet(trigger: Trigger, from: State): string | undefined {
+    if (trigger.source === "custom") return undefined;
+    if (isNotYetSupported(trigger)) return NOT_YET[trigger.templateId];
+    const { templateId, params } = trigger;
+    const awaiting = templateId === "finished" ? [from] : templateId === "arrived" ? statesOf(params.machineId as string) : [];
+    const drive = awaiting.map(awaitedDrive).find(Boolean);
+    return drive && `it waits for ${drive.name}, and a swerve drive cannot be exported yet`;
 }
 
 function toleranceOf({ id, name, positionTolerance, velocityTolerance }: Subsystem, measured: "position" | "velocity", { report }: JavaContext) {
@@ -115,7 +143,7 @@ function conditionOf(trigger: Trigger, params: Params, from: State, context: Tri
             return machine ? `this::${arrivedMethod(machine, context)}` : null;
         }
         default:
-            context.report(trigger.id, [], `${trigger.name} cannot be exported: ${UNSUPPORTED[trigger.templateId!] ?? "its preset is unknown"}`);
+            context.report(trigger.id, [], `${trigger.name} cannot be exported: its preset is unknown`);
             return null;
     }
 }

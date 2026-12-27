@@ -3,7 +3,7 @@
 import { boardOf } from "../core/boards.ts";
 import { databaseValue } from "../core/database.ts";
 import type { History } from "../core/history.ts";
-import { exportJava } from "../core/java/export.ts";
+import { exportJava, type JavaExport } from "../core/java/export.ts";
 import {
     changedOutside, isRobotProject, listProjects, pathOf, planFiles, readProject, writeFiles, type KnownFiles,
 } from "../core/robot-project.ts";
@@ -12,7 +12,7 @@ import { byId } from "../ui/by-id.ts";
 import { button, element, named } from "../ui/controls.ts";
 import { confirmAction } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
-import { showMissing } from "./java-view.ts";
+import { count, leftOutNote, listFindings } from "./java-view.ts";
 import { openFromFolder, type SaveOutcome } from "./saves-view.ts";
 
 // Not in TypeScript's own types, because only Chromium has them.
@@ -153,7 +153,7 @@ async function loadProject(name: string, history: History) {
 }
 
 /* ---- Saving ---- */
-async function write(name: string, json: string, { files: java, findings = [] }: ReturnType<typeof exportJava>): Promise<SaveOutcome | null> {
+async function write(name: string, json: string, java: JavaExport): Promise<SaveOutcome | null> {
     if (!folder || keptOut.has(name)) return null;
     const { root, known } = folder;
     const failed = (reason: string) => ({ message: `Saved in this browser, but not in ${root.name}. ${reason}`, isSuccess: false });
@@ -165,7 +165,7 @@ async function write(name: string, json: string, { files: java, findings = [] }:
             keptOut.add(name);
             return null;
         }
-        const files = await planFiles(root, name, json, java);
+        const files = await planFiles(root, name, json, java.files);
         const changed = await changedOutside(root, files, known);
         if (changed.length && !(await confirmAction(`These files in ${root.name} are not as you last opened or saved them here: ${changed.join(", ")}. Replace or delete them?`))) {
             return failed("Its files there stay as they are.");
@@ -174,9 +174,9 @@ async function write(name: string, json: string, { files: java, findings = [] }:
     } catch (error) {
         return failed(messageOf(error));
     }
-    showMissing(findings);
-    if (java) return { message: `Saved in ${root.name}, with ${java.length} Java ${java.length === 1 ? "file" : "files"}.`, isSuccess: true };
-    return { message: `Saved in ${root.name}. Its Java was not updated, because ${findings.length} ${findings.length === 1 ? "thing is" : "things are"} missing. See Saves & Export.`, isSuccess: true };
+    listFindings(java);
+    if (java.files) return { message: `Saved in ${root.name}, with ${count(java.files, "Java file", "Java files")}.${leftOutNote(java)}`, isSuccess: true };
+    return { message: `Saved in ${root.name}. Its Java was not updated, because ${count(java.findings, "thing is", "things are")} missing. See Saves & Export.`, isSuccess: true };
 }
 
 // Saves run one after the other, so that the last one wins.

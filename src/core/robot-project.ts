@@ -29,8 +29,9 @@ export function projectEssence(text: string) {
         return text;
     }
 }
-// The robot project formats all Java files when it is built. That moves line breaks, and the stars of comments with them.
-export const javaEssence = (text: string) => text.replace(/[\s*]+/g, "");
+// The robot project formats all Java files when it is built. That moves line breaks, and with them the stars and slashes
+// that start a line of a comment.
+export const javaEssence = (text: string) => text.replace(/[\s*/]+/g, "");
 
 const isMissing = (error: unknown) => (error as DOMException).name === "NotFoundError";
 

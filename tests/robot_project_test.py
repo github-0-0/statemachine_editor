@@ -25,7 +25,12 @@ FILES = """async ([path, text]) => {
     let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("Robot", { create: true });
     for (const name of names.slice(0, -1)) folder = await folder.getDirectoryHandle(name, { create: true });
     const file = folder.getFileHandle(names.at(-1), { create: text !== null });
-    if (text === null) return file.then(async (handle) => (await handle.getFile()).text(), () => null);
+    if (text === null) {
+        const handle = await file.catch(() => null);
+        const content = async () => (await handle.getFile()).text();
+        // The editor can replace the file between the two steps of reading it. Then it is read again.
+        return handle && content().catch((error) => (error.name === "NotReadableError" ? content() : Promise.reject(error)));
+    }
     const stream = await (await file).createWritable();
     await stream.write(text);
     await stream.close();
@@ -49,6 +54,12 @@ def answer(question_part, is_yes):
     page.wait_for_selector("#confirmDialogue[open]")
     assert question_part in question(), question()
     page.click("#confirmOkBtn" if is_yes else "#confirmCancelBtn")
+
+
+def page_value(call):
+    """What this function of swerve.ts returns."""
+    start()
+    return page.evaluate(f"async () => (await import('./src/core/swerve.ts')).{call}")
 
 
 def stand_in_for_dialog():
@@ -139,6 +150,24 @@ def missing_for_java():
     assert read(f"{JAVA}/bot/mechanisms/Arm.java") == before
 
 
+def left_out():
+    """A swerve drive does not stop the Java. What is left out is listed."""
+    robot_with_drive = json.loads(ROBOT)
+    robot_with_drive["items"].append({"id": "drive", "kind": "subsystem", "name": "DRIVE", "classId": "SwerveDrive", "swerve": page_value("newSwerve()"), "substates": []})
+    open_folder(json.dumps(robot_with_drive))
+    save_as("BOT")
+    answer('Add "BOT"', True)
+    banner("Saved in Robot, with 2 Java files. 1 thing was left out")
+    listed = page.locator("#javaFindings")
+    assert "LEFT OUT" in listed.inner_text().upper() and "the robot does not drive" in listed.inner_text(), listed.inner_text()
+    assert "// - DRIVE: a swerve drive cannot be exported yet" in read(f"{JAVA}/bot/Bot.java")
+    with page.expect_download():
+        page.click("#exportJavaBtn")
+    banner("Exported Bot.zip with 2 Java files. 1 thing was left out")
+    listed.get_by_role("button", name="DRIVE").click()
+    assert page.is_visible("#subsystemPane"), "the line does not lead to the drive"
+
+
 def load_from_folder():
     """A project of the folder opens, with a question if this browser has another version of it."""
     open_folder()
@@ -207,6 +236,7 @@ run([("not supported", not_supported)] if BROWSER == "firefox" else [
     ("kept out", kept_out),
     ("changed outside", changed_outside),
     ("missing for Java", missing_for_java),
+    ("left out", left_out),
     ("load from folder", load_from_folder),
     ("remembered", remembered),
     ("not supported", not_supported),

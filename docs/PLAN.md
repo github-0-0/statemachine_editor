@@ -309,7 +309,7 @@ How the project maps to the library:
 | State | `machine.createSuperstate(Substates.of(...), name)` |
 | Path from state to state | `registerTransition(from, trigger, to)`. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
-| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" is refused, because a camera has no settings yet, and "Color seen", because the robot project does not have ReduxLib |
+| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" and "Color seen" are never true for now, because a camera has no settings yet and the robot project does not have ReduxLib. The export says so |
 | Finished, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |
