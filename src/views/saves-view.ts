@@ -174,7 +174,7 @@ export async function openFromFolder(
     if (!(await canReplace(`load "${name}"`))) return false;
     const old = readProjects().get(name);
     // A folder without a robot does not say whether the project has one, unless it was removed there.
-    const model = robot ? await idOf(robot.files) : isRobotRemoved ? null : modelOf(old) ?? null;
+    const model = robot ? await idOf(robot.files) : isRobotRemoved || old === undefined ? null : modelOf(old);
     const isOldKnown = [text, known.text].includes(textOf(old) ?? undefined) && (!modelOf(old) || [model, known.model].includes(modelOf(old)));
     if (old !== undefined && !isOldKnown
         && !(await confirmAction(`This browser has another version of "${name}". Replace it with the one from ${folder}?`))) return false;

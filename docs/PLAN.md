@@ -297,7 +297,7 @@ The editor works inside the robot code project, like PathPlanner, so the state m
 - [x] **Without folder access:** browsers can open a folder only in Chromium (Chrome, Edge), and only on `https` or `localhost`. Firefox and Safari keep saving in the browser, and download the files instead.
 - [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
 - [x] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
-- [ ] **Test:** the generated code of an example project compiles against the library. Done by hand on 2026-12-26 for `tests/java-expected/`, with the sources of WPILib 2027 alpha 7 and DogLog and a stand-in for Phoenix, whose downloads were blocked. Still to do with the real Phoenix.
+- [x] **Test:** the generated code of an example project compiles against the library. Done by hand on 2026-12-26 for `tests/java-expected/`, with the sources of WPILib 2027 alpha 7 and DogLog and a stand-in for Phoenix, whose downloads were blocked. On 2026-12-27, the export of a real project was built in the robot project with the real Phoenix.
 - [ ] **Try it with a mock robot,** once the export works: the generated state machine runs in a simulated robot project.
 
 How the project maps to the library:
