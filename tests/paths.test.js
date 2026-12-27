@@ -9,6 +9,7 @@ import {
     addPath, arePathsOpen, editPath, parseSettings, pathNamed, pathNames, problemOf, readPaths, restorePaths, robotSize, savePaths, serializePaths,
     showPaths, unsavedPaths,
 } from "../src/core/robot-paths.ts";
+import { FIELD_2026, fieldFromFile, fieldWidth, pixelsPerMeter, sizeProblem } from "../src/core/fields.ts";
 import { findProblems } from "../src/core/problems.ts";
 import * as store from "../src/core/store.ts";
 import { newSwerve } from "../src/core/swerve.ts";
@@ -215,4 +216,19 @@ test("a substate whose path is not in the open robot project is a problem", asyn
     assert.deepEqual(found(), [["b", "pathName"]]);
     showPaths(null);
     assert.deepEqual(found(), []);
+});
+
+/* ---- Fields ---- */
+test("a field gets its size from the name of its picture, like in PathPlanner, or from its length", () => {
+    const picture = { pixelsWide: 3000, pixelsHigh: 1500 };
+    const named = fieldFromFile("My_Shop_200.png", picture);
+    assert.deepEqual([named.name, named.length, fieldWidth(named), named.isSizeKnown], ["My_Shop", 15, 7.5, true]);
+    const other = fieldFromFile("shop.floor.jpg", picture);
+    assert.deepEqual([other.name, other.length, other.isSizeKnown], ["shop.floor", 16.54, false]);
+    assert.equal(fieldFromFile("a_0.png", picture).isSizeKnown, false);
+    const withRoom = { ...picture, length: 14, margin: 0.5 };
+    assert.deepEqual([pixelsPerMeter(withRoom), fieldWidth(withRoom)], [200, 6.5]);
+    assert.equal(sizeProblem(withRoom), undefined);
+    assert.match(sizeProblem({ ...withRoom, length: 1, margin: 40 }), /nothing is left/);
+    assert.equal(fieldWidth(FIELD_2026).toFixed(2), "8.07");
 });

@@ -15,6 +15,7 @@ import { addOnEnter, button, buttonRow, checkbox, element, emptyField, field, ig
 import { keyed, redraw } from "../ui/redraw.ts";
 import { showView } from "../ui/shell.ts";
 import { makeSelectable } from "./entity-lists.ts";
+import { setupFieldChoice } from "./field-choice.ts";
 import { drawField, frontOf, setupField, type FieldHandle, type FieldRobot, type FieldScene } from "./field-view.ts";
 import { goToSubsystem } from "./go-to.ts";
 import { paramFields } from "./param-fields.ts";
@@ -401,5 +402,6 @@ export function renderPaths() {
 
 export function setupPaths() {
     setupField({ onPress: press, onDrag: drag, onDrop: drop, onCancel: forgetDrag, onDoubleClick: appendAt });
+    setupFieldChoice(renderPaths);
     byId("fieldHint").textContent = "The blue alliance is on the left. X goes to the right and Y up, from the corner at the bottom left.";
 }

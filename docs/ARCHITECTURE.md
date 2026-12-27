@@ -54,7 +54,8 @@
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
 | `src/pictures/` | Drawings of motors and sensors, made for this editor, so they are free to publish. The makers do not allow copies of their photos |
-| `src/views/paths-view.ts`, `field-view.ts` | The Paths tab, and the field on it |
+| `src/core/fields.ts` | The size of a playing field, from its picture |
+| `src/views/paths-view.ts`, `field-view.ts`, `field-choice.ts` | The Paths tab, the field on it, and which field that is |
 | `src/ui/redraw.ts` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.ts` | Holds drawing back while the mouse button is down |
 | `src/ui/by-id.ts` | Finds an element of `idx.html` |
@@ -305,7 +306,7 @@ The paths of PathPlanner belong to the robot project, not to the project of the 
 - The file of an unsaved path stays known as it was before the changes. So saving asks if PathPlanner wrote it meanwhile.
 - `saveToFolder()` writes the changed paths after the project, also if the project itself is not kept in the folder.
 - `field-view.ts` knows only places in meters and handles with a key. `paths-view.ts` says what they mean. While something is dragged, it is in `draggedPath` or `draggedPoint`, and becomes an edit when it is dropped.
-- To show another season, replace the picture and the numbers at the top of `field-view.ts`.
+- `field-choice.ts` has the fields to choose from: that of the season (`FIELD_2026` in `fields.ts` and its picture) and the user's own. Those are in IndexedDB, with their pictures. They are not part of the project or of undo, because places are in meters.
 
 ## Robot models
 

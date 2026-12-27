@@ -1,7 +1,7 @@
 """Browser test: the Paths tab, with the paths of a robot project and the points of a swerve drive. Each check starts on a new page.
 
 Run from the project root: python3 tests/paths_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
-Only Chromium can open a folder, so Firefox checks only the points.
+Only Chromium can open a folder, so Firefox checks only the points and fields.
 """
 import json
 import pathlib
@@ -162,6 +162,58 @@ def choose_path():
     wait_until(lambda: 'the path "Score" of LEFT TO REEF is not in the robot project' in page.text_content("#problemsList"), "a missing path is no problem")
 
 
+def picture(width, height):
+    """An empty picture of this size, made by the browser."""
+    encoded = page.evaluate("""async ([width, height]) => {
+        const canvas = new OffscreenCanvas(width, height);
+        canvas.getContext("2d").fillRect(0, 0, 10, 10);
+        return [...new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())];
+    }""", [width, height])
+    return bytes(encoded)
+
+
+def own_field():
+    """A picture becomes a field of its own size. It stays after a reload, and the paths and the project do not change."""
+    start()
+    add_drive()
+    tab("paths")
+    page.click("text=+ Add point")
+    before = snapshot()
+    chosen = lambda: page.locator("#fieldChoice select").evaluate("el => el.selectedOptions[0].label")
+    view = lambda: page.locator(FIELD).get_attribute("viewBox")
+    choose_picture = lambda name, content: page.set_input_files("#fieldPicture", files=[{"name": name, "mimeType": "image/png", "buffer": content}])
+    usual = view()
+
+    choose_picture("broken.png", b"no picture")
+    banner('"broken.png" is not a picture')
+    assert view() == usual and chosen() == "Rebuilt (2026)"
+    choose_picture("Shop_100.png", picture(800, 400))
+    banner('Added "Shop", with the scale in its file name.')
+    assert chosen() == "Shop" and view() == "0 0 800 400", view()
+    choose_picture("Gym.png", picture(1000, 500))
+    banner('Added "Gym". Now enter how long the field is.')
+    enter(setting("Field length (m)"), "9")
+    enter(setting("Room around it (m)"), "0.5")
+    wait_until(lambda: view() == "-50 -50 1000 500", view())
+    assert "4 m wide" in page.inner_text("#fieldChoice").lower(), page.inner_text("#fieldChoice")
+    enter(setting("Room around it (m)"), "40")
+    banner("nothing is left of the field")
+    assert view() == "-50 -50 1000 500"
+    drag(handle("point"), 3000, 0)
+    assert substates()[1]["params"]["x"] == 9, "a point can be dragged off the field"
+    page.click("#undoBtn")
+    assert snapshot() == before, "a field is a part of the project"
+
+    save_as("robot")
+    reload_page()
+    tab("paths")
+    wait_until(lambda: chosen() == "Gym" and view() == "-50 -50 1000 500", "the field is gone after a reload")
+    page.click("text=Remove field")
+    answer('Remove the field "Gym"', True)
+    wait_until(lambda: chosen() == "Rebuilt (2026)" and view() == usual, "the usual field does not come back")
+    assert page.locator("#fieldChoice option").all_text_contents() == ["Rebuilt (2026)", "Shop"]
+
+
 def changed_in_path_planner():
     """What PathPlanner saved meanwhile is replaced only after a yes, and shown at once if there are no changes here."""
     open_paths({"Score": SCORE})
@@ -188,8 +240,9 @@ def changed_in_path_planner():
     assert not page.locator(f"{FIELD} .anchor").count()
 
 
-run([("points", points)] if BROWSER == "firefox" else [
+run([("points", points), ("own field", own_field)] if BROWSER == "firefox" else [
     ("points", points),
+    ("own field", own_field),
     ("edit path", edit_path),
     ("waypoints", waypoints),
     ("choose path", choose_path),

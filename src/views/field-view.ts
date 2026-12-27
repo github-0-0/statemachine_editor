@@ -1,14 +1,12 @@
 // Draws the field from above, and reports what is dragged on it. It knows places on the field, but not what they mean:
 // paths-view.ts says what to draw, and what changes when a handle is moved.
 import { placeAt, type Place } from "../core/path-file.ts";
+import { fieldWidth, type FieldScale } from "../core/fields.ts";
 import type { RobotSize } from "../core/robot-paths.ts";
 import { byId } from "../ui/by-id.ts";
 
-// The field of the 2026 season. To show another one, replace the picture and these numbers.
-const PICTURE = new URL("../../vendor/pathplanner/field26.png", import.meta.url);
-const LENGTH = 16.54; // meters
-const WIDTH = 8.07;
-const MARGIN = 0.5; // around the field, in the picture
+// The field that is shown, in meters. field-choice.ts sets it.
+let shown = { length: 0, width: 0, margin: 0 };
 
 export interface FieldRobot {
     readonly at: Place;
@@ -40,7 +38,7 @@ export interface FieldEvents {
 
 /* ---- Drawing ---- */
 // The drawing is in centimeters, because browsers round text and lines below one unit. Its Y points down.
-const toDrawing = ({ x, y }: Place) => [x * 100, (WIDTH - y) * 100].map((value) => value.toFixed(1)).join(" ");
+const toDrawing = ({ x, y }: Place) => [x * 100, (shown.width - y) * 100].map((value) => value.toFixed(1)).join(" ");
 const RADIUS: Readonly<Record<FieldHandle["look"], number>> = { anchor: 15, control: 10, heading: 10, point: 15 };
 const EASY_TO_HIT = 24; // the radius in which a handle can be pressed
 
@@ -80,11 +78,8 @@ function drawHandle({ key, at, look, title, isSelected, isLocked }: FieldHandle)
 
 export function drawField({ curve, lines, markers, robots, handles }: FieldScene, size: RobotSize) {
     const path = curve.map((places, i) => `${i ? "" : `M ${toDrawing(places[0])} `}C ${places.slice(1).map(toDrawing).join(" ")}`).join(" ");
-    const picture = shape("image", {
-        href: PICTURE.href, x: -MARGIN * 100, y: -MARGIN * 100, width: (LENGTH + 2 * MARGIN) * 100, height: (WIDTH + 2 * MARGIN) * 100,
-    });
     drawing().replaceChildren(
-        ...(drawing().querySelector("image") ? [drawing().querySelector("image")!] : [picture]), // kept, so that it does not flicker
+        drawing().querySelector("image")!, // kept, so that it does not flicker
         ...(path ? [shape("path", { d: path, class: "field-path-edge" }), shape("path", { d: path, class: "field-path" })] : []),
         ...robots.map((robot) => drawRobot(robot, size)),
         ...markers.map(({ at, title }) => {
@@ -97,6 +92,15 @@ export function drawField({ curve, lines, markers, robots, handles }: FieldScene
     );
 }
 
+// Replaces the field. What is on it has to be drawn again after that.
+export function showFieldPicture(href: string, field: FieldScale) {
+    const { length, margin } = field;
+    shown = { length, margin, width: fieldWidth(field) };
+    const [x, y, width, height] = [-margin, -margin, length + 2 * margin, shown.width + 2 * margin].map((value) => value * 100);
+    drawing().setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
+    drawing().replaceChildren(shape("image", { href, x, y, width, height }));
+}
+
 /* ---- Dragging ---- */
 const MOVED = 3; // pixels. Less than that is a click
 const drawing = () => byId("field") as unknown as SVGSVGElement;
@@ -105,12 +109,11 @@ const drawing = () => byId("field") as unknown as SVGSVGElement;
 function placeOf({ clientX, clientY }: MouseEvent): Place {
     const { x, y } = new DOMPoint(clientX, clientY).matrixTransform(drawing().getScreenCTM()!.inverse());
     const within = (value: number, most: number) => Math.min(Math.max(Math.round(value) / 100, 0), most);
-    return { x: within(x, LENGTH), y: within(WIDTH * 100 - y, WIDTH) };
+    return { x: within(x, shown.length), y: within(shown.width * 100 - y, shown.width) };
 }
 
 export function setupField({ onPress, onDrag, onDrop, onCancel, onDoubleClick }: FieldEvents) {
     const field = drawing();
-    field.setAttribute("viewBox", [-MARGIN, -MARGIN, LENGTH + 2 * MARGIN, WIDTH + 2 * MARGIN].map((value) => value * 100).join(" "));
     let drag: { readonly key: string; readonly pointerId: number; readonly x: number; readonly y: number; isMoved: boolean } | null = null;
 
     const keyAt = (target: EventTarget | null) => (target as Element).closest<SVGElement>("[data-handle]")?.dataset.handle;

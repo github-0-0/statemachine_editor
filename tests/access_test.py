@@ -222,7 +222,7 @@ def readable():
 FOCUSED = """() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
-    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .problems-view, .hw-sidebar, .hw-column, .device-card, .device-adder, .saves-shell, .save-project-card, .preview-main, '
+    const areas = '.nav, #leftSide, .workspace, #rightSide, .assign-view, .problems-view, .hw-sidebar, .field-area, .hw-column, .device-card, .device-adder, .saves-shell, .save-project-card, .preview-main, '
         + '.preview-side, .inline-banner';
     const { left, top, right, bottom } = el.getBoundingClientRect();
     return { name: el.id || el.ariaLabel || el.title || el.textContent.trim().slice(0, 30) || el.closest('label')?.textContent || el.value,

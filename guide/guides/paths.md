@@ -35,6 +35,16 @@ Press **+ Substate of DRIVETRAIN** to get a substate of your [swerve drive](swer
 
 Speed limits, event markers, constraint zones, point towards zones and autos are changed in PathPlanner, and so are the names and links of waypoints and paths. The editor keeps all of them. It shows event markers as orange dots. It does not play the path or say how long it takes.
 
-## The drawing of the field
+## Use your own field
 
-It shows the 2026 season and comes from PathPlanner, Copyright (c) 2022 Michael Jansen, under the [MIT license](https://github.com/mjansen4857/pathplanner/blob/main/LICENSE).
+The tab starts with the field of the 2026 season. To use another one, such as the field in your shop, press **+ Add field** below the drawing and choose a picture of it, seen from above. The blue alliance has to be on the left.
+
+- **Field length** is the length from left to right. The width follows from the picture.
+- **Room around it** is how much the picture shows beyond the edge of the field, on each side. X and Y start at the bottom left corner of the field, not of the picture.
+- A picture that is named like the custom fields of PathPlanner, such as `Shop_200.png` with 200 pixels per meter, gets its size from its name.
+
+Your fields stay in this browser. They are not part of the project, and choosing another one does not move your paths and points.
+
+## The drawing of the 2026 field
+
+It comes from PathPlanner, Copyright (c) 2022 Michael Jansen, under the [MIT license](https://github.com/mjansen4857/pathplanner/blob/main/LICENSE).
