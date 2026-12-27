@@ -1,6 +1,7 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
 // "sensor", "subsystem" and "machine" params hold an entity ID.
 // A "button" or "color" param holds one of its CHOICES, and a "choice" param one of the values listed with it.
+// A "path" param holds the name of a path of PathPlanner.
 // Limits are { min, max, integer, notZero }, for a sensor the device types that fit, or for a choice its values.
 import type { DeviceType, Params, ParamValue, Subsystem } from "./types.ts";
 
@@ -11,7 +12,7 @@ export interface Limits {
     readonly notZero?: boolean;
 }
 type ParamOf<Type, Value, Extra = undefined> = readonly [key: string, label: string, type: Type, fallback: Value, limits?: Extra];
-export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button" | "color" | "text", string>
+export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button" | "color" | "path", string>
     | ParamOf<"choice", string, readonly string[]>
     | ParamOf<"sensor", string, readonly DeviceType[]> | ParamOf<"subsystem" | "machine", string>;
 export interface Template {
@@ -63,7 +64,7 @@ export const SWERVE_TEMPLATES: Readonly<Record<string, Template>> = {
         ["speed", "Part of full speed (0 to 1)", "number", 1, { min: 0, max: 1 }],
         ["turnRate", "Turn rate (rot/s)", "number", 0.75, NOT_NEGATIVE],
         ["deadband", "Deadband (0 to 1)", "number", 0.1, { min: 0, max: 1 }]] },
-    "swerve.follow_path": { label: "Follow path", params: [["pathName", "Path name", "text", ""], MIRRORED] },
+    "swerve.follow_path": { label: "Follow path", params: [["pathName", "Path name", "path", ""], MIRRORED] },
     "swerve.go_to_point": { label: "Go to point", params: [
         ["x", "X (m)", "number", 0], ["y", "Y (m)", "number", 0], ["heading", "Heading (deg)", "number", 0], MIRRORED,
         ["maxVelocity", "Max speed (m/s)", "number", 3, NOT_NEGATIVE],

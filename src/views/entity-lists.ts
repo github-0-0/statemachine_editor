@@ -35,7 +35,7 @@ function selectInInspector(id: string) {
 }
 
 // Clicking a row, or pressing Enter on its name, opens it: in the inspector, or in the Subsystems tab.
-function makeSelectable(el: HTMLElement, name: HTMLElement, isSelected: boolean, open: () => void) {
+export function makeSelectable(el: HTMLElement, name: HTMLElement, isSelected: boolean, open: () => void) {
     el.classList.toggle("active", isSelected);
     name.tabIndex = 0;
     name.setAttribute("role", "button");

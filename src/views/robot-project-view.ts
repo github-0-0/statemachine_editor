@@ -7,6 +7,7 @@ import { exportJava, type JavaExport } from "../core/java/export.ts";
 import {
     changedOutside, isRobotProject, listProjects, pathOf, planFiles, readProject, writeFiles, type KnownFiles,
 } from "../core/robot-project.ts";
+import { readPaths, savePaths, showPaths, unsavedPaths } from "../core/robot-paths.ts";
 import type { PackedRobot } from "../preview/project-file.ts";
 import { modelForFile } from "../preview/project-model.ts";
 import { isRobotChangedOutside, isRobotNew, knownRobot, planRobot, readRobotAssets, writeRobot } from "../preview/robot-assets.ts";
@@ -17,7 +18,7 @@ import { confirmAction } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { count, leftOutNote, listFindings } from "./java-view.ts";
 import { readChanges } from "./robot-parts.ts";
-import { openFromFolder, type SaveOutcome } from "./saves-view.ts";
+import { openFromFolder, refreshDirty, type SaveOutcome } from "./saves-view.ts";
 
 // Not in TypeScript's own types, because only Chromium has them.
 declare global {
@@ -93,6 +94,7 @@ async function refresh(history: History) {
     const current = folder;
     if (current && isAllowed) {
         try {
+            const paths = await readPaths(current.root);
             const names = await listProjects(current.root);
             const read = await Promise.all(names.map(async (name) => ({
                 name,
@@ -101,6 +103,8 @@ async function refresh(history: History) {
             })));
             if (folder?.root !== current.root) return; // another one was opened in the meantime
             projects = read;
+            showPaths(paths);
+            refreshDirty();
         } catch (error) {
             projects = [];
             isAllowed = await current.root.queryPermission(ACCESS).catch(() => "denied") === "granted";
@@ -139,7 +143,11 @@ async function reconnect(history: History) {
 }
 
 async function closeFolder(history: History) {
+    const unsaved = unsavedPaths();
+    if (unsaved.length && !(await confirmAction(`These paths have changes that are not saved: ${unsaved.join(", ")}. Discard them and close the folder?`))) return;
     projects = [];
+    showPaths(null);
+    history.reset(); // its steps can have changes of paths
     await remember(null);
     draw(history);
 }
@@ -236,12 +244,35 @@ async function openRobot(): Promise<PackedRobot | null | undefined> {
     return model && { files: model, parts: model.files ? readChanges(model.name) : {} };
 }
 
-// Call this right after saving in the browser. Null if the project does not go into a folder.
+// Writes the changed paths of PathPlanner. Null if there is nothing to write.
+async function writePaths(): Promise<SaveOutcome | null> {
+    const { root } = folder!;
+    const failed = (reason: string) => ({ message: `The paths are not saved. ${reason}`, isSuccess: false });
+    if (!unsavedPaths().length) return null;
+    if (!isAllowed) return failed("The browser did not allow it.");
+    try {
+        const { saved, kept } = await savePaths(root, (names) => confirmAction(
+            `These paths in ${root.name} were changed outside this editor: ${names.join(", ")}. Replace them with your changes?`));
+        if (kept.length) return failed("Those in the folder stay as they are.");
+        return { message: `Saved ${count(saved, "path", "paths")}.`, isSuccess: true };
+    } catch (error) {
+        return failed(messageOf(error));
+    }
+}
+
+async function writeAll(name: string, json: string, java: JavaExport, robot: PackedRobot | null | undefined): Promise<SaveOutcome | null> {
+    const project = await write(name, json, java, robot);
+    const paths = folder && await writePaths();
+    if (!paths) return project;
+    return { message: `${project?.message ?? "Project saved in this browser."} ${paths.message}`, isSuccess: paths.isSuccess && project?.isSuccess !== false };
+}
+
+// Call this right after saving in the browser. Null if nothing goes into a folder.
 export function saveToFolder(name: string, json: string, history: History): Promise<SaveOutcome | null> {
     if (!folder) return Promise.resolve(null);
     const java = exportJava(name, boardOf); // now, before anything is changed
     const robot = openRobot();
-    const save = lastSave.then(async () => write(name, json, java, await robot)).finally(() => refresh(history));
+    const save = lastSave.then(async () => writeAll(name, json, java, await robot)).finally(() => refresh(history));
     lastSave = save.catch(() => {});
     return save;
 }

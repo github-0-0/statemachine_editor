@@ -6,6 +6,7 @@ import {
     NO_BACKUP, STORAGE_FULL, STORAGE_KEY, isSameProject, isUnreadable, lastOpenName, modelOf, readProjects, rememberOpenName, textOf, writeProjects,
     type ModelId, type SavedEntry, type SavedProjects,
 } from "../core/saved-projects.ts";
+import { unsavedPaths } from "../core/robot-paths.ts";
 import { KINDS, nameOrNext } from "../core/store.ts";
 import { EMPTY_PROJECT, serializeGraph, restoreGraph } from "../core/project.ts";
 import { parseProject } from "../core/validate.ts";
@@ -57,7 +58,7 @@ const isReplaced = ({ name, entry }: SavedState) => entry !== null && !isSamePro
 const isDirty = () => saved?.name !== projectName() || saved.graph !== serializeGraph() || isModelChanged() || isReplaced(saved);
 
 export function refreshDirty() {
-    const dirty = isDirty();
+    const dirty = isDirty() || unsavedPaths().length > 0;
     byId("projectDirtyBadge").classList.toggle("visible", dirty);
     document.title = `${dirty ? "* " : ""}${projectName()} - Monophonic FSM editor`;
 }
@@ -454,6 +455,6 @@ export function setupSavesView(history: History, saveInFolder: SaveElsewhere) {
     window.addEventListener("beforeunload", (event) => {
         commitFocusedField(document.body); // text still being typed counts too
         const isInFile = inFile?.graph === serializeGraph() && inFile.model === modelId();
-        if (isDirty() && !isInFile) event.preventDefault(); // makes the browser ask
+        if ((isDirty() && !isInFile) || unsavedPaths().length) event.preventDefault(); // makes the browser ask
     });
 }

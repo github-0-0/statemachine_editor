@@ -60,7 +60,7 @@ export function showView(name: ViewName) {
 }
 
 // The tabs, by their `data-view-tab` in idx.html.
-export type ViewName = "fsm" | "assign" | "hardware" | "subsystems" | "saves" | "preview3d" | "problems";
+export type ViewName = "fsm" | "assign" | "hardware" | "subsystems" | "paths" | "saves" | "preview3d" | "problems";
 
 export function setupViewTabs(onShow: (view: ViewName) => void = () => {}) {
     const tabs = document.querySelectorAll<HTMLElement>("[data-view-tab]");

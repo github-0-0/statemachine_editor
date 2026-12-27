@@ -220,7 +220,7 @@ picture("preview")
 assert page.inner_text("#problemsBadge") == "✓", page.inner_text("#problemsBadge")
 page.fill("#projectName", "My First Robot")
 page.press("#projectName", "Enter")
-page.wait_for_selector("text=Project saved")
+page.wait_for_selector("#statusBanner.visible:has-text('Project saved')")
 picture("saved", "#nav")
 close_message()
 
@@ -296,6 +296,19 @@ path.locator("[data-param=pathName] input").fill("Left to Reef")
 path.locator("[data-param=pathName] input").press("Enter")
 page.wait_for_selector("#statusBanner:not(.visible)", state="attached")
 picture("swerve-drive")
+
+page.evaluate("""async (text) => {
+    const [{ parseSettings, showPaths }, { parsePath }] = [await import("/src/core/robot-paths.ts"), await import("/src/core/path-file.ts")];
+    showPaths({ ...parseSettings(null), files: new Map([["Left to Reef", { text, path: parsePath(text), problem: "" }]]) });
+}""", (ROOT / "tests" / "Score.path").read_text(encoding="utf-8"))
+tab("Paths")
+page.click("text=+ Add heading")
+page.get_by_label("Heading 1 Robot heading (deg)").fill("60")
+page.get_by_label("Heading 1 Robot heading (deg)").press("Enter")
+page.click("text=+ Add point")
+page.click("#pathsList >> text=Left to Reef")
+page.click("#pathSettings button:text-is('Waypoint 2')")
+picture("paths")
 
 browser.close()
 playwright.stop()

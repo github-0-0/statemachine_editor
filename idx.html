@@ -51,6 +51,7 @@
                 <button type="button" class="nav-tab glass" data-view-tab="assign" data-link="substates" role="tab" aria-selected="false">Substates</button>
                 <button type="button" class="nav-tab glass" data-view-tab="hardware" data-link="hardware" role="tab" aria-selected="false">Hardware</button>
                 <button type="button" class="nav-tab glass" data-view-tab="subsystems" data-link="subsystems" role="tab" aria-selected="false">Subsystems</button>
+                <button type="button" class="nav-tab glass" data-view-tab="paths" data-link="paths" role="tab" aria-selected="false" title="PathPlanner paths and points on the field">Paths</button>
                 <button type="button" class="nav-tab glass" data-view-tab="saves" data-link="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
                 <button type="button" class="nav-tab glass" data-view-tab="preview3d" data-link="3d-preview" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
                 <button type="button" class="nav-tab glass" data-view-tab="problems" data-link="problems" role="tab" aria-selected="false" title="What is wrong or missing in this project">Problems <span class="problems-badge" id="problemsBadge" aria-live="polite"></span></button>
@@ -193,7 +194,19 @@
             </div>
         </section>
 
-        <!-- ===================== VIEW 5: SAVES & EXPORT ====================== -->
+        <!-- ========================== VIEW 5: PATHS ========================== -->
+        <section class="view-panel hw-view" data-view-panel="paths" id="pathsView">
+            <div class="hw-layout">
+                <aside class="hw-sidebar" id="pathsList"></aside>
+                <div class="field-area">
+                    <svg class="field" id="field" role="img" aria-label="The field, seen from above"></svg>
+                    <p class="inspector-hint" id="fieldHint"></p>
+                </div>
+                <aside class="hw-sidebar" id="pathSettings"></aside>
+            </div>
+        </section>
+
+        <!-- ===================== VIEW 6: SAVES & EXPORT ====================== -->
         <section class="view-panel saves-view" data-view-panel="saves" id="savesView">
             <div class="saves-shell">
                 <div class="saves-toolbar save saves glass">
@@ -217,7 +230,7 @@
             </div>
         </section>
 
-        <!-- ======================== VIEW 6: 3D PREVIEW ======================= -->
+        <!-- ======================== VIEW 7: 3D PREVIEW ======================= -->
         <section class="view-panel preview3d-view" data-view-panel="preview3d" id="preview3dView">
             <div class="preview-layout">
                 <div class="preview-main" id="previewMain">
@@ -241,7 +254,7 @@
             </div>
         </section>
 
-        <!-- ======================== VIEW 7: PROBLEMS ======================== -->
+        <!-- ======================== VIEW 8: PROBLEMS ======================== -->
         <section class="view-panel problems-view" data-view-panel="problems" id="problemsView">
             <div id="problemsList"></div>
         </section>

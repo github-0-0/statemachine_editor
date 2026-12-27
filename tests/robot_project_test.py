@@ -11,9 +11,9 @@ import zipfile
 
 sys.dont_write_bytecode = True
 from pages import *
+from robot_folder import MARK, answer, press_in_folder as press, read, robot, stand_in_for_dialog, write
 
 JAVA = "src/main/java/org/redtierobotics/generated"
-MARK = ".wpilib/wpilib_preferences.json"
 HOLD = {"id": "aHold", "name": "HOLD", "source": "template", "templateId": "talonfx.voltage",
         "params": {"output": 0, "setpoint": 0, "enableFOC": True, "feedforward": 0}}
 ROBOT = json.dumps({"format": "monophonic-project", "version": 6, "nodes": [], "arrows": [], "notBlocks": [], "items": [
@@ -21,53 +21,10 @@ ROBOT = json.dumps({"format": "monophonic-project", "version": 6, "nodes": [], "
     {"id": "motor", "kind": "motor", "name": "ARM", "model": "X60", "color": "blue", "port": 1},
     {"id": "arm", "kind": "subsystem", "name": "ARM", "motorId": "motor",
      "simulation": {"mechanism": "roller", "params": {"momentOfInertia": 1}}}]})
-robot = lambda: page.locator("#robotProject")
-
-FILES = """async ([path, text]) => {
-    const names = path.split("/");
-    let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("Robot", { create: true });
-    for (const name of names.slice(0, -1)) folder = await folder.getDirectoryHandle(name, { create: true });
-    const file = folder.getFileHandle(names.at(-1), { create: text !== null });
-    if (text === null) {
-        const handle = await file.catch(() => null);
-        const content = async () => (await handle.getFile()).text();
-        // The editor can replace the file between the two steps of reading it. Then it is read again.
-        return handle && content().catch((error) => (error.name === "NotReadableError" ? content() : Promise.reject(error)));
-    }
-    const stream = await (await file).createWritable();
-    await stream.write(text);
-    await stream.close();
-}"""
-
-
-def read(path):
-    """The text of this file in the robot project, or None if there is no such file."""
-    return page.evaluate(FILES, [path, None])
-
-
-def write(path, text):
-    page.evaluate(FILES, [path, text])
-
-
-def press(name):
-    robot().get_by_role("button", name=name, exact=True).click()
-
-
-def answer(question_part, is_yes):
-    page.wait_for_selector("#confirmDialogue[open]")
-    assert question_part in question(), question()
-    page.click("#confirmOkBtn" if is_yes else "#confirmCancelBtn")
-
-
 def page_value(call):
     """What this function of swerve.ts returns."""
     start()
     return page.evaluate(f"async () => (await import('./src/core/swerve.ts')).{call}")
-
-
-def stand_in_for_dialog():
-    page.evaluate("""() => { window.showDirectoryPicker = async () =>
-        (await navigator.storage.getDirectory()).getDirectoryHandle("Robot", { create: true }); }""")
 
 
 def open_folder(text=ROBOT):

@@ -1,0 +1,40 @@
+# Edit PathPlanner paths
+
+The **Paths** tab shows the field from above. You can draw the paths of [PathPlanner](https://pathplanner.dev) there, and set the points that the robot drives to. The files stay those of PathPlanner, so you can use both programs.
+
+![A path on the field](../pictures/paths.jpg)
+
+## Open your paths
+
+In Chrome or Edge, open the folder of your [robot project](robot-project.md) in **Saves & Export**. The paths in `src/main/deploy/pathplanner/paths` are then listed on the left. You can add new ones there too.
+
+## Change a path
+
+- Drag a waypoint to move it. Drag the blue dots next to the chosen waypoint to bend the path.
+- Drag the black dot at the front of a robot to turn it. Green is the start, red the end, and a dashed robot is a heading on the way.
+- Double-click the field to add a waypoint at the end. **+ Insert after** adds one in the middle.
+- Enter exact values on the right.
+
+The size of the robot is that from the settings of PathPlanner. Waypoints that are linked in PathPlanner move in all paths that use them.
+
+Undo works as everywhere. Changes are written into the files when you save with <kbd>Ctrl</kbd>+<kbd>S</kbd>.
+
+{% hint style="info" %}
+PathPlanner does not notice new files while it is open. Save here, then open the project in PathPlanner again, or it can write its older version over yours. If PathPlanner saved a path while you changed it here, the editor asks before it replaces that.
+{% endhint %}
+
+## Follow a path
+
+Press **+ Substate of DRIVETRAIN** to get a substate of your [swerve drive](swerve-drive.md) that follows the path. On the **Subsystems** tab, a **Follow path** substate offers all paths of the robot project. If a path is missing there, **Problems** says so.
+
+## Go to a point
+
+**+ Add point** adds a **Go to point** substate. Drag the robot to where it should go, and turn it by its front. This also works without a robot project, and in every browser.
+
+## What stays in PathPlanner
+
+Speed limits, event markers, constraint zones, point towards zones and autos are changed in PathPlanner, and so are the names and links of waypoints and paths. The editor keeps all of them. It shows event markers as orange dots. It does not play the path or say how long it takes.
+
+## The drawing of the field
+
+It shows the 2026 season and comes from PathPlanner, Copyright (c) 2022 Michael Jansen, under the [MIT license](https://github.com/mjansen4857/pathplanner/blob/main/LICENSE).

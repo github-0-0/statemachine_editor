@@ -34,6 +34,14 @@ def start_tall(text=LINKED):
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
 
 
+# A path of a robot project, without its folder.
+SHOW_PATH = """async () => {
+    const { parseSettings, showPaths, addPath } = await import('./src/core/robot-paths.ts');
+    showPaths({ ...parseSettings(null), files: new Map([["Broken", { text: "{", path: null, problem: "It is not valid JSON." }]]) });
+    addPath("Left to Reef");
+}"""
+
+
 def show_message(text, *options):
     page.evaluate("async (options) => { (await import('./src/ui/banner.ts')).showBanner(...options); }", [text, *options])
 
@@ -186,6 +194,11 @@ def readable():
     measure("subsystems")
     page.hover(".hw-list-item.active")
     measure("the open subsystem under the pointer", ".hw-list-item.active")
+    page.evaluate(SHOW_PATH)
+    tab("paths")
+    page.click("#pathsList >> text=Left to Reef")
+    page.click("text=+ Add heading")
+    measure("a path")
     tab("preview3d")
     measure("the 3D tab", "#preview3dView")
     save_as("robot")
@@ -275,11 +288,13 @@ def keyboard():
     page.click("#toggleLeftSide")
     page.click("#toggleRightSide")
     assert "expandLeftTab" in walk("collapsed"), "Tab does not reach a collapsed side"
-    for view in ("assign", "hardware", "subsystems", "preview3d", "problems", "saves"):
+    for view in ("assign", "hardware", "subsystems", "paths", "preview3d", "problems", "saves"):
         if view == "saves":
             save_as("robot")
             banner("Project saved")
             show_message("A message", True, True)  # stays, so that the walk always reaches its button
+        if view == "paths":
+            page.evaluate(SHOW_PATH)
         tab(view)
         assert len(walk(view)) > 8, f"only a few stops in {view}"
     assert not problems, "; ".join(problems[:6])
@@ -477,7 +492,7 @@ def long_names():
         tab(view)
         assert fits(area), f"{view} must be scrolled sideways"
     tab("subsystems")
-    assert fits(".hw-sidebar"), "the list of subsystems must be scrolled sideways"
+    assert fits("#subsystemsView .hw-sidebar"), "the list of subsystems must be scrolled sideways"
     tab("fsm")
     dropdown.select_option(label="S1")
     assert item("IDLE")["assignments"] == {"arm": "s1"}, "choosing a substate does not work"
