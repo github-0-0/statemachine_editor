@@ -14,6 +14,7 @@ import { keyed, redraw } from "../ui/redraw.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
 import { ADD_SUBSTATE, goToDevice } from "./go-to.ts";
 import { paramFields, withLinked } from "./param-fields.ts";
+import { whereOnField } from "./paths-view.ts";
 import { chooseSubstate, chosenSubstate, followSubstate, previewPanel, previewedSubstate } from "./preview-view.ts";
 import { selectSubsystem, selectedSubsystem } from "./selected-subsystem.ts";
 import { simulationCard } from "./simulation-view.ts";
@@ -131,6 +132,8 @@ function substateCard(subsystem: Subsystem) {
             ? [keyed("symbol", field("Java symbol", textInput(substate.symbol, (symbol) => edit({ symbol }))))]
             : paramFields(substate, SUBSTATE_TEMPLATES[substate.templateId], (param) => substateLabel(subsystem, param),
                 change));
+        const showOnField = whereOnField(subsystem.id, substate);
+        if (showOnField) box.append(buttonRow(named(`Show ${substate.name} on the field`, button("Show on the field", "Open it on the Paths tab", showOnField))));
         keyed(substate.id, box);
         if (!isSwerve(subsystem)) {
             box.classList.toggle("previewed", previewedSubstate(subsystem) === substate);

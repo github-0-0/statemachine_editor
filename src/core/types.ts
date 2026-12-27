@@ -118,6 +118,7 @@ export interface Swerve {
     readonly gyroId: string;
     readonly params: Params; // see SWERVE_SETTINGS in swerve.ts
     readonly modules: Readonly<Record<Corner, SwerveModule>>;
+    readonly loadedPaths?: readonly string[]; // the paths that got a substate, see path-substates.ts
 }
 
 export type MechanismType = "elevator" | "arm" | "roller";

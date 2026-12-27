@@ -58,12 +58,12 @@ function describeLimits({ min, max, integer, notZero }: Limits) {
     return `a ${integer ? "whole " : ""}number${range}${notZero ? ", but not 0" : ""}`;
 }
 
-// An empty or out of range value is refused.
-export function numberInput(value: number, limits: Limits = {}, onChange: (value: number) => void) {
+// An empty or out of range value is refused, and so is one that onChange returns a reason for.
+export function numberInput(value: number, limits: Limits = {}, onChange: (value: number) => string | undefined | void) {
     const input = textInput(value, (text, field) => {
         const next = Number(text);
         if (text === "" || !inRange(next, limits)) return `${labelOf(field)} must be ${describeLimits(limits)}.`;
-        onChange(next);
+        return onChange(next);
     }, "number");
     // Otherwise Chromium changes the value of a focused field instead of scrolling.
     input.addEventListener("wheel", ({ currentTarget }) => (currentTarget as HTMLElement).blur(), { passive: true });

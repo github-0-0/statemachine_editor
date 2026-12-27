@@ -17,6 +17,7 @@
 * [Decisions](guides/decisions.md)
 * [Several state machines](guides/state-machines.md)
 * [Add a swerve drive](guides/swerve-drive.md)
+* [Edit PathPlanner paths](guides/paths.md)
 * [Fix problems](guides/problems.md)
 * [Use your own 3D robot](guides/robot-model.md)
 * [Export Java](guides/java-export.md)

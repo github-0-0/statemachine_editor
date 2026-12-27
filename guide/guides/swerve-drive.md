@@ -30,8 +30,8 @@ Choose the motors and sensors from the dropdowns, or press **Add missing devices
 | Template | Asks for |
 |---|---|
 | Drive with a controller | Controller port, field-centric or not, speed, turn rate and deadband |
-| Follow path | The name of a path in PathPlanner |
-| Go to point | X, Y and heading on the field, and how fast to go |
+| Follow path | A [path of PathPlanner](paths.md), from your robot project or by its name |
+| Go to point | X, Y and heading [on the field](paths.md#go-to-a-point), and how fast to go |
 | Lock wheels (X) | Nothing. The wheels form an X, so that the robot is hard to push |
 | Idle | Nothing. The motors get no output |
 | Custom code | Your own code, by its Java symbol |

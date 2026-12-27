@@ -1,0 +1,293 @@
+"""Browser test: the Paths tab, with the paths of a robot project and the points of a swerve drive. Each check starts on a new page.
+
+Run from the project root: python3 tests/paths_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
+Only Chromium can open a folder, so Firefox checks only the points and the fields.
+"""
+import json
+import pathlib
+import sys
+
+sys.dont_write_bytecode = True
+from pages import *
+from robot_folder import MARK, answer, delete, press_in_folder, read, stand_in_for_dialog, write
+
+PATHS = "src/main/deploy/pathplanner/paths"
+SCORE = (pathlib.Path(__file__).parent / "Score.path").read_text(encoding="utf-8")
+FIELD = "#field"
+handle = lambda key: page.locator(f"{FIELD} [data-handle='{key}'] .hit")
+setting = lambda label: page.get_by_label(label, exact=True)
+saved_path = lambda name="Score": json.loads(read(f"{PATHS}/{name}.path") or "null")
+row = lambda name: page.locator("#pathsList .hw-list-item", has_text=name)
+
+
+def add_drive():
+    tab("subsystems")
+    page.select_option("#subsystemTypeSelect", label="Swerve drive")
+    page.click("#addSubsystemBtn")
+
+
+def substates():
+    return item("DRIVETRAIN")["substates"]
+
+
+def open_paths(files):
+    start()
+    add_drive()
+    write(MARK, "{}")
+    for name, text in files.items():
+        write(f"{PATHS}/{name}.path", text)
+    tab("saves")
+    stand_in_for_dialog()
+    press_in_folder("Open robot project")
+    banner("Opened Robot.")
+    tab("paths")
+
+
+def save_with_paths(name="BOT"):
+    page.fill("#projectName", name)
+    page.click("#saveProjectBtn")
+    answer(f'Add "{name}"', True)
+
+
+def enter(field, text):
+    field.fill(text)
+    field.press("Enter")
+
+
+def points():
+    """A point is dragged and turned on the field. Each drag is one step for undo, and Escape cancels it."""
+    start()
+    tab("paths")
+    assert "Add a swerve drive" in page.inner_text("#pathsList")
+    add_drive()
+    tab("paths")
+    enter(setting("New point name"), "reef")
+    assert substates()[1]["name"] == "POINT REEF" and setting("New point name").input_value() == "", substates()
+    page.click("#undoBtn")
+    page.click("text=+ Add point")
+    assert substates()[1]["name"] == "POINT 1", substates()
+    point = lambda: {key: substates()[1]["params"][key] for key in ("x", "y", "heading")}
+    assert point() == {"x": 2, "y": 4, "heading": 0}, point()
+    drag(handle("point"), 100, -50)
+    moved = point()
+    assert 3 < moved["x"] < 5 and 4.3 < moved["y"] < 6 and moved["heading"] == 0, moved
+    drag(handle("point heading"), -60, -200)
+    assert 90 < point()["heading"] < 130, point()
+    assert float(page.locator("#pathSettings [data-param=heading] input").input_value()) == point()["heading"]
+
+    box = handle("point").bounding_box()
+    page.mouse.move(box["x"] + 10, box["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 200, box["y"] + 100, steps=4)
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    assert point()["x"] == moved["x"], "Escape does not cancel the drag"
+    page.click("#undoBtn")
+    page.click("#undoBtn")
+    assert point() == {"x": 2, "y": 4, "heading": 0}, point()
+
+    tab("subsystems")
+    page.click("[aria-label='Show POINT 1 on the field']")
+    assert page.is_visible(FIELD)
+
+
+def edit_path():
+    """A path is changed on the field and in the fields, and saved into PathPlanner's file with everything else in it."""
+    open_paths({"Score": SCORE})
+    before = json.loads(SCORE)
+    drag(handle("waypoint 1"), 50, 0)
+    enter(setting("Waypoint 2 X (m)"), "5")
+    enter(setting("Waypoint 2 Direction of travel (deg)"), "180")
+    page.click("text=+ Add heading")
+    enter(setting("Heading 1 Robot heading (deg)"), "45")
+    drag(handle("heading goalEndState"), 0, 150)
+    assert row("Score").inner_text().lower().endswith("unsaved") and badge(), row("Score").inner_text()
+    assert saved_path() == before, "it was saved too early"
+    save_with_paths()
+    banner("Saved 1 path.")
+    after = saved_path()
+    assert after["waypoints"][1]["anchor"]["x"] == 5 and after["waypoints"][1]["nextControl"]["x"] < 5, after["waypoints"]
+    assert after["rotationTargets"] == [{"waypointRelativePos": 1.5, "rotationDegrees": 45}], after["rotationTargets"]
+    assert -100 < after["goalEndState"]["rotation"] < -30, after["goalEndState"]
+    for key in ("eventMarkers", "pointTowardsZones", "globalConstraints", "version", "idealStartingState"):
+        assert after[key] == before[key], key
+    wait_until(lambda: not badge(), "it still counts as unsaved")
+
+    for _ in range(6):  # as many as there were edits
+        page.click("#undoBtn")
+    wait_until(badge, "undoing after saving is not a change")
+    page.click("#saveProjectBtn")
+    wait_until(lambda: read(f"{PATHS}/Score.path") == SCORE, "undo does not bring the file back")
+
+
+def waypoints():
+    """Waypoints are added by a double-click and in the middle, and deleted."""
+    open_paths({"Score": SCORE})
+    count = lambda: page.locator(f"{FIELD} .anchor").count()
+    page.locator(FIELD).dblclick(position={"x": 300, "y": 60})
+    assert count() == 4 and page.locator("#pathSettings [aria-expanded=true]").inner_text().upper() == "END"
+    page.locator("#pathSettings button", has_text="Start").click()
+    page.click("text=+ Insert after")
+    assert count() == 5
+    page.click("#pathSettings button:text-is('Delete')")
+    page.click("#undoBtn")
+    page.click("#undoBtn")
+    assert count() == 4
+    page.click("#undoBtn")
+    assert count() == 3 and not badge_of_path("Score")
+
+
+def badge_of_path(name):
+    return "unsaved" in row(name).inner_text().lower()
+
+
+def choose_path():
+    """Each path gets a substate by itself, and a substate chooses among the paths of the robot project."""
+    open_paths({"Score": SCORE, "Broken": "{"})
+    names = lambda: [substate["name"] for substate in substates()]
+    assert names() == ["DRIVE", "PATH SCORE"], names()
+    assert "⚠ UNREADABLE" in row("Broken").inner_text().upper()
+    enter(setting("New path name"), "score")
+    banner('"score" already exists.')
+    enter(setting("New path name"), "Left to Reef")
+    with_path = ["DRIVE", "PATH SCORE", "PATH LEFT TO REEF"]
+    assert names() == with_path and substates()[2]["params"]["pathName"] == "Left to Reef", substates()
+    page.click("#undoBtn")
+    assert names() == ["DRIVE", "PATH SCORE"] and not row("Left to Reef").count(), "one undo takes back the path and its substate"
+    page.click("#redoBtn")
+    assert names() == with_path, names()
+    page.click("text=+ Substate of DRIVETRAIN")
+    assert names() == [*with_path, "PATH LEFT TO REEF 2"], names()
+    page.click("#undoBtn")
+    row("Left to Reef").click()
+    page.click("text=DRIVETRAIN: PATH LEFT TO REEF")
+    choice = page.locator("#subsystemPane [data-param=pathName] select").last  # after that of PATH SCORE
+    assert choice.locator("option").all_text_contents() == ["Choose…", "Broken", "Left to Reef", "Score"]
+    choice.select_option(label="Score")
+    page.click("[aria-label='Show PATH LEFT TO REEF on the field']")
+    assert row("Score").evaluate("el => el.classList.contains('active')")
+    save_with_paths()
+    banner("Saved 1 path.")
+    assert len(saved_path("Left to Reef")["waypoints"]) == 2
+
+    # A deleted substate does not come back, and a path that another program adds gets one.
+    page.evaluate("""async () => {
+        const store = await import('./src/core/store.ts');
+        const { id, substates } = store.list('subsystem')[0];
+        store.update(id, { substates: substates.filter(({ name }) => name !== 'PATH SCORE') });
+    }""")
+    write(f"{PATHS}/Pickup.path", SCORE)
+    page.evaluate("dispatchEvent(new Event('focus'))")
+    wait_until(lambda: names() == ["DRIVE", "PATH LEFT TO REEF", "PATH PICKUP"], "the substates do not follow the paths in the folder")
+
+    # Another program deletes the path that the substate follows.
+    delete(f"{PATHS}/Score.path")
+    page.evaluate("dispatchEvent(new Event('focus'))")
+    wait_until(lambda: 'the path "Score" of PATH LEFT TO REEF is not in the robot project' in page.text_content("#problemsList"), "a missing path is no problem")
+
+
+def picture(width, height):
+    """An empty picture of this size, made by the browser."""
+    encoded = page.evaluate("""async ([width, height]) => {
+        const canvas = new OffscreenCanvas(width, height);
+        canvas.getContext("2d").fillRect(0, 0, 10, 10);
+        return [...new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())];
+    }""", [width, height])
+    return bytes(encoded)
+
+
+def own_field():
+    """A picture becomes a field of its own size. It stays after a reload, and the paths and the project do not change."""
+    start()
+    add_drive()
+    tab("paths")
+    page.click("text=+ Add point")
+    before = snapshot()
+    chosen = lambda: page.locator("#fieldChoice [data-key=field] select").evaluate("el => el.selectedOptions[0].label")
+    view = lambda: page.locator(FIELD).get_attribute("viewBox")
+    choose_picture = lambda name, content: page.set_input_files("#fieldPicture", files=[{"name": name, "mimeType": "image/png", "buffer": content}])
+    usual = view()
+
+    choose_picture("broken.png", b"no picture")
+    banner('"broken.png" is not a picture')
+    assert view() == usual and chosen() == "Rebuilt (2026)"
+    choose_picture("Shop_100.png", picture(800, 400))
+    banner('Added "Shop", with the scale in its file name.')
+    assert chosen() == "Shop" and view() == "0 0 800 400", view()
+    choose_picture("Gym.png", picture(1000, 500))
+    banner('Added "Gym". Now enter how long the field is.')
+    enter(setting("Field length (m)"), "9")
+    enter(setting("Room around it (m)"), "0.5")
+    wait_until(lambda: view() == "-50 -50 1000 500", view())
+    assert "4 m wide" in page.inner_text("#fieldChoice").lower(), page.inner_text("#fieldChoice")
+    enter(setting("Room around it (m)"), "40")
+    banner("nothing is left of the field")
+    assert view() == "-50 -50 1000 500"
+    field, point = page.locator(FIELD).bounding_box(), handle("point").bounding_box()
+    drag(handle("point"), field["x"] + field["width"] + 40 - point["x"], 0)  # Firefox drops moves outside the window
+    x = substates()[1]["params"]["x"]
+    assert x == 9, f"a point can be dragged off the field, to {x}"
+    page.click("#undoBtn")
+    assert snapshot() == before, "a field is a part of the project"
+
+    save_as("robot")
+    reload_page()
+    tab("paths")
+    wait_until(lambda: chosen() == "Gym" and view() == "-50 -50 1000 500", "the field is gone after a reload")
+    page.click("text=Remove field")
+    answer('Remove the field "Gym"', True)
+    wait_until(lambda: chosen() == "Rebuilt (2026)" and view() == usual, "the usual field does not come back")
+    assert page.locator("#fieldChoice [data-key=field] option").all_text_contents() == ["Rebuilt (2026)", "Shop"]
+
+
+def background():
+    """The field is dark in dark mode, unless another background is chosen. The choice stays after a reload."""
+    start()
+    tab("paths")
+    is_dark = lambda: page.locator(FIELD).evaluate("el => parseInt(getComputedStyle(el).backgroundColor.slice(4)) < 100")
+    is_lightened = lambda: page.locator(f"{FIELD} image").evaluate("el => getComputedStyle(el).filter !== 'none'")
+    choice = page.locator("#fieldChoice [data-key=background] select")
+    for theme, chosen, expected in [("light", "", False), ("dark", "", True), ("dark", "light", False), ("light", "dark", True)]:
+        page.evaluate("theme => { document.documentElement.dataset.theme = theme; }", theme)
+        choice.select_option(chosen)
+        assert is_dark() == is_lightened() == expected, f"{chosen or 'the theme'} in {theme} mode"
+    reload_page()
+    tab("paths")
+    assert choice.input_value() == "dark" and is_dark()
+
+
+def changed_in_path_planner():
+    """What PathPlanner saved meanwhile is replaced only after a yes, and shown at once if there are no changes here."""
+    open_paths({"Score": SCORE})
+    write(f"{PATHS}/Score.path", SCORE.replace("122.06194368281355", "10.0"))
+    page.evaluate("dispatchEvent(new Event('focus'))")
+    page.locator("#pathSettings button", has_text="End").click()
+    wait_until(lambda: setting("End Robot heading (deg)").input_value() == "10", "the newer file is not shown")
+    enter(setting("End Robot heading (deg)"), "20")
+    write(f"{PATHS}/Score.path", SCORE.replace("122.06194368281355", "30.0"))
+    save_with_paths()
+    answer("changed outside this editor: Score", False)
+    banner("The paths are not saved.")
+    assert saved_path()["goalEndState"]["rotation"] == 30 and badge()
+    page.click("#saveProjectBtn")
+    answer("changed outside this editor: Score", True)
+    banner("Saved 1 path.")
+    assert saved_path()["goalEndState"]["rotation"] == 20
+    enter(setting("End Robot heading (deg)"), "25")
+    tab("saves")
+    press_in_folder("Close folder")
+    answer("changes that are not saved: Score", True)
+    tab("paths")
+    assert "Go to Saves & Export" in page.locator("#pathsList").inner_html().replace("&amp;", "&"), page.inner_text("#pathsList")
+    assert not page.locator(f"{FIELD} .anchor").count()
+
+
+run([("points", points), ("own field", own_field), ("background", background)] if BROWSER == "firefox" else [
+    ("points", points),
+    ("own field", own_field),
+    ("background", background),
+    ("edit path", edit_path),
+    ("waypoints", waypoints),
+    ("choose path", choose_path),
+    ("changed in PathPlanner", changed_in_path_planner),
+])

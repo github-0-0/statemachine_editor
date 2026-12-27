@@ -1478,6 +1478,7 @@ test("a damaged drive is refused, and so are templates that do not fit", () => {
     const swerve = newSwerve();
     load({});
     assert.throws(() => load({ swerve: { ...swerve, modules: {} } }), /front left of DRIVE/);
+    assert.throws(() => load({ swerve: { ...swerve, loadedPaths: "Score" } }), /paths of DRIVE/);
     assert.throws(() => load({ swerve: { ...swerve, gyroId: 5 } }), /swerve drive DRIVE/);
     assert.throws(() => load({ swerve: { ...swerve, params: { ...swerve.params, driveOutput: "Magic" } } }), /parameter driveOutput of DRIVE/);
     assert.throws(() => load({ swerve: undefined }), /template of GO/);

@@ -1,7 +1,8 @@
 // The 3D robot of a project, in the folder of a robot project:
 //   assets/Robot_<robot>/            the files that the user loaded. AdvantageScope can open the assets folder.
 //   monophonic/<project>.robot.json  which robot the project has, and what the user changed about its parts
-import { deleteFile, fileNameOf, openFile, pathOf, projectEssence, readFile, writeFile, type KnownFiles } from "../core/robot-project.ts";
+import { deleteFile, jsonEssence, openFile, readFile, writeFile } from "../core/folder-files.ts";
+import { fileNameOf, pathOf, type KnownFiles } from "../core/robot-project.ts";
 import { hashOfFile } from "./hash.ts";
 import { contentsOf, readParts, type PackedRobot } from "./project-file.ts";
 import { idOf } from "./project-model.ts";
@@ -78,7 +79,7 @@ export async function planRobot(root: FileSystemDirectoryHandle, project: string
 // Whether writing the plan would lose something: a file holds neither what the project knows nor what it would write.
 export async function isRobotChangedOutside(root: FileSystemDirectoryHandle, { notePath, note, files }: RobotPlan, known: KnownFiles) {
     const current = await readFile(root, notePath);
-    if (current !== null && ![known[notePath], note !== null && projectEssence(note)].includes(projectEssence(current))) return true;
+    if (current !== null && ![known[notePath], note !== null && jsonEssence(note)].includes(jsonEssence(current))) return true;
     for (const { path, bytes } of files) {
         const last = known[keyOf(notePath, path)];
         const state = await stateOf(root, path, last);
@@ -110,8 +111,8 @@ export async function writeRobot(root: FileSystemDirectoryHandle, { notePath, no
         if (current !== null) await deleteFile(root, notePath);
         delete next[notePath];
     } else {
-        if (current === null || projectEssence(current) !== projectEssence(note)) await writeFile(root, notePath, note);
-        next[notePath] = projectEssence(note);
+        if (current === null || jsonEssence(current) !== jsonEssence(note)) await writeFile(root, notePath, note);
+        next[notePath] = jsonEssence(note);
         next[modelKey(notePath)] = id!;
     }
     return { known: next as KnownFiles, isWritten };
@@ -133,7 +134,7 @@ export async function readRobotAssets(root: FileSystemDirectoryHandle, project: 
         return file;
     }));
     files.name = note.name;
-    const known: Record<string, string> = { [notePath]: projectEssence(text), [modelKey(notePath)]: await idOf(files) };
+    const known: Record<string, string> = { [notePath]: jsonEssence(text), [modelKey(notePath)]: await idOf(files) };
     const contents = contentsOf(files);
     for (const file of found) {
         const bytes = contents[file!.name];
@@ -147,7 +148,7 @@ export async function isRobotNew(root: FileSystemDirectoryHandle, project: strin
     const notePath = notePathOf(project);
     const text = await readFile(root, notePath);
     if (text === null) return knownRobot(project, known) !== undefined;
-    if (projectEssence(text) !== known[notePath]) return true;
+    if (jsonEssence(text) !== known[notePath]) return true;
     const { folder, files } = parseNote(text);
     for (const name of files) {
         const last = known[keyOf(notePath, `${folder}/${name}`)];

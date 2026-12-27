@@ -91,6 +91,8 @@ function checkParams(name: string, params: Unchecked, schema: readonly Param[]) 
 function checkSwerve({ name, swerve }: Unchecked) {
     if (swerve === undefined) return;
     check(isObject(swerve) && typeof swerve.gyroId === "string" && isObject(swerve.modules), `swerve drive ${name}`);
+    const { loadedPaths = [] } = swerve;
+    check(Array.isArray(loadedPaths) && loadedPaths.every(isText), `paths of ${name}`);
     checkParams(name, swerve.params, SWERVE_SETTINGS);
     for (const { corner, label } of CORNERS) {
         const module: Unchecked = swerve.modules[corner];

@@ -24,6 +24,9 @@
 | `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
 | `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
 | `src/core/java/` | Writes the project as Java for the robot library, see [below](#java-export) |
+| `src/core/folder-files.ts` | Reads and writes files in a folder that the user opened |
+| `src/core/path-file.ts` | Reads, changes and writes a `.path` file of PathPlanner |
+| `src/core/robot-paths.ts` | The paths of the open robot project and their unsaved changes, see [below](#paths) |
 | `src/core/robot-project.ts` | The editor's files in the folder of a robot project, see [below](#robot-project) |
 | `src/core/database.ts` | Safe access to one value in IndexedDB |
 | `src/core/motors.ts` | Models of motors, and which color a motor gets |
@@ -51,10 +54,14 @@
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
 | `src/pictures/` | Drawings of motors and sensors, made for this editor, so they are free to publish. The makers do not allow copies of their photos |
+| `src/core/fields.ts` | The size of a playing field, from its picture |
+| `src/core/path-substates.ts` | Gives each path a substate of the swerve drive |
+| `src/views/paths-view.ts`, `field-view.ts`, `field-choice.ts` | The Paths tab, the field on it, and which field that is |
 | `src/ui/redraw.ts` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.ts` | Holds drawing back while the mouse button is down |
 | `src/ui/by-id.ts` | Finds an element of `idx.html` |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
+| `vendor/pathplanner/` | The drawing of the field from PathPlanner |
 | `vendor/three/` | Copy of Three.js, its orbit controls and its glTF loader, so the editor works offline |
 | `vite.config.ts`, `tsconfig.json` | How the editor is served, built and checked |
 
@@ -290,6 +297,18 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
   - A file is only deleted if the note listed it and a new version of the same robot does not have it. If a project has no robot any more, only its note goes.
 - The browser can ask for access again after a reload. It allows that only after a click or key press.
 - `tests/robot_project_test.py` uses a folder in the browser's own storage, because a test cannot answer the browser's dialog.
+
+## Paths
+
+The paths of PathPlanner belong to the robot project, not to the project of the editor, so they are not in its JSON. They are read when the folder is opened and each time the window gets the focus.
+
+- `path-file.ts` changes a path the way PathPlanner does, for example what happens to headings and markers when a waypoint is added. A field that the editor does not know stays. `formatPath()` writes numbers like PathPlanner does, so that git shows only what changed.
+- `robot-paths.ts` holds what the files have (`folder`), each path as it was before its first edit (`beforeEdits`), and the edits (`edits`). A path is unsaved if it differs from its file. A step for undo is the project and the edits (`main.ts`), so undo also works after saving.
+- The file of an unsaved path stays known as it was before the changes. So saving asks if PathPlanner wrote it meanwhile.
+- `saveToFolder()` writes the changed paths after the project, also if the project itself is not kept in the folder.
+- `path-substates.ts` gives each path a substate. `main.ts` calls it after every change, because a path can come from the folder, the user, or a project that is opened. What it adds is made a part of the step before (`history.amend()`), or else undo would only take away what comes back at once. The drive remembers these paths (`loadedPaths`), so a deleted substate stays deleted.
+- `field-view.ts` knows only places in meters and handles with a key. `paths-view.ts` says what they mean. While something is dragged, it is in `draggedPath` or `draggedPoint`, and becomes an edit when it is dropped.
+- `field-choice.ts` has the fields to choose from: that of the season (`FIELD_2026` in `fields.ts` and its picture) and the user's own. Those are in IndexedDB, with their pictures. They are not part of the project or of undo, because places are in meters. The background behind the picture is a setting of this browser too. What is drawn on the field has light and dark edges, so it can be seen on any picture.
 
 ## Robot models
 

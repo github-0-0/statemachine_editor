@@ -15,6 +15,8 @@
     --not-gate: light-dark(#b845e8, #2c0e3f);
     --subsystems: light-dark(#ec320d, #3c120d);
     --sensors: light-dark(#0d9488, #0f3a37);
+    --substates: light-dark(#ec3b78, #3d0c20);
+    --paths: #432385; /* dark in both modes, so what is on it has light text */
     --saves: light-dark(#0bea2c, #0b3a1c);
     --arrow: light-dark(green, #22c55e);
     --select: light-dark(#0b3dff, #8fb4ff);
@@ -154,9 +156,10 @@ h2 {
 
 /* The colors of what each tab is about, as in the rest of the editor */
 .nav-tab[data-view-tab="fsm"] { --tab-color: var(--states); }
-.nav-tab[data-view-tab="assign"] { --tab-color: var(--not-gate); }
+.nav-tab[data-view-tab="assign"] { --tab-color: var(--substates); }
 .nav-tab[data-view-tab="hardware"] { --tab-color: var(--sensors); }
 .nav-tab[data-view-tab="subsystems"] { --tab-color: var(--subsystems); }
+.nav-tab[data-view-tab="paths"] { --tab-color: var(--paths); }
 .nav-tab[data-view-tab="saves"] { --tab-color: var(--saves); }
 .nav-tab[data-view-tab="preview3d"] { --tab-color: var(--triggers); }
 .nav-tab[data-view-tab="problems"] { --tab-color: light-dark(#aab1c2, #353a48); }
@@ -1553,6 +1556,7 @@ h3 { overflow-wrap: anywhere; }
     --states:     light-dark(#6580cc, #2f4a8c);
     --triggers:   light-dark(#c99f3a, #66511f);
     --not-gate:   light-dark(#a064c4, #61398a);
+    --substates:  light-dark(#dc5a82, #872349);
     --subsystems: light-dark(#c95a43, #8c3a30);
     --sensors:    light-dark(#2a8f85, #1b544f);
     --saves:      light-dark(#48a85f, #246040);
@@ -1735,4 +1739,61 @@ h3 { overflow-wrap: anywhere; }
     }
 
     :root[data-style="flat"] :is(.trigger, .not-tile)::before { background: var(--fill); }
+}
+
+/* ==========================================================================
+   PATHS VIEW: lists on the left, the field, settings on the right
+   ========================================================================== */
+#pathsView .subsystem { background-color: var(--paths); }
+/* Takes the light text and dark fields of dark mode. */
+.nav-tab[data-view-tab="paths"],
+#pathsView .subsystem { color-scheme: dark; color: var(--text); }
+#pathsList { width: 240px; }
+#pathsList .hw-item-name,
+#pathsList input,
+#pathsView select,
+[data-param="pathName"] select { text-transform: none; }
+#pathsList small { font-size: 11px; text-transform: none; }
+#pathSettings h3 { margin: 0 0 8px; }
+#pathSettings .leftright > .form-input-65 { flex: none; width: 90px; margin-left: auto; }
+#pathSettings .substate-editor-row { margin-top: 8px; gap: 8px; }
+#pathSettings .substate-editor-row .leftright { margin-top: 0; }
+#pathSettings .inspector-hint { margin: 8px 0 0; }
+.field-area { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.field-area .inspector-hint { margin: 0; }
+.field-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12px; }
+.field-choice .leftright { margin: 0; }
+.field-choice .form-input-65 { width: 110px; }
+.field-choice :is(select, [data-key="name"] input).form-input-65 { width: 170px; text-transform: none; }
+/* The background is seen where the picture is transparent. It is dark in dark mode, unless the user chose another. */
+.field { flex: 0 1 auto; width: 100%; min-height: 0; border-radius: 10px; background: #e6e8ec; user-select: none; }
+.field[data-background="dark"],
+:root[data-theme="dark"] .field:not([data-background="light"]) { background: #1b1e25; }
+/* The black lines of this picture become gray on a dark background. Its white lines stay white. */
+.field[data-background="dark"] .field-2026,
+:root[data-theme="dark"] .field:not([data-background="light"]) .field-2026 { filter: contrast(0.6) brightness(1.5); }
+.field-path-edge { fill: none; stroke: #fff; stroke-width: 13; }
+.field-path { fill: none; stroke: #b0126b; stroke-width: 7; }
+.field-robot rect { fill: rgba(255, 255, 255, 0.55); stroke: #333; stroke-width: 5; }
+.field-robot.start rect { stroke: #15803d; }
+.field-robot.end rect { stroke: #b91c1c; }
+.field-robot.point rect { stroke: #b0126b; }
+.field-robot.target rect { stroke-dasharray: 12 8; }
+.field-control-edge { stroke: #fff; stroke-width: 8; }
+.field-control-line { stroke: #111; stroke-width: 4; }
+.field-marker .dot { fill: #f59e0b; stroke: #111; stroke-width: 3; }
+.field-handle { cursor: grab; touch-action: none; }
+.field-handle .hit { fill: transparent; }
+.field-handle .dot { fill: #fff; stroke: #111; stroke-width: 4; }
+.field-handle.heading .dot { fill: #111; stroke: #fff; }
+.field-handle.control .dot { fill: #7dd3fc; }
+.field-handle.selected .dot { fill: #ffd60a; }
+.field-handle.locked { cursor: default; }
+.field-handle.locked .dot { stroke-dasharray: 8 6; }
+.field.is-dragging,
+.field.is-dragging .field-handle { cursor: grabbing; }
+@media (max-width: 1100px) {
+    #pathsView .hw-layout { flex-direction: column; overflow-y: auto; }
+    #pathsView .hw-sidebar { width: auto; overflow: visible; }
+    .field-area { flex: none; }
 }
