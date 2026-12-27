@@ -37,30 +37,11 @@ function* awaitedBy({ assignments = {}, notAwaited = [] }: State) {
     for (const [id, chosenId] of Object.entries(assignments)) if (!notAwaited.includes(id)) yield [id, chosenId] as const;
 }
 
-// The swerve drive that must be at the end of its way before this state is finished.
-function awaitedDrive(state: State): Subsystem | undefined {
-    for (const [id, chosenId] of awaitedBy(state)) {
-        const lower = store.getAs("state", chosenId);
-        const subsystem = store.getAs("subsystem", id);
-        const substate = subsystem?.substates?.find((other) => other.id === chosenId);
-        const drive = lower ? awaitedDrive(lower) : ENDING_DRIVES.includes(substate?.templateId ?? "") ? subsystem : undefined;
-        if (drive) return drive;
-    }
-    return undefined;
-}
-
 export const isNotYetSupported = ({ templateId }: Trigger) => Object.hasOwn(NOT_YET, templateId ?? "");
 
-// Why a trigger that leads out of this state cannot be written yet, if that is so. It must not become true or false
-// instead: the robot would move at the wrong time.
-export function whyNotYet(trigger: Trigger, from: State): string | undefined {
-    if (trigger.source === "custom") return undefined;
-    if (isNotYetSupported(trigger)) return NOT_YET[trigger.templateId];
-    const { templateId, params } = trigger;
-    const awaiting = templateId === "finished" ? [from] : templateId === "arrived" ? statesOf(params.machineId as string) : [];
-    const drive = awaiting.map(awaitedDrive).find(Boolean);
-    return drive && `it waits for ${drive.name}, and a swerve drive cannot be exported yet`;
-}
+// Why a trigger cannot be written yet, if that is so. It must not become true or false instead: the robot would move at the
+// wrong time.
+export const whyNotYet = (trigger: Trigger): string | undefined => (isNotYetSupported(trigger) ? NOT_YET[trigger.templateId!] : undefined);
 
 function toleranceOf({ id, name, positionTolerance, velocityTolerance }: Subsystem, measured: "position" | "velocity", { report }: JavaContext) {
     const tolerance = (measured === "position" ? positionTolerance : velocityTolerance) ?? 0;
@@ -75,6 +56,7 @@ function finishedMethod(state: State, context: TriggerContext): string {
         if (lower) return [`${context.fieldOf(id)}.getState() == ${context.fieldOf(chosenId)}`, `${finishedMethod(lower, context)}()`];
         const subsystem = store.getAs("subsystem", id);
         const substate = subsystem?.substates?.find((other) => other.id === chosenId);
+        if (ENDING_DRIVES.includes(substate?.templateId ?? "")) return [`${context.fieldOf(id)}.isFinished(${text(substate!.name)})`];
         const measured = substate && measuredBy(substate);
         return measured ? [isNear(subsystem!, context.fieldOf(id), measured, toleranceOf(subsystem!, measured, context), context)] : [];
     });
@@ -134,6 +116,7 @@ function conditionOf(trigger: Trigger, params: Params, from: State, context: Tri
             return `() -> ${isNear(subsystem, context.fieldOf(subsystem.id), measured, tolerance, context)}`;
         }
         case "current_spike":
+            if (subsystem?.swerve) context.report(trigger.id, ["subsystemId"], `${trigger.name}: ${subsystem.name} has no single motor to measure`);
             return subsystem
                 ? `() -> Math.abs(${context.fieldOf(subsystem.id)}.motor.getCurrent().in(${imports.unit("Amps")})) > ${number(Number(params.thresholdAmps))}` : null;
         case "finished":

@@ -59,10 +59,13 @@ def answer(question_part, is_yes):
     page.click("#confirmOkBtn" if is_yes else "#confirmCancelBtn")
 
 
-def page_value(call):
-    """What this function of swerve.ts returns."""
+def template_params(name):
+    """The params that a new trigger of this template has."""
     start()
-    return page.evaluate(f"async () => (await import('./src/core/swerve.ts')).{call}")
+    return page.evaluate("""async (name) => {
+        const { TRIGGER_TEMPLATES, defaultParams } = await import('./src/core/registry.ts');
+        return defaultParams(TRIGGER_TEMPLATES[name]);
+    }""", name)
 
 
 def stand_in_for_dialog():
@@ -154,21 +157,30 @@ def missing_for_java():
 
 
 def left_out():
-    """A swerve drive does not stop the Java. What is left out is listed."""
-    robot_with_drive = json.loads(ROBOT)
-    robot_with_drive["items"].append({"id": "drive", "kind": "subsystem", "name": "DRIVE", "classId": "SwerveDrive", "swerve": page_value("newSwerve()"), "substates": []})
-    open_folder(json.dumps(robot_with_drive))
+    """Vision does not stop the Java. What is left out is listed."""
+    state = lambda id, **fields: {"id": id, "kind": "state", "machineId": "main", "name": id.upper(), "assignments": {}, **fields}
+    camera = {"id": "camera", "kind": "sensor", "name": "CAMERA", "deviceType": "VISION", "port": 0, "canBus": ""}
+    aligned = {"id": "aligned", "kind": "trigger", "machineId": "main", "name": "ALIGNED", "source": "template",
+               "templateId": "vision_aligned", "params": {**template_params("vision_aligned"), "sensorId": "camera"}}
+    substates = [{"id": "stop", "name": "STOP", "source": "template", "templateId": "talonfx.neutral", "params": {}}]
+    robot_with_vision = json.loads(ROBOT)
+    robot_with_vision["items"][2]["substates"] = substates
+    robot_with_vision["items"] += [camera, state("default", isDefault=True, assignments={"arm": "stop"}), state("score"), aligned]
+    ids = ["default", "aligned", "score"]
+    robot_with_vision["nodes"] = [{"id": f"n-{id}", "itemId": id, "position": [100 + 300 * i, 100], "notSide": None} for i, id in enumerate(ids)]
+    robot_with_vision["arrows"] = [{"id": f"{a}-{b}", "startNodeId": f"n-{a}", "endNodeId": f"n-{b}", "waypoints": []} for a, b in zip(ids, ids[1:])]
+    open_folder(json.dumps(robot_with_vision))
     save_as("BOT")
     answer('Add "BOT"', True)
     banner("Saved in Robot, with 2 Java files. 1 thing was left out")
     listed = page.locator("#javaFindings")
-    assert "LEFT OUT" in listed.inner_text().upper() and "the robot does not drive" in listed.inner_text(), listed.inner_text()
-    assert "// - DRIVE: a swerve drive cannot be exported yet" in read(f"{JAVA}/bot/Bot.java")
+    assert "LEFT OUT" in listed.inner_text().upper() and "vision cannot be exported yet" in listed.inner_text(), listed.inner_text()
+    assert "// - ALIGNED: vision cannot be exported yet" in read(f"{JAVA}/bot/Bot.java")
     with page.expect_download():
         page.click("#exportJavaBtn")
     banner("Exported Bot.zip with 2 Java files. 1 thing was left out")
-    listed.get_by_role("button", name="DRIVE").click()
-    assert page.is_visible("#subsystemPane"), "the line does not lead to the drive"
+    listed.get_by_role("button", name="ALIGNED").click()
+    assert page.inner_text("#inspectorContent h3") == "ALIGNED", "the line does not lead to the trigger"
 
 
 def load_from_folder():

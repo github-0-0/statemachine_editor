@@ -1321,6 +1321,15 @@ test("each motor gets a color of its own while there are enough", () => {
 
 const TUNER_FILE = readFileSync(new URL("TunerConstants.java", import.meta.url), "utf8");
 
+test("a drive saved before the Java export gets the new settings", () => {
+    const { startsHere, ...path } = defaultParams(SWERVE_TEMPLATES["swerve.follow_path"]);
+    const old = driveWith({ source: "template", templateId: "swerve.follow_path", params: { ...path, pathName: "Reef" } });
+    const { pathPositionGain, pathRotationGain, pointTolerance, headingTolerance, ...params } = old.swerve.params;
+    const [loaded] = itemsOf(current([MAIN, { ...old, swerve: { ...old.swerve, params: { ...params, speedAt12Volts: 5 } } }]));
+    assert.deepEqual(loaded.substates[0].params, { ...path, pathName: "Reef", startsHere: false });
+    assert.deepEqual(loaded.swerve.params, { ...newSwerve().params, speedAt12Volts: 5 });
+});
+
 test("a TunerConstants.java is read", () => {
     const { canBus, gyroPort, params, modules } = parseTunerConstants(TUNER_FILE);
     assert.equal(canBus, "canivore");

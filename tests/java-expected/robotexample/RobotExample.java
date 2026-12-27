@@ -25,7 +25,7 @@ import org.wpilib.driverstation.XboxController;
 import org.wpilib.hardware.discrete.DigitalInput;
 
 /**
- * The motor subsystems and state machines of the project. Call {@code start()} of a machine on top when its mode begins,
+ * The subsystems and state machines of the project. Call {@code start()} of a machine on top when its mode begins,
  * then its {@code periodic()} and {@code log()} in every loop. It runs the machines below it.
  */
 public final class RobotExample {

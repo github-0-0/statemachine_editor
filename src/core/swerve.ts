@@ -7,19 +7,29 @@ export type SwerveSubsystem = Subsystem & { readonly swerve: Swerve };
 export const isSwerve = (subsystem: Subsystem): subsystem is SwerveSubsystem => subsystem.swerve !== undefined;
 
 const POSITIVE = { min: 0 };
+const ABOVE_ZERO = { min: 0, notZero: true };
 
-// The gear ratios and the speed have no usual value. 0 is still to be entered.
-export const SWERVE_SETTINGS: readonly Param[] = [
+// How closely the drive follows PathPlanner. The gains start with those of CTRE's own example.
+export const FOLLOWING_SETTINGS: readonly Param[] = [
+    ["pathPositionGain", "Path position gain (1/s)", "number", 10, POSITIVE],
+    ["pathRotationGain", "Path rotation gain (1/s)", "number", 7, POSITIVE],
+    ["pointTolerance", "Point tolerance (m)", "number", 0.05, ABOVE_ZERO],
+    ["headingTolerance", "Heading tolerance (deg)", "number", 2, ABOVE_ZERO],
+];
+
+// The settings that a TunerConstants.java also has. The gear ratios and the speed have no usual value. 0 is still to be entered.
+export const DRIVETRAIN_SETTINGS: readonly Param[] = [
     ["driveGearRatio", "Drive gear ratio", "number", 0, POSITIVE],
     ["steerGearRatio", "Steer gear ratio", "number", 0, POSITIVE],
     ["coupleRatio", "Couple ratio", "number", 0],
-    ["wheelRadius", "Wheel radius (in)", "number", 2, { min: 0, notZero: true }],
+    ["wheelRadius", "Wheel radius (in)", "number", 2, ABOVE_ZERO],
     ["speedAt12Volts", "Speed at 12 V (m/s)", "number", 0, POSITIVE],
     ["slipCurrent", "Slip current (A)", "number", 120, POSITIVE],
     ["driveOutput", "Drive output", "choice", "Voltage", ["Voltage", "TorqueCurrentFOC"]],
     ["steerOutput", "Steer output", "choice", "Voltage", ["Voltage", "TorqueCurrentFOC"]],
     ["steerFeedback", "Steer feedback", "choice", "FusedCANcoder", ["FusedCANcoder", "SyncCANcoder", "RemoteCANcoder"]],
 ];
+export const SWERVE_SETTINGS: readonly Param[] = [...DRIVETRAIN_SETTINGS, ...FOLLOWING_SETTINGS];
 const MUST_BE_ENTERED = ["driveGearRatio", "steerGearRatio", "speedAt12Volts"];
 
 // Positions are measured from the middle of the robot.

@@ -53,7 +53,8 @@ const SETTING_CLASSES: Readonly<Record<string, JavaClass>> = {
     StaticFeedforwardSign: "StaticFeedforwardSignValue", GainSchedBehavior: "GainSchedBehaviorValue",
 };
 
-function settingsOf(config: MotorConfig, { imports }: JavaContext) {
+// The settings as one configs object for each group, such as new Slot0Configs().withKP(1).
+export function settingGroups(config: MotorConfig, { imports }: JavaContext): Map<string, string> {
     const groups = new Map<string, string[]>();
     for (const [key, value] of Object.entries(config)) {
         const [group, name] = key.split(".");
@@ -62,9 +63,13 @@ function settingsOf(config: MotorConfig, { imports }: JavaContext) {
         const setter = `.with${name[0].toUpperCase()}${name.slice(1)}(${java})`;
         groups.set(group, [...(groups.get(group) ?? []), setter]);
     }
-    const setGroup = ([group, setters]: readonly [string, readonly string[]]) =>
-        call(`.with${group}`, [`new ${imports.use(`${group}Configs` as JavaClass)}()${setters.length > 1 ? `\n${indent(setters.join("\n"), 2)}` : setters[0]}`]);
-    return [`new ${imports.use("TalonFXConfiguration")}()`, ...[...groups].map((entry) => indent(setGroup(entry), 2))].join("\n");
+    return new Map([...groups].map(([group, setters]) =>
+        [group, `new ${imports.use(`${group}Configs` as JavaClass)}()${setters.length > 1 ? `\n${indent(setters.join("\n"), 2)}` : setters[0]}`]));
+}
+
+export function settingsOf(config: MotorConfig, context: JavaContext) {
+    const groups = [...settingGroups(config, context)].map(([group, code]) => indent(call(`.with${group}`, [code]), 2));
+    return [`new ${context.imports.use("TalonFXConfiguration")}()`, ...groups].join("\n");
 }
 
 function motorCode({ name, model, port, canBus }: Motor, config: MotorConfig, context: JavaContext) {
@@ -87,16 +92,23 @@ function followersOf({ id, name, followers = [] }: Subsystem, leader: Motor, con
 }
 
 /* ---- Substates ---- */
+// The name of the method in robot code that makes the state of a custom substate.
+export function symbolOf({ id: subsystemId, name }: Subsystem, { id, name: substateName, symbol = "" }: Substate, { report }: JavaContext) {
+    if (!isMethodName(symbol.trim())) report(subsystemId, [id, "symbol"], `${name}: enter a Java name for the symbol of ${substateName}, such as wiggle`);
+    return symbol.trim();
+}
+
+export function checkNames({ id, name, substates = [] }: Subsystem, { report }: JavaContext) {
+    const repeated = substates.find((substate, i) => substates.findIndex((other) => other.name === substate.name) < i);
+    if (repeated) report(id, [repeated.id], `${name} has two substates called ${repeated.name}`);
+}
+
 function substateCode(subsystem: Subsystem, substate: Substate, context: JavaContext) {
     const { imports } = context;
     const { id, name } = substate;
     const config = imports.use("SubstateConfig");
     const report = (key: string, problem: string) => context.report(subsystem.id, [id, key], `${subsystem.name}: ${problem}`);
-    if (substate.source === "custom") {
-        const symbol = (substate.symbol ?? "").trim();
-        if (!isMethodName(symbol)) report("symbol", `enter a Java name for the symbol of ${name}, such as wiggle`);
-        return `${config}.custom(${text(name)}, robotCode::${symbol})`;
-    }
+    if (substate.source === "custom") return `${config}.custom(${text(name)}, robotCode::${symbolOf(subsystem, substate, context)})`;
     const [mode] = MODES[substate.templateId];
     if (mode === "NEUTRAL") return `${config}.neutral(${text(name)})`;
     const { setpoint, enableFOC = true, feedforward = 0, slot = 0 } = substate.params;
@@ -132,8 +144,7 @@ function subsystemConfig(subsystem: Subsystem, context: JavaContext) {
     if (LINEAR.includes(units) && simulation.mechanism !== "elevator") {
         context.report(id, ["unitBasis"], `${name} only turns, so its unit basis cannot be ${units}. Only an elevator has a length`);
     }
-    const repeated = substates.find((substate, i) => substates.findIndex((other) => other.name === substate.name) < i);
-    if (repeated) context.report(id, [repeated.id], `${name} has two substates called ${repeated.name}`);
+    checkNames(subsystem, context);
 
     const chain = [
         ...followersOf(subsystem, leader, context),

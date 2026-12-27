@@ -1,5 +1,5 @@
 // A project that uses everything the Java export can write. tests/java-expected/ is what it becomes.
-import { newSwerve } from "../src/core/swerve.ts";
+import { CORNERS, newSwerve } from "../src/core/swerve.ts";
 import { defaultParams, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "../src/core/registry.ts";
 
 const motor = (id, name, port, others) => ({ id, kind: "motor", name, model: "X60", color: "blue", port, canBus: "CV", ...others });
@@ -99,14 +99,45 @@ way("tScore", "scored", "tDefault");
 
 export const javaProject = JSON.stringify({ format: "monophonic-project", version: 6, items, nodes, arrows, notBlocks: [] });
 
-// The same with what the export cannot write yet: a swerve drive, vision and a color sensor.
+// A swerve drive with everything it can do.
+const swerve = newSwerve();
+const gains = { "MotorOutput.NeutralMode": "Brake", "CurrentLimits.StatorCurrentLimit": 60, "CurrentLimits.SupplyCurrentLimit": 40 };
+const wheelDevices = CORNERS.flatMap(({ corner, prefix, left }, i) => [
+    motor(`${corner}Drive`, `${prefix} DRIVE`, 40 + i, { config: { ...gains, "Slot0.kP": 0.1, "Slot0.kV": 0.124, ...(left < 0 && { "MotorOutput.Inverted": "Clockwise_Positive" }) } }),
+    motor(`${corner}Steer`, `${prefix} STEER`, 44 + i, { config: { ...gains, "Slot0.kP": corner === "backRight" ? 90 : 100, "Slot0.StaticFeedforwardSign": "UseClosedLoopSign" } }),
+    { id: `${corner}Encoder`, kind: "sensor", name: `${prefix} ENCODER`, deviceType: "CANCODER", port: 48 + i, canBus: "CV" },
+]);
+const driveSubstate = (id, name, template, params) => ({
+    id, name, source: "template", templateId: `swerve.${template}`, params: { ...defaultParams(SUBSTATE_TEMPLATES[`swerve.${template}`]), ...params },
+});
+const drive = {
+    id: "drive", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive",
+    swerve: {
+        gyroId: "pigeon", params: { ...swerve.params, driveGearRatio: 6.75, steerGearRatio: 21.5, coupleRatio: 3.5, speedAt12Volts: 4.5 },
+        modules: Object.fromEntries(CORNERS.map(({ corner }, i) => [corner, {
+            driveMotorId: `${corner}Drive`, steerMotorId: `${corner}Steer`, encoderId: `${corner}Encoder`,
+            params: { ...swerve.modules[corner].params, encoderOffset: -0.25 + i / 8, encoderInverted: i === 3 },
+        }])),
+    },
+    substates: [
+        driveSubstate("dPath", "TO REEF", "follow_path", { pathName: "Left to reef", startsHere: true }),
+        driveSubstate("dIdle", "IDLE", "idle"),
+        driveSubstate("dDrive", "DRIVE", "drive"),
+        driveSubstate("dSlow", "SLOW", "drive", { fieldCentric: false, speed: 0.3, controllerPort: 1 }),
+        driveSubstate("dPoint", "TO FEEDER", "go_to_point", { x: 1.2, y: 7.05, heading: -54, mirrorForRed: false }),
+        driveSubstate("dLock", "LOCK", "lock_wheels"),
+        { id: "dSpin", name: "SPIN", source: "custom", symbol: "wiggle" }, // also a symbol of the arm
+    ],
+};
+
+// The same project with an auto routine that drives, and with what the export cannot write yet: vision and a color sensor.
 items.push(
     { id: "auto", kind: "machine", name: "AUTO" },
     { id: "camera", kind: "sensor", name: "CAMERA", deviceType: "VISION", port: 1 },
     { id: "color", kind: "sensor", name: "COLOR", deviceType: "CANANDCOLOR", port: 30 },
-    { id: "drive", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive", swerve: newSwerve(), substates: [
-        { id: "dPath", name: "TO REEF", source: "template", templateId: "swerve.follow_path", params: { pathName: "reef", mirrorForRed: true } },
-        { id: "dIdle", name: "IDLE", source: "template", templateId: "swerve.idle", params: {} }] },
+    ...wheelDevices,
+    { id: "pigeon", kind: "sensor", name: "PIGEON", deviceType: "PIGEON2", port: 52, canBus: "CV" },
+    drive,
     state("oDefault", "auto", "DEFAULT", { main: "mDefault", drive: "dIdle" }),
     state("oPath", "auto", "TO REEF", { drive: "dPath" }),
     state("oScore", "auto", "SCORE", { main: "mScore", drive: "dIdle" }),

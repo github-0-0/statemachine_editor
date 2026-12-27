@@ -340,7 +340,7 @@ The export refuses, and names the place:
 - [x] A gain slot other than 0. The library can use the others, but the editor has only the gains of slot 0.
 - [x] A state DEFAULT that leaves a subsystem unchanged, because nothing came before it.
 - [x] An arm or roller in `m`, `cm` or `in`.
-- [x] A swerve drive that a state uses, until [Phase 8](#phase-8-swerve-drive-and-pathplanner) is exported too.
+- [x] A swerve drive with a steer motor without kP, or a point with a limit of 0.
 - [x] A subsystem without a simulation, because the library cannot create a motor without one in a simulated robot.
 
 The simulation of a subsystem maps to `MechanismConfigs`. The gear ratio is the leader's `SensorToMechanismRatio`, and `DCMotor.getKrakenX60(count)` or `getKrakenX44(count)` comes from the leader's model and the number of motors:
@@ -391,7 +391,9 @@ In the editor:
 - [x] Checks: missing devices and settings, devices on different buses or used twice, a path without a name.
 - [ ] Choose a path from those in the robot project (`src/main/deploy/pathplanner/paths`), once Phase 6 can open its folder.
 
-Generating the Java needs Phase 6. The mapping:
+- [x] Export it as Java. Every project with a drive gets the same class `SwerveSubsystem`, and a file with its own wheels and substates.
+
+The mapping:
 
 | Editor | Java |
 |---|---|
@@ -402,9 +404,14 @@ Generating the Java needs Phase 6. The mapping:
 | Lock wheels, Idle | `SwerveRequest.SwerveDriveBrake`, `SwerveRequest.Idle` |
 | Finished | A path or point has ended. Driving, locked wheels and idle count as finished, like other substates without a setpoint |
 
-To settle before that:
-- **PathPlanner's commands without a scheduler:** the robot library uses no commands, but PathPlanner is built on Commands v2 (also its branch for 2027, checked on 2026-12-26). The substate can run PathPlanner's command itself: `initialize` in `onEnter`, `execute` in `periodic`, `end` in `onExit`, and `isFinished` for "Finished". The robot project then needs `CommandsV2.json` in `vendordeps` instead of `CommandsV3.json`, which nothing uses, because WPILib does not allow both.
-- **Where an auto starts:** following the first path needs a known position on the field, so a routine has to reset it.
+Settled:
+- **PathPlanner's commands without a scheduler:** the robot library uses no commands, but PathPlanner is built on Commands v2. The substate runs PathPlanner's command itself: `initialize` in `onEnter`, `execute` in `periodic`, `end` in `onExit`, and `isFinished` for "Finished". The robot project needs `CommandsV2.json` in `vendordeps` instead of `CommandsV3.json`, which nothing uses, because WPILib does not allow both.
+- **Where an auto starts:** the substate of the first path has "The robot starts here". It sets the position to the start of the path.
+- **The last part to a point:** PathPlanner's way to a point ends by time, and it plans none below 0.5 m. So the substate drives the last part straight, and is finished within the tolerances of the drive.
+- **How it was tried:** on 2026-12-27, the drive of `tests/java-expected/` was compiled with the sources of WPILib 2027 alpha 7, PathPlannerLib 2027.0.0-alpha-4.1 and the robot library. Phoenix was a stand-in, because its download was blocked. With the same stand-in, a simulated robot followed a path and went to points, for blue and red. Not yet tried: a build with the real Phoenix, and a robot.
+
+Still open:
+- **Phoenix 27 beta** changes the names of the swerve classes, and CTRE's example mirrors paths for blue instead of red. `SwerveSubsystem` has to follow when the robot project moves there.
 - **What the editor does not read** from `TunerConstants.java`: settings of the Pigeon 2 and simulation.
 
 ## Work order

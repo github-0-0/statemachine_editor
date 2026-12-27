@@ -261,6 +261,8 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 |---|---|
 | `export.ts` | The class with the state machines: fields, constructor, machines from the lowest up |
 | `subsystems.ts` | The file of a motor subsystem, with its config for `MechanismConfigs` |
+| `swerve.ts` | The file of a swerve drive: its wheels, gyro and substates |
+| `swerve-subsystem.ts` | Nothing. It is the Java class `SwerveSubsystem`, the same in every project with a drive |
 | `java-file.ts` | What all files have: header, package, imports, CAN buses |
 | `triggers.ts` | One method for each trigger, and the checks of "Finished" and "Arrived" |
 | `paths.ts` | Nothing. It finds the ways from state to state on a board |
@@ -269,10 +271,8 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - Each use of a trigger calls its method, so it is a new `SmTrigger`: a debounce or timer remembers what it has seen. A decision is one field, because `NOT` must see the same one.
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
-- **What cannot be written yet** (swerve drives, vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
-  - States leave the drive's substate out.
+- **What cannot be written yet** (vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
   - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
-  - "Finished" and "Arrived" that wait for the end of a drive's path are such triggers (`whyNotYet()`). They must not count as finished, or the robot would go on too early.
 - `tests/java-expected/` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
 
 ## Robot project

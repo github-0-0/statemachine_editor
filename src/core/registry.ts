@@ -56,6 +56,8 @@ export const TALONFX_TEMPLATES: Readonly<Record<string, Template>> = {
 // What a swerve drive can do. Paths are drawn in PathPlanner, and its library also finds the way to a point.
 // Positions on the field are measured from the corner of the blue alliance, as in PathPlanner.
 const MIRRORED: Param = ["mirrorForRed", "Mirror for the red alliance", "boolean", true];
+// The first path of an auto routine tells the robot where it is.
+const STARTS_HERE: Param = ["startsHere", "The robot starts here", "boolean", false];
 export const SWERVE_TEMPLATES: Readonly<Record<string, Template>> = {
     "swerve.drive": { label: "Drive with a controller", params: [
         ["controllerPort", "Controller port", "number", 0, { min: 0, max: 5, integer: true }],
@@ -63,7 +65,7 @@ export const SWERVE_TEMPLATES: Readonly<Record<string, Template>> = {
         ["speed", "Part of full speed (0 to 1)", "number", 1, { min: 0, max: 1 }],
         ["turnRate", "Turn rate (rot/s)", "number", 0.75, NOT_NEGATIVE],
         ["deadband", "Deadband (0 to 1)", "number", 0.1, { min: 0, max: 1 }]] },
-    "swerve.follow_path": { label: "Follow path", params: [["pathName", "Path name", "text", ""], MIRRORED] },
+    "swerve.follow_path": { label: "Follow path", params: [["pathName", "Path name", "text", ""], MIRRORED, STARTS_HERE] },
     "swerve.go_to_point": { label: "Go to point", params: [
         ["x", "X (m)", "number", 0], ["y", "Y (m)", "number", 0], ["heading", "Heading (deg)", "number", 0], MIRRORED,
         ["maxVelocity", "Max speed (m/s)", "number", 3, NOT_NEGATIVE],

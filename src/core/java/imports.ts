@@ -5,9 +5,12 @@ const PHOENIX = "com.ctre.phoenix6";
 // The package of each class that the export uses, or the class that it is a part of.
 const PACKAGES = {
     [PHOENIX]: ["CANBus"],
-    [`${PHOENIX}.configs`]: ["CurrentLimitsConfigs", "FeedbackConfigs", "MotionMagicConfigs", "MotorOutputConfigs", "Slot0Configs", "TalonFXConfiguration"],
+    [`${PHOENIX}.configs`]: ["CurrentLimitsConfigs", "FeedbackConfigs", "MotionMagicConfigs", "MotorOutputConfigs", "Slot0Configs", "TalonFXConfiguration", "CANcoderConfiguration"],
     [`${PHOENIX}.hardware`]: ["CANrange"],
     [`${PHOENIX}.signals`]: ["GainSchedBehaviorValue", "GravityTypeValue", "InvertedValue", "MotorAlignmentValue", "NeutralModeValue", "StaticFeedforwardSignValue"],
+    [`${PHOENIX}.swerve`]: ["SwerveDrivetrainConstants", "SwerveModuleConstants"],
+    [`${PHOENIX}.swerve.SwerveModuleConstants`]: ["ClosedLoopOutputType", "SteerFeedbackType"],
+    "com.pathplanner.lib.path": ["PathConstraints"],
     [`${LIB}.config`]: ["MotorConfig", "SubstateConfig", "SubsystemConfig", "UnitBasis"],
     [`${LIB}.config.MechanismConfigs`]: ["ArmConfig", "ElevatorConfig", "RollerConfig"],
     [`${LIB}.config.MotorConfig`]: ["MotorModel"],
@@ -15,19 +18,22 @@ const PACKAGES = {
     [`${LIB}.subsystem`]: ["TalonFxSubsystem"],
     [`${LIB}.subsystem.statemachine`]: ["SmDecision", "SmTrigger", "State", "StateMachine", "Substates", "Superstate"],
     "java.util": ["Map", "Set"],
+    "org.wpilib.units.measure": ["LinearVelocity"],
     "java.util.function": ["BooleanSupplier"],
+    "org.wpilib.math.geometry": ["Pose2d", "Rotation2d"],
     "org.wpilib.driverstation": ["XboxController"],
     "org.wpilib.hardware.discrete": ["DigitalInput"],
 } as const;
 const UNITS = "org.wpilib.units.Units";
 
 export type JavaClass = (typeof PACKAGES)[keyof typeof PACKAGES][number];
-export type Unit = "Amps" | "Degrees" | "Inches" | "Meters" | "PoundSquareInches" | "Pounds" | "Seconds";
+export type Unit = "Amps" | "Degrees" | "DegreesPerSecond" | "DegreesPerSecondPerSecond" | "Inches" | "Meters" | "MetersPerSecond"
+    | "MetersPerSecondPerSecond" | "PoundSquareInches" | "Pounds" | "Rotations" | "RotationsPerSecond" | "Seconds";
 
 const packageOf = new Map<string, string>(Object.entries(PACKAGES).flatMap(([name, classes]) => classes.map((className) => [className, name])));
 
 // What the generated classes cannot be called.
-export const CLASS_NAMES: readonly string[] = [...packageOf.keys(), "RobotCode", "Boolean", "Math", "Object", "Override", "String"];
+export const CLASS_NAMES: readonly string[] = [...packageOf.keys(), "RobotCode", "SwerveSubsystem", "Boolean", "Math", "Object", "Override", "String"];
 
 export function createImports() {
     const classes = new Set<string>();

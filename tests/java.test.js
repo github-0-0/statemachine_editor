@@ -22,14 +22,19 @@ function withChange(id, fields, check) {
     check();
 }
 
+// After a change on purpose, write the new code to these files, and compile them with the library again.
+function assertExpected(name) {
+    const { files } = exported(name);
+    const folder = new URL("java-expected/", import.meta.url);
+    const [project] = files[0].path.split("/");
+    const expected = readdirSync(new URL(project, folder), { recursive: true }).map((path) => `${project}/${path.replaceAll("\\", "/")}`).filter((path) => path.endsWith(".java"));
+    assert.deepEqual(files.map(({ path }) => path).sort(), expected.sort());
+    for (const { path, code } of files) assert.equal(code, readFileSync(new URL(path, folder), "utf8").replaceAll("\r\n", "\n"), path);
+}
+
 test("a project becomes the Java files that were compiled with the robot library", () => {
     load();
-    const { files } = exported();
-    const folder = new URL("java-expected/", import.meta.url);
-    const expected = readdirSync(folder, { recursive: true }).map((path) => path.replaceAll("\\", "/")).filter((path) => path.endsWith(".java"));
-    assert.deepEqual(files.map(({ path }) => path).sort(), expected.sort());
-    // After a change on purpose: write the new code to these files, and compile them with the library again.
-    for (const { path, code } of files) assert.equal(code, readFileSync(new URL(path, folder), "utf8").replaceAll("\r\n", "\n"), path);
+    assertExpected("Robot Example");
 });
 
 test("the .zip of the files has them all", async () => {
@@ -105,38 +110,57 @@ test("the export names what is missing instead of writing code that fails", () =
     }
 });
 
-test("a swerve drive, vision and color are left out, and nothing moves in their place", () => {
+test("a swerve drive is exported with its substates, and Finished waits for a path", () => {
     restoreGraph(javaProjectWithDrive);
-    const { files, leftOut, findings: missing } = exported();
-    assert.equal(missing, undefined, "the drive has no devices yet, but that does not matter here");
-    assert.deepEqual(files.map(({ path }) => path.split("/").at(-1)), ["RobotExample.java", "Elevator.java", "Arm.java", "Roller.java"]);
+    assertExpected("Robot With Drive");
+    const [{ code: java }] = exported().files;
+    assert.match(java, /autoToReefIsFinished\(\) \{\s*return drive\.isFinished\("TO REEF"\);/);
+    assert.match(java, /autoScoreIsFinished\(\) \{\s*return main\.getState\(\) == mainScore\s*&& mainScoreIsFinished\(\);/, "idle has no end to wait for");
+    store.update("oPath", { notAwaited: ["drive"] });
+    assert.doesNotMatch(exported().files[0].code, /drive\.isFinished/);
+});
+
+test("a drive below that has not arrived keeps its machine from arriving", () => {
+    restoreGraph(javaProjectWithDrive);
+    for (const id of ["oDefault", "oPath", "oScore"]) store.update(id, { assignments: { main: "mDefault" } }); // one machine at a time has the drive
+    store.update("mDefault", { assignments: { ...store.get("mDefault").assignments, drive: "dIdle" } });
+    store.update("mHold", { assignments: { arm: "aScore", drive: "dPoint" } });
+    assert.match(exported().files[0].code, /mainHoldIsFinished\(\) \{\s*return [^;]*drive\.isFinished\("TO FEEDER"\)/);
+});
+
+test("the export names what a swerve drive misses", () => {
+    const withParams = (id, params) => ({ substates: store.get("drive").substates.map((substate) => (substate.id === id ? { ...substate, params: { ...substate.params, ...params } } : substate)) });
+    restoreGraph(javaProjectWithDrive);
+    const { swerve } = store.get("drive");
+    const cases = [
+        ["drive", { swerve: { ...swerve, gyroId: "" } }, /DRIVE: choose its gyro/],
+        ["drive", { swerve: { ...swerve, params: { ...swerve.params, speedAt12Volts: 0 } } }, /DRIVE: enter speed at 12 V/i],
+        ["drive", withParams("dPath", { pathName: "" }), /DRIVE: enter the path name of TO REEF/],
+        ["drive", withParams("dPoint", { maxVelocity: 0 }), /DRIVE: enter a limit above 0 for TO FEEDER/],
+        ["drive", { substates: store.get("drive").substates.map((substate) => ({ ...substate, name: "SAME" })) }, /DRIVE has two substates called SAME/],
+        ["frontLeftSteer", { config: undefined }, /FL STEER: enter its kP/],
+        ["stalled", { params: { ...store.get("stalled").params, subsystemId: "drive" } }, /STALLED: DRIVE has no single motor/],
+    ];
+    for (const [id, fields, expected] of cases) {
+        restoreGraph(javaProjectWithDrive);
+        store.update(id, fields);
+        assert.ok(findings().some((text) => expected.test(text)), `${expected} is not in ${findings()}`);
+    }
+});
+
+test("vision and color are left out, and nothing moves in their place", () => {
+    restoreGraph(javaProjectWithDrive);
+    const { leftOut, files: [{ code: java }] } = exported();
     assert.deepEqual(leftOut.map((finding) => finding.text), [
-        "DRIVE: a swerve drive cannot be exported yet, so the robot does not drive",
         "ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN",
         "IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN",
-        "THERE: it waits for DRIVE, and a swerve drive cannot be exported yet, so it never leads from TO REEF to SCORE or from TO REEF to DEFAULT of AUTO",
     ]);
-    const [{ code: java }] = files;
     for (const { text: line } of leftOut) assert.ok(java.includes(`// - ${line}.`), line);
     // The machine still knows these ways, because it looks for the way to its target. A NOT does not turn them on.
-    for (const [from, name, to] of [["mainDefault", "ALIGNED", "mainScore"], ["mainScore", "ALIGNED", "mainHold"],
-        ["autoToReef", "THERE", "autoScore"], ["autoToReef", "THERE", "autoDefault"]]) {
+    for (const [from, name, to] of [["mainDefault", "ALIGNED", "mainScore"], ["mainScore", "ALIGNED", "mainHold"]]) {
         assert.match(java, new RegExp(`registerTransition\\(\\s*${from},\\s*new SmTrigger\\(\\(\\) -> false, "${name}"\\),\\s*${to}\\)`), `${from} to ${to}`);
     }
     assert.match(java, /Never by IS RED: .*\n.*registerTransition\(\s*mainIntake,\s*mainHasPiece\(\)\.and\(mainAtSpeed\(\)\)\s*\.or\(mainClawFull\(\)\)\s*\.or\(mainStalled/, "the other ways between the same states stay");
-    assert.match(java, /autoToReef = auto\.createSuperstate\(Substates\.of\(\), "TO REEF"\)/);
-    assert.match(java, /autoScore = auto\.createSuperstate\(Substates\.of\(mainScore\), "SCORE"\)/);
-    assert.doesNotMatch(java, /TalonFxSubsystem drive|drive\.getSubstate|autoThere/);
-});
-
-test("what waits for a drive below is left out too, unless the state does not wait for it", () => {
-    restoreGraph(javaProjectWithDrive);
-    for (const id of ["oDefault", "oPath", "oScore"]) store.update(id, { assignments: { main: "mDefault" } }); // one machine at a time has the drive
-    store.update("mHold", { assignments: { arm: "aScore", drive: "dPath" } });
-    const names = () => new Set(exported().leftOut.map((finding) => finding.text.split(":")[0]));
-    assert.ok(names().has("DONE") && names().has("ARRIVED"), [...names()].join());
-    store.update("mHold", { notAwaited: ["drive"] });
-    assert.ok(!names().has("DONE") && !names().has("ARRIVED"), [...names()].join());
 });
 
 test("machines in a circle are refused, and do not hang the export", () => {

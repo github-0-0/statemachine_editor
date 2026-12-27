@@ -30,7 +30,7 @@ Choose the motors and sensors from the dropdowns, or press **Add missing devices
 | Template | Asks for |
 |---|---|
 | Drive with a controller | Controller port, field-centric or not, speed, turn rate and deadband |
-| Follow path | The name of a path in PathPlanner |
+| Follow path | The name of a path in PathPlanner, and whether the robot starts there |
 | Go to point | X, Y and heading on the field, and how fast to go |
 | Lock wheels (X) | Nothing. The wheels form an X, so that the robot is hard to push |
 | Idle | Nothing. The motors get no output |
@@ -46,3 +46,39 @@ Use the drive in the [state machines on top](state-machines.md), next to the mac
 - **AUTO** has a state for each path. Lead from one to the next with the trigger **Finished**, which is true when the path has been followed to its end.
 
 They take turns, so they can share the drive. If the machine below them uses it, they cannot.
+
+## Where an auto starts
+
+To follow a path, the robot must know where it is on the field. Tick **The robot starts here** on the first path of each auto routine, and leave it off on the others. When that path begins, the robot takes the start of the path as its position, so place it there before the match.
+
+In PathPlanner, the heading of the robot at that place is the **starting state** of the path.
+
+In TELEOP, field-centric driving uses the same heading. To set it by hand, turn the robot away from your drivers and call `robot.drivetrain.seedFieldCentric()` in robot code, for example when a button is pressed.
+
+## How closely it follows
+
+These are in the settings of the drive:
+
+| Setting | Meaning |
+|---|---|
+| Path position gain, path rotation gain | How strongly the robot corrects when it is off its way |
+| Point tolerance, heading tolerance | How close to a point counts as there. **Go to point** is finished only then |
+
+## Prepare the robot project
+
+The [Java export](java-export.md) writes the drive for WPILib 2027 alpha 7, Phoenix 26.70.0-alpha-2 and PathPlannerLib 2027.0.0-alpha-4.1. Do this once in the robot project:
+
+1. In `vendordeps`, delete `CommandsV3.json` and add [CommandsV2.json](https://github.com/CrossTheRoadElec/Phoenix6-Examples/blob/110f8c3/java/SwerveWithPathPlanner/vendordeps/CommandsV2.json). PathPlannerLib is built on Commands v2, and WPILib does not allow both. Your own code needs no commands.
+2. Install PathPlannerLib with this link: `https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLibSystemCoreAlpha.json`
+3. Open the robot project in the PathPlanner app and enter the mass, wheels and motors of the robot in its settings. It saves them as `src/main/deploy/pathplanner/settings.json`.
+4. Draw the paths there. Their names are the ones that **Follow path** asks for.
+
+If a path or the settings are missing, the robot code stops when it starts, and the message names the file.
+
+{% hint style="warning" %}
+Try the drive with the wheels off the ground first, then slowly on the floor. Check that every wheel turns the right way before you follow a path.
+{% endhint %}
+
+{% hint style="info" %}
+Of the settings of the 8 motors, the Java has the gains, direction and current limits. Phoenix sets the others itself.
+{% endhint %}

@@ -6,12 +6,12 @@ import {
     SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, templatesFor, type Param, type Template,
 } from "./registry.ts";
 import { MECHANISMS, isMechanism } from "./simulation.ts";
-import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
+import { CORNERS, FOLLOWING_SETTINGS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, upgradeConfig } from "./talonfx-config.ts";
 import { UNIT_BASES } from "../preview/pose.ts";
 import { withDefaultStates } from "./default-state.ts";
 import { OLD_KINDS, addMainMachine, convertDecisions, separateMotors } from "./old-formats.ts";
-import type { Entity, NodeData, Point, Project, Unchecked } from "./types.ts";
+import type { Entity, NodeData, Params, Point, Project, Unchecked } from "./types.ts";
 
 // Raise VERSION when the format changes in a way that older files need converting for.
 export const FORMAT = "monophonic-project";
@@ -33,12 +33,16 @@ function check(ok: unknown, problem: string): asserts ok {
 const fields = Object.fromEntries(Object.entries(TALON_FX_CONFIG_SCHEMA).flatMap(([group, list]) =>
     list.map(([name, , allowed]) => [`${group}.${name}`, allowed])));
 
+// Settings that a project from before them does not have get these values. The others stay as they are, in their order.
+const withNew = (params: Unchecked, added: Params): Unchecked => ({ ...params, ...added, ...params });
+
 // Early drafts had no `source`. They marked custom entries by a missing or "custom" templateId.
 function upgradeSubstate(substate: Unchecked): Unchecked {
     if (substate?.params === null) {
         const { params, ...others } = substate;
         return upgradeSubstate(others);
     }
+    if (substate?.templateId === "swerve.follow_path") return { ...substate, params: withNew(substate.params, { startsHere: false }) };
     if (!substate || substate.source) return substate;
     const { id, name, templateId, setpoint, symbol = "" } = substate;
     if (templateId === "custom") return { id, name, source: "custom", symbol };
@@ -60,6 +64,9 @@ function upgrade(source: Record<string, unknown>): Unchecked {
         !Object.hasOwn(OWNERS, key) || (OWNERS[key] === source.kind && (value !== null || key === "unitBasis"))));
     if (entity.kind === "trigger" && !entity.source) entity.source = entity.templateId === undefined ? "custom" : "template";
     if (Array.isArray(entity.substates)) entity.substates = entity.substates.map(upgradeSubstate);
+    if (isObject(entity.swerve?.params)) {
+        entity.swerve = { ...entity.swerve, params: withNew(entity.swerve.params, defaultParams({ label: "", params: FOLLOWING_SETTINGS })) };
+    }
     if (isObject(entity.config)) entity.config = upgradeConfig(entity.config);
     if (entity.unitBasis !== undefined && !UNIT_BASES.includes(entity.unitBasis)) entity.unitBasis = "rot";
     // Text, lists and the like never had an effect. Empty values were always refused, and still are.

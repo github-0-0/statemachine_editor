@@ -5,7 +5,7 @@
 import { isPort } from "./devices.ts";
 import { numberIn } from "./java-numbers.ts";
 import { isParamValue, type Param } from "./registry.ts";
-import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
+import { CORNERS, DRIVETRAIN_SETTINGS, MODULE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, isChoice, type ConfigField } from "./talonfx-config.ts";
 import type { Corner, MotorConfig, Params, ParamValue } from "./types.ts";
 
@@ -150,7 +150,7 @@ function readParams(schema: readonly Param[], readers: Readonly<Record<string, r
 }
 
 function readDriveSettings({ number, choice }: Reader, skipped: string[]) {
-    return readParams(SWERVE_SETTINGS, {
+    return readParams(DRIVETRAIN_SETTINGS, {
         driveGearRatio: ["kDriveGearRatio", number],
         steerGearRatio: ["kSteerGearRatio", number],
         coupleRatio: ["kCoupleRatio", number],

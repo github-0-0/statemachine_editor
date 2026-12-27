@@ -12,6 +12,7 @@ import { CLASS_NAMES } from "./imports.ts";
 import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
 import { needsRobotCode, subsystemFile } from "./subsystems.ts";
+import { SWERVE_CLASS, swerveClassFile, swerveFile } from "./swerve.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
 import { isDecision, isNotYetSupported, stepCode, whyNotYet, type TriggerContext } from "./triggers.ts";
 
@@ -39,10 +40,10 @@ function namesOf(projectName: string) {
 type Names = ReturnType<typeof namesOf>;
 export const MECHANISMS_FOLDER = "mechanisms"; // as in the robot project
 
-// What the states of a machine choose something for: motor subsystems and lower machines.
+// What the states of a machine choose something for: subsystems and lower machines.
 const usedBy = (machine: Machine) => {
     const ids = new Set(statesOf(machine.id).flatMap(({ assignments = {} }) => Object.keys(assignments)));
-    return store.list("subsystem", "machine").filter((used) => ids.has(used.id) && !(used.kind === "subsystem" && isSwerve(used)));
+    return store.list("subsystem", "machine").filter((used) => ids.has(used.id));
 };
 
 // Each machine after those below it, because it needs their states.
@@ -62,17 +63,17 @@ function knownFindings(boardOf: BoardOf) {
     const isInTheWay = ({ entityId }: Finding) => {
         const entity = store.get(entityId);
         if (entity?.kind === "trigger") return !isNotYetSupported(entity);
-        return entity?.kind !== "state" && !(entity?.kind === "subsystem" && isSwerve(entity));
+        return entity?.kind !== "state";
     };
     return [...findProblems(), ...findUnfinished(boardOf).filter(isInTheWay)];
 }
 
 /* ---- What is left out ---- */
 // The first trigger on a path that cannot be written yet, and why.
-function blockOf({ from, steps }: Path) {
+function blockOf({ steps }: Path) {
     for (const { triggerId } of steps) {
         const trigger = store.getAs("trigger", triggerId)!;
-        const why = whyNotYet(trigger, store.getAs("state", from)!);
+        const why = whyNotYet(trigger);
         if (why) return { trigger, why };
     }
     return undefined;
@@ -81,17 +82,14 @@ function blockOf({ from, steps }: Path) {
 const inMachine = (machineId: string) => (store.list("machine").length > 1 ? ` of ${store.get(machineId)!.name}` : "");
 
 function findLeftOut(paths: readonly Path[]): Finding[] {
-    const drives = store.list("subsystem").filter(isSwerve).map(({ id, name }) =>
-        ({ entityId: id, path: [], text: `${name}: a swerve drive cannot be exported yet, so the robot does not drive` }));
     const blocked = paths.flatMap((path) => {
         const block = blockOf(path);
         return block ? [{ ...block, way: `from ${store.get(path.from)!.name} to ${store.get(path.to)!.name}` }] : [];
     });
-    const triggers = [...Map.groupBy(blocked, ({ trigger }) => trigger)].map(([{ id, name, machineId }, uses]) => {
+    return [...Map.groupBy(blocked, ({ trigger }) => trigger)].map(([{ id, name, machineId }, uses]) => {
         const ways = [...new Set(uses.map(({ way }) => way))].join(" or ");
         return { entityId: id, path: [], text: `${name}: ${uses[0].why}, so it never leads ${ways}${inMachine(machineId)}` };
     });
-    return [...drives, ...triggers];
 }
 
 /* ---- Parts of the class ---- */
@@ -151,12 +149,13 @@ type JavaClassParts = ReturnType<typeof createClass>;
 function robotCode({ context: { imports, fieldOf } }: JavaClassParts, triggerIds: ReadonlySet<string>) {
     const triggers = store.list("trigger").filter(({ id, source }) => source === "custom" && triggerIds.has(id))
         .map(({ symbol = "" }) => `boolean ${symbol.trim()}();`);
-    const substates = store.list("subsystem").filter((subsystem) => !isSwerve(subsystem)).flatMap((subsystem) => (subsystem.substates ?? [])
+    const substates = store.list("subsystem").flatMap((subsystem) => (subsystem.substates ?? [])
         .filter(({ source }) => source === "custom").map(({ symbol = "" }) => ({ symbol: symbol.trim(), subsystem })));
-    const bySymbol = Map.groupBy(substates, ({ symbol }) => symbol);
-    const factories = [...bySymbol].map(([symbol, uses]) => {
+    const typeOf = (subsystem: Subsystem) => (isSwerve(subsystem) ? SWERVE_CLASS : imports.use("TalonFxSubsystem"));
+    const byMethod = Map.groupBy(substates, ({ symbol, subsystem }) => `${symbol}(${typeOf(subsystem)}`);
+    const factories = [...byMethod].map(([method, uses]) => {
         const fields = new Set(uses.map(({ subsystem }) => fieldOf(subsystem.id)));
-        return `${imports.use("State")} ${symbol}(${imports.use("TalonFxSubsystem")} ${fields.size > 1 ? "subsystem" : [...fields][0]});`;
+        return `${imports.use("State")} ${method} ${fields.size > 1 ? "subsystem" : [...fields][0]});`;
     });
     const all = [...new Set([...triggers, ...factories])];
     if (!all.length) return null;
@@ -170,14 +169,15 @@ function subsystemParts(parts: JavaClassParts, subsystem: Subsystem, names: Name
     const className = names.newClass(pascalCase(subsystem.name, "Subsystem"));
     const packageName = `${names.packageName}.${MECHANISMS_FOLDER}`;
     const mechanism = imports.useOwn(`${packageName}.${className}`);
-    const declaration = `public final ${imports.use("TalonFxSubsystem")} ${field}`;
+    const isDrive = isSwerve(subsystem);
+    const type = isDrive ? imports.useOwn(`${packageName}.${SWERVE_CLASS}`) : imports.use("TalonFxSubsystem");
     const isCustom = needsRobotCode(subsystem);
-    declarations[0].push(isCustom ? `${declaration};` : `${declaration} = ${mechanism}.CONFIG.createSubsystem();`);
-    const code = subsystemFile(subsystem, packageName, className, `${names.packageName}.${names.className}.RobotCode`, report);
-    return {
-        file: { path: `${names.folder}/${MECHANISMS_FOLDER}/${className}.java`, code },
-        creation: isCustom ? [`${field} = ${mechanism}.config(robotCode).createSubsystem();`] : [],
-    };
+    const creator = isDrive ? mechanism : `${mechanism}.${isCustom ? "config(robotCode)" : "CONFIG"}`;
+    const creation = `${field} = ${creator}.createSubsystem(${isDrive && isCustom ? "robotCode" : ""});`;
+    declarations[0].push(`public final ${type} ${isCustom ? `${field};` : creation}`);
+    const robotCode = `${names.packageName}.${names.className}.RobotCode`;
+    const code = isDrive ? swerveFile(subsystem, packageName, className, robotCode, report) : subsystemFile(subsystem, packageName, className, robotCode, report);
+    return { file: { path: `${names.folder}/${MECHANISMS_FOLDER}/${className}.java`, code }, creation: isCustom ? [creation] : [] };
 }
 
 /* ---- State machines ---- */
@@ -265,7 +265,7 @@ function machineParts(parts: JavaClassParts, machine: Machine, paths: readonly P
 
 /* ---- The files ---- */
 const ABOUT = `/**
- * The motor subsystems and state machines of the project. Call {@code start()} of a machine on top when its mode begins,
+ * The subsystems and state machines of the project. Call {@code start()} of a machine on top when its mode begins,
  * then its {@code periodic()} and {@code log()} in every loop. It runs the machines below it.
  */`;
 
@@ -289,7 +289,7 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
     const usedTriggers = new Set(paths.filter((path) => !blockOf(path)).flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
 
     declarations.push([]); // of the subsystems
-    const subsystems = store.list("subsystem").filter((subsystem) => !isSwerve(subsystem)).map((subsystem) => subsystemParts(parts, subsystem, names));
+    const subsystems = store.list("subsystem").map((subsystem) => subsystemParts(parts, subsystem, names));
     const machineCode = machinesFromBelow().map((machine) => machineParts(parts, machine, pathsOf.get(machine.id)!));
     if (findings.length) return { findings };
 
@@ -305,5 +305,9 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
         ...parts.methodCode(),
     ].filter(Boolean).join("\n\n");
     const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
-    return { className, leftOut, files: [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)] };
+    const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)];
+    if (store.list("subsystem").some(isSwerve)) {
+        files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClassFile(`${packageName}.${MECHANISMS_FOLDER}`) });
+    }
+    return { className, leftOut, files };
 }
