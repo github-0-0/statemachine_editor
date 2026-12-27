@@ -152,7 +152,9 @@ for name in ("LIFT", "ARM", "ROLLERS"):
 page.select_option("#sensorTypeSelect", "DIO_DIGITAL_INPUT")
 page.fill("#sensorName", "PIECE SENSOR")
 page.press("#sensorName", "Enter")
+page.set_viewport_size({**WINDOW, "height": 1210})  # shows all cards
 picture("hardware")
+page.set_viewport_size(WINDOW)
 tab("Subsystems")
 POSITION = "Position voltage trapezoidal"
 add_subsystem("LIFT", "m", POSITION, [("DOWN", "0"), ("UP", "1.2")])
