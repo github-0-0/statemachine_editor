@@ -1188,7 +1188,7 @@ def state_and_trigger_names():
     assert "From state FOUR to trigger FOUR" in page.text_content("#inspectorContent"), page.text_content("#inspectorContent")
     after = snapshot()
     save_as("names")
-    page.click(".save-project-card >> text=Load")
+    card("names").locator("text=Load").click()
     assert snapshot() == after, "it does not load as it was"
 
 
@@ -1242,7 +1242,7 @@ def copies():
     page.click("#undoBtn")
     assert snapshot() == before, "deleting the trigger is not one undo step"
     save_as("copies")
-    page.click(".save-project-card >> text=Load")
+    card("copies").locator("text=Load").click()
     assert snapshot() == before, "it does not load as it was"
 
 
@@ -1275,6 +1275,8 @@ def substates_table():
         page.wait_for_selector("#choiceDialogue", state="hidden")
 
     before = snapshot()
+    saves = lambda: page.evaluate("localStorage.getItem('monophonic_graph_projects')")
+    saves_before = saves()
     copy.press("Enter")
     page.wait_for_selector("#choiceDialogue")
     assert page.locator("#choiceList button").all_text_contents() == ["DEFAULT", "IDLE", "SCORE"], "it does not offer the other states"
@@ -1282,7 +1284,7 @@ def substates_table():
     page.keyboard.press("Escape")
     assert snapshot() == before and not page.is_visible("#choiceDialogue"), "Escape does not cancel"
     assert copy.evaluate("el => el === document.activeElement"), "closing the dialog loses the focus"
-    assert page.evaluate("localStorage.getItem('monophonic_graph_projects')") is None, "Ctrl+S works behind the dialog"
+    assert saves() == saves_before, "Ctrl+S works behind the dialog"
     is_one_step(lambda: copy_from("SCORE"), "OLD", {"arm": "s1"})
     assert cell("ARM in OLD").input_value() == "s1", "the row does not show the copy"
     before = snapshot()

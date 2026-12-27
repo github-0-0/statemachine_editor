@@ -16,6 +16,8 @@ This opens http://localhost:8000/idx.html. When you change a file, the page relo
 
 To put the editor on a website, run `npm run build` and copy the folder `dist/` there. `npm run preview` shows what is in it, at the same address.
 
+On [Cloudflare Pages](https://developers.cloudflare.com/pages/), connect this repository with the build command `npm run build` and the output directory `dist`. Every push to `main` then updates the website.
+
 ## Guide
 
 The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/index.html, or press **Guide** at the bottom left of **FSM Editor**. Its pages are Markdown files in [guide/](guide/README.md), so you can also read them on GitHub.
@@ -27,7 +29,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states there must be a trigger.
 4. In **Substates**, choose what each subsystem does in each state. If a substate is missing, press **+** next to the subsystem's name, which goes to the Subsystems tab to add it. Type a name in the last row to add a state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. The 3D preview beside the table shows the state whose row you used last. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
-6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono.json` file.
+6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono` file. Older files that end in `.mono.json` still open.
 7. In **3D Preview**, choose a state to see how the robot stands in it.
 
 | Action | How |
@@ -121,7 +123,7 @@ The model is kept in this browser, not in the project file.
 
 ## Saving
 
-The project's name is at the top of every tab, with an **Unsaved** mark when there are changes. Saving under the name of another saved project asks before replacing it. **Saves & Export** marks the project that is open.
+The project's name is at the top of every tab, with an **Unsaved** mark when there are changes. Saving under the name of another saved project asks before replacing it. An imported file is saved at once, and gets a number if its name is taken. **Saves & Export** marks the project that is open.
 
 Browser saves live in this browser's `localStorage`, so export a file for backups or to move machines.
 

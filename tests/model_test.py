@@ -135,7 +135,7 @@ class Editor:
         self.page.goto(f"{ADDRESS}/idx.html", timeout=20000)
         self.page.set_input_files("#projectImportFile", files=[
             {"name": "robot.mono.json", "mimeType": "application/json", "buffer": project.encode()}])
-        until(lambda: self.page.input_value("#projectName") == "robot", "the project did not load")
+        self.banner('Loaded "robot')  # or "robot 2", if this browser has another one
 
     def tab(self, name):
         self.page.click(f"[data-view-tab={name}]")

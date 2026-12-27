@@ -428,14 +428,15 @@ with sync_playwright() as playwright:
         assert snapshot() == saved and not badge.is_visible(), "a bad import changed the project"
         import_file("fresh.mono.json", saved)
         assert page.input_value("#projectName") == "fresh", "import did not load"
-        assert badge.is_visible(), "badge hidden for an import that is not stored"
+        assert not badge.is_visible(), "badge shown for an import, which is saved"
         assert page.is_disabled("#undoBtn"), "undo still enabled after import"
+        edit("unsaved")
         import_file("again.mono.json", saved)
-        assert dialogue.is_visible(), "import did not ask before replacing an unsaved project"
+        assert dialogue.is_visible(), "import did not ask before discarding edits"
         page.click("#confirmCancelBtn")
         assert page.input_value("#projectName") == "fresh", "cancelling the import changed the project"
         page.click("#saveProjectBtn")
-        assert not badge.is_visible(), "badge shown after saving an import"
+        assert not badge.is_visible(), "badge shown after saving an edited import"
 
     def rename_and_delete():
         card = page.locator(".save-project-card", has_text="fresh")
