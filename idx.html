@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-style="flat">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,15 +7,14 @@
         <!-- For the font that g.css loads -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <!-- Apply saved theme & style immediately in <head> to avoid flash of wrong style -->
+        <!-- Apply saved theme & style immediately in <head> to avoid flash of wrong style. Without a saved style it is flat. -->
         <script>
             (function () {
                 try {
                     var t = localStorage.getItem('theme');
                     var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
                     if (t === 'dark' || (!t && sysDark)) document.documentElement.setAttribute('data-theme', 'dark');
-                    var s = localStorage.getItem('monophonic-ui-style');
-                    document.documentElement.dataset.style = (s === 'flat' || s === 'original') ? s : 'original';
+                    if (localStorage.getItem('monophonic-ui-style') === 'original') document.documentElement.dataset.style = 'original';
                 } catch (e) {}
             })();
         </script>
@@ -200,10 +199,10 @@
                 <div class="saves-toolbar save saves glass">
                     <div class="project-actions">
                         <button type="button" id="newProjectBtn">NEW PROJECT</button>
-                        <button type="button" id="exportFileBtn">EXPORT .MONO.JSON</button>
+                        <button type="button" id="exportFileBtn">EXPORT .MONO</button>
                         <button type="button" id="importFileBtn">IMPORT FILE</button>
                         <button type="button" id="exportJavaBtn" title="Write the motor subsystems and state machines as Java files for the robot project">EXPORT JAVA</button>
-                        <input id="projectImportFile" type="file" accept=".json,.mono.json,application/json" hidden>
+                        <input id="projectImportFile" type="file" accept=".mono,.json,application/json" hidden>
                     </div>
                 </div>
                 <div id="javaFindings"></div>

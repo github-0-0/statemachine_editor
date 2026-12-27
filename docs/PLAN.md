@@ -7,7 +7,7 @@ Merged from the original refactor plan, its amendments and the implementation re
 ## Decisions
 
 - **Vite and TypeScript** serve, check and bundle the editor. They are needed only for development: the finished editor is static files, and still has no runtime packages besides the copy of Three.js. Until step C of [the framework trial](#look-back-then-try-a-framework), there was no build step.
-- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library. `.mono.json` project import/export stays.
+- **Code export is planned as Phase 6.** Saving writes the project and the generated Java into the robot code project, like PathPlanner. The Java builds the state machine with the robot library. `.mono` project import/export stays.
 - Trigger-to-trigger chaining stays. A chain means that all of its triggers must be true.
 - **Auto control uses a higher-level state machine** (Phase 7), whose states choose what the state machine below it does. The same nesting gives sub-state machines, such as an "armlevator".
 - The right sidebar is an inspector for the selected state, trigger or edge.

@@ -57,6 +57,7 @@ with sync_playwright() as playwright:
 
     def load(text):
         page.click("[data-view-tab=saves]")
+        page.evaluate("localStorage.removeItem('monophonic_graph_projects')")  # an import never replaces a saved project
         page.evaluate("document.getElementById('statusBannerText').textContent = ''")
         page.set_input_files("#projectImportFile", files=[
             {"name": "board.mono.json", "mimeType": "application/json", "buffer": text.encode()}])
@@ -65,7 +66,7 @@ with sync_playwright() as playwright:
         if page.locator("#confirmDialogue[open]").count():
             page.click("#confirmOkBtn")
             page.wait_for_function("() => document.getElementById('statusBannerText').textContent")
-        assert page.inner_text("#statusBannerText") == 'Loaded "board".', page.inner_text("#statusBannerText")
+        assert page.inner_text("#statusBannerText") == 'Loaded "board" and saved it in this browser.', page.inner_text("#statusBannerText")
         page.click("[data-view-tab=fsm]")
         page.evaluate("() => { const view = document.getElementById('viewport'); view.scrollLeft = view.scrollTop = 0; }")
 
