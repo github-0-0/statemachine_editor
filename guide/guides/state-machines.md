@@ -56,7 +56,20 @@ Press **⚙** next to the machine's name, or click the empty board. The inspecto
 
 Add a trigger with the preset **Arrived** and choose the machine. It is true when that machine has reached the chosen state, and that state is finished.
 
+If there is nothing else to wait for, an [arrow straight to the next state](#go-on-without-a-trigger) does the same: a state that uses the machine below is finished when that machine is there.
+
+## Go on without a trigger
+
+An arrow can lead straight from one state to the next. The robot takes it as soon as the first state is finished. To draw one, click the first state, then the second one, and choose the first entry, such as **SCORE is finished**.
+
 A state is finished when all its subsystems have done what it asks for. If one of them does not matter, uncheck it under **Must be finished** in the inspector.
+
+- The other ways out of the state do not wait for this. A button or sensor can still lead out of it while the robot moves.
+- To wait for something else too, use the trigger **Finished** and put the other trigger after it.
+
+{% hint style="warning" %}
+Some substates have nothing to reach: a voltage, a duty cycle, a current, neutral and your own code. They count as finished at once. So a state that only runs a roller at a voltage is left immediately. Use a sensor or a timer there.
+{% endhint %}
 
 ## Default state
 

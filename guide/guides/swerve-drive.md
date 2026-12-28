@@ -43,6 +43,6 @@ Points are measured from the corner of the blue alliance, as in PathPlanner. Wit
 Use the drive in the [state machines on top](state-machines.md), next to the machine that moves the rest of the robot:
 
 - **TELEOP** has a state in which the drivetrain is in DRIVE.
-- **AUTO** has a state for each path. Lead from one to the next with the trigger **Finished**, which is true when the path has been followed to its end.
+- **AUTO** has a state for each path. Connect each one straight to the next. The robot goes on when the path has been followed to its end.
 
 They take turns, so they can share the drive. If the machine below them uses it, they cannot.

@@ -121,7 +121,7 @@ The guide on an empty board is shown by CSS alone (`.board-guide`).
 
 `organizeBoard()` in `graph/organize.ts` moves everything on the open board and replaces all waypoints, as one edit. `planLayout()` works out the places, in squares of the grid. The same board always gives the same result.
 
-1. `grid.ts` gives each node a row and a column. Arrows lead down one row at a time, except those that lead back in a loop, so states and triggers alternate. A path stays in one column as long as it can. Columns are chosen for vertical arrows, few crossings and little width.
+1. `grid.ts` gives each node a row and a column. Arrows lead down one row at a time, except those that lead back in a loop, so states and the triggers between them take turns. A path stays in one column as long as it can. Columns are chosen for vertical arrows, few crossings and little width.
 2. `routes.ts` leaves 2 squares between nodes, and more only where several arrows run side by side. An arrow to the next row bends in the gap between the two. Any other arrow gets waypoints that lead it along a vertical lane beside the nodes.
 
 A path that is too long for the board goes on at the top, further to the right. Nodes without arrows and loose NOT blocks go to the right of the rest.
@@ -151,6 +151,7 @@ Every plain click on a node starts or finishes an arrow (`connect.ts`), and also
 - `add-menu.ts` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, with a right-click, or with **+ State** or **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
 - Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
 - Undo, redo, loading and opening another state machine close the menu with `dropAddMenu()`, because what the menu lists may be gone. `drawBoard()` does that. A typed name is dropped.
+- An arrow can lead straight from state to state. It has no field of its own: that it waits until the first state is finished follows from its two ends. `VERSION` was not raised for it, but older copies of the editor refuse such a project.
 - `placeNear()` in `placement.ts` puts the new node at the place that was clicked, or at the free one closest to it.
 - A double-click deletes a node, NOT block or waypoint. It counts only if both presses were plain clicks and the first one did not finish an arrow (`double-click.ts`). The browser also reports one after a drag, and for two quick clicks that finish one arrow and start the next.
 - `board-menu.ts` says what a right-click on the board offers, and `ui/context-menu.ts` shows it. If what was clicked is part of a selection, the menu is for all of it.
@@ -274,6 +275,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 | `imports.ts`, `text.ts` | Imports, names and values |
 
 - Each use of a trigger calls its method, so it is a new `SmTrigger`: a debounce or timer remembers what it has seen. A decision is one field, because `NOT` must see the same one.
+- A way without triggers gets `finishedCode()`, the same check as "Finished".
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
 - **What cannot be written yet** (swerve drives, vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.

@@ -333,6 +333,7 @@ In the editor:
 - [ ] **Order:** (the export already uses the order that applies until it is changed) the inspector of a state with several ways out has a numbered list of them, which can be reordered. The first true one wins. Until it is changed, paths with a decision come first, then the others in the order in which they were drawn.
 - [x] **Finished is a kind of trigger:** the editor writes the check into the generated class, and the library does not change for it. The check of a state is `positionIsNear` or `velocityIsNear` for each subsystem that must be finished.
   - A new preset "Finished" is true when the state it leads out of is finished. "Arrived" uses the same checks for the machine below.
+  - An arrow straight from state to state means the same, so that preset is only needed together with another trigger. The other ways out do not wait for it.
   - Each subsystem has a tolerance for position and one for velocity. "At setpoint" uses them while its own is 0.
   - Subsystems that are unchanged, or have no setpoint to reach (neutral, duty cycle, voltage, current), count as finished. So do custom substates: a custom trigger can check those.
 

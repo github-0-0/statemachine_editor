@@ -1,4 +1,4 @@
-// The ways from state to state on a board, through one or more triggers. Pure.
+// The ways from state to state on a board, through any number of triggers. Pure.
 import type { Boards, NodeData } from "../types.ts";
 
 export interface Step {
@@ -8,7 +8,7 @@ export interface Step {
 export interface Path {
     readonly from: string; // the IDs of states
     readonly to: string;
-    readonly steps: readonly Step[]; // all must be true at once
+    readonly steps: readonly Step[]; // all must be true at once. None if it waits until `from` is finished
 }
 
 // In the order in which their first arrows were drawn. `isState` tells states from triggers by their ID.

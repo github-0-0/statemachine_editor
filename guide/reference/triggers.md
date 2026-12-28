@@ -12,7 +12,7 @@ Press **+ Trigger** at the top left and choose a preset. Then select it on the b
 | Current spike | The motor draws more current than the threshold | Subsystem, threshold, debounce |
 | Timer elapsed | The time is over | Duration |
 | Vision aligned | The camera sees the target close and straight enough | Camera, maximum distance, yaw tolerance |
-| Finished | The state before it has done what it asks for, such as following a path | None |
+| Finished | The state before it has done what it asks for, such as following a path. Only needed together with another trigger, because an [arrow straight to the next state](../guides/state-machines.md#go-on-without-a-trigger) waits for the same | None |
 | Arrived | The [machine below](../guides/state-machines.md) has reached the chosen state | State machine |
 | Decision | The way to the target leads [through it](../guides/decisions.md) | None |
 

@@ -60,13 +60,15 @@ function templateFields(trigger: Trigger & FromTemplate) {
 const drawnNode = (id: string) => graphObjects.get(id) as Node | undefined;
 
 function edgeFields(arrow: Arrow) {
-    const nameOf = (nodeId: string) => {
-        const entity = drawnNode(nodeId)?.data;
+    const [start, end] = [arrow.startNodeId, arrow.endNodeId].map((id) => drawnNode(id)?.data);
+    const isDirect = start?.kind === "state" && end?.kind === "state";
+    const nameOf = (entity: typeof start) => {
         return entity?.name ? `${entity.kind} ${entity.name}` : "?";
     };
     return [
         element("h3", "Edge"),
-        element("p", `From ${nameOf(arrow.startNodeId)} to ${nameOf(arrow.endNodeId)}`),
+        element("p", `From ${nameOf(start)} to ${nameOf(end)}`),
+        ...(isDirect ? [element("p", `Taken as soon as ${start.name} is finished.`, "inspector-hint")] : []),
         element("p", `Waypoints: ${arrow.waypoints.length}. Click the selected edge to add one.`, "inspector-hint"),
         ...(arrow.getLane().length ? [element("p", "Drawn around both nodes, because another edge goes the other way.", "inspector-hint")] : []),
         button("Delete edge", "Delete this edge", () => graphObjects.get(arrow.id)?.remove()),

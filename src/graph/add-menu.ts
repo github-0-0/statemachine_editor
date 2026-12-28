@@ -16,7 +16,7 @@ import type { NotBlock } from "./not-block.ts";
 import { bottomOf } from "./route.ts";
 import { selectAdded } from "./selection.ts";
 import { clientToBoard, viewport } from "./viewport.ts";
-import { cancelConnecting, setMenu, waitAt } from "./waiting.ts";
+import { canConnect, cancelConnecting, setMenu, waitAt } from "./waiting.ts";
 
 const POINTER_GAP = 8;  // px beside the pointer, so that a second click does not choose something
 const BUTTON_GAP = 12;  // px beside the button in the left panel
@@ -111,21 +111,39 @@ const useAgain = (entity: State | Trigger) => item(entity.name, () => place(enti
 
 const showNewState = () => show(heading("New state"), nameForm("state"));
 
+// Two states without a trigger between them: the first one leads to the other when it is finished.
+function connectStates() {
+    const { from, to } = menu!;
+    cancelConnecting(); // also closes the menu
+    addArrow(from!, to!);
+    clearError();
+    to!.el.focus({ preventScroll: true });
+}
+
+// What needs no trigger after a state. Nothing if that arrow is there already.
+function finishedItems() {
+    const { from, to } = menu!;
+    if (from?.data.kind !== "state" || (to && !canConnect(from, to))) return [];
+    return [item(`${from.name} is finished`, to ? connectStates : () => showStatesAfter(from))];
+}
+
 function showTriggers(title: string) {
     const askName = (fields: NewTrigger, label: string) => () => show(heading("Name this trigger"), nameForm("trigger", fields, freeTriggerName(label)));
-    const presets = Object.entries(TRIGGER_TEMPLATES).map(([id, { label }]) => item(label, askName(presetFields(id), label)));
+    // Between two states, finishedItems() says the same as this preset.
+    const templates = Object.entries(TRIGGER_TEMPLATES).filter(([id]) => !(menu!.to && id === "finished"));
+    const presets = templates.map(([id, { label }]) => item(label, askName(presetFields(id), label)));
     const notBlock = item("NOT block", () => placeLoose(addNotBlock, { goesOn: true }));
     const existing = store.list("trigger").filter(({ machineId }) => machineId === openMachine().id);
-    show(heading(title), ...presets, item("Custom code", askName({ source: "custom", symbol: "" }, "Custom")),
+    show(heading(title), ...finishedItems(), ...presets, item("Custom code", askName({ source: "custom", symbol: "" }, "Custom")),
         ...(menu!.opener ? [notBlock] : []),
         ...(existing.length ? [heading("Use one again"), ...existing.map(useAgain)] : []));
 }
 
-function showStatesAfter({ name }: Node) {
+function showStatesAfter({ name, kind }: Node) {
     const unused = statesOf(openMachine().id).filter(({ id }) => !nodesOf(id).length);
     show(heading(`${name} leads to a new state`), nameForm("state"),
         ...(unused.length ? [heading("Not on the board yet"), ...unused.map(useAgain)] : []),
-        heading("Or it must also wait for"), item("Another trigger…", () => showTriggers(`${name}, and also…`)));
+        ...(kind === "trigger" ? [heading("Or it must also wait for"), item("Another trigger…", () => showTriggers(`${name}, and also…`))] : []));
 }
 
 function closeAddMenu() {

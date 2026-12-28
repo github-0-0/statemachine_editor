@@ -60,6 +60,7 @@ def with_keyboard():
     type_name("idle")
     page.keyboard.press("n")
     page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
     page.keyboard.press("Enter")  # keeps the name
     page.keyboard.press("n")
@@ -76,6 +77,40 @@ def between_states():
     assert middle("IDLE")[1] < middle("WAIT")[1] < middle("RUN")[1], "the trigger is not between the states"
     page.click("#undoBtn")
     assert arrows() == [] and is_new(), "the trigger and its arrows are not one undo step"
+
+
+def without_trigger():
+    """An arrow straight from state to state, which waits until the first one is finished."""
+    start(project(("IDLE", "state", 200, 100), ("RUN", "state", 200, 500)))
+    offers = lambda name: page.locator(".add-menu").get_by_role("button", name=name, exact=True).count() == 1
+    connect_to("IDLE", *middle("RUN"))
+    assert offers("IDLE is finished") and not offers("Finished"), "the menu does not offer it once"
+    page.keyboard.press("Enter")  # the first entry
+    assert arrows() == ["IDLE > RUN"] and not menu() and page.locator(".pulse").count() == 0, arrows()
+    connect_to("IDLE", *middle("RUN"))
+    assert not offers("IDLE is finished"), "the same arrow is offered twice"
+    choose("Timer elapsed")
+    type_name("wait")
+    assert arrows() == ["IDLE > RUN", "IDLE > WAIT", "WAIT > RUN"], arrows()
+    for left in (["IDLE > RUN"], []):
+        page.click("#undoBtn")
+        assert arrows() == left, arrows()
+    page.click("#redoBtn")
+    before = snapshot()
+    page.evaluate("async (json) => (await import('./src/core/project.ts')).restoreGraph(json)", before)
+    assert arrows() == ["IDLE > RUN"], "it is not in the project that is loaded again"
+    page.evaluate("document.querySelector('.edge-hit').dispatchEvent(new MouseEvent('click', { bubbles: true }))")
+    assert "Taken as soon as IDLE is finished." in page.inner_text("#inspectorContent"), repr(page.inner_text("#inspectorContent"))
+
+    start(project(("IDLE", "state", 200, 100)))
+    node("IDLE").click()
+    page.keyboard.press("n")
+    page.keyboard.press("Enter")
+    assert "IDLE leads to a new state" in page.inner_text(".add-menu") and not offers("Another trigger…"), page.inner_text(".add-menu")
+    type_name("run")
+    assert arrows() == ["IDLE > RUN"], arrows()
+    page.click("#undoBtn")
+    assert arrows() == [] and names() == {"IDLE"} and is_new(), "the state and its arrow are not one undo step"
 
 
 def use_again():
@@ -296,6 +331,7 @@ run([
     ("with the mouse", with_mouse),
     ("with the keyboard", with_keyboard),
     ("between states", between_states),
+    ("without a trigger", without_trigger),
     ("use again", use_again),
     ("closing", closing),
     ("from the left panel", from_left_panel),

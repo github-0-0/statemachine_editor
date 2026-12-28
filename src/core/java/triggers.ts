@@ -51,15 +51,19 @@ function awaitedDrive(state: State): Subsystem | undefined {
 
 export const isNotYetSupported = ({ templateId }: Trigger) => Object.hasOwn(NOT_YET, templateId ?? "");
 
+const whyNotAwaited = (states: readonly State[]) => {
+    const drive = states.map(awaitedDrive).find(Boolean);
+    return drive && `it waits for ${drive.name}, and a swerve drive cannot be exported yet`;
+};
+
 // Why a trigger that leads out of this state cannot be written yet, if that is so. It must not become true or false
-// instead: the robot would move at the wrong time.
-export function whyNotYet(trigger: Trigger, from: State): string | undefined {
+// instead: the robot would move at the wrong time. Without a trigger, the way out waits until the state is finished.
+export function whyNotYet(trigger: Trigger | null, from: State): string | undefined {
+    if (!trigger) return whyNotAwaited([from]);
     if (trigger.source === "custom") return undefined;
     if (isNotYetSupported(trigger)) return NOT_YET[trigger.templateId];
     const { templateId, params } = trigger;
-    const awaiting = templateId === "finished" ? [from] : templateId === "arrived" ? statesOf(params.machineId as string) : [];
-    const drive = awaiting.map(awaitedDrive).find(Boolean);
-    return drive && `it waits for ${drive.name}, and a swerve drive cannot be exported yet`;
+    return whyNotAwaited(templateId === "finished" ? [from] : templateId === "arrived" ? statesOf(params.machineId as string) : []);
 }
 
 function toleranceOf({ id, name, positionTolerance, velocityTolerance }: Subsystem, measured: "position" | "velocity", { report }: JavaContext) {
@@ -180,4 +184,10 @@ export function stepCode({ triggerId, isInverted }: Step, from: State, machineFi
     const code = triggerCode(trigger, from, context);
     if (code === null) return null;
     return `${context.method(machineField + pascalCase(trigger.name, "Trigger"), "SmTrigger", `return ${code};`)}()${not}`;
+}
+
+// The code for a way without a trigger: it is taken when the state is finished.
+export function finishedCode(from: State, context: TriggerContext) {
+    const trigger = newTrigger(`this::${finishedMethod(from, context)}`, `${from.name} is finished`, context);
+    return `${context.method(`${context.fieldOf(from.id)}WhenFinished`, "SmTrigger", `return ${trigger};`)}()`;
 }

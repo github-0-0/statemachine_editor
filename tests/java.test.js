@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { boardOf } from "../src/core/boards.ts";
+import { add, boardOf, placesOf } from "../src/core/boards.ts";
 import { exportJava } from "../src/core/java/export.ts";
 import { camelCase, comment, createNames, number, text } from "../src/core/java/text.ts";
 import { restoreGraph } from "../src/core/project.ts";
@@ -147,4 +147,42 @@ test("at setpoint works for a subsystem that the state leaves as it was", () => 
     withChange("atSpeed", { params: { subsystemId: "elevator", tolerance: 2, holdTimeSec: 0 } }, () => {
         assert.match(code(), /elevator\.motor\.positionIsNear\(UnitBasis\.IN\.toAngle\(2, Inches\.of\(1\)\)\)/);
     });
+});
+
+// Draws an arrow between the nodes of two states, without a trigger.
+const nodeOf = (stateId) => placesOf(stateId)[0].id;
+const connect = (from, to) => add("arrows", { startNodeId: nodeOf(from), endNodeId: nodeOf(to), waypoints: [] });
+
+test("an arrow from state to state waits until the first one is finished", () => {
+    load();
+    connect("mScore", "mHold");
+    const [{ code: java }] = exported().files;
+    assert.match(java, /registerTransition\(mainScore, mainScoreWhenFinished\(\), mainHold\)/);
+    assert.match(java, /new SmTrigger\(this::mainScoreIsFinished, "SCORE is finished"\)/);
+    assert.match(java, /boolean mainScoreIsFinished\(\) \{\n\t\treturn elevator.*\n.*&& arm/, "it does not wait for the subsystems of the state");
+});
+
+test("an arrow from state to state joins the other paths between the two", () => {
+    load();
+    connect("mScore", "mDefault");
+    assert.match(code(), /mainScore,\s*mainDone2\(\)\.and\(mainHasPiece\(\)\.not\(\)\)\s*\.or\(mainScoreWhenFinished\(\)\),\s*mainDefault/);
+});
+
+test("an arrow from state to state asks for the tolerance that says when the state is finished", () => {
+    load();
+    connect("mIntake", "mDefault");
+    store.update("roller", { velocityTolerance: undefined });
+    assert.match(findings().join(), /ROLLER: enter its velocity tolerance/);
+});
+
+test("an arrow out of a state that waits for a drive is never taken", () => {
+    restoreGraph(javaProjectWithDrive);
+    connect("oPath", "oDefault");
+    connect("oDefault", "oPath");
+    const { files: [{ code: java }], leftOut } = exported();
+    assert.ok(leftOut.some(({ entityId, text: line }) => entityId === "oPath"
+        && line === "TO REEF: it waits for DRIVE, and a swerve drive cannot be exported yet, so it never leads from TO REEF to DEFAULT of AUTO"));
+    assert.match(java, /Never by TO REEF: /);
+    assert.match(java, /autoDefaultWhenFinished\(\)/, "a state that waits for no path can be finished");
+    assert.doesNotMatch(java, /autoToReefWhenFinished/);
 });
