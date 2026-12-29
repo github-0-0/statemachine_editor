@@ -41,6 +41,14 @@ test("a project becomes the Java files that were compiled with the robot library
     assertExpected("Robot Example");
 });
 
+test("only triggers that sense something the simulation does not have get a switch, before their debounce", () => {
+    load();
+    const java = code();
+    assert.deepEqual([...java.matchAll(/\.tunableInSim\("(.*)"\)/g)].map(([, key]) => key).sort(),
+        ["MAIN/CLAW FULL", "MAIN/HAS PIECE", "MAIN/STALLED"]);
+    assert.match(java, /"STALLED"\)\s*\.tunableInSim\("MAIN\/STALLED"\)\s*\.debounce\(/);
+});
+
 test("the .zip of the files has them all", async () => {
     load();
     const { files } = exported();

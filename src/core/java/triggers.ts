@@ -26,6 +26,10 @@ const NOT_YET: Readonly<Record<string, string>> = {
 // The substates of a swerve drive that come to an end. The others count as finished at once.
 const ENDING_DRIVES = ["swerve.follow_path", "swerve.go_to_point"];
 
+// Triggers that wait for something the simulation does not have, such as a game piece. There, a switch on the dashboard
+// replaces them.
+const SWITCHED_IN_SIM = ["beam_break", "object_near", "current_spike"];
+
 export interface TriggerContext extends JavaContext {
     fieldOf(entityId: string): string; // of a subsystem, sensor, machine, state or decision
     controller(port: number): string;
@@ -161,7 +165,10 @@ function triggerCode(trigger: Trigger, from: State, context: TriggerContext) {
     if (condition === null) return null;
     const hold = Number(params.debounceSec ?? params.holdTimeSec ?? 0);
     const debounce = hold ? `\n\t\t.debounce(${imports.amount("Seconds", number(hold))}, ${text(name)})` : "";
-    return newTrigger(condition, name, context) + debounce;
+    // The debounce comes after the switch, so that it applies to the switch too
+    const simSwitch = SWITCHED_IN_SIM.includes(trigger.templateId ?? "")
+        ? `\n\t\t.tunableInSim(${text(`${store.getAs("machine", trigger.machineId)!.name}/${name}`)})` : "";
+    return newTrigger(condition, name, context) + simSwitch + debounce;
 }
 
 export const isDecision = (trigger: Trigger | undefined) => trigger?.templateId === "decision";

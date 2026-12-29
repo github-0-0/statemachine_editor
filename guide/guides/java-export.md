@@ -54,6 +54,12 @@ If the project has a [3D robot](robot-model.md) from a robot folder, and its sub
 
 Your robot library needs `TalonFxSubsystem.visualize()` for this.
 
+## Game pieces in the simulation
+
+The simulation has no game pieces. So there, a switch replaces each **Beam break**, **Object near** and **Current spike**. Turn it on in the dashboard to act as if the sensor saw something. It is called `SimTriggers/`, then the state machine and the trigger, such as `Tunables/SimTriggers/MAIN/HAS PIECE`, and is off at the start. The real robot still uses its sensors.
+
+Your robot library needs `SmTrigger.tunableInSim()` for this.
+
 ## Your own code
 
 For custom triggers and substates, the class has an interface `RobotCode` with one method for each symbol. Pass an object that has these methods: `new Robot2027(new MyRobotCode())`. Java reports the ones that are missing.
