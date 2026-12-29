@@ -49,6 +49,7 @@ States and triggers in the list also have a **!** on the board and in the list o
 |---|---|
 | The `kP` of a motor is 0 | Enter it on its card, or leave it if the motor needs no position or velocity control |
 | A trapezoidal max velocity, acceleration or jerk is 0, but a substate uses it | Enter it on the card of the motor. A jerk of 0 means no limit, and so does a velocity of 0 for the exponential kinds |
+| The robot stands still in a **Follow path** substate that a state uses | Nothing yet: it goes away when PathPlannerLib is out for WPILib 2027 beta |
 
 A motor that only follows has no warnings, because it has the settings of its leader. On juan, that is PIVOT 2 and PIVOT 3, which follow PIVOT 1. Warnings do not stop the Java export.
 

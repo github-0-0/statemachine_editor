@@ -168,7 +168,7 @@ test("vision, color and paths are left out, and nothing moves in their place", (
     assert.deepEqual(leftOut.map((finding) => finding.text), [
         "ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN",
         "IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN",
-        "TO REEF of DRIVE: the robot library cannot load paths yet, so the robot stands still in it, and a state that waits for it is never left",
+        "TO REEF of DRIVE: PathPlannerLib is not out for WPILib 2027 beta yet, so the robot stands still in it, and a state that waits for it is never left",
     ]);
     for (const { text: line } of leftOut) assert.ok(java.includes(`// - ${line}.`), line);
     // The machine still knows these ways, because it looks for the way to its target. A NOT does not turn them on.

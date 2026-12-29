@@ -77,7 +77,7 @@ public final class Drive {
 				Meters.of(0.05),
 				Degrees.of(2));
 		SwerveDrive drive = new SwerveDrive("DRIVE", config);
-		// TO REEF stands still, because the robot library cannot load paths yet.
+		// TO REEF stands still, because PathPlannerLib is not out for WPILib 2027 beta yet.
 		drive.addSubstate(drive.lockWheels("TO REEF"));
 		drive.addSubstate(drive.idle("IDLE"));
 		drive.addSubstate(new TeleopDrive(drive, new XboxController(0), "DRIVE"));

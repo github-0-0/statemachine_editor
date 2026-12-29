@@ -5,7 +5,9 @@ import {
     setControlLength, setDirection, setEnd, setLocked, setRotationTargets, wrapAngle,
     type Control, type End, type FieldPath, type Place, type RotationTarget,
 } from "../core/path-file.ts";
-import { FOLLOW_PATH, GO_TO_POINT, addPathSubstate, addPointSubstate, drives } from "../core/path-substates.ts";
+import {
+    FOLLOW_PATH, GO_TO_POINT, WHY_PATHS_WAIT, addPathSubstate, addPointSubstate, deletePathWithSubstates, drives,
+} from "../core/path-substates.ts";
 import { addPath, arePathsOpen, editPath, pathNamed, pathNames, problemOf, robotSize, unsavedPaths } from "../core/robot-paths.ts";
 import * as store from "../core/store.ts";
 import type { FromTemplate, Params, Substate } from "../core/types.ts";
@@ -75,10 +77,11 @@ function listCard(key: string, title: string, ...content: HTMLElement[]) {
 
 const hint = (text: string) => element("p", text, "inspector-hint");
 
-function listRow(key: string, name: string, kind: string, isChosen: boolean, note: string, open: () => void) {
+function listRow(key: string, name: string, kind: string, isChosen: boolean, note: string, open: () => void, remove?: () => void) {
     const row = keyed(key, element("div", "", "hw-list-item"));
     const label = named(`${kind} ${name}`, element("span", name, "hw-item-name"));
-    row.append(label, ...(note ? [element("small", note)] : []));
+    row.append(label, ...(note ? [element("small", note)] : []),
+        ...(remove ? [ignoreHeldKeys(named(`Delete ${kind} ${name}`, button("×", "Delete", remove)))] : []));
     makeSelectable(row, label, isChosen, open);
     return row;
 }
@@ -116,6 +119,13 @@ function addNamedPath(name: string) {
     return reason;
 }
 
+function removePath(name: string) {
+    deletePathWithSubstates(name);
+    showBanner(`Deleted the path "${name}". Its file is deleted when you save.`, true);
+}
+
+const removePoint = ({ driveId, substateId }: PointRef) => store.editItem(driveId, "substates", substateId, () => null);
+
 function addPoint(name: string) {
     const [{ id: driveId }] = drives(); // a robot has only one
     const substateId = addPointSubstate(driveId, name, { x: 2, y: 4 }); // where it can be seen
@@ -126,10 +136,12 @@ function addPoint(name: string) {
 function lists(shown: Chosen | null) {
     const unsaved = unsavedPaths();
     const paths = pathNames().map((name) => listRow(name, name, "path", shown !== null && "path" in shown && shown.path === name,
-        problemOf(name) && !pathNamed(name) ? "⚠ Unreadable" : unsaved.includes(name) ? "Unsaved" : "", () => choose({ path: name })));
-    const points = substatesOf(GO_TO_POINT).map(({ drive, substate }) => listRow(substate.id, substate.name, "point",
-        shown !== null && "point" in shown && shown.point.substateId === substate.id, drives().length > 1 ? drive.name : "",
-        () => choose({ point: { driveId: drive.id, substateId: substate.id } })));
+        problemOf(name) && !pathNamed(name) ? "⚠ Unreadable" : unsaved.includes(name) ? "Unsaved" : "", () => choose({ path: name }), pathNamed(name) ? () => removePath(name) : undefined));
+    const points = substatesOf(GO_TO_POINT).map(({ drive, substate }) => {
+        const point = { driveId: drive.id, substateId: substate.id };
+        const isShown = shown !== null && "point" in shown && shown.point.substateId === substate.id;
+        return listRow(substate.id, substate.name, "point", isShown, drives().length > 1 ? drive.name : "", () => choose({ point }), () => removePoint(point));
+    });
     return [
         listCard("paths", "PATHS", ...(pathsClosed() ?? [addRow("path", "Add a path to the robot project", addNamedPath), ...paths])),
         listCard("points", "POINTS TO GO TO", ...(drives().length
@@ -168,10 +180,6 @@ function waypointFields(name: string, path: FieldPath, index: number) {
             selectedWaypoint = index + 1;
             edit((now) => insertWaypoint(now, index));
         })] : []),
-        ...(path.waypoints.length > 2 ? [button("Delete", `Delete ${place.toLowerCase()}`, () => {
-            selectedWaypoint = Math.max(index - 1, 0);
-            edit((now) => removeWaypoint(now, index));
-        })] : []),
     ];
     return [
         ...(linkedName ? [hint(`Linked as "${linkedName}": it moves in all paths that use it.`)] : []),
@@ -199,7 +207,12 @@ function waypointsCard(name: string, path: FieldPath) {
             renderPaths();
         });
         title.setAttribute("aria-expanded", String(isOpen));
-        box.append(title, ...(isOpen ? waypointFields(name, path, index) : []));
+        const header = element("div", "", "leftright");
+        header.append(title, ...(path.waypoints.length > 2 ? [ignoreHeldKeys(named(`Delete ${place}`, button("×", "Delete waypoint", () => {
+            if (index <= selectedWaypoint) selectedWaypoint = Math.max(selectedWaypoint - 1, 0);
+            editPath(name, (now) => removeWaypoint(now, index));
+        })))] : []));
+        box.append(header, ...(isOpen ? waypointFields(name, path, index) : []));
         return box;
     }), hint("Drag them on the field, or double-click the field to add one at the end."));
 }
@@ -392,5 +405,6 @@ export function renderPaths() {
 export function setupPaths() {
     setupField({ onPress: press, onDrag: drag, onDrop: drop, onCancel: forgetDrag, onDoubleClick: appendAt });
     setupFieldChoice(renderPaths);
+    byId("pathsWarning").textContent = `The robot cannot follow paths yet, because ${WHY_PATHS_WAIT}. You can already draw them, but the robot stands still in a state with a path, and does not leave it by itself. Points work.`;
     byId("fieldHint").textContent = "The blue alliance is on the left. X goes to the right and Y up, from the corner at the bottom left.";
 }

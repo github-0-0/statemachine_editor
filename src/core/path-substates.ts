@@ -1,13 +1,16 @@
 // The substates of the swerve drive that follow a path or go to a point. Each path of the open robot project gets one
 // by itself, and so does a path that is added later.
 import { SUBSTATE_TEMPLATES, defaultParams } from "./registry.ts";
-import { pathNamed, pathNames } from "./robot-paths.ts";
+import { deletePath, pathNamed, pathNames } from "./robot-paths.ts";
 import * as store from "./store.ts";
-import { isSwerve } from "./swerve.ts";
-import type { FromTemplate, Params, Substate, Subsystem } from "./types.ts";
+import { isSwerve, type SwerveSubsystem } from "./swerve.ts";
+import type { Finding, FromTemplate, Params, Substate, Subsystem } from "./types.ts";
 
 export const FOLLOW_PATH = "swerve.follow_path";
 export const GO_TO_POINT = "swerve.go_to_point";
+
+// Until PathPlannerLib works with the WPILib of the robot library. Then remove this and what uses it.
+export const WHY_PATHS_WAIT = "PathPlannerLib is not out for WPILib 2027 beta yet";
 
 export const drives = () => store.list("subsystem").filter(isSwerve);
 
@@ -24,6 +27,28 @@ const followerOf = (pathName: string, others: readonly Substate[]) =>
 export function addPathSubstate(driveId: string, pathName: string) {
     store.edit(driveId, ({ substates = [] }: Subsystem) => ({ substates: [...substates, followerOf(pathName, substates)] }));
 }
+
+// Whether a state chooses the substate.
+export const isChosen = ({ id }: Substate) => store.list("state").some(({ assignments = {} }) => Object.values(assignments).includes(id));
+
+const isFollower = (substate: Substate, pathName: string) => substate.templateId === FOLLOW_PATH && substate.params.pathName === pathName;
+
+// Deletes a path with the substates that follow it. Those that a state chooses stay, and are a problem until the state
+// chooses another. The drive forgets the path, so a new one with this name gets a substate again.
+export function deletePathWithSubstates(pathName: string) {
+    deletePath(pathName);
+    for (const { id } of drives()) {
+        store.edit(id, ({ substates = [], swerve }: SwerveSubsystem) => ({
+            substates: substates.filter((substate) => !isFollower(substate, pathName) || isChosen(substate)),
+            swerve: { ...swerve, loadedPaths: (swerve.loadedPaths ?? []).filter((name) => name !== pathName) },
+        }));
+    }
+}
+
+// The states that would wait in a path forever.
+export const pathWarnings = (): Finding[] => drives().flatMap((drive) => (drive.substates ?? [])
+    .filter((substate) => substate.templateId === FOLLOW_PATH && isChosen(substate))
+    .map((substate) => ({ text: `${substate.name} of ${drive.name}: the robot stands still in it, because ${WHY_PATHS_WAIT}`, entityId: drive.id, path: [substate.id] })));
 
 // Without a name, the point gets a number. Returns the ID of its substate.
 export function addPointSubstate(driveId: string, name: string, params: Params) {
@@ -47,8 +72,7 @@ export function loadPathSubstates() {
     if (!found.length) return false;
     const substates = [...drive.substates ?? []];
     for (const name of found) {
-        const isFollowed = substates.some(({ templateId, params }) => templateId === FOLLOW_PATH && params?.pathName === name);
-        if (!isFollowed) substates.push(followerOf(name, substates));
+        if (!substates.some((substate) => isFollower(substate, name))) substates.push(followerOf(name, substates));
     }
     store.update(drive.id, { substates, swerve: { ...drive.swerve, loadedPaths: [...loadedPaths, ...found] } });
     return true;

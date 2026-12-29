@@ -1,6 +1,7 @@
 // All problems, unfinished things and warnings, worked out once for each redraw. The Problems tab lists them, and nodes and rows are marked.
 // CSS writes the text of the marks, so that the text of a node or row is only its name.
 import { boardOf } from "../core/boards.ts";
+import { pathWarnings } from "../core/path-substates.ts";
 import { findProblems } from "../core/problems.ts";
 import type { Finding } from "../core/types.ts";
 import { findUnfinished } from "../core/unfinished.ts";
@@ -18,7 +19,7 @@ export function findIssues() {
     issues = [
         ...findProblems().map((problem) => ({ ...problem, kind: "problem" as const })),
         ...findUnfinished(boardOf).map((item) => ({ ...item, kind: "unfinished" as const })),
-        ...findWarnings().map((warning) => ({ ...warning, kind: "warning" as const })),
+        ...[...findWarnings(), ...pathWarnings()].map((warning) => ({ ...warning, kind: "warning" as const })),
     ];
 }
 
