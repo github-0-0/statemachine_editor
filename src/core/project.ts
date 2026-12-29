@@ -95,6 +95,28 @@ export function addMachine(name: string, place?: Place) {
     return machine;
 }
 
+// Adds a copy of a state machine: its states and triggers with what they choose, and its board. No other machine runs
+// the copy. Returns the copy.
+export function duplicateMachine(id: string) {
+    const source = store.getAs("machine", id)!;
+    const board = boards.boardOf(id);
+    const own = store.list("state", "trigger").filter(({ machineId }) => machineId === id);
+    const name = store.nameOrNext(source.name, store.list("machine").map((machine) => machine.name));
+    const copy = store.add("machine", { ...source, id: undefined, name });
+
+    const newIds = new Map<string, string>(); // of the items and nodes, by the old ID
+    for (const item of own) {
+        const fields = { ...item, id: undefined, machineId: copy.id };
+        newIds.set(item.id, store.add(item.kind, fields as Omit<State, "id">).id);
+    }
+    for (const node of board.nodes) newIds.set(node.id, boards.add("nodes", { ...node, itemId: newIds.get(node.itemId)! }).id);
+    for (const { startNodeId, endNodeId, waypoints } of board.arrows) {
+        boards.add("arrows", { startNodeId: newIds.get(startNodeId)!, endNodeId: newIds.get(endNodeId)!, waypoints });
+    }
+    for (const { position } of board.notBlocks) boards.add("notBlocks", { position, machineId: copy.id });
+    return copy;
+}
+
 // Deletes an entity and all its places on the board.
 export function removeEntity(id: string) {
     boards.remove(...boards.placesOf(id).map((node) => node.id));

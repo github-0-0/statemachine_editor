@@ -235,10 +235,11 @@ Each machine starts in its state DEFAULT, which is known by its name alone. `wit
 - Each state, trigger and NOT block belongs to one machine. Nodes and arrows belong to the machine of their item. A project has at least one machine.
 - `boardOf(machineId)` in `boards.ts` gives what is on the board of a machine. Only the open one is on the page (`graphObjects`), so `nodesOf()` finds only its nodes. `placesOf()` finds those of any machine.
 - `addMachine()` can put the new machine above or below another one: the DEFAULT of the upper one then chooses the DEFAULT of the lower one. `removeMachine()` takes such links along. Other choices of a deleted machine stay, and are reported as problems. `whyNotAbove()` says when nothing can go above a machine.
+- `duplicateMachine()` copies a machine with its states, triggers and board. The copy keeps every choice, also of what only one machine may run. `whyNotShared()` then says so.
 - `showMachine()` opens another one. This must leave `serializeGraph()` exactly the same, or it becomes an undo step.
 - Undo and redo open the machine that they change.
 - `offeredTo(machine)` lists what its states can use. Machines on top take turns, so they can share. All others run at the same time, so they cannot.
-- `machineTree()` lists the machines from the top down, each under all that run it. What is below a machine is only at its first place, so machines in a circle do not go on forever.
+- `machineTree()` lists the machines from the top down, each once. A machine that several others run is at the root, after them. `shared` says between which roots its line goes, and `machine-tree.ts` draws each line in a lane of its own.
 - `machine-bar.ts` draws the switcher on three tabs, with the tree from `machine-tree.ts`. `machine-path.ts` draws the line below the tabs. `pathToOpen()` picks the machine that the user came from where several are above. `machine-view.ts` has the settings of a machine, which the inspector shows while nothing is selected.
 
 ### Decisions
