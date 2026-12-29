@@ -27,14 +27,19 @@ For example, to put TELEOP on top of ROBOT:
 
 ROBOT does not jump to SCORE. It goes there along its own arrows, by the path with the fewest states.
 
+## Duplicate a machine
+
+Open the machine, press **+** and choose **Duplicate**, or press **Duplicate** in its settings (**⚙**). The copy has the same states, triggers and arrows, and chooses the same substates and states of other machines. So a copy of an auto routine is linked to the same ROBOT. Changing the copy does not change the original.
+
+A copy of a machine that is below another one, such as ROBOT, runs the same subsystems as the original. Only machines on top can share, so the editor reports a problem until you delete one of the two or change what it runs.
+
 ## The machine tree
 
 With two or more machines, the **Machine tree** at the top left shows which machine controls which. Each machine is under the ones that choose its states, with the subsystems it runs. The open one is marked.
 
 - Click a machine to open it.
-- A machine that several others share, such as ROBOT, is under each of them. What is below it is shown only the first time.
+- A machine that several others share, such as ROBOT, is there once. A line leads to it from each machine that controls it.
 - A new machine is **Not linked to another machine** until a state chooses one of its states, or one of its own states chooses a state of another machine.
-
 - **×** deletes a machine with its states and triggers. The machines below it stay. **Undo** brings it back.
 
 If states other than DEFAULT chose a state of the deleted machine, the [Problems tab](problems.md) lists them.
@@ -43,7 +48,7 @@ To change the links, change what the states choose.
 
 ## Settings of a machine
 
-Press **⚙** next to the machine's name, or click the empty board. The inspector then shows the machine's name and **Delete**.
+Press **⚙** next to the machine's name, or click the empty board. The inspector then shows the machine's name, **Duplicate** and **Delete**.
 
 ## Go from one machine to another
 

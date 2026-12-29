@@ -603,6 +603,38 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 }
 .machine-tree li li::before { top: 0; width: 10px; height: 18px; border-bottom: 2px solid var(--muted); }
 .machine-tree li li:not(:last-child)::after { top: 0; bottom: 0; }
+/* The lines from several machines to one that they share, each in its own lane on the left */
+.machine-tree .tree-roots { --lane-width: 10px; }
+.tree-roots > li { --indent: 0px; padding-left: calc(var(--lanes) * var(--lane-width) + var(--indent)); }
+.tree-roots > li.is-shared { --indent: 14px; }
+.tree-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--lane) * var(--lane-width));
+    border-left: 2px solid var(--muted);
+}
+.tree-line.is-first { top: 18px; }
+.tree-line.is-last { bottom: auto; height: 20px; }
+.tree-line.is-linked::before {
+    content: "";
+    position: absolute;
+    top: 18px;
+    left: 0;
+    width: calc((var(--lanes) - var(--lane)) * var(--lane-width) + var(--indent) - 2px);
+    border-top: 2px solid var(--muted);
+}
+.tree-line.is-first::before { top: 0; }
+/* The arrowhead */
+.tree-line.is-target::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    left: calc((var(--lanes) - var(--lane)) * var(--lane-width) + var(--indent) - 9px);
+    border: 5px solid transparent;
+    border-left: 7px solid var(--muted);
+    border-right: 0;
+}
 .tree-row { display: flex; gap: 4px; }
 .tree-row .form-btn { padding: 0 8px; border-radius: 8px; }
 .tree-row .tree-open {

@@ -51,6 +51,16 @@ def tree():
     })""")
 
 
+def linked(name):
+    """The machines at the root of the tree that the line of this shared machine touches."""
+    return bar().locator(".machine-tree").evaluate("""(tree, name) => {
+        const boxes = [...tree.querySelectorAll(".tree-roots > li")];
+        const target = boxes.find((item) => item.querySelector(".tree-open").firstChild.data === name);
+        const key = target.querySelector(".is-target").dataset.key;
+        return boxes.filter((item) => item.querySelector(`.is-linked[data-key="${key}"]`)).map((item) => item.querySelector(".tree-open").firstChild.data);
+    }""", name)
+
+
 def add_machine(place):
     page.click("#leftSide button[title='Add a state machine']")
     page.get_by_role("menuitem", name=place, exact=True).click()
@@ -193,7 +203,8 @@ def machine_tree():
     assert "Not linked" in tree_button("MACHINE 1").inner_text() and "To put a machine below another" in bar().inner_text(), "it does not say how to link it"
     node("DEFAULT").click()
     inspector("robot").locator("select").select_option(label="SCORE")
-    assert tree() == ["TELEOP", "  ROBOT", ">MACHINE 1", "  ROBOT"], tree()
+    assert tree() == ["TELEOP", ">MACHINE 1", "ROBOT"], f"a shared machine is not there once: {tree()}"
+    assert linked("ROBOT") == ["TELEOP", "MACHINE 1", "ROBOT"], linked("ROBOT")
     assert "To put a machine below another" not in bar().inner_text(), "the help stays"
     page.click("#undoBtn")
     assert tree() == ["TELEOP", "  ROBOT", ">MACHINE 1"], tree()
@@ -220,7 +231,7 @@ def above_and_below():
     page.click("#redoBtn")
     switch("MAIN")
     add_machine("Above MAIN")
-    assert tree() == ["MACHINE 1", "  MAIN", "    LIFT", ">MACHINE 2", "  MAIN"], tree()
+    assert tree() == ["MACHINE 1", ">MACHINE 2", "MAIN", "  LIFT"], tree()
     before = snapshot()
     switch("LIFT")
     add_machine("Above LIFT")
@@ -232,7 +243,7 @@ def above_and_below():
 
     switch("LIFT")
     delete("LIFT")
-    assert opened() == "MAIN" and tree() == ["MACHINE 1", "  >MAIN", "MACHINE 2", "  >MAIN"], tree()
+    assert opened() == "MAIN" and tree() == ["MACHINE 1", "MACHINE 2", ">MAIN"], tree()
     assert not problems(), problems()
     page.click("#undoBtn")
     assert snapshot() == before, "one undo does not bring it back"
@@ -243,6 +254,26 @@ def above_and_below():
     delete("MACHINE 2")
     assert not bar().locator(".machine-tree").count() and opened() == "LIFT", "the last machine is still in a tree"
     assert len(json.loads(snapshot())["items"]) == len(json.loads(empty)["items"]), "something of a deleted machine is left"
+
+
+def duplicate():
+    """A copy of a machine opens with the same board, and is linked to the same machine below."""
+    start(nested())
+    switch("TELEOP")
+    before, nodes = snapshot(), on_board()
+    add_machine("Duplicate TELEOP")
+    assert page.evaluate("document.activeElement.value") == "TELEOP 2", "its name does not have the focus"
+    assert on_board() == nodes and page.locator("#board .not-tile").count() == 1, on_board()
+    assert tree() == ["TELEOP", ">TELEOP 2", "ROBOT"] and linked("ROBOT") == ["TELEOP", "TELEOP 2", "ROBOT"], tree()
+    assert not problems() and not page.is_visible("#statusBanner.visible:not(.success)"), problems()
+    page.click("#undoBtn")
+    assert snapshot() == before, "one undo does not remove the copy"
+    switch("ROBOT")
+    page.get_by_role("button", name="Duplicate state machine ROBOT", exact=True).click()
+    banner("ROBOT 2 and ROBOT both run ARM")
+    assert opened() == "ROBOT 2" and on_board() == ["DEFAULT", "DONE", "GO", "SCORE"], on_board()
+    assert page.locator("#board .edge").count() == 4, "its arrows are missing"
+    assert problems() == ["ARM is used by several state machines at once: ROBOT, ROBOT 2"], problems()
 
 
 def machine_path():
@@ -264,8 +295,9 @@ def machine_path():
     add_machine("Not linked")
     node("DEFAULT").click()
     inspector("robot").locator("select").select_option(label="SCORE")
-    for upper, name in ((0, ["TELEOP"]), (1, ["MACHINE", "1"])):
-        tree_button("ROBOT").nth(upper).click()
+    for upper, name in (("TELEOP", ["TELEOP"]), ("MACHINE 1", ["MACHINE", "1"])):
+        tree_button(upper).click()
+        tree_button("ROBOT").click()
         assert path() == [*name, "+1", "›", "ROBOT"], f"not the way that the user came: {path()}"
 
 
@@ -326,6 +358,7 @@ run([
     ("build one", build_one),
     ("machine tree", machine_tree),
     ("above and below", above_and_below),
+    ("duplicate", duplicate),
     ("machine path", machine_path),
     ("choices", choices),
     ("problems and deleting", problems_and_deleting),
