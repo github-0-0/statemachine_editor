@@ -1,6 +1,6 @@
 // Parses a saved project, or throws. Pure: it never touches the store or board.
 import { KINDS, machineIdOf } from "./store.ts";
-import { CAMERA_SETTINGS } from "./cameras.ts";
+import { CAMERA_SETTINGS, cameraSettings } from "./cameras.ts";
 import { isPort } from "./devices.ts";
 import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
 import {
@@ -156,7 +156,7 @@ function checkDevice(device: Unchecked) {
     const { model, color, camera, deviceType } = device;
     if (camera !== undefined) {
         check(isObject(camera) && deviceType === "VISION", `camera settings of ${device.name}`);
-        checkParams(device.name, camera, CAMERA_SETTINGS);
+        checkParams(device.name, cameraSettings(device), CAMERA_SETTINGS);
     }
     check(model === undefined || (isText(model) && Object.hasOwn(MOTOR_MODELS, model)), `model of ${device.name}`);
     check(color === undefined || MOTOR_COLORS.includes(color), `color of ${device.name}`);

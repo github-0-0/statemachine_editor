@@ -1,5 +1,5 @@
 // The Hardware tab: a card for each motor and sensor.
-import { CAMERA_SETTINGS, cameraSettings, newCameraSettings } from "../core/cameras.ts";
+import { CAMERA_SETTINGS, WHY_PHOTON_WAITS, cameraSettings, changeCamera, isPhotonVision, newCameraSettings } from "../core/cameras.ts";
 import { isOnlyFollower, maxPort, nextPort, usesOf, type DeviceUse } from "../core/devices.ts";
 import { MOTOR_MODELS, newMotorLook } from "../core/motors.ts";
 import { removeEntity } from "../core/project.ts";
@@ -122,14 +122,13 @@ function cameraFields(sensor: Sensor) {
     const settings = cameraSettings(sensor);
     const rows = CAMERA_SETTINGS.map((param) => {
         const [key, label] = param;
-        const save = (value: ParamValue) => store.edit(sensor.id, (current: Sensor) => ({ camera: { ...cameraSettings(current), [key]: value } }));
+        const save = (value: ParamValue) => store.edit(sensor.id, (current: Sensor) => ({ camera: changeCamera(current, key, value) }));
         return keyed(key, field(label, paramControl(param, settings, save)));
     });
-    return [
-        hint("A Limelight, or a USB camera on Systemcore. Those are called limelightsc0 to limelightsc3."),
-        ...rows,
-        hint("Measure from the middle of the robot on the floor. If all are 0, the position on the camera's own web page counts."),
-    ];
+    const [about, place] = isPhotonVision(sensor)
+        ? [`Its name is on PhotonVision's web page. The robot cannot use it yet, because ${WHY_PHOTON_WAITS}.`, "PhotonVision does not know this place."]
+        : ["A Limelight, or a USB camera on Systemcore. Those are called limelightsc0 to limelightsc3.", "If all are 0, the position on the camera's own web page counts."];
+    return [hint(about), ...rows, hint(`Measure from the middle of the robot on the floor. ${place}`)];
 }
 
 function sensorCard(sensor: Sensor) {

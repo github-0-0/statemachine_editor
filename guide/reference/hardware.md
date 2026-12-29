@@ -46,21 +46,26 @@ They have cards on the **Hardware** tab too.
 |---|---|
 | `DIO_DIGITAL_INPUT` | DIO port, inverted |
 | `CANANDCOLOR` | CAN ID. This is the Redux Canandcolor, a color sensor on the CAN bus of the roboRIO |
-| `VISION` | Camera name, its place on the robot, corrects the drive's position. See [below](#cameras) |
+| `VISION` | Limelight or PhotonVision, camera name, its place on the robot, corrects the drive's position. See [below](#cameras) |
 | The others | CAN ID and CAN bus |
 
 ### Cameras
 
-A `VISION` sensor is a camera that looks for AprilTags: a Limelight, or a USB camera plugged into Systemcore. The robot reads both with Limelight's library.
+A `VISION` sensor is a camera that looks for AprilTags. **Software** says what reads it:
+
+- **Limelight** for a Limelight, or for a USB camera plugged into Systemcore.
+- **PhotonVision** for a camera that PhotonVision reads.
+
+PhotonVision's library is not out for WPILib 2027 beta yet. You can already set up its cameras, but the Java leaves them out, and the **Problems** tab warns about it. A state that waits for one is not left that way.
 
 | Field | Meaning |
 |---|---|
-| Camera name | The name on the camera's own web page, such as `limelight`. USB cameras on Systemcore are called `limelightsc0` to `limelightsc3` |
+| Camera name | The name on the web page of the camera or of PhotonVision, such as `limelight`. USB cameras on Systemcore are called `limelightsc0` to `limelightsc3` |
 | Forward, left, up | Where the camera is, from the middle of the robot on the floor |
 | Roll, tilt, turn | How the camera is turned. All are 0 if it looks straight ahead |
 | Corrects the drive's position | The robot uses the tags to know where it is on the field. This needs a [swerve drive](../guides/swerve-drive.md) |
 
-If the place and the angles are all 0, those on the camera's own web page count.
+If the place and the angles of a Limelight are all 0, those on its own web page count. PhotonVision does not know them, so enter them here.
 
 ## Subsystems
 

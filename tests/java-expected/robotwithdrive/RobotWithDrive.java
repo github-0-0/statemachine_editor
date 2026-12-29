@@ -27,7 +27,7 @@ import org.redtierobotics.lib.subsystem.statemachine.State;
 import org.redtierobotics.lib.subsystem.statemachine.StateMachine;
 import org.redtierobotics.lib.subsystem.statemachine.Substates;
 import org.redtierobotics.lib.subsystem.statemachine.Superstate;
-import org.redtierobotics.lib.vision.VisionCamera;
+import org.redtierobotics.lib.vision.LimelightCamera;
 import org.wpilib.driverstation.XboxController;
 import org.wpilib.hardware.discrete.DigitalInput;
 import org.wpilib.math.geometry.Pose3d;
@@ -61,7 +61,7 @@ public final class RobotWithDrive {
 	public final TalonFxSubsystem roller = Roller.CONFIG.createSubsystem();
 	public final SwerveDrive drive;
 
-	public final VisionCamera camera = new VisionCamera(
+	public final LimelightCamera camera = new LimelightCamera(
 			"CAMERA",
 			"limelight-front",
 			new Pose3d(
@@ -69,7 +69,7 @@ public final class RobotWithDrive {
 					new Rotation3d(Degrees.of(0), Degrees.of(-25), Degrees.of(10))));
 	public final DigitalInput indexerBeam = new DigitalInput(3);
 	public final CANrange clawRange = new CANrange(24, CV_BUS);
-	public final VisionCamera backCamera = new VisionCamera("BACK CAMERA", "limelightsc0", null);
+	public final LimelightCamera backCamera = new LimelightCamera("BACK CAMERA", "limelightsc0", null);
 	private final XboxController controller0 = new XboxController(0);
 	private final XboxController controller1 = new XboxController(1);
 

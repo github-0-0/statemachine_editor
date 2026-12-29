@@ -142,9 +142,9 @@ const drive = {
 items.push(
     { id: "auto", kind: "machine", name: "AUTO" },
     { id: "camera", kind: "sensor", name: "CAMERA", deviceType: "VISION", port: 1,
-        camera: { cameraName: "limelight-front", forward: 11.5, left: -4, up: 20, roll: 0, tilt: 25, turn: 10, correctsPose: true } },
+        camera: { software: "Limelight", cameraName: "limelight-front", forward: 11.5, left: -4, up: 20, roll: 0, tilt: 25, turn: 10, correctsPose: true } },
     { id: "backCamera", kind: "sensor", name: "BACK CAMERA", deviceType: "VISION", port: 1,
-        camera: { cameraName: "limelightsc0", forward: 0, left: 0, up: 0, roll: 0, tilt: 0, turn: 0, correctsPose: false } },
+        camera: { software: "Limelight", cameraName: "limelightsc0", forward: 0, left: 0, up: 0, roll: 0, tilt: 0, turn: 0, correctsPose: false } },
     { id: "color", kind: "sensor", name: "COLOR", deviceType: "CANANDCOLOR", port: 30 },
     ...wheelDevices,
     { id: "pigeon", kind: "sensor", name: "PIGEON", deviceType: "PIGEON3", port: 1, canBus: "canivore" },

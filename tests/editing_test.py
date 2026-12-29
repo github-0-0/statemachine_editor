@@ -697,6 +697,12 @@ def camera_settings():
     page.locator("#problemsList").get_by_text(problem).click()
     assert of("FRONT", "cameraName").is_visible(), "the problem does not lead to the camera"
 
+    page.locator(f"#sensorCards .device-card[data-key='{item('BACK')['id']}'] [data-key=software] select").select_option("PhotonVision")
+    assert of("BACK", "cameraName").input_value() == "" and problem not in page.text_content("#problemsList")
+    tab("problems")
+    page.locator("#problemsList .is-warning").get_by_text("BACK: the robot does not use it, because PhotonLib").click()
+    assert of("BACK", "cameraName").is_visible(), "the warning does not lead to the camera"
+
 
 def fitting_sensors():
     """A trigger offers the sensors that fit it. A stored link to another one stays, with a warning."""

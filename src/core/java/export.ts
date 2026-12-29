@@ -1,6 +1,6 @@
 // Writes a project as Java for the robot library, or says what is missing for that: a class with the state machines, and
 // a file for each subsystem.
-import { cameraName, cameraSettings, cameras, hasPlace } from "../cameras.ts";
+import { cameraName, cameraSettings, cameras, hasPlace, isPhotonVision, whyCameraWaits } from "../cameras.ts";
 import { isDefaultState } from "../default-state.ts";
 import { busOf } from "../devices.ts";
 import { isBelow, statesOf } from "../machines.ts";
@@ -16,7 +16,7 @@ import { needsRobotCode, subsystemFile } from "./subsystems.ts";
 import { SWERVE_CLASS, heldSubstates, isPath, swerveClass, swerveFile } from "./swerve.ts";
 import { tunerClassName, tunerFile } from "./tuner-file.ts";
 import { call, camelCase, comment, createNames, indent, number, pascalCase, text } from "./text.ts";
-import { isDecision, isNotYetSupported, stepCode, whenFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
+import { isDecision, stepCode, whenFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
 import { LOG_COMPONENTS, visualize, type ModelForExport } from "./visualize.ts";
 
 export const JAVA_PACKAGE = "org.redtierobotics.generated";
@@ -65,11 +65,16 @@ function machinesFromBelow() {
 function knownFindings(boardOf: BoardOf) {
     const isInTheWay = ({ entityId }: Finding) => {
         const entity = store.get(entityId);
-        if (entity?.kind === "trigger") return !isNotYetSupported(entity);
+        if (entity?.kind === "trigger") return !whyNotYet(entity);
+        if (entity?.kind === "sensor") return !whyCameraWaits(entity);
         return entity?.kind !== "state";
     };
     return [...findProblems(), ...findUnfinished(boardOf).filter(isInTheWay)];
 }
+
+// Each drive with the cameras that correct where it thinks it is.
+const correctingCameras = () => store.list("subsystem").filter(isSwerve)
+    .flatMap((drive) => cameras().filter((sensor) => cameraSettings(sensor).correctsPose).map((sensor) => ({ drive, sensor })));
 
 /* ---- What is left out ---- */
 // The first trigger on a path that cannot be written yet, and why.
@@ -96,13 +101,16 @@ function findLeftOut(paths: readonly Path[]): Finding[] {
     const substates = store.list("subsystem").filter(isSwerve).flatMap((drive) => heldSubstates(drive).map(({ substate, why }) => ({
         entityId: drive.id, path: [substate.id], text: `${substate.name} of ${drive.name}: ${why}, so the robot stands still in it${isPath(substate) ? ", and a state that waits for it is never left" : ""}`,
     })));
-    return [...triggers, ...substates];
+    const lostCameras = correctingCameras().filter(({ sensor }) => whyCameraWaits(sensor)).map(({ drive, sensor }) => ({
+        entityId: sensor.id, path: ["software"], text: `${sensor.name}: ${whyCameraWaits(sensor)}, so it does not correct the position of ${drive.name}`,
+    }));
+    return [...triggers, ...substates, ...lostCameras];
 }
 
 /* ---- Parts of the class ---- */
 // Where a camera is on the robot, for the library: +x is forward, +y left and +z up. A positive pitch looks down there.
 function cameraPlace(sensor: Sensor, imports: Imports) {
-    if (!hasPlace(sensor)) return "null";
+    if (!hasPlace(sensor) && !isPhotonVision(sensor)) return "null";
     const settings = cameraSettings(sensor);
     const { forward, left, up, roll, tilt, turn } = Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, Number(value)]));
     const amounts = (unit: "Inches" | "Degrees", values: readonly number[]) => values.map((value) => imports.amount(unit, number(value))).join(", ");
@@ -112,10 +120,8 @@ function cameraPlace(sensor: Sensor, imports: Imports) {
     ]);
 }
 
-// Lets the cameras correct where each drive thinks it is.
-const cameraCode = ({ context: { fieldOf } }: JavaClassParts) =>
-    store.list("subsystem").filter(isSwerve).flatMap((drive) => cameras().filter((sensor) => cameraSettings(sensor).correctsPose)
-        .map((sensor) => `${fieldOf(drive.id)}.addCamera(${fieldOf(sensor.id)});`));
+const cameraCode = ({ context: { fieldOf } }: JavaClassParts) => correctingCameras().filter(({ sensor }) => !whyCameraWaits(sensor))
+    .map(({ drive, sensor }) => `${fieldOf(drive.id)}.addCamera(${fieldOf(sensor.id)});`);
 
 // Collects what is declared at the top of the class, what the constructor does, and the methods.
 function createClass(report: Report) {
@@ -140,7 +146,7 @@ function createClass(report: Report) {
             const name = newField(camelCase(sensor.name, "sensor"));
             fields.set(entityId, name);
             if (sensor.deviceType === "VISION") {
-                const type = imports.use("VisionCamera");
+                const type = imports.use(isPhotonVision(sensor) ? "PhotonVisionCamera" : "LimelightCamera");
                 sensors.push(`public final ${type} ${name} = ${call(`new ${type}`, [text(sensor.name), text(cameraName(sensor)), cameraPlace(sensor, imports)])};`);
                 return name;
             }

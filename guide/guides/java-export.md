@@ -96,7 +96,7 @@ For custom triggers and substates, the class has an interface `RobotCode` with o
 - A **position tolerance** or **velocity tolerance** for each subsystem that a state moves to a position or speed, because the robot waits until it is there. **Must be finished** in the inspector of a state says which ones count.
 - For a **swerve drive**, its `TunerConstants.java` for Phoenix 27, a Pigeon 3 and a robot library with `SwerveDriveSubsystem`. See [What the Java has](swerve-drive.md#what-the-java-has).
 - A substate for every subsystem in **DEFAULT**, because the robot starts there.
-- For **cameras**, Limelight's library LimelightLib and a robot library with `VisionCamera`. See [Cameras](../reference/hardware.md#cameras).
+- For **cameras**, Limelight's library LimelightLib and a robot library with `LimelightCamera`. PhotonVision [has to wait](../reference/hardware.md#cameras) for its library. See [Cameras](../reference/hardware.md#cameras).
 
 ## Which path wins
 
@@ -108,6 +108,7 @@ These are left out, and everything else is written. The editor lists them after 
 
 - **Some substates of a swerve drive**, such as following a path. The robot [stands still in them](swerve-drive.md#what-the-java-has).
 - **Color seen.** Paths with this trigger are never taken, also with a NOT.
+- **Cameras of PhotonVision**, until its library is out. Paths that wait for one are never taken either.
 
 {% hint style="warning" %}
 A state machine can stop at such a place and wait. Look at the list before you run the robot.

@@ -313,7 +313,7 @@ How the project maps to the library:
 | Path from state to state | `registerTransition(from, trigger, to)`, where the trigger also waits until `from` is finished. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
 | Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Color seen" is never true for now, because the robot project does not have ReduxLib. The export says so |
-| Camera | The library's `VisionCamera`, which reads it with LimelightLib. `drive.addCamera()` lets it correct the pose of the drive |
+| Camera | The library's `LimelightCamera`, which reads it with LimelightLib, or `PhotonVisionCamera`. Both are a `VisionCamera`. PhotonVision is left out until PhotonLib is out for WPILib 2027 beta, and the export says so. `drive.addCamera()` lets it correct the pose of the drive |
 | Finished state, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |
