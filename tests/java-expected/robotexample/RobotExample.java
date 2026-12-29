@@ -14,6 +14,7 @@ import org.redtierobotics.generated.robotexample.mechanisms.Arm;
 import org.redtierobotics.generated.robotexample.mechanisms.Elevator;
 import org.redtierobotics.generated.robotexample.mechanisms.Roller;
 import org.redtierobotics.lib.config.UnitBasis;
+import org.redtierobotics.lib.subsystem.Joint;
 import org.redtierobotics.lib.subsystem.TalonFxSubsystem;
 import org.redtierobotics.lib.subsystem.statemachine.SmDecision;
 import org.redtierobotics.lib.subsystem.statemachine.SmTrigger;
@@ -23,6 +24,10 @@ import org.redtierobotics.lib.subsystem.statemachine.Substates;
 import org.redtierobotics.lib.subsystem.statemachine.Superstate;
 import org.wpilib.driverstation.XboxController;
 import org.wpilib.hardware.discrete.DigitalInput;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Translation3d;
+import org.wpilib.telemetry.Telemetry;
 
 /**
  * The subsystems and state machines of the project. Call {@code start()} of a machine on top when its mode begins,
@@ -65,6 +70,25 @@ public final class RobotExample {
 	public RobotExample(RobotCode robotCode) {
 		this.robotCode = robotCode;
 		arm = Arm.config(robotCode).createSubsystem();
+
+		// Where the parts of the robot model Example are. In AdvantageScope, add these to the robot as components, in this order:
+		// - Still parts/Components
+		// - ELEVATOR/Components
+		// - ARM/Components
+		elevator.visualize(
+				null,
+				new Translation3d(0, 0, 1),
+				new Joint.Part(new Translation3d(0.1, 0, 0.2), 0.5),
+				new Joint.Part(new Translation3d(0.1, 0, 0.25), 1));
+		arm.visualize(
+				elevator,
+				new Translation3d(0, 1, 0),
+				new Joint.Part(new Translation3d(0.7, 0.1, 0.8), 1),
+				new Joint.Part(new Translation3d(0.2, 0, 0.8), 1));
+		Telemetry.log(
+				"Still parts/Components",
+				new Pose3d[] {new Pose3d(new Translation3d(0.3, 0, 0.1), Rotation3d.ZERO)},
+				Pose3d.struct);
 
 		// MAIN
 		main.registerSubsystem(elevator, elevator.getSubstates());

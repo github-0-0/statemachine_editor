@@ -16,6 +16,7 @@ import { SWERVE_CLASS, heldSubstates, isPath, swerveClass, swerveFile } from "./
 import { tunerClassName, tunerFile } from "./tuner-file.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
 import { isDecision, isNotYetSupported, stepCode, whenFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
+import { visualize, type ModelForExport } from "./visualize.ts";
 
 export const JAVA_PACKAGE = "org.redtierobotics.generated";
 
@@ -289,11 +290,16 @@ const ABOUT = `/**
 const leftOutCode = (leftOut: readonly Finding[]) =>
     (leftOut.length ? `// Left out:\n${leftOut.map((finding) => `// - ${comment(finding.text)}.\n`).join("")}` : "");
 
-// `boardOf` gives the nodes and arrows of a state machine.
-export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
+// `boardOf` gives the nodes and arrows of a state machine, and `model` is the project's 3D robot.
+export const exportJava = (projectName: string, boardOf: BoardOf, model: ModelForExport = null): JavaExport =>
+    prepareJava(projectName, boardOf)(model);
+
+// Reads the project now, and returns a function that finishes the export once the 3D robot has been read. Call it once.
+export function prepareJava(projectName: string, boardOf: BoardOf): (model: ModelForExport) => JavaExport {
     const findings = knownFindings(boardOf);
+    const refuse = () => ({ findings });
     const machines = store.list("machine");
-    if (machines.some(({ id }) => isBelow(id, id))) return { findings }; // the machines have no order
+    if (machines.some(({ id }) => isBelow(id, id))) return refuse; // the machines have no order
 
     const names = namesOf(projectName);
     const parts = createClass((entityId, path, message) => {
@@ -302,29 +308,36 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
     const { declarations, sensors } = parts;
     const pathsOf = new Map(machines.map(({ id }) => [id, pathsOn(boardOf(id), (itemId) => store.get(itemId)?.kind === "state")]));
     const paths = [...pathsOf.values()].flat();
-    const leftOut = findLeftOut(paths);
+    const pathsLeftOut = findLeftOut(paths);
     const usedTriggers = new Set(paths.filter((path) => !blockOf(path)).flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
 
     declarations.push([]); // of the subsystems
     const subsystems = store.list("subsystem").map((subsystem) => subsystemParts(parts, subsystem, names));
     const machineCode = machinesFromBelow().map((machine) => machineParts(parts, machine, pathsOf.get(machine.id)!));
-    if (findings.length) return { findings };
+    if (findings.length) return refuse;
 
     const { className, folder, packageName } = names;
     const robotInterface = robotCode(parts, usedTriggers);
-    const constructor = [...(robotInterface ? ["this.robotCode = robotCode;"] : []), ...subsystems.flatMap(({ creation }) => creation)].join("\n");
-    const body = [
-        robotInterface,
-        parts.constantCode(),
-        robotInterface && "private final RobotCode robotCode;",
-        ...[declarations[0], sensors, ...declarations.slice(1)].map((lines) => lines.join("\n")),
-        `public ${className}(${robotInterface ? "RobotCode robotCode" : ""}) {\n${indent([constructor, ...machineCode].filter(Boolean).join("\n\n"))}\n}`,
-        ...parts.methodCode(),
-    ].filter(Boolean).join("\n\n");
-    const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
-    const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.flatMap((subsystem) => subsystem.files)];
-    if (store.list("subsystem").some(isSwerve)) {
-        files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClass(`${packageName}.${MECHANISMS_FOLDER}`) });
-    }
-    return { className, leftOut, files };
+    const creation = [...(robotInterface ? ["this.robotCode = robotCode;"] : []), ...subsystems.flatMap((subsystem) => subsystem.creation)].join("\n");
+    const allSubsystems = store.list("subsystem");
+    const logged = new Set(machines.flatMap(usedBy).map(({ id }) => id));
+
+    return (model) => {
+        const poses = visualize(model, allSubsystems, (id) => logged.has(id), parts.context, parts.context.fieldOf);
+        const leftOut = [...pathsLeftOut, ...poses.leftOut];
+        const body = [
+            robotInterface,
+            parts.constantCode(),
+            robotInterface && "private final RobotCode robotCode;",
+            ...[declarations[0], sensors, ...declarations.slice(1)].map((lines) => lines.join("\n")),
+            `public ${className}(${robotInterface ? "RobotCode robotCode" : ""}) {\n${indent([creation, poses.code, ...machineCode].filter(Boolean).join("\n\n"))}\n}`,
+            ...parts.methodCode(),
+        ].filter(Boolean).join("\n\n");
+        const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
+        const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.flatMap((subsystem) => subsystem.files)];
+        if (allSubsystems.some(isSwerve)) {
+            files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClass(`${packageName}.${MECHANISMS_FOLDER}`) });
+        }
+        return { className, leftOut, files };
+    };
 }
