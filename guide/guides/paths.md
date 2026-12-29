@@ -25,7 +25,7 @@ PathPlanner does not notice new files while it is open. Save here, then open the
 
 ## Follow a path
 
-Each path gets a substate of your [swerve drive](swerve-drive.md) by itself, such as `PATH LEFT TO REEF`. You can choose it for a state right away. This happens when you open the robot project, when you add a path here, and when PathPlanner has saved a new one.
+Each path gets a substate of your [swerve drive](swerve-drive.md) by itself, such as `PATH A1S1` for juan's path A1S1. You can choose it for a state right away. This happens when you open the robot project, when you add a path here, and when PathPlanner has saved a new one.
 
 You can rename these substates. If you delete one, it does not come back by itself. **+ Substate of DRIVETRAIN** adds it again.
 
@@ -33,7 +33,7 @@ On the **Subsystems** tab, a **Follow path** substate offers all paths of the ro
 
 ## Go to a point
 
-Enter a name and press **+ Add point**. This adds a **Go to point** substate, such as `POINT REEF`. Drag the robot to where it should go, and turn it by its front. This also works without a robot project, and in every browser.
+Enter a name and press **+ Add point**. This adds a **Go to point** substate, such as `POINT L1`. Drag the robot to where it should go, and turn it by its front. This also works without a robot project, and in every browser.
 
 ## What stays in PathPlanner
 

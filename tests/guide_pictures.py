@@ -2,8 +2,14 @@
 
 Run from the project root: python3 tests/guide_pictures.py  (needs Playwright and Chromium)
 Run it again when the editor looks different, then look at the changed pictures in guide/pictures.
+
+The guide's example is the robot juan. Its project and CAD are in the robot code, which is not public. To renew the
+three pictures of the whole robot too, give the folder of the robot code: python3 tests/guide_pictures.py ../monophonic_robot
 """
 import pathlib
+import sys
+import tempfile
+import zipfile
 
 from playwright.sync_api import sync_playwright
 
@@ -12,6 +18,7 @@ from server import serve
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PICTURES = ROOT / "guide" / "pictures"
 WINDOW = {"width": 1400, "height": 800}
+ROBOT_CODE = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 
 
 ADDRESS = serve()
@@ -62,17 +69,20 @@ def add_motor(name):
     page.press("#motorName", "Enter")
 
 
-def add_subsystem(name, unit, template, substates):
+def add_subsystem(name, unit, tolerance, template, substates, leader=None):
     page.fill("#subsystemName", name)
     page.press("#subsystemName", "Enter")
+    if leader:
+        field("Leader").select_option(label=leader)
     field("Unit basis").select_option(unit)
+    kind, value = tolerance
+    field(f"{kind} tolerance").fill(value)
+    field(f"{kind} tolerance").press("Enter")
     for number, (substate, setpoint) in enumerate(substates):
         page.click("text=+ Add substate")
         box = page.locator(".substate-editor-row:has(select[aria-label^='Template of'])").nth(number)
         box.locator(".hw-name-input").fill(substate)
         box.locator(".hw-name-input").press("Enter")
-        if setpoint is None:
-            continue
         box.locator("select").first.select_option(label=template)
         box.locator("[data-param=setpoint] input").fill(setpoint)
         box.locator("[data-param=setpoint] input").press("Enter")
@@ -99,6 +109,7 @@ def name_machine(name):
 
 
 def node(name, copy=0):
+    """A node on the board. `copy` counts the nodes with the same name in the order in which they were added."""
     return page.locator("#board .node").filter(has=page.get_by_text(name, exact=True)).nth(copy)
 
 
@@ -147,27 +158,26 @@ def arrows():
 # --- Tutorial 1: the robot's parts ---
 picture("start")
 tab("Hardware")
-for name in ("LIFT", "ARM", "ROLLERS"):
+for name in ("PIVOT", "EXTENSION", "WRIST", "ROLLER"):
     add_motor(name)
-page.select_option("#sensorTypeSelect", "DIO_DIGITAL_INPUT")
-page.fill("#sensorName", "PIECE SENSOR")
-page.press("#sensorName", "Enter")
 page.set_viewport_size({**WINDOW, "height": 1210})  # shows all cards
 picture("hardware")
 page.set_viewport_size(WINDOW)
 tab("Subsystems")
 POSITION = "Position voltage trapezoidal"
-add_subsystem("LIFT", "m", POSITION, [("DOWN", "0"), ("UP", "1.2")])
+add_subsystem("PIVOT", "deg", ("Position", "3"), POSITION, [("START", "-45"), ("INTAKE", "-85"), ("CRYSTAL", "-60")])
 picture("subsystem")
-add_subsystem("ARM", "deg", POSITION, [("IN", "80"), ("OUT", "0")])
-add_subsystem("ROLLERS", "rot", "Duty cycle", [("STOPPED", None), ("GRAB", "0.6"), ("SPIT", "-0.6")])
+add_subsystem("EXTENSION", "in", ("Position", "0.25"), POSITION, [("START", "0"), ("INTAKE", "5"), ("L1", "20")])
+add_subsystem("WRIST", "deg", ("Position", "3"), POSITION, [("START", "180"), ("INTAKE", "30"), ("CRYSTAL", "30")])
+add_subsystem("INTAKE", "rot", ("Velocity", "1"), "Velocity current", [("IDLE", "0"), ("GRAB", "10"), ("EJECT", "-10")],
+              leader="ROLLER")
 
 # --- Tutorial 2: build the path on the board ---
 tab("FSM Editor")
-PATH = [("Controller button", "INTAKE BTN"), (None, "INTAKE"), ("Beam break", "HAS PIECE"), (None, "HOLD"),
-        ("Controller button", "SCORE BTN"), (None, "SCORE"), ("Timer elapsed", "SCORED")]
+PATH = [("Controller button", "INTAKE BTN"), (None, "INTAKE"), ("Current spike", "PIECE DETECTED"), (None, "STOW CRYSTAL"),
+        ("Controller button", "L1 BTN"), (None, "L1"), ("Controller button", "SCORE BTN"), (None, "SCORE"), ("Timer elapsed", "SCORED")]
 for number, (preset, name) in enumerate(PATH, 1):  # four nodes in each column
-    x, y = window_place(80 + 320 * (number // 4), 20 + 150 * (number % 4))
+    x, y = window_place(80 + 280 * (number // 4), 20 + 150 * (number % 4))
     if number == 1:
         node("DEFAULT").click()
         page.mouse.click(x, y)
@@ -183,42 +193,48 @@ page.keyboard.press("Escape")
 picture("connected")
 page.click("#organizeBtn")
 picture("loop")
-assert arrows() == sorted(["DEFAULT > INTAKE BTN", "INTAKE BTN > INTAKE", "INTAKE > HAS PIECE", "HAS PIECE > HOLD",
-                           "HOLD > SCORE BTN", "SCORE BTN > SCORE", "SCORE > SCORED", "SCORED > DEFAULT"]), arrows()
+LOOP = ["DEFAULT", *(name for _, name in PATH), "DEFAULT"]
+assert arrows() == sorted(f"{source} > {target}" for source, target in zip(LOOP, LOOP[1:])), arrows()
 
 # --- Tutorial 3: set the triggers ---
 assert page.inner_text("#problemsBadge") == "1", page.inner_text("#problemsBadge")
-node("INTAKE BTN").locator(".node-label").click()
-field("Button", "#inspectorContent").select_option(label="Left bumper")
-picture("trigger-settings", "#inspectorContent > *")
-node("HAS PIECE").locator(".node-label").click()
-field("Sensor", "#inspectorContent").select_option(label="PIECE SENSOR")
-node("SCORE BTN").locator(".node-label").click()
-field("Button", "#inspectorContent").select_option(label="Right bumper")
-node("SCORED").locator(".node-label").click()
-field("Duration", "#inspectorContent").fill("0.5")
-field("Duration", "#inspectorContent").press("Enter")
+for name, label, value in (("INTAKE BTN", "Button", "Left bumper"), ("PIECE DETECTED", "Subsystem", "INTAKE"), ("PIECE DETECTED", "Threshold", "20"),
+                           ("L1 BTN", "Button", "A"), ("SCORE BTN", "Button", "Right trigger"), ("SCORED", "Duration", "0.5")):
+    node(name).locator(".node-label").click()
+    setting = field(label, "#inspectorContent")
+    if setting.evaluate("control => control.tagName") == "SELECT":
+        setting.select_option(label=value)
+    else:
+        setting.fill(value)
+        setting.press("Enter")
+    if label == "Threshold":
+        picture("trigger-settings", "#inspectorContent > *")
 
 # --- Tutorial 4: what the robot does in each state ---
 tab("Substates")
-for state, lift, arm, rollers in (("DEFAULT", "DOWN", "IN", "STOPPED"), ("INTAKE", "DOWN", "OUT", "GRAB"), ("HOLD", None, None, None),
-                                  ("SCORE", "UP", "OUT", "SPIT")):
-    if lift is None:  # HOLD does the same as DEFAULT
-        page.click(f"[aria-label='Copy to {state} from another state']")
-        page.locator("#choiceList button", has_text="DEFAULT").click()
-        continue
-    for subsystem, substate in (("LIFT", lift), ("ARM", arm), ("ROLLERS", rollers)):
-        page.select_option(f"select[aria-label='{subsystem} in {state}']", label=substate)
+SUBSYSTEMS = ("PIVOT", "EXTENSION", "WRIST", "INTAKE")
+for state, *substates in (("DEFAULT", "START", "START", "START", "IDLE"), ("INTAKE", "INTAKE", "INTAKE", "INTAKE", "GRAB"),
+                          ("L1", "CRYSTAL", "L1", "CRYSTAL", "IDLE"), ("SCORE", None, None, None, "EJECT")):
+    for subsystem, substate in zip(SUBSYSTEMS, substates):
+        if substate:  # the others stay "Unchanged"
+            page.select_option(f"select[aria-label='{subsystem} in {state}']", label=substate)
+page.click("[aria-label='Copy to STOW CRYSTAL from another state']")
+page.locator("#choiceList button", has_text="DEFAULT").click()
 page.wait_for_timeout(1500)
 picture("substates")
+tab("FSM Editor")
+for state in ("SCORE", "INTAKE"):
+    node(state).locator(".node-label").click()
+    page.locator("#inspectorContent fieldset", has_text="Must be finished").get_by_label("INTAKE").uncheck()
+picture("must-be-finished", "#inspectorContent fieldset")
 
 # --- Tutorial 5: look at it, check it, save it ---
 tab("3D Preview")
-page.select_option("#previewStatePicker select", label="SCORE")
+page.select_option("#previewStatePicker select", label="L1")
 page.wait_for_timeout(1500)
 picture("preview")
 assert page.inner_text("#problemsBadge") == "✓", page.inner_text("#problemsBadge")
-page.fill("#projectName", "My First Robot")
+page.fill("#projectName", "juan")
 page.press("#projectName", "Enter")
 page.wait_for_selector("#statusBanner.visible:has-text('Project saved')")
 picture("saved", "#nav")
@@ -231,56 +247,54 @@ can_id.fill("0")
 can_id.press("Enter")
 tab("Problems")
 picture("problems", ".nav, #problemsList section")
-assert problems() == ["Duplicate CAN ID 0 on rio: LIFT, ARM"], problems()
+assert problems() == ["Duplicate CAN ID 0 on rio: PIVOT, EXTENSION"], problems()
 
 page = open_editor()
-for state in ("L1", "L2", "L3", "SCORE L1", "SCORE L2", "SCORE L3"):
+for state in ("INTAKE", "GEMSTONE INTAKE", "STOW CRYSTAL", "STOW GEMSTONE"):
     add_state(state)
-add_trigger("Controller button", "SCORE")
-for _ in range(2):
-    page.click("#triggersList > :has([title=SCORE]) .add-to-board")
-for level in range(3):
-    connect(f"L{level + 1}", ("SCORE", level), f"SCORE L{level + 1}")
-for level in range(3):
-    drag(node(f"SCORE L{level + 1}").locator(".node-label"), *window_place(620, 80 + 160 * level))
+add_trigger("Current spike", "PIECE DETECTED")
+page.click("#triggersList > :has([title='PIECE DETECTED']) .add-to-board")
+for number, (intake, stow) in enumerate((("INTAKE", "STOW CRYSTAL"), ("GEMSTONE INTAKE", "STOW GEMSTONE"))):
+    connect(intake, ("PIECE DETECTED", number), stow)
+    for row, target in enumerate((node(intake), node("PIECE DETECTED", number), node(stow))):
+        drag(target.locator(".node-label"), *window_place(420 + 280 * number, 80 + 140 * row))
 page.click("#fitBtn")
-page.mouse.click(*window_place(700, 500))
+page.mouse.click(*window_place(560, 560))
 picture("trigger-copies")
 
 page = open_editor()
-for state in ("READY", "SCORE L3", "SCORE L4"):
+for state in ("STOW CRYSTAL", "L1", "L2"):
     add_state(state)
-for level in ("L3", "L4"):
-    add_trigger("Decision", f"WANT {level}")
-    connect("READY", f"WANT {level}", f"SCORE {level}")
-for name, x, y in (("READY", 330, 60), ("WANT L3", 180, 200), ("WANT L4", 480, 200), ("SCORE L3", 180, 340), ("SCORE L4", 480, 340)):
-    drag(node(name).locator(".node-label"), *window_place(x, y))
+for level in ("L1", "L2"):
+    add_trigger("Decision", level)
+    connect("STOW CRYSTAL", (level, 1), level)
+for target, x, y in ((node("STOW CRYSTAL"), 330, 60), (node("L1", 1), 180, 200), (node("L2", 1), 480, 200), (node("L1"), 180, 340), (node("L2"), 480, 340)):
+    drag(target.locator(".node-label"), *window_place(x, y))
 page.mouse.click(*window_place(700, 500))
 picture("decision", "#board .node")
 
 page = open_editor()
-name_machine("ROBOT")
 tab("Hardware")
-for name in ("ARM", "CLAW"):
+for name in ("PIVOT", "INTAKE"):
     add_motor(name)
 tab("Subsystems")
-for name in ("ARM", "CLAW"):
+for name in ("PIVOT", "INTAKE"):
     page.fill("#subsystemName", name)
     page.press("#subsystemName", "Enter")
     page.click("text=+ Add substate")
 tab("FSM Editor")
-for state in ("IDLE", "SCORE"):
+for state in ("INTAKE", "L1"):
     add_state(state)
     node(state).click()
-    for subsystem in ("ARM", "CLAW"):
+    for subsystem in ("PIVOT", "INTAKE"):
         field(subsystem, "#inspectorContent").select_option(label="SUBSTATE 1")
 page.click("#leftSide button[title='Add a state machine']")
-page.get_by_role("menuitem", name="Above ROBOT").click()
+page.get_by_role("menuitem", name="Above MAIN").click()
 name_machine("TELEOP")
-for state in ("DRIVE", "PLACE"):
+for state in ("INTAKE", "L1"):
     add_state(state)
-node("PLACE").click()
-field("ROBOT", "#inspectorContent").select_option(label="SCORE")
+node("L1").click()
+field("MAIN", "#inspectorContent").select_option(label="L1")
 picture("state-machines")
 
 page = open_editor()
@@ -292,24 +306,52 @@ page.wait_for_selector("text=8 motors, 4 CANcoders")
 page.click("text=+ Add substate")
 path = page.locator("#subsystemPane .substate-editor-row").last
 path.locator("select").first.select_option(label="Follow path")
-path.locator("[data-param=pathName] input").fill("Left to Reef")
+path.locator("[data-param=pathName] input").fill("A1S1")
 path.locator("[data-param=pathName] input").press("Enter")
 page.wait_for_selector("#statusBanner:not(.visible)", state="attached")
 picture("swerve-drive")
 
 page.evaluate("""async (text) => {
     const [{ parseSettings, showPaths }, { parsePath }] = [await import("/src/core/robot-paths.ts"), await import("/src/core/path-file.ts")];
-    showPaths({ ...parseSettings(null), files: new Map([["Left to Reef", { text, path: parsePath(text), problem: "" }]]) });
+    showPaths({ ...parseSettings(null), files: new Map([["A1S1", { text, path: parsePath(text), problem: "" }]]) });
 }""", (ROOT / "tests" / "Score.path").read_text(encoding="utf-8"))
 tab("Paths")
 page.click("text=+ Add heading")
 page.get_by_label("Heading 1 Robot heading (deg)").fill("60")
 page.get_by_label("Heading 1 Robot heading (deg)").press("Enter")
-page.get_by_label("New point name").fill("Reef")
+page.get_by_label("New point name").fill("L1")
 page.click("text=+ Add point")
-page.click("#pathsList >> text=Left to Reef")
+page.click("#pathsList >> text=A1S1")
 page.click("#pathSettings button:text-is('Waypoint 2')")
 picture("paths")
+
+# --- The whole robot, from the robot code ---
+if ROBOT_CODE:
+    page = open_editor()
+    page.set_input_files("#projectImportFile", ROBOT_CODE / "monophonic" / "juan.mono")
+    page.wait_for_selector("#statusBanner.visible:has-text('Loaded')")
+    close_message()
+    tab("FSM Editor")
+    page.click("#fitBtn")
+    picture("juan-main")
+    tab("3D Preview")
+    with tempfile.TemporaryDirectory() as folder:
+        robot = pathlib.Path(folder) / "juan.zip"
+        with zipfile.ZipFile(robot, "w") as archive:
+            for file in (ROBOT_CODE / "assets" / "Robot_juan").iterdir():
+                archive.write(file, f"Robot_juan/{file.name}")
+        page.set_input_files("#robotModelFiles", robot)
+        page.wait_for_selector("#removeRobotBtn", timeout=60000)
+    page.select_option("#previewStatePicker select", label="L2")
+    page.wait_for_timeout(5000)
+    page.hover("#previewMain canvas")
+    for _ in range(4):
+        page.mouse.wheel(0, -200)
+        page.wait_for_timeout(200)
+    page.wait_for_timeout(1000)
+    page.mouse.move(0, 0)
+    picture("robot-model")
+    picture("juan", "#previewMain canvas")
 
 browser.close()
 playwright.stop()

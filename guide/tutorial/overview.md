@@ -1,22 +1,29 @@
 # What you will build
 
-In this tutorial you build the state machine of a small robot. It picks up a game piece, holds it, and scores it when the driver presses a button.
+In this tutorial you build a small version of **juan**, a real FRC robot. It picks up a crystal, holds it, and scores it on level 1 when the driver presses a button.
+
+![juan reaches out to level 2](../pictures/juan.jpg)
 
 ## The robot
 
 | Part | What it does |
 |---|---|
-| LIFT | Moves up and down |
-| ARM | Swings in and out |
-| ROLLERS | Pull a game piece in, or push it out |
-| PIECE SENSOR | Sees if the robot has a piece |
+| PIVOT | Tilts the long arm |
+| EXTENSION | Slides the arm out and in |
+| WRIST | Turns the end of the arm |
+| INTAKE | Its rollers pull a crystal in, or push it out |
+
+juan needs no sensor to see a crystal. When the rollers have one, they are held back, and their motor draws more current.
 
 ## Its states
 
-1. **DEFAULT:** everything is tucked in. The driver presses a button to start the intake.
-2. **INTAKE:** the arm is out and the rollers pull. When the sensor sees a piece, the robot goes on.
-3. **HOLD:** tucked in again, with the piece.
-4. **SCORE:** the lift goes up and the rollers push the piece out. After half a second, the robot goes back to DEFAULT.
+1. **DEFAULT:** the arm is pulled in. The driver presses a button to start the intake.
+2. **INTAKE:** the arm is down at the floor and the rollers pull. When they have a crystal, the robot goes on.
+3. **STOW CRYSTAL:** pulled in again, with the crystal. The driver presses a button to go to level 1.
+4. **L1:** the arm reaches out to level 1. The driver presses a button to score.
+5. **SCORE:** the rollers push the crystal out. After half a second, the robot goes back to DEFAULT.
+
+The real juan also has a swerve drive, more levels and a second kind of game piece. The guides show how to add those.
 
 ## Before you start
 
@@ -24,7 +31,7 @@ In this tutorial you build the state machine of a small robot. It picks up a gam
 
 ![The empty editor](../pictures/start.jpg)
 
-The tabs at the top are the places you will visit: **FSM Editor**, **Substates**, **Hardware**, **Subsystems**, **Saves & Export**, **3D Preview** and **Problems**.
+The tabs at the top are the places you will visit: **FSM Editor**, **Substates**, **Hardware**, **Subsystems**, **Saves & Export**, **3D Preview** and **Problems**. You do not need **Paths** here. It is for a [swerve drive](../guides/paths.md).
 
 {% hint style="success" %}
 You cannot break anything. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd> on a Mac) to undo any step.

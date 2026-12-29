@@ -42,18 +42,18 @@ Points are measured from the corner of the blue alliance, as in PathPlanner. Wit
 
 Use the drive in the [state machines on top](state-machines.md), next to the machine that moves the rest of the robot:
 
-- **TELEOP** has a state in which the drivetrain is in DRIVE.
+- **TELEOP** has states in which the drivetrain is in DRIVE. On juan, DEFAULT and SCORE choose it. In between, the drivetrain is **Unchanged**, so the driver can always drive.
 - **AUTO** has a state for each path. Connect each one straight to the next. The robot goes on when the path has been followed to its end.
 
-They take turns, so they can share the drive. If the machine below them uses it, they cannot.
+They take turns, so they can share the drive. juan's MAIN moves only the arm and the intake. If the machine below them uses it, they cannot.
 
 ## Where the robot is
 
-To go to a point, the robot must know where it is on the field. Tell it in robot code, before the state machine starts: `robot.drivetrain.drivetrain.resetPose(pose)`. Phoenix 27 measures this position from the corner of the **red** alliance.
+To go to a point, the robot must know where it is on the field. Tell it in robot code, before the state machine starts: `juan.drivetrain.drivetrain.resetPose(pose)`. Phoenix 27 measures this position from the corner of the **red** alliance.
 
 For paths, there is **The robot starts here**. Tick it on the first path of each auto routine, and leave it off on the others. In PathPlanner, the heading of the robot at that place is the **starting state** of the path.
 
-In TELEOP, field-centric driving uses the same heading. To set it by hand, turn the robot away from your drivers and call `robot.drivetrain.drivetrain.seedFieldCentric()` in robot code, for example when a button is pressed.
+In TELEOP, field-centric driving uses the same heading. To set it by hand, turn the robot away from your drivers and call `juan.drivetrain.drivetrain.seedFieldCentric()` in robot code, for example when a button is pressed.
 
 ## How it moves
 

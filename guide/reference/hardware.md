@@ -62,6 +62,15 @@ The **Subsystems** tab puts the motors to use.
 **+ Add follower** adds a motor that copies the leader, and that uses the leader's settings. Set **Direction** to **Opposed** if it faces the other way.
 **Edit** goes to the card of a motor.
 
+These are juan's subsystems, besides its [swerve drive](../guides/swerve-drive.md):
+
+| Subsystem | Motors | Gear ratio | Unit basis | Tolerance |
+|---|---|---|---|---|
+| PIVOT | 3 Kraken X60 | 67.5 | `deg` | 3° |
+| EXTENSION | 3 Kraken X60 | 12.86 | `in` | 0.25 in |
+| WRIST | 1 Kraken X44 | 30 | `deg` | 3° |
+| INTAKE | 1 Kraken X44 | 1 | `rot` | 1 rot/s |
+
 A [swerve drive](../guides/swerve-drive.md) is another kind of subsystem, with its own settings and substates.
 
 ### Simulation
