@@ -53,7 +53,7 @@
 | `src/preview/model-storage.ts` | Keeps robot models in IndexedDB |
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
-| `src/pictures/` | Drawings of motors and sensors, made for this editor, so they are free to publish. The makers do not allow copies of their photos |
+| `src/pictures/` | Pictures of motors and sensors. The SVG drawings were made for this editor, so they are free to publish. The Kraken PNGs are renders of the real motors. The makers do not allow copies of their photos |
 | `src/core/fields.ts` | The size of a playing field, from its picture |
 | `src/core/path-substates.ts` | Gives each path a substate of the swerve drive |
 | `src/views/paths-view.ts`, `field-view.ts`, `field-choice.ts` | The Paths tab, the field on it, and which field that is |
