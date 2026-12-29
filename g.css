@@ -1624,7 +1624,7 @@ h3 { overflow-wrap: anywhere; }
 .device-card details .leftright > select.form-input-65 { width: 160px; } /* fits "UseClosedLoopSign" */
 .device-card .leftright > .hw-name-input { flex: 1; min-width: 0; margin-left: 0; font-weight: 700; }
 /* The pictures are dark, so they lie on a light tile in every color and theme. */
-.device-picture { flex: none; width: 60px; height: 60px; border-radius: 8px; background: #eef0f6; }
+.device-picture { flex: none; width: 60px; height: 60px; border-radius: 8px; background: #eef0f6; object-fit: contain; }
 .device-card details { margin-top: 8px; font-size: 12px; text-transform: none; }
 .device-card summary { cursor: pointer; font-size: 14px; }
 .device-card .device-type { font-size: 12px; font-weight: 700; }
