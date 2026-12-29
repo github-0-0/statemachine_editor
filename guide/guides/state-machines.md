@@ -56,7 +56,23 @@ Press **⚙** next to the machine's name, or click the empty board. The inspecto
 
 Add a trigger with the preset **Arrived** and choose the machine. It is true when that machine has reached the chosen state, and that state is finished.
 
-A state is finished when all its subsystems have done what it asks for. If one of them does not matter, uncheck it under **Must be finished** in the inspector.
+You rarely need it: a state that uses the machine below is finished only when that machine is there, and the robot [waits for that](#when-a-state-is-finished) anyway.
+
+## When a state is finished
+
+The robot leaves a state only when it is finished: when all its subsystems have done what it asks for. Every way out waits for this, also one with a button, sensor, timer or decision. So the robot never starts the next movement halfway through the last one.
+
+- **Go on at once:** draw an arrow straight from one state to the next. Click the first state, then the second one, and choose the first entry, such as **SCORE is finished**.
+- **Wait for more:** put a trigger between the states. The robot goes on when the state is finished and the trigger is true. A button must be pressed at that moment, so the driver may have to hold it.
+- **Do not wait for a subsystem:** select the state and uncheck the subsystem under **Must be finished** in the inspector. If you uncheck all of them, a trigger can interrupt the state at any time.
+
+{% hint style="warning" %}
+A subsystem that never gets there keeps the robot in the state. A timer does not help, because it waits too. For example, a held piece can stop an intake roller from reaching its speed. Uncheck the roller there.
+{% endhint %}
+
+{% hint style="info" %}
+Some substates have nothing to reach: a voltage, a duty cycle, a current, neutral and your own code. They count as finished at once. A state that only runs a roller at a voltage needs a sensor or a timer after it, not an arrow straight to the next state.
+{% endhint %}
 
 ## Default state
 

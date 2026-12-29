@@ -119,7 +119,7 @@ export const TRIGGER_TEMPLATES: Readonly<Record<string, Template>> = {
     vision_aligned: { label: "Vision aligned", params: [
         ["sensorId", "Camera", "sensor", "", ["VISION"]], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
         ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
-    finished: { label: "Finished", params: [], hint: "True when the state before it has done what it asks for, such as following a path." },
+    finished: { label: "Finished", params: [], hint: "Not needed: every way out of a state waits until the state is finished." },
     arrived: { label: "Arrived", params: [["machineId", "State machine", "machine", ""]] },
     decision: { label: "Decision", params: [], hint: "The state machine turns this on when the way to its target leads through it." },
 };

@@ -1,5 +1,6 @@
 // Triggers as Java code. Each use of a trigger is a new SmTrigger, because a debounce or a timer remembers what it has seen.
 import * as store from "../store.ts";
+import { isDefaultState } from "../default-state.ts";
 import { statesOf } from "../machines.ts";
 import type { Machine, Params, Sensor, State, Subsystem, Trigger } from "../types.ts";
 import type { Step } from "./paths.ts";
@@ -51,15 +52,19 @@ function awaitedDrive(state: State): Subsystem | undefined {
 
 export const isNotYetSupported = ({ templateId }: Trigger) => Object.hasOwn(NOT_YET, templateId ?? "");
 
-// Why a trigger that leads out of this state cannot be written yet, if that is so. It must not become true or false
-// instead: the robot would move at the wrong time.
-export function whyNotYet(trigger: Trigger, from: State): string | undefined {
+// Why it cannot be written yet when these states are finished, if that is so.
+export function whyNeverFinished(states: readonly State[]) {
+    const drive = states.map(awaitedDrive).find(Boolean);
+    return drive && `it waits for ${drive.name}, and a swerve drive cannot be exported yet`;
+}
+
+// Why a trigger cannot be written yet, if that is so. It must not become true or false instead: the robot would move at
+// the wrong time.
+export function whyNotYet(trigger: Trigger): string | undefined {
     if (trigger.source === "custom") return undefined;
     if (isNotYetSupported(trigger)) return NOT_YET[trigger.templateId];
     const { templateId, params } = trigger;
-    const awaiting = templateId === "finished" ? [from] : templateId === "arrived" ? statesOf(params.machineId as string) : [];
-    const drive = awaiting.map(awaitedDrive).find(Boolean);
-    return drive && `it waits for ${drive.name}, and a swerve drive cannot be exported yet`;
+    return templateId === "arrived" ? whyNeverFinished(statesOf(params.machineId as string)) : undefined;
 }
 
 function toleranceOf({ id, name, positionTolerance, velocityTolerance }: Subsystem, measured: "position" | "velocity", { report }: JavaContext) {
@@ -68,16 +73,27 @@ function toleranceOf({ id, name, positionTolerance, velocityTolerance }: Subsyst
     return tolerance;
 }
 
-// The method that tells whether a state has done what it asks for.
-function finishedMethod(state: State, context: TriggerContext): string {
-    const checks = [...awaitedBy(state)].flatMap(([id, chosenId]) => {
+// What must be true when a state has done what it asks for. Nothing if it is finished at once.
+function finishedChecks(state: State, context: TriggerContext): string[] {
+    return [...awaitedBy(state)].flatMap(([id, chosenId]) => {
         const lower = store.getAs("state", chosenId);
-        if (lower) return [`${context.fieldOf(id)}.getState() == ${context.fieldOf(chosenId)}`, `${finishedMethod(lower, context)}()`];
+        if (lower) {
+            const machine = context.fieldOf(id);
+            const checks = [`${machine}.getState() == ${context.fieldOf(chosenId)}`, `${finishedMethod(lower, context)}()`];
+            // When the mode changes, the machine below has no target if it cannot reach this state from where it is.
+            // Waiting for it would then never end, because it waits for the next state of the machine on top.
+            return isDefaultState(state) ? [`(${machine}.getTarget() == null || (${checks.join(" && ")}))`] : checks;
+        }
         const subsystem = store.getAs("subsystem", id);
         const substate = subsystem?.substates?.find((other) => other.id === chosenId);
         const measured = substate && measuredBy(substate);
         return measured ? [isNear(subsystem!, context.fieldOf(id), measured, toleranceOf(subsystem!, measured, context), context)] : [];
     });
+}
+
+// The method that tells whether a state has done what it asks for.
+function finishedMethod(state: State, context: TriggerContext): string {
+    const checks = finishedChecks(state, context);
     const name = `${context.fieldOf(state.id)}IsFinished`;
     return context.method(name, "boolean", `return ${checks.length ? checks.join("\n\t\t&& ") : "true"};`);
 }
@@ -180,4 +196,13 @@ export function stepCode({ triggerId, isInverted }: Step, from: State, machineFi
     const code = triggerCode(trigger, from, context);
     if (code === null) return null;
     return `${context.method(machineField + pascalCase(trigger.name, "Trigger"), "SmTrigger", `return ${code};`)}()${not}`;
+}
+
+// The condition of a way out of a state. It always waits until the state is finished. `condition` is what else it waits
+// for, or null.
+export function whenFinished(from: State, condition: string | null, context: TriggerContext) {
+    if (condition && !finishedChecks(from, context).length) return condition;
+    const trigger = newTrigger(`this::${finishedMethod(from, context)}`, `${from.name} is finished`, context);
+    const finished = `${context.method(`${context.fieldOf(from.id)}WhenFinished`, "SmTrigger", `return ${trigger};`)}()`;
+    return condition ? `${finished}.and(${condition})` : finished;
 }

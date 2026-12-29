@@ -13,7 +13,7 @@ export function setMenu(addMenu: typeof menu) {
 export const waitingNode = () => source;
 
 export const areStates = (...nodes: Node[]) => nodes.every(({ kind }) => kind === "state");
-export const canConnect = (from: Node, to: Node) => from !== to && !areStates(from, to) && !boards.arrowBetween(from.id, to.id);
+export const canConnect = (from: Node, to: Node) => from !== to && !boards.arrowBetween(from.id, to.id);
 
 export function waitAt(node: Node) {
     cancelConnecting();

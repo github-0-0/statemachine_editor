@@ -238,7 +238,6 @@ export function parseProject(json: string): Project {
     for (const { startNodeId: from, endNodeId: to, waypoints } of arrows) {
         check(types.has(from) && types.has(to) && from !== to, "arrow end");
         check(machines.get(from) === machines.get(to), "arrow between two state machines");
-        check(types.get(from) === "trigger" || types.get(to) === "trigger", "state to state");
         check(Array.isArray(waypoints) && waypoints.every(isPoint), "waypoint");
     }
     check(unique(arrows.map((a: Unchecked) => `${a.startNodeId}>${a.endNodeId}`)), "duplicate arrow");

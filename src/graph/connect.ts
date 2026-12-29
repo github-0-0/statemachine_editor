@@ -1,5 +1,6 @@
 // Connecting nodes. After a click on a node, an arrow waits there. The next click on another node finishes it.
-// On the empty board, or between two states, a menu offers what can come next.
+// On the empty board, or between two states, a menu offers what can come next. Every arrow out of a state waits until
+// the state is finished, and an arrow straight to another state waits for nothing else.
 import type { Box } from "../core/types.ts";
 import { clearError } from "../ui/banner.ts";
 import { besidePointer, openAddMenu } from "./add-menu.ts";
@@ -12,7 +13,7 @@ import { areStates, canConnect, cancelConnecting, waitAt, waitingNode } from "./
 
 const boxMiddle = ({ left, top, width, height }: Box) => [left + width / 2, top + height / 2];
 
-// Opens the menu for a trigger between two states.
+// Opens the menu for what leads from one state to another: a trigger, or that the first one is finished.
 function chooseBetween(from: Node, to: Node, event: MouseEvent | null) {
     waitAt(from);
     const [a, b] = [boxMiddle(from.box), boxMiddle(to.box)];
