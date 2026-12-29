@@ -47,6 +47,7 @@ export function paramControl(param: Param, params: Params, save: (value: ParamVa
         const options: SelectOption[] = [["", "Choose…"], ...targets.map(({ id, name }) => [id, name] as const)];
         return select(withLinked(options, value as string, type === "machine" ? "state machine" : type), value as string, save);
     }
+    if (type === "text") return textInput(value as string, save);
     if (type === "boolean") return checkbox(value, save);
     if (type === "choice") return select(limits!.map((choice) => [choice, choice]), value as string, save);
     const choices = choicesOf(type);

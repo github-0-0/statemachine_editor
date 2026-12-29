@@ -162,20 +162,44 @@ test("the export names what a swerve drive misses", () => {
     }
 });
 
-test("vision, color and paths are left out, and nothing moves in their place", () => {
+test("color and paths are left out, and nothing moves in their place", () => {
     restoreGraph(javaProjectWithDrive);
     const { leftOut, files: [{ code: java }] } = exported();
     assert.deepEqual(leftOut.map((finding) => finding.text), [
-        "ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN",
         "IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN",
         "TO REEF of DRIVE: PathPlannerLib is not out for WPILib 2027 beta yet, so the robot stands still in it, and a state that waits for it is never left",
     ]);
     for (const { text: line } of leftOut) assert.ok(java.includes(`// - ${line}.`), line);
     // The machine still knows these ways, because it looks for the way to its target. A NOT does not turn them on.
-    for (const [from, name, to] of [["mainDefault", "ALIGNED", "mainScore"], ["mainScore", "ALIGNED", "mainHold"]]) {
-        assert.match(java, new RegExp(`registerTransition\\(\\s*${from},\\s*new SmTrigger\\(\\(\\) -> false, "${name}"\\),\\s*${to}\\)`), `${from} to ${to}`);
+    store.update("aligned", { templateId: "color_seen", params: { ...store.get("isRed").params } });
+    const [{ code: blocked }] = exported().files;
+    for (const [from, to] of [["mainDefault", "mainScore"], ["mainScore", "mainHold"]]) {
+        assert.match(blocked, new RegExp(`registerTransition\\(\\s*${from},\\s*new SmTrigger\\(\\(\\) -> false, "ALIGNED"\\),\\s*${to}\\)`), `${from} to ${to}`);
     }
     assert.match(java, /Never by IS RED: .*\n.*registerTransition\(\s*mainIntake,\s*mainIntakeWhenFinished\(\)\.and\(mainHasPiece\(\)\.and\(mainAtSpeed\(\)\)\s*\.or\(mainClawFull\(\)\)\s*\.or\(mainStalled/, "the other ways between the same states stay");
+});
+
+test("a camera is exported with its place, corrects the drive if it should, and has a switch in simulation", () => {
+    restoreGraph(javaProjectWithDrive);
+    const codeWith = (camera) => {
+        store.update("camera", { camera });
+        return exported().files[0].code;
+    };
+    const { camera } = store.get("camera");
+    const java = codeWith(camera);
+    assert.match(java, /new Rotation3d\(Degrees\.of\(0\), Degrees\.of\(-25\), Degrees\.of\(10\)\)/, "the library looks up with a negative pitch");
+    assert.match(java, /new VisionCamera\("BACK CAMERA", "limelightsc0", null\)/, "a place of all zeros is that on the camera's web page");
+    assert.match(java, /drive\.addCamera\(camera\);/);
+    assert.doesNotMatch(java, /addCamera\(backCamera\)/);
+    for (const name of ["ALIGNED", "SEES TAG"]) assert.ok(java.includes(`.tunableInSim("MAIN/${name}")`), name);
+    assert.doesNotMatch(codeWith({ ...camera, correctsPose: false }), /addCamera/);
+
+    const old = codeWith(undefined);
+    assert.match(old, /new VisionCamera\("CAMERA", "limelight", null\)/, "a camera from before the settings has the usual ones");
+    store.update("camera", { camera: { ...camera, cameraName: " " } });
+    assert.match(findings().join(), /CAMERA: enter its camera name/);
+    store.update("camera", { camera: { ...camera, cameraName: "limelightsc0" } });
+    assert.match(findings().join(), /Duplicate camera name limelightsc0: CAMERA, BACK CAMERA/);
 });
 
 test("the file of Tuner X is copied, and only later changes are written besides", () => {

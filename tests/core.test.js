@@ -15,6 +15,7 @@ import { boxOf, disposeRobot, loadRobot, placePart, posedCorners } from "../src/
 import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js";
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.ts";
 import { MOTOR_COLORS, newMotorLook } from "../src/core/motors.ts";
+import { newCameraSettings } from "../src/core/cameras.ts";
 import { conflicts, nextPort, sharedDevices, strayFollowers, straySwerveDevices } from "../src/core/devices.ts";
 import { allAssignments, isUnlinked, machineTree, offeredTo, pathToOpen, setOpenMachine, whyNotAbove, whyNotShared } from "../src/core/machines.ts";
 import { findProblems } from "../src/core/problems.ts";
@@ -193,6 +194,19 @@ test("validation accepts a good project and rejects bad ones", () => {
     const trigger = { id: "a", kind: "trigger", name: "SCORE", source: "custom" };
     assert.equal(parseProject(project([trigger], [node("1"), node("2")])).nodes.filter(({ itemId }) => itemId === "a").length, 2, "a trigger can have several nodes");
     assert.throws(() => parseProject("not json"));
+});
+
+test("only a camera has camera settings, and a second camera needs a name of its own", () => {
+    const camera = { ...sensor, deviceType: "VISION" };
+    store.replaceAll([]);
+    const settings = newCameraSettings();
+    assert.equal(settings.cameraName, "limelight");
+    const [{ camera: read }] = itemsOf(project([{ ...camera, camera: settings }]));
+    assert.deepEqual(read, settings);
+    assert.throws(() => parseProject(project([{ ...sensor, camera: settings }])), /camera settings of BEAM/);
+    assert.throws(() => parseProject(project([{ ...camera, camera: { ...settings, tilt: "up" } }])), /parameter tilt of BEAM/);
+    store.replaceAll([camera]); // from before the settings, so it has the usual name
+    assert.equal(newCameraSettings().cameraName, "");
 });
 
 test("history undoes and redoes, ignoring unchanged commits", () => {

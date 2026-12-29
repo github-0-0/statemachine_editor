@@ -17,6 +17,7 @@ const PACKAGES = {
     [`${LIB}.subsystem`]: ["Joint", "TalonFxSubsystem"],
     [`${LIB}.subsystem.statemachine`]: ["SmDecision", "SmTrigger", "State", "StateMachine", "Substates", "Superstate"],
     [`${LIB}.subsystem.swerve.SwerveDriveSubsystem`]: ["TeleopDrive"],
+    [`${LIB}.vision`]: ["VisionCamera"],
     "java.util": ["Arrays", "Map", "Set"],
     "java.util.function": ["BooleanSupplier"],
     "java.util.stream": ["Stream"],

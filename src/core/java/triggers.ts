@@ -20,7 +20,6 @@ const PRESSED = 0.5; // how far an analog trigger must be pulled
 
 // What the export cannot write yet.
 const NOT_YET: Readonly<Record<string, string>> = {
-    vision_aligned: "vision cannot be exported yet",
     color_seen: "color sensors cannot be exported yet",
 };
 // The substates of a swerve drive that come to an end. The others count as finished at once.
@@ -28,7 +27,7 @@ const ENDING_DRIVES = ["swerve.follow_path", "swerve.go_to_point"];
 
 // Triggers that wait for something the simulation does not have, such as a game piece. There, a switch on the dashboard
 // replaces them.
-const SWITCHED_IN_SIM = ["beam_break", "object_near", "current_spike"];
+const SWITCHED_IN_SIM = ["beam_break", "object_near", "current_spike", "target_seen", "vision_aligned"];
 
 export interface TriggerContext extends JavaContext {
     fieldOf(entityId: string): string; // of a subsystem, sensor, machine, state or decision
@@ -125,6 +124,13 @@ function conditionOf(trigger: Trigger, params: Params, from: State, context: Tri
             return sensor ? `() -> ${sensorIsTriggered(sensor, params, context)}` : null;
         case "object_near":
             return sensor ? `() -> ${context.fieldOf(sensor.id)}.getDistance().getValue().in(${imports.unit("Meters")}) < ${number(Number(params.maxDistM))}` : null;
+        case "target_seen":
+            return sensor ? `${context.fieldOf(sensor.id)}::hasTarget` : null;
+        case "vision_aligned": {
+            const distance = imports.amount("Meters", number(Number(params.maxDistM)));
+            const tolerance = imports.amount("Degrees", number(Number(params.yawTolDeg)));
+            return sensor ? `() -> ${context.fieldOf(sensor.id)}.isAligned(${distance}, ${tolerance})` : null;
+        }
         case "at_setpoint": {
             const measured = subsystem && measuredIn(from, subsystem, trigger, context);
             if (!measured) return null;

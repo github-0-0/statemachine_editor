@@ -46,8 +46,21 @@ They have cards on the **Hardware** tab too.
 |---|---|
 | `DIO_DIGITAL_INPUT` | DIO port, inverted |
 | `CANANDCOLOR` | CAN ID. This is the Redux Canandcolor, a color sensor on the CAN bus of the roboRIO |
-| `VISION` | None yet |
+| `VISION` | Camera name, its place on the robot, corrects the drive's position. See [below](#cameras) |
 | The others | CAN ID and CAN bus |
+
+### Cameras
+
+A `VISION` sensor is a camera that looks for AprilTags: a Limelight, or a USB camera plugged into Systemcore. The robot reads both with Limelight's library.
+
+| Field | Meaning |
+|---|---|
+| Camera name | The name on the camera's own web page, such as `limelight`. USB cameras on Systemcore are called `limelightsc0` to `limelightsc3` |
+| Forward, left, up | Where the camera is, from the middle of the robot on the floor |
+| Roll, tilt, turn | How the camera is turned. All are 0 if it looks straight ahead |
+| Corrects the drive's position | The robot uses the tags to know where it is on the field. This needs a [swerve drive](../guides/swerve-drive.md) |
+
+If the place and the angles are all 0, those on the camera's own web page count.
 
 ## Subsystems
 

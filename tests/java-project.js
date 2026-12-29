@@ -138,10 +138,13 @@ const drive = {
     ],
 };
 
-// The same project with an auto routine that drives, and with what the export cannot write yet: vision and a color sensor.
+// The same project with an auto routine that drives, and with cameras, and with what the export cannot write yet: a color sensor.
 items.push(
     { id: "auto", kind: "machine", name: "AUTO" },
-    { id: "camera", kind: "sensor", name: "CAMERA", deviceType: "VISION", port: 1 },
+    { id: "camera", kind: "sensor", name: "CAMERA", deviceType: "VISION", port: 1,
+        camera: { cameraName: "limelight-front", forward: 11.5, left: -4, up: 20, roll: 0, tilt: 25, turn: 10, correctsPose: true } },
+    { id: "backCamera", kind: "sensor", name: "BACK CAMERA", deviceType: "VISION", port: 1,
+        camera: { cameraName: "limelightsc0", forward: 0, left: 0, up: 0, roll: 0, tilt: 0, turn: 0, correctsPose: false } },
     { id: "color", kind: "sensor", name: "COLOR", deviceType: "CANANDCOLOR", port: 30 },
     ...wheelDevices,
     { id: "pigeon", kind: "sensor", name: "PIGEON", deviceType: "PIGEON3", port: 1, canBus: "canivore" },
@@ -153,6 +156,7 @@ items.push(
     trigger("there", "auto", "THERE", "finished"),
     trigger("scoredAuto", "auto", "SCORED", "finished"),
     trigger("aligned", "main", "ALIGNED", "vision_aligned", { sensorId: "camera" }),
+    trigger("seesTag", "main", "SEES TAG", "target_seen", { sensorId: "backCamera", debounceSec: 0.1 }),
     trigger("isRed", "main", "IS RED", "color_seen", { sensorId: "color" }),
 );
 way("oDefault", "soon", "oPath");
@@ -162,5 +166,6 @@ way("oScore", "scoredAuto", "oDefault");
 way("mIntake", "!isRed", "mHold"); // besides other ways between the same two states
 way("mDefault", "!aligned", "mScore");
 way("mScore", "aligned#2", "mHold");
+way("mHold", "seesTag", "mDefault");
 
 export const javaProjectWithDrive = JSON.stringify({ format: "monophonic-project", version: 6, items, nodes, arrows, notBlocks: [] });

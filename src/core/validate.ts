@@ -1,5 +1,6 @@
 // Parses a saved project, or throws. Pure: it never touches the store or board.
 import { KINDS, machineIdOf } from "./store.ts";
+import { CAMERA_SETTINGS } from "./cameras.ts";
 import { isPort } from "./devices.ts";
 import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
 import {
@@ -69,7 +70,7 @@ function upgradeSubstate(substate: Unchecked): Unchecked {
 const OWNERS: Record<string, string> = {
     assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
     followers: "subsystem", config: "motor", model: "motor", color: "motor", unitBasis: "subsystem", positionTolerance: "subsystem", velocityTolerance: "subsystem", visualization: "subsystem",
-    swerve: "subsystem", simulation: "subsystem",
+    swerve: "subsystem", simulation: "subsystem", camera: "sensor",
 };
 
 function upgrade(source: Record<string, unknown>): Unchecked {
@@ -152,7 +153,11 @@ function checkOldMotors({ followers, substates }: Unchecked) {
 // A motor or sensor.
 function checkDevice(device: Unchecked) {
     check(isAddress(device), `address of ${device.name}`);
-    const { model, color } = device;
+    const { model, color, camera, deviceType } = device;
+    if (camera !== undefined) {
+        check(isObject(camera) && deviceType === "VISION", `camera settings of ${device.name}`);
+        checkParams(device.name, camera, CAMERA_SETTINGS);
+    }
     check(model === undefined || (isText(model) && Object.hasOwn(MOTOR_MODELS, model)), `model of ${device.name}`);
     check(color === undefined || MOTOR_COLORS.includes(color), `color of ${device.name}`);
     for (const [key, value] of Object.entries(device.config ?? {})) {

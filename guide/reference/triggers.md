@@ -11,6 +11,7 @@ Press **+ Trigger** at the top left and choose a preset. Then select it on the b
 | At setpoint | The subsystem has reached its setpoint | Subsystem, tolerance, hold time |
 | Current spike | The motor draws more current than the threshold | Subsystem, threshold, debounce |
 | Timer elapsed | The time is over | Duration |
+| Target seen | The camera sees a target | Camera, debounce |
 | Vision aligned | The camera sees the target close and straight enough | Camera, maximum distance, yaw tolerance |
 | Arrived | The [machine below](../guides/state-machines.md) has reached the chosen state | State machine |
 | Decision | The way to the target leads [through it](../guides/decisions.md) | None |
