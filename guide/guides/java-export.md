@@ -46,13 +46,21 @@ Without a machine on top, robot code chooses the target, such as `robot.main.set
 
 ## See it in AdvantageScope
 
-If the project has a [3D robot](robot-model.md) from a robot folder, and its subsystems are linked to parts there, the robot code publishes where these parts are.
+If the project has a [3D robot](robot-model.md) from a robot folder, and its subsystems are linked to parts there, the exported class can publish where these parts are. Call its `logComponents()` in every loop, after `log()`:
+
+```java
+public void robotPeriodic() {
+    robot.logComponents();
+}
+```
+
+The class has this method only if a subsystem moves a part of a 3D robot.
 
 1. In AdvantageScope, choose **Use Custom Assets Folder** in the app's menu, and open the folder `assets` of your robot project, not the robot's own folder in it. Then choose your robot in a **3D Field** tab. Use the folder that the editor saved, because AdvantageScope cannot show every `.zip` from FRCShaper.
 2. Add the pose of the drive as the robot, such as `DRIVE/Pose`.
-3. Drag the lists called `Components` onto the robot, such as `ARM/Components`. The order matters: it is in the Java file, above the calls of `visualize`.
+3. Drag the list `Components` onto the robot. It has all parts in the right order.
 
-Your robot library needs `TalonFxSubsystem.visualize()` for this.
+Your robot library needs `TalonFxSubsystem.visualize()` and `logComponents()` for this.
 
 ## Game pieces in the simulation
 
