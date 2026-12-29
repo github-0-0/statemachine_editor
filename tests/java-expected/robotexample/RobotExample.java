@@ -179,7 +179,8 @@ public final class RobotExample {
 	}
 
 	private SmTrigger mainHasPiece() {
-		return new SmTrigger(() -> !indexerBeam.get(), "HAS PIECE");
+		return new SmTrigger(() -> !indexerBeam.get(), "HAS PIECE")
+				.tunableInSim("MAIN/HAS PIECE");
 	}
 
 	private SmTrigger mainAtSpeed() {
@@ -189,11 +190,13 @@ public final class RobotExample {
 
 	private SmTrigger mainClawFull() {
 		return new SmTrigger(() -> clawRange.getDistance().getValue().in(Meters) < 0.05, "CLAW FULL")
+				.tunableInSim("MAIN/CLAW FULL")
 				.debounce(Seconds.of(0.1), "CLAW FULL");
 	}
 
 	private SmTrigger mainStalled() {
 		return new SmTrigger(() -> Math.abs(roller.motor.getCurrent().in(Amps)) > 35, "STALLED")
+				.tunableInSim("MAIN/STALLED")
 				.debounce(Seconds.of(0.2), "STALLED");
 	}
 
