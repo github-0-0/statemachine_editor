@@ -276,6 +276,38 @@ def duplicate():
     assert problems() == ["ARM is used by several state machines at once: ROBOT, ROBOT 2"], problems()
 
 
+def many_machines():
+    """On the Substates and 3D Preview tabs, the tree scrolls and leaves room, and is the same as in the FSM Editor."""
+    text = json.loads(nested())
+    text["items"] += [{"id": f"auto{i}", "kind": "machine", "name": f"AUTO {i}"} for i in range(20)]
+    text["items"] += [{"id": f"go{i}", "kind": "state", "name": "GO", "machineId": f"auto{i}", "assignments": {"robot": "score"}} for i in range(20)]
+    start(json.dumps(text))
+    tab("fsm")
+    expected = tree()
+    assert len(expected) == 22 and expected[-1].strip(" >") == "ROBOT", expected
+    box = lambda selector: page.locator(selector).bounding_box()
+    tab("assign")
+    assert tree() == expected, tree()
+    for width, height in ((1400, 900), (1280, 700)):
+        page.set_viewport_size({"width": width, "height": height})
+        table, machines = box("#assignArea"), box("#assignView .machine-tree")
+        assert table["y"] + table["height"] <= height and table["height"] > 150, f"the table has no room at {width}: {table}"
+        assert machines["x"] + machines["width"] <= table["x"] and machines["y"] + machines["height"] <= height, "the tree is not beside the table"
+    tree_button("ROBOT").click()  # scrolls to it
+    assert opened() == "ROBOT", "the end of the tree cannot be reached"
+    beside = box("#assignArea")
+    bar().locator("summary").click()
+    wait_until(lambda: box("#assignArea")["x"] < beside["x"] - 200, "closing the tree does not give its room to the table")
+    page.set_viewport_size({"width": 1000, "height": 800})
+    bar().locator("summary").click()
+    wait_until(lambda: box("#assignArea")["y"] > box("#assignView .machine-tree")["y"] + 200, "the tree is not above the table in a narrow window")
+    assert box("#assignArea")["height"] > 150, "the table has no room in a narrow window"
+    page.set_viewport_size({"width": 1400, "height": 900})
+    tab("preview3d")
+    assert [name.strip(" >") for name in tree()] == [name.strip(" >") for name in expected], tree()
+    assert box("#previewSetup")["height"] > 150, "the settings in the 3D preview have no room"
+
+
 def machine_path():
     """The line below the tabs names the open machine and those above it, and opens them."""
     start()
@@ -359,6 +391,7 @@ run([
     ("machine tree", machine_tree),
     ("above and below", above_and_below),
     ("duplicate", duplicate),
+    ("many machines", many_machines),
     ("machine path", machine_path),
     ("choices", choices),
     ("problems and deleting", problems_and_deleting),
