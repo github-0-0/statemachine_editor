@@ -33,7 +33,7 @@ Most settings have a plainer name here than in Phoenix and Tuner X. Gains such a
 
 The rotations (rot) are those of the mechanism, after the gear ratio. The **Unit basis** of the subsystem does not change them.
 
-A **!** on a card says which gains, or motion limits that a substate uses, are still 0. See [Warnings](../guides/problems.md#warnings).
+A **!** on a card says that `kP`, or a motion limit that a substate uses, is still 0. See [Warnings](../guides/problems.md#warnings).
 
 `StatorCurrentLimit` is for the current in the motor, `SupplyCurrentLimit` for the current from the battery.
 `GainSchedBehavior` is not on the card. A project that has it keeps it, until you press **Reset group**.

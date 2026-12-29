@@ -1600,7 +1600,7 @@ def motor_warnings():
     warnings = page.locator("#problemsList .is-warning button")
     fixes = page.locator("#problemsList section:not(.is-warning) button").count()
     assert page.inner_text("#problemsBadge") == (str(fixes) if fixes else "✓"), "warnings are counted"
-    gains = warnings.filter(has_text="ARM: kP, kI, kD, kS, kV, kA, kG are 0")
+    gains = warnings.filter(has_text="ARM: kP is 0")
     assert gains.count() == 1 and not warnings.filter(has_text="trapezoidal").count(), warnings.all_text_contents()
 
     tab("problems")
@@ -1609,8 +1609,9 @@ def motor_warnings():
     assert kp.is_visible() and kp.evaluate("el => el === document.activeElement"), "the field is not open"
     page.keyboard.type("3")
     page.keyboard.press("Enter")
-    assert warnings.filter(has_text="ARM: kI, kD, kS, kV, kA, kG are 0").count() == 1, warnings.all_text_contents()
-    assert kp.is_visible() and row("arm-motor", ".issue-mark").count() == 1, "the group closed, or the card has no mark"
+    assert not warnings.filter(has_text="ARM").count(), warnings.all_text_contents()
+    assert kp.is_visible() and not row("arm-motor", ".issue-mark").count(), "the group closed, or the card still has a mark"
+    assert row("lift-motor", ".issue-mark").count() == 1, "a card with a warning has no mark"
 
     tab("subsystems")
     row("s0", "select").select_option("talonfx.position_motion_magic")

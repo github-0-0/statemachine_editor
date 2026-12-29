@@ -47,7 +47,7 @@ States and triggers in the list also have a **!** on the board and in the list o
 
 | Warning | What to do |
 |---|---|
-| A motor has gains that are 0, such as `kP` | Enter them on its card, or leave those that you do not need |
+| The `kP` of a motor is 0 | Enter it on its card, or leave it if the motor needs no position or velocity control |
 | A trapezoidal max velocity, acceleration or jerk is 0, but a substate uses it | Enter it on the card of the motor. A jerk of 0 means no limit, and so does a velocity of 0 for the exponential kinds |
 
 A motor that only follows has no warnings, because it has the settings of its leader. Warnings do not stop the Java export.

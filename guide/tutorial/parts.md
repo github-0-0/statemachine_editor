@@ -9,7 +9,7 @@ First tell the editor what the robot is made of: its motors and sensors, and the
 3. Type `ARM` and press <kbd>Enter</kbd>, then do the same with `ROLLERS`.
 
 Each motor gets a card with its name, CAN ID, bus and settings.
-The yellow **!** says that its gains are still 0. This tutorial does not need them.
+The yellow **!** says that its `kP` is still 0. This tutorial does not need it.
 
 {% hint style="info" %}
 Each motor gets the next free CAN ID. On a real robot, set **CAN ID** to the ID of your motor.

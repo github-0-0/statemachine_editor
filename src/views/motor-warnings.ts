@@ -6,7 +6,8 @@ import type { Finding, Motor } from "../core/types.ts";
 import { shortLabel } from "../core/unfinished.ts";
 import { settingLabel } from "./config-names.ts";
 
-const GAINS = ["kP", "kI", "kD", "kS", "kV", "kA", "kG"].map((name) => `Slot0.${name}`);
+// The only gain with a warning: the others, such as the feedforward ones, are often left at 0 on purpose.
+const KP = "Slot0.kP";
 
 const VELOCITY = "MotionMagic.MotionMagicCruiseVelocity";
 const ACCELERATION = "MotionMagic.MotionMagicAcceleration";
@@ -28,9 +29,7 @@ const isAre = (list: readonly unknown[]) => (list.length > 1 ? "are" : "is");
 const zerosOf = ({ config }: Motor, keys: readonly string[]) => keys.filter((key) => !config?.[key]);
 
 function gainWarning(motor: Motor): Finding[] {
-    const zeros = zerosOf(motor, GAINS);
-    if (!zeros.length) return [];
-    return [{ text: `${motor.name}: ${labelsOf(zeros)} ${isAre(zeros)} 0`, entityId: motor.id, path: [zeros[0]] }];
+    return zerosOf(motor, [KP]).map((key) => ({ text: `${motor.name}: ${settingLabel(key)} is 0`, entityId: motor.id, path: [key] }));
 }
 
 function motionWarning(motor: Motor): Finding[] {
