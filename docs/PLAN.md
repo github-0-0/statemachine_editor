@@ -298,7 +298,7 @@ The editor works inside the robot code project, like PathPlanner, so the state m
 - [x] **Starting state:** the state DEFAULT of each machine, for `setDefault`.
 - [x] **Checks before generating:** the editor lists what is missing, with links to it, instead of writing code that fails on the robot.
 - [x] **Test:** the generated code of an example project compiles against the library. Done by hand on 2026-12-26 for `tests/java-expected/`, with the sources of WPILib 2027 alpha 7 and DogLog and a stand-in for Phoenix, whose downloads were blocked. On 2026-12-27, the export of a real project was built in the robot project with the real Phoenix.
-- [x] **Poses for AdvantageScope:** the class publishes where the parts of the 3D robot are, with `visualize()` of the library (monophonic_robot, 2026-12-28).
+- [x] **Poses for AdvantageScope:** the class publishes where the parts of the 3D robot are, with `visualize()` and one list `Components` of the library (monophonic_robot c4c7cdc, 2026-12-28).
 - [ ] **Try it with a mock robot,** once the export works: the generated state machine runs in a simulated robot project.
 
 How the project maps to the library:
