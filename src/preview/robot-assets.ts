@@ -1,9 +1,10 @@
 // The 3D robot of a project, in the folder of a robot project:
-//   assets/Robot_<robot>/            the files that the user loaded. AdvantageScope can open the assets folder.
+//   assets/Robot_<robot>/            the files that the user loaded, so that AdvantageScope can show them, see plain-glb.ts
 //   monophonic/<project>.robot.json  which robot the project has, and what the user changed about its parts
 import { deleteFile, jsonEssence, openFile, readFile, writeFile } from "../core/folder-files.ts";
 import { fileNameOf, pathOf, type KnownFiles } from "../core/robot-project.ts";
 import { hashOfFile } from "./hash.ts";
+import { plainGlb } from "./plain-glb.ts";
 import { contentsOf, readParts, type PackedRobot } from "./project-file.ts";
 import { idOf } from "./project-model.ts";
 import { readRobotFiles } from "./robot-files.ts";
@@ -59,7 +60,9 @@ export async function planRobot(root: FileSystemDirectoryHandle, project: string
     // The files stay, because AdvantageScope or another project can use them.
     if (!robot) return oldText === null ? null : { folder: null, notePath, note: null, id: null, files: [] };
 
-    const contents = contentsOf(robot.files);
+    // The browser keeps the files as they were loaded. These are for AdvantageScope too.
+    const contents = Object.fromEntries(Object.entries(contentsOf(robot.files))
+        .map(([name, bytes]) => [name, name.toLowerCase().endsWith(".glb") ? plainGlb(bytes) : bytes]));
     const folder = `${ASSETS}/${fileNameOf(`Robot_${robot.files.name.replace(/\.glb$/i, "")}`, "")}`;
     const note: RobotNote = { name: robot.files.name, folder, files: Object.keys(contents), parts: robot.parts };
     let old: RobotNote | null = null;

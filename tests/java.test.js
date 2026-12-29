@@ -10,7 +10,9 @@ import { listZip, packZip } from "../src/preview/zip.ts";
 import { TALONFX_TEMPLATES, defaultParams } from "../src/core/registry.ts";
 import * as store from "../src/core/store.ts";
 import { parseTunerConstants } from "../src/core/tuner-constants.ts";
+import { readExportRobot } from "../src/preview/export-robot.ts";
 import { javaProject, javaProjectWithDrive } from "./java-project.js";
+import { LINKS, javaRobot } from "./java-robot.js";
 
 const load = () => restoreGraph(javaProject);
 const exported = (name = "Robot Example") => exportJava(name, boardOf);
@@ -25,7 +27,8 @@ function withChange(id, fields, check) {
 
 // After a change on purpose, write the new code to these files, and compile them with the library again.
 function assertExpected(name) {
-    const { files } = exported(name);
+    for (const [id, jointName] of Object.entries(LINKS)) store.update(id, { visualization: { jointName } });
+    const { files } = exportJava(name, boardOf, readExportRobot(javaRobot()));
     const folder = new URL("java-expected/", import.meta.url);
     const [project] = files[0].path.split("/");
     const expected = readdirSync(new URL(project, folder), { recursive: true }).map((path) => `${project}/${path.replaceAll("\\", "/")}`).filter((path) => path.endsWith(".java"));

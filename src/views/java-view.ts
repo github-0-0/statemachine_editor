@@ -1,7 +1,8 @@
 // The button that writes the project as Java files in a .zip, on the Saves & Export tab. If something is missing for that,
 // it is listed below the button until it is all there, and so is what the export left out. A click in the list goes there.
 import { boardOf } from "../core/boards.ts";
-import { exportJava, type JavaExport } from "../core/java/export.ts";
+import { exportJava, prepareJava, type JavaExport } from "../core/java/export.ts";
+import type { ModelForExport } from "../core/java/visualize.ts";
 import { packZip } from "../preview/zip.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
@@ -9,10 +10,12 @@ import { element } from "../ui/controls.ts";
 import { download } from "../ui/download.ts";
 import { redraw } from "../ui/redraw.ts";
 import type { Sides } from "./go-to.ts";
+import { modelForExport, openRobot } from "./open-robot.ts";
 import { issueSection } from "./problems-view.ts";
 import { finishedProject } from "./saves-view.ts";
 
 let isListed = false; // whether the last export was refused, or left something out
+let lastModel: ModelForExport = null; // the 3D robot of that export
 let sidePanels: Sides;
 
 export const count = (list: readonly unknown[], one: string, several: string) => `${list.length} ${list.length === 1 ? one : several}`;
@@ -29,7 +32,8 @@ function draw({ findings = [], leftOut = [] }: JavaExport) {
 }
 
 // Lists what is missing or left out. If there is nothing, the list goes.
-export function listFindings(java: JavaExport) {
+export function listFindings(java: JavaExport, model: ModelForExport) {
+    lastModel = model;
     isListed = !java.files || java.leftOut.length > 0;
     draw(java);
 }
@@ -39,16 +43,18 @@ export const leftOutNote = ({ leftOut = [] }: JavaExport) =>
     (leftOut.length ? ` ${count(leftOut, "thing was", "things were")} left out, see the list on Saves & Export.` : "");
 
 export function renderJava() {
-    if (isListed) draw(exportJava("", boardOf));
+    if (isListed) draw(exportJava("", boardOf, lastModel));
 }
 
 export function setupJavaExport(sides: Sides) {
     sidePanels = sides;
-    byId("exportJavaBtn").addEventListener("click", () => {
+    byId("exportJavaBtn").addEventListener("click", async () => {
         const { name, refusal } = finishedProject();
-        const java = exportJava(name, boardOf);
+        const finishJava = prepareJava(name, boardOf); // now, before anything is changed
+        const model = await modelForExport(await openRobot());
+        const java = finishJava(model);
         const { files, findings = [] } = java;
-        listFindings(java);
+        listFindings(java, model);
         if (!files) return showBanner(`The Java code was not written. ${count(findings, "thing is", "things are")} missing, see the list.`);
         const zipName = `${java.className}.zip`;
         download(zipName, packZip(files.map(({ path, code }) => ({ path, text: code }))), "application/zip");

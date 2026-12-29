@@ -189,15 +189,16 @@ def remembered():
     assert read("monophonic/BOT.mono"), "closing the folder deleted a file"
 
 
-def robot_zip(offset=0):
-    """A robot as FRCShaper exports it, called Bot, with one moving part. `offset` makes another version of it."""
+def robot_zip(offset=0, pivot=(0, 0, 0)):
+    """A robot as FRCShaper exports it, called Bot, with one moving part. `offset` makes another version of it, and
+    `pivot` is its zeroedPosition."""
     def glb(name):
         contents = json.dumps({"asset": {"version": "2.0"}, "scenes": [{"nodes": [0]}], "nodes": [{"name": name, "translation": [offset, 0, 0]}]}).encode()
         contents += b" " * (-len(contents) % 4)
         return struct.pack("<5I", 0x46546C67, 2, 20 + len(contents), len(contents), 0x4E4F534A) + contents
     packed = io.BytesIO()
     with zipfile.ZipFile(packed, "w") as folder:
-        folder.writestr("Robot_Bot/config.json", json.dumps({"name": "Bot", "components": [{"zeroedPosition": [0, 0, 0]}]}))
+        folder.writestr("Robot_Bot/config.json", json.dumps({"name": "Bot", "components": [{"zeroedPosition": pivot}]}))
         folder.writestr("Robot_Bot/model.glb", glb("Frame"))
         folder.writestr("Robot_Bot/model_0.glb", glb("Arm"))
     return packed.getvalue()
@@ -259,6 +260,37 @@ def robot_in_assets():
     assert read(config), "the files that AdvantageScope uses were deleted"
 
 
+def poses():
+    """The Java says where the part of a subsystem is, also right after a reload. What it cannot say leads to the setting."""
+    substate = {"id": "up", "name": "UP", "source": "template", "templateId": "talonfx.neutral", "params": {}}
+    arm = json.loads(ROBOT)
+    arm["items"][2] |= {"substates": [substate], "unitBasis": "deg"}
+    arm["items"].append({"id": "default", "kind": "state", "machineId": "main", "name": "DEFAULT", "isDefault": True, "assignments": {"arm": "up"}})
+    open_folder(json.dumps(arm))
+    load_robot(robot_zip())
+    tab("preview3d")
+    page.locator("#previewSetup [data-key=arm] [data-key=part] select").select_option("Part 0")
+    tab("saves")
+    save_as("BOT")
+    answer('Add "BOT"', True)
+    banner("1 thing was left out")
+    assert "visualize" not in read(f"{JAVA}/bot/Bot.java")
+    page.locator("#javaFindings").get_by_role("button", name="does not say where its part turns").click()
+    assert page.evaluate("document.activeElement.closest('[data-key=part]') !== null"), "the line does not lead to the part"
+
+    load_robot(robot_zip(pivot=[0, 0, -0.5]))
+    page.click("#saveProjectBtn")
+    wait_until(lambda: "arm.visualize(" in read(f"{JAVA}/bot/Bot.java"), "the Java does not have the pose")
+    java = read(f"{JAVA}/bot/Bot.java")
+    assert "// - ARM/Components" in java and "new Joint.Part(new Translation3d(0, 0, 0.5), 1)" in java, java
+    reload_page()
+    tab("saves")
+    page.click("#saveProjectBtn")
+    banner("Saved in Robot, with 2 Java files.")
+    assert read(f"{JAVA}/bot/Bot.java") == java, "without a preview, the robot model is not read"
+    assert "Everything" not in page.inner_text("#javaFindings") and "LEFT OUT" not in page.inner_text("#javaFindings").upper()
+
+
 def not_supported():
     """Firefox and Safari cannot open a folder, and say so."""
     start()
@@ -281,6 +313,7 @@ run([("not supported", not_supported)] if BROWSER == "firefox" else [
     ("left out", left_out),
     ("load from folder", load_from_folder),
     ("robot in assets", robot_in_assets),
+    ("poses", poses),
     ("remembered", remembered),
     ("not supported", not_supported),
 ])

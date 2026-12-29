@@ -3,13 +3,13 @@
 import { boardOf } from "../core/boards.ts";
 import { databaseValue } from "../core/database.ts";
 import type { History } from "../core/history.ts";
-import { exportJava, type JavaExport } from "../core/java/export.ts";
+import { prepareJava, type JavaExport } from "../core/java/export.ts";
+import type { ModelForExport } from "../core/java/visualize.ts";
 import {
     changedOutside, isRobotProject, listProjects, pathOf, planFiles, readProject, writeFiles, type KnownFiles,
 } from "../core/robot-project.ts";
 import { readPaths, savePaths, showPaths, unsavedPaths } from "../core/robot-paths.ts";
 import type { PackedRobot } from "../preview/project-file.ts";
-import { modelForFile } from "../preview/project-model.ts";
 import { isRobotChangedOutside, isRobotNew, knownRobot, planRobot, readRobotAssets, writeRobot } from "../preview/robot-assets.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
@@ -17,7 +17,7 @@ import { button, element, named } from "../ui/controls.ts";
 import { confirmAction } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { count, leftOutNote, listFindings } from "./java-view.ts";
-import { readChanges } from "./robot-parts.ts";
+import { modelForExport, openRobot } from "./open-robot.ts";
 import { openFromFolder, refreshDirty, type SaveOutcome } from "./saves-view.ts";
 
 // Not in TypeScript's own types, because only Chromium has them.
@@ -202,7 +202,7 @@ async function writeAssets(name: string, robot: PackedRobot | null) {
     return isWritten ? ` The 3D robot is in ${plan.folder}.` : "";
 }
 
-async function write(name: string, json: string, java: JavaExport, robot: PackedRobot | null | undefined): Promise<SaveOutcome | null> {
+async function write(name: string, json: string, java: JavaExport, model: ModelForExport, robot: PackedRobot | null | undefined): Promise<SaveOutcome | null> {
     if (!folder || keptOut.has(name)) return null;
     const { root, known } = folder;
     let robotNote = "";
@@ -224,7 +224,7 @@ async function write(name: string, json: string, java: JavaExport, robot: Packed
     } catch (error) {
         return failed(messageOf(error));
     }
-    listFindings(java);
+    listFindings(java, model);
     try {
         if (robot !== undefined) robotNote = await writeAssets(name, robot);
     } catch (error) {
@@ -236,13 +236,6 @@ async function write(name: string, json: string, java: JavaExport, robot: Packed
 
 // Saves run one after the other, so that the last one wins.
 let lastSave: Promise<unknown> = Promise.resolve();
-
-// The robot of the open project, null if it has none, or undefined if it cannot be read.
-async function openRobot(): Promise<PackedRobot | null | undefined> {
-    const { model, problem } = await modelForFile();
-    if (problem) return undefined;
-    return model && { files: model, parts: model.files ? readChanges(model.name) : {} };
-}
 
 // Writes the changed paths of PathPlanner. Null if there is nothing to write.
 async function writePaths(): Promise<SaveOutcome | null> {
@@ -260,8 +253,8 @@ async function writePaths(): Promise<SaveOutcome | null> {
     }
 }
 
-async function writeAll(name: string, json: string, java: JavaExport, robot: PackedRobot | null | undefined): Promise<SaveOutcome | null> {
-    const project = await write(name, json, java, robot);
+async function writeAll(name: string, json: string, java: JavaExport, model: ModelForExport, robot: PackedRobot | null | undefined): Promise<SaveOutcome | null> {
+    const project = await write(name, json, java, model, robot);
     const paths = folder && await writePaths();
     if (!paths) return project;
     return { message: `${project?.message ?? "Project saved in this browser."} ${paths.message}`, isSuccess: paths.isSuccess && project?.isSuccess !== false };
@@ -270,9 +263,13 @@ async function writeAll(name: string, json: string, java: JavaExport, robot: Pac
 // Call this right after saving in the browser. Null if nothing goes into a folder.
 export function saveToFolder(name: string, json: string, history: History): Promise<SaveOutcome | null> {
     if (!folder) return Promise.resolve(null);
-    const java = exportJava(name, boardOf); // now, before anything is changed
-    const robot = openRobot();
-    const save = lastSave.then(async () => writeAll(name, json, java, await robot)).finally(() => refresh(history));
+    const finishJava = prepareJava(name, boardOf); // now, before anything is changed
+    const reading = openRobot();
+    const save = lastSave.then(async () => {
+        const robot = await reading;
+        const model = await modelForExport(robot);
+        return writeAll(name, json, finishJava(model), model, robot);
+    }).finally(() => refresh(history));
     lastSave = save.catch(() => {});
     return save;
 }
