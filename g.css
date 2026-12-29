@@ -98,6 +98,15 @@ h2 {
     letter-spacing: 3px;
     white-space: nowrap;
 }
+h1.nav-brand { display: flex; align-items: center; gap: 8px; }
+
+.logo { flex: none; width: 32px; height: 32px; margin-block: -2px; /* no taller than the buttons beside it */ }
+.logo-tile { fill: light-dark(#bcc0cc, #17181c); stroke: light-dark(#eceef3, #55575f); stroke-width: 6; }
+.logo-grid { fill: none; stroke: light-dark(#a3a8b7, #30323a); stroke-width: 1.6; }
+.logo-edge { fill: none; stroke: light-dark(#dfe6fb, #c3d1fb); stroke-width: 16.8; }
+.logo-edge .logo-tip { fill: light-dark(#dfe6fb, #c3d1fb); stroke-width: 4.8; }
+.logo-m { fill: none; stroke: light-dark(#4f74dc, #5b82f0); stroke-width: 12; }
+.logo-m .logo-tip { fill: light-dark(#4f74dc, #5b82f0); stroke: none; }
 
 .nav-project {
     display: flex;
@@ -213,11 +222,12 @@ h2 {
 }
 
 /* Keeps the header on one line in the window of a small laptop. */
-@media (max-width: 1560px) {
+@media (max-width: 1600px) {
     .nav { column-gap: 8px; padding-inline: 10px; }
     .nav-brand { letter-spacing: 2px; }
+    h1.nav-brand { gap: 6px; }
     .nav-project input { width: 120px; }
-    .nav-tab { padding: 0 10px; letter-spacing: 0.5px; }
+    .nav-tab { padding: 0 8px; letter-spacing: 0.5px; }
 }
 
 /* ==========================================================================

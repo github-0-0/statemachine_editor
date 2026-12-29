@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+    <title>Monophonic</title>
+    <!-- The logo of idx.html for the browser's tab: larger, and without the lines that blur at this size -->
+    <style>
+        .tile { fill: #bcc0cc; stroke: #eceef3; stroke-width: 9; }
+        .line { fill: none; stroke: #4f74dc; stroke-width: 12; }
+        .tip { fill: #4f74dc; }
+        @media (prefers-color-scheme: dark) {
+            .tile { fill: #17181c; stroke: #55575f; }
+            .line { stroke: #5b82f0; }
+            .tip { fill: #5b82f0; }
+        }
+    </style>
+    <rect class="tile" x="4.5" y="4.5" width="151" height="151" rx="30"/>
+    <g transform="translate(5.5 15.7) scale(1.02)">
+        <path class="line" d="M11 23H30V100M30 64C30 47 37 38 47.5 38C58 38 64 45 64 57V100M64 64C64 47 71 38 81.5 38C92 38 98 45 98 57V94H120"/>
+        <path class="tip" d="M117 79L135 94L117 109Z"/>
+    </g>
+</svg>
