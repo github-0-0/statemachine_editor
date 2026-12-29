@@ -85,6 +85,7 @@ Vite only removes the types. TypeScript checks them (`npm run check`, which is a
 - The pages are Markdown in GitBook's format, and `SUMMARY.md` lists them in order. To add a page, add its file and a line there.
 - `index.html`, `guide.js` and `guide.css` show them in the browser. `markdown.js` knows only the Markdown that the guide uses, so add to it before you use something new.
 - To publish on gitbook.com instead, connect the repository to a space there. `.gitbook.yaml` tells it where the pages are.
+- The example in the guide is the robot juan, whose project is in the robot code. The tutorial builds a small version of it.
 - `tests/guide_pictures.py` follows the tutorial in the editor and takes the pictures. When you change the tutorial or the look of the editor, change it too and run it.
 
 ## Data flow

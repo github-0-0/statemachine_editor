@@ -4,7 +4,7 @@ Go to the **FSM Editor** tab. You build the whole path on the board, from the fi
 
 ## Where the robot starts
 
-The state **DEFAULT** is already on the board. The robot starts in it. In this tutorial, everything is tucked in there.
+The state **DEFAULT** is already on the board. The robot starts in it. In this tutorial, the arm is pulled in there.
 
 ## Say what comes next
 
@@ -18,15 +18,17 @@ A new arrow now waits at INTAKE BTN. Click an empty place below it, type `INTAKE
 
 | Next | Choose | Name |
 |---|---|---|
-| Trigger | Beam break | `HAS PIECE` |
-| State | | `HOLD` |
+| Trigger | Current spike | `PIECE DETECTED` |
+| State | | `STOW CRYSTAL` |
+| Trigger | Controller button | `L1 BTN` |
+| State | | `L1` |
 | Trigger | Controller button | `SCORE BTN` |
 | State | | `SCORE` |
 | Trigger | Timer elapsed | `SCORED` |
 
 Now click **DEFAULT**, because the robot starts again from there.
 
-![Four states and four triggers in a loop](../pictures/connected.jpg)
+![Five states and five triggers in a loop](../pictures/connected.jpg)
 
 Read it from the top: in DEFAULT, the robot waits for INTAKE BTN. When the driver presses it, the robot goes to INTAKE, and so on.
 

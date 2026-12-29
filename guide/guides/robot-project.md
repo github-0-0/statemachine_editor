@@ -5,13 +5,15 @@ In Chrome and Edge, the editor can work inside the folder of your robot project.
 1. In **Saves & Export**, press **Open robot project** and choose the folder that has `build.gradle` in it. Allow the editor to change files there.
 2. Save with <kbd>Ctrl</kbd>+<kbd>S</kbd>. The first time, the editor asks whether to add this project to the folder.
 
+For juan, the folder then has:
+
 | What | Where |
 |---|---|
-| The project | `monophonic/ROBOT 2027.mono` |
+| The project | `monophonic/juan.mono` |
 | Its [3D robot](robot-model.md) | `assets/Robot_juan/` |
-| Which 3D robot it has, and what its parts sit on | `monophonic/ROBOT 2027.robot.json` |
+| Which 3D robot it has, and what its parts sit on | `monophonic/juan.robot.json` |
 | Changed [paths of PathPlanner](paths.md) | `src/main/deploy/pathplanner/paths/` |
-| Its Java, see [Export Java](java-export.md) | `src/main/java/org/redtierobotics/generated/robot2027/` |
+| Its Java, see [Export Java](java-export.md) | `src/main/java/org/redtierobotics/generated/juan/` |
 
 The project is also saved in this browser, as before.
 

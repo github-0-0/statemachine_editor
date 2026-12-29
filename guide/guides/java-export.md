@@ -8,15 +8,20 @@ In Chrome and Edge, the editor can also [save straight into your robot project](
 2. If something is missing, it is listed below the button. Press a line to go there, then export again.
 3. Unpack the `.zip` into `src/main/java/org/redtierobotics/generated/` of your robot project. If you exported this project before, delete its old folder there first.
 
-A project called ROBOT 2027 with the subsystems ARM and ROLLER becomes:
+The project juan becomes:
 
 ```
 generated/
-  robot2027/
-    Robot2027.java       the state machines and triggers
+  juan/
+    Juan.java              the state machines and triggers
     mechanisms/
-      Arm.java           motors, settings and substates of ARM
-      Roller.java
+      Pivot.java           motors, settings and substates of PIVOT
+      Extension.java
+      Wrist.java
+      Intake.java
+      Drivetrain.java      the swerve drive
+      SwerveDrive.java
+      TunerConstants.java  the file from Tuner X
 ```
 
 {% hint style="warning" %}
@@ -25,24 +30,37 @@ Do not change these files by hand. The next export replaces them.
 
 ## Use it in the robot code
 
-The class with the state machines is called like your project. This is for ROBOT 2027 with the state machine TELEOP on top:
+The class with the state machines is called like your project. This is for juan, with the state machines TELEOP and AUTO 1 on top:
 
 ```java
-private final Robot2027 robot = new Robot2027();
+private final Juan juan = new Juan();
 
-public void teleopInit() {
-    robot.teleop.start();
+@Override
+public void autonomousStart() {
+    juan.auto1.start();
 }
 
+@Override
+public void autonomousPeriodic() {
+    juan.auto1.periodic();
+    juan.auto1.log();
+}
+
+@Override
+public void teleopStart() {
+    juan.teleop.start();
+}
+
+@Override
 public void teleopPeriodic() {
-    robot.teleop.periodic();
-    robot.teleop.log();
+    juan.teleop.periodic();
+    juan.teleop.log();
 }
 ```
 
-Only the machine for the current mode runs. It also runs the machines below it.
+Only the machine for the current mode runs. It also runs the machines below it, here MAIN.
 
-Without a machine on top, robot code chooses the target, such as `robot.main.setTarget(robot.mainScoreL4)`.
+Without a machine on top, robot code chooses the target, such as `juan.main.setTarget(juan.mainL2)`.
 
 ## See it in AdvantageScope
 
@@ -50,27 +68,27 @@ If the project has a [3D robot](robot-model.md) from a robot folder, and its sub
 
 ```java
 public void robotPeriodic() {
-    robot.logComponents();
+    juan.logComponents();
 }
 ```
 
 The class has this method only if a subsystem moves a part of a 3D robot.
 
 1. In AdvantageScope, choose **Use Custom Assets Folder** in the app's menu, and open the folder `assets` of your robot project, not the robot's own folder in it. Then choose your robot in a **3D Field** tab. Use the folder that the editor saved, because AdvantageScope cannot show every `.zip` from FRCShaper.
-2. Add the pose of the drive as the robot, such as `DRIVE/Pose`.
+2. Add the pose of the drive as the robot, such as `DRIVETRAIN/Pose` for juan.
 3. Drag the list `Components` onto the robot. It has all parts in the right order.
 
 Your robot library needs `TalonFxSubsystem.visualize()` and `logComponents()` for this.
 
 ## Game pieces in the simulation
 
-The simulation has no game pieces. So there, a switch replaces each **Beam break**, **Object near** and **Current spike**. Turn it on in the dashboard to act as if the sensor saw something. It is called `SimTriggers/`, then the state machine and the trigger, such as `Tunables/SimTriggers/MAIN/HAS PIECE`, and is off at the start. The real robot still uses its sensors.
+The simulation has no game pieces. So there, a switch replaces each **Beam break**, **Object near** and **Current spike**. Turn it on in the dashboard to act as if the sensor saw something. It is called `SimTriggers/`, then the state machine and the trigger, such as `Tunables/SimTriggers/MAIN/PIECE DETECTED` for juan, and is off at the start. The real robot still uses its sensors.
 
 Your robot library needs `SmTrigger.tunableInSim()` for this.
 
 ## Your own code
 
-For custom triggers and substates, the class has an interface `RobotCode` with one method for each symbol. Pass an object that has these methods: `new Robot2027(new MyRobotCode())`. Java reports the ones that are missing.
+For custom triggers and substates, the class has an interface `RobotCode` with one method for each symbol. Pass an object that has these methods: `new Juan(new MyRobotCode())`. Java reports the ones that are missing.
 
 ## What it needs
 

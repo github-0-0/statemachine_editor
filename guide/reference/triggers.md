@@ -21,6 +21,8 @@ A `CANRANGE` works as a beam break too: it sees something that is closer than th
 
 **Beam break** on a DIO port sees something while the input is on (`true`). Many sensors work the other way round: check **Inverted** on the sensor's card or **Sensor inverted** in the trigger for those, but not both.
 
+**Current spike** needs no sensor. juan sees a game piece this way: when its rollers hold one, their motor draws more than 20 amps. Without a **debounce**, the short spike when a motor starts can count too.
+
 **At setpoint** with a tolerance of 0 uses the tolerance of the subsystem.
 
 **Debounce** and **hold** are times in seconds. The signal must stay that long before it counts.
@@ -37,4 +39,4 @@ NOT waits until the trigger is not true. Right-click the trigger and choose **Ad
 
 ## Triggers in a row
 
-When two triggers follow each other, such as WANT L3 → CONFIRM, the robot goes on only if both are true.
+When two triggers follow each other, such as L2 → ALIGNED, the robot goes on only if both are true.

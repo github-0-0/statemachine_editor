@@ -1,6 +1,8 @@
 # Use your own 3D robot
 
-The 3D preview starts with simple shapes. You can show your own robot instead.
+The 3D preview starts with simple shapes. You can show your own robot instead, such as juan:
+
+![juan in the state L2, with its settings](../pictures/robot-model.jpg)
 
 {% hint style="warning" %}
 The 3D preview is unfinished. Gears and other relations between turning parts do not work yet. This changes nothing about your state machine.
@@ -27,6 +29,21 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 4. Choose a **State** to see its pose. If a part moves the wrong way, use **Scale** with a minus, such as `-1`. If it starts in the wrong place, change the **Offset**.
 
 A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose any of them as the **Part**, and the others follow. The setpoint is how far the chosen stage gets in total. So choose the last stage if your setpoint is the height of the carriage. In a continuous elevator, always choose the last one.
+
+## Example: juan
+
+juan's arm is a telescope on a pivot, with the intake at its end. These are its links:
+
+| Subsystem | Part | What moves |
+|---|---|---|
+| PIVOT | Stage 0 | The whole arm turns |
+| EXTENSION | Stage 2 | Stage 1 slides along by half the distance |
+| WRIST | End Effector | The intake turns |
+| INTAKE | None | Its rollers are not a part of their own in the export |
+
+EXTENSION is linked to Stage 2, the last one, so its setpoint of 40 inches for L2 is how far the whole arm slides out. All scales are 1 and all offsets 0, because the joints of the CAD are used.
+
+## Linkages
 
 In a linkage, link one subsystem to the part that the motor turns. The others follow, and the preview stops where the linkage locks.
 
