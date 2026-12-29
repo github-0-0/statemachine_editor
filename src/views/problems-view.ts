@@ -1,4 +1,4 @@
-// The Problems tab: what is wrong or missing, with the number in the tab itself. A click in the list goes to the place where
+// The Problems tab: what is wrong or missing, with the number in the tab itself, and warnings, which are not in the number. A click in the list goes to the place where
 // it can be fixed.
 import type { Finding } from "../core/types.ts";
 import { byId } from "../ui/by-id.ts";
@@ -22,16 +22,18 @@ export function issueSection(title: string, meaning: string, className: string, 
 export function renderProblems(sides: Sides) {
     markNodes();
     const issues = allIssues();
-    const [problems, unfinished] = [true, false].map((isProblem) => issues.filter((issue) => issue.isProblem === isProblem));
+    const [problems, unfinished, warnings] = (["problem", "unfinished", "warning"] as const).map((kind) => issues.filter((issue) => issue.kind === kind));
+    const toFix = problems.length + unfinished.length;
 
     redraw(byId("problemsList"), "", () => (issues.length ? [
         ...issueSection("Problems", "These do not fit together.", "is-problem", problems, sides),
         ...issueSection("To finish", "These are not there yet.", "", unfinished, sides),
+        ...issueSection("Warnings", "These settings are 0. Check that this is what you want.", "is-warning", warnings, sides),
     ] : [element("p", "Nothing to fix. Everything that the editor can check is fine.")]));
 
     const badge = byId("problemsBadge");
-    badge.textContent = issues.length ? String(issues.length) : "✓";
-    badge.title = `${problems.length} wrong, ${unfinished.length} to finish`;
+    badge.textContent = toFix ? String(toFix) : "✓";
+    badge.title = `${problems.length} wrong, ${unfinished.length} to finish, ${warnings.length} to check`;
     badge.classList.toggle("is-problem", problems.length > 0);
     badge.classList.toggle("is-unfinished", !problems.length && unfinished.length > 0);
 }

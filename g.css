@@ -23,6 +23,7 @@
     --danger: light-dark(#b91c1c, #dc2626);
     --problems: #b0211a;
     --unfinished: #a8480a;
+    --warning: #756000;
     --surface: light-dark(rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.35));
     /* Tints fields, boxes and rows. It is the opposite of the text color, so the text stays readable. */
     --shade: light-dark(#fff, #000);
@@ -473,6 +474,8 @@ details[open]::details-content {
     block-size: auto;
 }
 
+details.opens-at-once::details-content { transition: none; }
+
 .selection {
     box-sizing: border-box;
     width: 100%;
@@ -736,6 +739,7 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
     color: #fff;
 }
 :is(#problemsList, #javaFindings) section.is-problem { background: var(--problems); }
+#problemsList section.is-warning { background: var(--warning); }
 :is(#problemsList, #javaFindings) h2 { padding: 0 8px; font-size: 14px; font-weight: 700; }
 :is(#problemsList, #javaFindings) section p { margin: 2px 8px 6px; font-size: 12px; }
 :is(#problemsList, #javaFindings) button {
@@ -755,7 +759,7 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 }
 :is(#problemsList, #javaFindings) button:hover { background-image: linear-gradient(rgba(0, 0, 0, 0.25) 0 0); }
 
-/* The "!" on a node or in a row, with what is missing or wrong in its title */
+/* The "!" on a node, in a row or on a card, with what is missing, wrong or to check in its title */
 .issue-mark {
     flex: none;
     width: 20px;
@@ -770,6 +774,7 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 }
 .issue-mark::before { content: "!"; }
 .issue-mark.is-problem { background: var(--problems); }
+.issue-mark.is-warning { background: var(--warning); }
 .node > .issue-mark {
     position: absolute;
     z-index: 3;

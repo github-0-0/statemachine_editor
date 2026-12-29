@@ -4,14 +4,15 @@ The **Problems** tab at the top lists what is wrong or missing. The number besid
 
 - **Red:** at least two things do not fit together.
 - **Orange:** something is not there yet.
-- **✓:** everything the editor can check is fine.
+- **Dark yellow:** a motor setting is 0, which may be what you want. The number does not count these.
+- **✓:** nothing is wrong or missing. There can still be warnings.
 
 ![Two subsystems have the same CAN ID](../pictures/problems.jpg)
 
 1. Open the **Problems** tab.
 2. Press a line. The editor goes to the place where you can fix it.
 
-States and triggers in the list also have a **!** on the board and in the list on the left. Point at it to read why.
+States and triggers in the list also have a **!** on the board and in the list on the left, and motors have it on their card. Point at it to read why.
 
 ## Problems
 
@@ -41,6 +42,15 @@ States and triggers in the list also have a **!** on the board and in the list o
 | A trigger or state has no way in | Lead an arrow to it, or delete it |
 | A state cannot be reached from DEFAULT | Add the missing arrows |
 | A NOT block is not on a trigger | Drag it onto one, or delete it |
+
+## Warnings
+
+| Warning | What to do |
+|---|---|
+| The `kP` of a motor is 0 | Enter it on its card, or leave it if the motor needs no position or velocity control |
+| A trapezoidal max velocity, acceleration or jerk is 0, but a substate uses it | Enter it on the card of the motor. A jerk of 0 means no limit, and so does a velocity of 0 for the exponential kinds |
+
+A motor that only follows has no warnings, because it has the settings of its leader. Warnings do not stop the Java export.
 
 {% hint style="warning" %}
 The editor cannot know whether a number, a button or a time is the one that you want.

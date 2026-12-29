@@ -27,6 +27,7 @@ import { parseTunerConstants } from "../src/core/tuner-constants.ts";
 import { planLayout } from "../src/layout/organize.ts";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig } from "../src/core/talonfx-config.ts";
 import { GROUP_NAMES, isShown, optionLabel, settingLabel } from "../src/views/config-names.ts";
+import { findWarnings } from "../src/views/motor-warnings.ts";
 
 // An early draft, from before there were versions and several state machines.
 const project = (items, nodes = []) => JSON.stringify({ items, nodes, arrows: [], notBlocks: [] });
@@ -1616,6 +1617,10 @@ test("every motor setting has its own name on the card", () => {
     assert.equal(settingLabel("Slot0.kP"), "kP");
     assert.equal(settingLabel("Feedback.SensorToMechanismRatio"), "Gear ratio");
     assert.equal(settingLabel("CurrentLimits.StatorCurrentLimit"), "StatorCurrentLimit");
+    assert.deepEqual(TALON_FX_CONFIG_SCHEMA.MotionMagic.map(([name]) => settingLabel(`MotionMagic.${name}`)), [
+        "Trapezoidal max velocity (rot/s)", "Trapezoidal max acceleration (rot/s²)", "Trapezoidal max jerk (rot/s³)",
+        "Exponential kV (V/(rot/s))", "Exponential kA (V/(rot/s²))",
+    ]);
     assert.equal(optionLabel("MotorOutput.Inverted", "Clockwise_Positive"), "Clockwise");
     assert.equal(optionLabel("MotorOutput.NeutralMode", "Brake"), "Brake");
     assert.deepEqual(keys.filter((key) => !isShown(key)), ["Slot0.GainSchedBehavior"]);
@@ -1638,4 +1643,48 @@ test("a setting that the card leaves out stays in the project", () => {
     const loaded = parseProject(current([MAIN, { id: "m", kind: "motor", name: "ARM", port: 0, config }])).items.find(({ id }) => id === "m");
     assert.deepEqual(loaded.config, config);
     assert.deepEqual(changeConfig(loaded.config, { ...loaded.config, "Slot0.kP": 2 }), { config: { ...config, "Slot0.kP": 2 } });
+});
+
+const WITH_KP = { "Slot0.kP": 1 };
+const warningsWith = (config, ...entities) => {
+    store.replaceAll([MAIN, { id: "leader", kind: "motor", name: "ARM", model: "X60", color: "blue", port: 1, config }, ...entities]);
+    return findWarnings().map(({ text, entityId, path }) => [text, entityId, ...path]);
+};
+
+test("a kP of 0 is a warning of their motor, and no problem", () => {
+    assert.deepEqual(warningsWith(undefined), [["ARM: kP is 0", "leader", "Slot0.kP"]]);
+    assert.deepEqual(warningsWith(WITH_KP), [], "the other gains can be 0");
+    warningsWith(undefined);
+    assert.deepEqual(findProblems(), []);
+});
+
+test("a motor that only follows has no warning, because the settings of its leader are used", () => {
+    const follower = { id: "f", kind: "motor", name: "FOLLOWER", model: "X60", color: "blue", port: 2 };
+    const subsystem = { ...armWith({ source: "custom", symbol: "x" }), motorId: "leader", followers: [{ id: "f1", motorId: "f", motorAlignment: "Aligned" }] };
+    assert.deepEqual(warningsWith(WITH_KP, follower, subsystem), []);
+    assert.equal(warningsWith(WITH_KP, follower).length, 1, "a motor without a subsystem leads itself");
+});
+
+test("motion settings at 0 are a warning only if a substate uses them", () => {
+    const using = (config, ...modes) => {
+        const substates = modes.map((mode, i) => ({ id: `s${i}`, name: `S${i}`, source: "template", templateId: `talonfx.${mode}`, params: {} }));
+        const subsystem = { ...armWith({ source: "custom", symbol: "x" }), motorId: "leader", substates };
+        return warningsWith({ ...WITH_KP, ...config }, subsystem);
+    };
+    const velocity = "trapezoidal max velocity", acceleration = "trapezoidal max acceleration", jerk = "trapezoidal max jerk";
+    const [velocityKey, accelerationKey, jerkKey] = ["CruiseVelocity", "Acceleration", "Jerk"].map((name) => `MotionMagic.MotionMagic${name}`);
+
+    assert.deepEqual(using({}, "position_voltage", "voltage", "velocity_torque_current_foc"), []);
+    for (const mode of ["position_motion_magic", "position_motion_magic_torque_current_foc"]) {
+        assert.deepEqual(using({}, mode), [[`ARM: ${velocity}, ${acceleration}, ${jerk} are 0, but S0 uses them`, "leader", velocityKey]]);
+    }
+    for (const mode of ["velocity_motion_magic", "velocity_motion_magic_torque_current_foc"]) {
+        assert.deepEqual(using({}, mode), [[`ARM: ${acceleration}, ${jerk} are 0, but S0 uses them`, "leader", accelerationKey]]);
+    }
+    for (const mode of ["position_motion_magic_expo", "position_motion_magic_expo_torque_current_foc"]) {
+        assert.deepEqual(using({}, mode), [[`ARM: ${velocity} is 0, but S0 uses it`, "leader", velocityKey]]);
+    }
+    assert.deepEqual(using({ [velocityKey]: 2, [accelerationKey]: 5 }, "position_motion_magic", "voltage", "velocity_motion_magic"),
+        [[`ARM: ${jerk} is 0, but S0, S2 use it`, "leader", jerkKey]]);
+    assert.deepEqual(using({ [velocityKey]: 2, [accelerationKey]: 5, [jerkKey]: 50 }, "position_motion_magic"), []);
 });

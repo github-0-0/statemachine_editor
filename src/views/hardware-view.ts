@@ -1,5 +1,5 @@
 // The Hardware tab: a card for each motor and sensor.
-import { maxPort, nextPort, usesOf, type DeviceUse } from "../core/devices.ts";
+import { isOnlyFollower, maxPort, nextPort, usesOf, type DeviceUse } from "../core/devices.ts";
 import { MOTOR_MODELS, newMotorLook } from "../core/motors.ts";
 import { removeEntity } from "../core/project.ts";
 import * as store from "../core/store.ts";
@@ -69,7 +69,7 @@ function configGroups(motor: Motor) {
             const label = settingLabel(key);
             const row = field(label, named(`${groupName} ${label}`, configControl(key, allowed, value, (next) => set({ [key]: next }))));
             row.append(named(`Reset ${groupName} ${label}`, button("↺", `Reset ${label}`, () => reset([key]))));
-            details.append(row);
+            details.append(keyed(key, row));
         }
         details.append(buttonRow(named(`Reset group ${groupName}`,
             button("Reset group", `Reset ${groupName}`, () => reset(fields.map(([n]) => `${group}.${n}`))))));
@@ -102,7 +102,6 @@ function settings(motor: Motor) {
 
 function motorCard(motor: Motor) {
     const uses = usesOf(motor.id);
-    const isOnlyFollower = uses.length > 0 && uses.every(({ role }) => role === "Follower");
     const models = Object.entries(MOTOR_MODELS);
     return inMotorColor(motor, deviceCard(motor, "motor", [
         keyed("model", field("Model", select(models, motor.model, (model) => store.edit(motor.id, () => ({ model: model as MotorModel }))))),
@@ -111,7 +110,7 @@ function motorCard(motor: Motor) {
         useLine(uses),
         ...(uses.some(({ path }) => path[1] === "driveMotorId")
             ? [element("p", "The slip current of the swerve drive replaces its StatorCurrentLimit.", "inspector-hint")] : []),
-        ...(isOnlyFollower ? [element("p", "It has the settings of its leader.", "inspector-hint")] : settings(motor)),
+        ...(isOnlyFollower(motor.id) ? [element("p", "It has the settings of its leader.", "inspector-hint")] : settings(motor)),
     ]));
 }
 

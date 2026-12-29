@@ -19,17 +19,21 @@ A card also says which subsystem uses the motor. Press that to open the subsyste
 
 Most settings have a plainer name here than in Phoenix and Tuner X. Gains such as `kP`, `StaticFeedforwardSign` and the current limits are called the same.
 
-| Here | In Phoenix |
-|---|---|
-| Positive direction | `Inverted` |
-| When neutral | `NeutralMode` |
-| Gear ratio | `SensorToMechanismRatio` |
-| Trapezoidal max velocity | `MotionMagicCruiseVelocity` |
-| Trapezoidal max acceleration | `MotionMagicAcceleration` |
-| Trapezoidal max jerk | `MotionMagicJerk` |
-| Exponential kV, kA | `MotionMagicExpo_kV`, `MotionMagicExpo_kA` |
-| Gravity type | `GravityType` |
-| Arm gravity offset | `GravityArmPositionOffset` |
+| Here | In Phoenix | Unit |
+|---|---|---|
+| Positive direction | `Inverted` | |
+| When neutral | `NeutralMode` | |
+| Gear ratio | `SensorToMechanismRatio` | |
+| Trapezoidal max velocity | `MotionMagicCruiseVelocity` | rot/s |
+| Trapezoidal max acceleration | `MotionMagicAcceleration` | rot/s² |
+| Trapezoidal max jerk | `MotionMagicJerk` | rot/s³ |
+| Exponential kV, kA | `MotionMagicExpo_kV`, `MotionMagicExpo_kA` | V/(rot/s), V/(rot/s²) |
+| Gravity type | `GravityType` | |
+| Arm gravity offset | `GravityArmPositionOffset` | rot |
+
+The rotations (rot) are those of the mechanism, after the gear ratio. The **Unit basis** of the subsystem does not change them.
+
+A **!** on a card says that `kP`, or a motion limit that a substate uses, is still 0. See [Warnings](../guides/problems.md#warnings).
 
 `StatorCurrentLimit` is for the current in the motor, `SupplyCurrentLimit` for the current from the battery.
 `GainSchedBehavior` is not on the card. A project that has it keeps it, until you press **Reset group**.
