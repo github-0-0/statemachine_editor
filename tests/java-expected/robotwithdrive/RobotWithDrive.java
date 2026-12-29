@@ -14,7 +14,7 @@ import org.redtierobotics.generated.robotwithdrive.mechanisms.Arm;
 import org.redtierobotics.generated.robotwithdrive.mechanisms.Drive;
 import org.redtierobotics.generated.robotwithdrive.mechanisms.Elevator;
 import org.redtierobotics.generated.robotwithdrive.mechanisms.Roller;
-import org.redtierobotics.generated.robotwithdrive.mechanisms.SwerveSubsystem;
+import org.redtierobotics.generated.robotwithdrive.mechanisms.SwerveDrive;
 import org.redtierobotics.lib.config.UnitBasis;
 import org.redtierobotics.lib.subsystem.TalonFxSubsystem;
 import org.redtierobotics.lib.subsystem.statemachine.SmDecision;
@@ -29,6 +29,7 @@ import org.wpilib.hardware.discrete.DigitalInput;
 // Left out:
 // - ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN.
 // - IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN.
+// - TO REEF of DRIVE: the robot library cannot load paths yet, so the robot stands still in it.
 /**
  * The subsystems and state machines of the project. Call {@code start()} of a machine on top when its mode begins,
  * then its {@code periodic()} and {@code log()} in every loop. It runs the machines below it.
@@ -40,7 +41,7 @@ public final class RobotWithDrive {
 
 		State wiggle(TalonFxSubsystem arm);
 
-		State wiggle(SwerveSubsystem drive);
+		State wiggle(SwerveDrive drive);
 	}
 
 	private static final CANBus CV_BUS = new CANBus("CV");
@@ -50,7 +51,7 @@ public final class RobotWithDrive {
 	public final TalonFxSubsystem elevator = Elevator.CONFIG.createSubsystem();
 	public final TalonFxSubsystem arm;
 	public final TalonFxSubsystem roller = Roller.CONFIG.createSubsystem();
-	public final SwerveSubsystem drive;
+	public final SwerveDrive drive;
 
 	public final DigitalInput indexerBeam = new DigitalInput(3);
 	public final CANrange clawRange = new CANrange(24, CV_BUS);

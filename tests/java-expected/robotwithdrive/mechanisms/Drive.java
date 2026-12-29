@@ -3,34 +3,49 @@
 package org.redtierobotics.generated.robotwithdrive.mechanisms;
 
 import static org.wpilib.units.Units.Amps;
-import static org.wpilib.units.Units.DegreesPerSecond;
-import static org.wpilib.units.Units.DegreesPerSecondPerSecond;
+import static org.wpilib.units.Units.Degrees;
 import static org.wpilib.units.Units.Inches;
+import static org.wpilib.units.Units.Meters;
 import static org.wpilib.units.Units.MetersPerSecond;
 import static org.wpilib.units.Units.MetersPerSecondPerSecond;
+import static org.wpilib.units.Units.RadiansPerSecond;
+import static org.wpilib.units.Units.RadiansPerSecondPerSecond;
 import static org.wpilib.units.Units.Rotations;
 import static org.wpilib.units.Units.RotationsPerSecond;
+import static org.wpilib.units.Units.RotationsPerSecondPerSecond;
 
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
+import com.ctre.phoenix6.configs.Pigeon3Configuration;
 import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.signals.StaticFeedforwardSignValue;
 import com.ctre.phoenix6.swerve.SwerveDrivetrainConstants;
+import com.ctre.phoenix6.swerve.SwerveDrivetrainConstants.PigeonArrangement;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerFeedbackType;
-import com.pathplanner.lib.path.PathConstraints;
 import org.redtierobotics.generated.robotwithdrive.RobotWithDrive.RobotCode;
+import org.redtierobotics.lib.config.SwerveConfig;
+import org.redtierobotics.lib.control.ControlConstants.PidvConstants;
+import org.redtierobotics.lib.control.ControlConstants.ProfiledPidvConstants;
+import org.redtierobotics.lib.subsystem.swerve.SwerveDriveSubsystem.TeleopDrive;
+import org.redtierobotics.lib.subsystem.swerve.TunerConstants.TunerSwerveDrivetrain;
+import org.wpilib.driverstation.XboxController;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.trajectory.TrapezoidProfile;
+import org.wpilib.units.measure.AngularAcceleration;
+import org.wpilib.units.measure.AngularVelocity;
 import org.wpilib.units.measure.LinearVelocity;
 
 /** The wheels, gyro and substates of DRIVE. */
 public final class Drive {
 	private static final CANBus CV_BUS = new CANBus("CV");
 	private static final LinearVelocity FULL_SPEED = MetersPerSecond.of(4.5); // at 12 volts
+	private static final AngularVelocity MAX_TURN_RATE = RotationsPerSecond.of(0.75);
+	private static final AngularAcceleration MAX_TURN_ACCELERATION = RotationsPerSecondPerSecond.of(2);
 	private static final Slot0Configs DRIVE_GAINS = new Slot0Configs()
 			.withKP(0.1)
 			.withKV(0.124);
@@ -63,16 +78,12 @@ public final class Drive {
 				.withFeedbackSource(SteerFeedbackType.FusedCANcoder);
 	}
 
-	public static SwerveSubsystem createSubsystem(RobotCode robotCode) {
-		SwerveSubsystem drive = new SwerveSubsystem(
-				"DRIVE",
-				FULL_SPEED,
-				new SwerveSubsystem.Following(
-						/* positionGain= */ 10,
-						/* rotationGain= */ 7,
-						/* pointTolerance= */ 0.05,
-						Rotation2d.fromDegrees(2)),
-				new SwerveDrivetrainConstants().withNetwork(CV_BUS).withPigeon2Id(52),
+	public static SwerveDrive createSubsystem(RobotCode robotCode) {
+		TunerSwerveDrivetrain drivetrain = new TunerSwerveDrivetrain(
+				new SwerveDrivetrainConstants<Pigeon3Configuration>()
+						.withNetwork(CV_BUS)
+						.withPigeonType(PigeonArrangement.Pigeon3)
+						.withPigeonId(52),
 				// Front left
 				wheel()
 						.withDriveMotorId(40)
@@ -133,39 +144,35 @@ public final class Drive {
 						.withEncoderOffset(Rotations.of(0.125))
 						.withLocationX(Inches.of(-10))
 						.withLocationY(Inches.of(-10)));
-		drive.addSubstate(
-				drive.followPath(
-						"TO REEF",
-						"Left to reef",
-						/* mirrorForRed= */ true,
-						/* startsHere= */ true));
+		SwerveConfig config = new SwerveConfig(
+				drivetrain,
+				FULL_SPEED,
+				MAX_TURN_RATE,
+				MetersPerSecondPerSecond.of(3),
+				MAX_TURN_ACCELERATION,
+				// To a point
+				new PidvConstants(3, 0, 0),
+				new ProfiledPidvConstants(
+						new PidvConstants(7, 0, 0),
+						new TrapezoidProfile.Constraints(
+								MAX_TURN_RATE.in(RadiansPerSecond),
+								MAX_TURN_ACCELERATION.in(RadiansPerSecondPerSecond))),
+				// Along a path
+				new PidvConstants(10, 0, 0),
+				new PidvConstants(7, 0, 0),
+				// What counts as there
+				Meters.of(0.05),
+				Degrees.of(2));
+		SwerveDrive drive = new SwerveDrive("DRIVE", config);
+		// TO REEF stands still, because the robot library cannot load paths yet.
+		drive.addSubstate(drive.lockWheels("TO REEF"));
 		drive.addSubstate(drive.idle("IDLE"));
-		drive.addSubstate(
-				drive.drive(
-						"DRIVE",
-						/* controllerPort= */ 0,
-						/* fieldCentric= */ true,
-						/* speed= */ 1,
-						RotationsPerSecond.of(0.75),
-						/* deadband= */ 0.1));
-		drive.addSubstate(
-				drive.drive(
-						"SLOW",
-						/* controllerPort= */ 1,
-						/* fieldCentric= */ false,
-						/* speed= */ 0.3,
-						RotationsPerSecond.of(0.75),
-						/* deadband= */ 0.1));
+		drive.addSubstate(new TeleopDrive(drive, new XboxController(0), "DRIVE"));
 		drive.addSubstate(
 				drive.goToPoint(
 						"TO FEEDER",
 						new Pose2d(1.2, 7.05, Rotation2d.fromDegrees(-54)),
-						/* mirrorForRed= */ false,
-						new PathConstraints(
-								MetersPerSecond.of(3),
-								MetersPerSecondPerSecond.of(3),
-								DegreesPerSecond.of(540),
-								DegreesPerSecondPerSecond.of(720))));
+						/* mirrorForRed= */ true));
 		drive.addSubstate(drive.lockWheels("LOCK"));
 		drive.addSubstate("SPIN", robotCode.wiggle(drive));
 		return drive;

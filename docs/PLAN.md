@@ -56,7 +56,7 @@ Done when invalid projects cannot partly replace the workspace, invalid edits fa
 
 Implemented:
 - [x] Motors with CAN ID and bus, subsystems with unit basis, a leader and followers (aligned or opposed)
-- [x] Sensors: DIO, CANrange, Canandcolor, CANcoder, Pigeon 2, vision camera
+- [x] Sensors: DIO, CANrange, Canandcolor, CANcoder, Pigeon 2 and 3, vision camera
 - [x] Duplicate CAN ID (per bus and device type) and DIO port warnings
 - [x] TalonFX editor with per-field and per-group reset, copy and paste
 
@@ -384,8 +384,8 @@ Settled in the library: a superstate knows its machine (`createSuperstate`), a m
 A swerve drive is a subsystem of its own kind. It is meant for the machines on top (TELEOP and each auto routine), so that the shared machine below moves only the rest of the robot. It is not forbidden below.
 
 In the editor:
-- [x] A subsystem with 8 motors, 4 CANcoders and a Pigeon 2, chosen by hand or added with one button.
-- [x] Load the `TunerConstants.java` of Tuner X (2025 and 2026). Loading again updates the same devices.
+- [x] A subsystem with 8 motors, 4 CANcoders and a Pigeon 2 or 3, chosen by hand or added with one button.
+- [x] Load the `TunerConstants.java` of Tuner X (2025 to 2027). Loading again updates the same devices.
 - [x] Substates: drive with a controller, follow path, go to point, lock wheels, idle, custom code.
 - [x] A trigger preset "Finished", to go on when a path or point is reached. It is the one that Phase 6 plans.
 - [x] Checks: missing devices and settings, devices on different buses or used twice, a path without a name.
@@ -396,31 +396,31 @@ In the editor:
 - [x] Own fields from a picture.
 - [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`).
 
-- [x] Export it as Java. It builds on CTRE's own `TunerSwerveDrivetrain`, which Tuner X writes. The class `SwerveSubsystem` extends it with the substates, and each project has a file with its own wheels and substates.
+- [x] Export it as Java. It builds on `SwerveDriveSubsystem` of the robot library. The class `SwerveDrive` extends it with what the editor needs besides, and each project has a file with its own wheels and substates.
 
 The mapping:
 
 | Editor | Java |
 |---|---|
-| Swerve drive | CTRE's `TunerSwerveDrivetrain` as a `Subsystem` of the robot library, with constants from the editor's values |
-| Drive with a controller | `SwerveRequest.FieldCentric` or `RobotCentric` |
-| Follow path | `PathPlannerPath.fromPathFile(name)`, followed until its end |
-| Go to point | PathPlanner's way to a pose, around obstacles, with the substate's limits |
+| Swerve drive | `SwerveDrive`, with a `SwerveConfig` and CTRE's `TunerSwerveDrivetrain` from the editor's values |
+| Drive with a controller | `TeleopDrive` of the library |
+| Follow path | Later `FollowTrajectory` of the library. The robot stands still for now |
+| Go to point | `AlignToPoint` of the library, one for each alliance |
 | Lock wheels, Idle | `SwerveRequest.SwerveDriveBrake`, `SwerveRequest.Idle` |
-| Finished | A path or point has ended. Driving, locked wheels and idle count as finished, like other substates without a setpoint |
+| Finished | The robot is at the point, within the tolerances. Driving, locked wheels and idle count as finished, like other substates without a setpoint |
 
 Settled:
-- **PathPlanner's commands without a scheduler:** the robot library uses no commands, but PathPlanner is built on Commands v2. The substate runs PathPlanner's command itself: `initialize` in `onEnter`, `execute` in `periodic`, `end` in `onExit`, and `isFinished` for "Finished". The robot project needs `CommandsV2.json` in `vendordeps` instead of `CommandsV3.json`, which nothing uses, because WPILib does not allow both.
-- **Where an auto starts:** the substate of the first path has "The robot starts here". It sets the position to the start of the path.
-- **The last part to a point:** PathPlanner's way to a point ends by time, and it plans none below 0.5 m. So its controller drives the last part and holds the point. The substate is finished when the robot is within the tolerances of the drive and stands still.
-- **How it was tried:** on 2026-12-27, the drive of `tests/java-expected/` was compiled with the sources of WPILib 2027 alpha 7, PathPlannerLib 2027.0.0-alpha-4.1 and the robot library. Phoenix was a stand-in, because its download was blocked. With the same stand-in, a simulated robot followed a path and went to points, for blue and red. Not yet tried: a build with the real Phoenix, and a robot.
+- **The library's class instead of our own:** the user decided this on 2026-12-28. Before, the export had its own class with PathPlanner's commands (commit 6d310bb).
+- **What the library cannot do yet:** the robot stands still in such a substate and is never finished, and the export lists it. It must not move in another way than chosen.
+- **Limits and gains** belong to the drive and not to a substate, because `SwerveConfig` has them once. Older projects are upgraded.
+- **Both alliances:** the editor measures from the blue corner, and Phoenix 27 from the red one. The field looks the same from both, so a mirrored point has the same numbers for red, and is turned around for blue. A point that is not mirrored is always turned around.
+- **How it was tried:** on 2026-12-29, both projects of `tests/java-expected/` were compiled with the robot library, the sources of WPILib 2027 beta 1, and a stand-in for Phoenix, because its download was blocked. With the same stand-in, a simulated robot drove with a controller and went to points, for blue and red. Not yet tried: a build with the real Phoenix, and a robot.
 
 Still open:
-- **WPILib 2027 beta 1 and Phoenix 27 beta:** CTRE has a newer example for them (`2027_beta1`, 9ccc71c). The export uses the one for alpha 7 for now, for two reasons, checked on 2026-12-27:
-  - PathPlannerLib 2027.0.0-alpha-4.1, the newest release and the one in that example, does not work with beta 1. It reads each path with `org.wpilib.math.util.Units`, which beta 1 no longer has.
-  - The robot project and its library are on alpha 7.
-  - To move: replace the text in `tuner-swerve-drivetrain.ts`, and write the Pigeon with its new type. Poses of Phoenix then start at the red alliance, so paths are mirrored for blue, and a path that is not mirrored has to be turned around.
-- **What the editor does not read** from `TunerConstants.java`: settings of the Pigeon 2 and simulation.
+- **Paths**, until the library can load them, which waits for PathPlannerLib on beta 1. The export then also needs the start of a path, its end for "Finished", and the red corner as origin.
+- **Driving slower or robot-centric**, once the library has it.
+- `SwerveDrive` can shrink once the library has locked wheels, idle, "is at the point" and simulation.
+- **What the editor does not read** from `TunerConstants.java`: settings of the Pigeon and simulation.
 
 ## Work order
 

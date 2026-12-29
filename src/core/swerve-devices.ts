@@ -5,18 +5,19 @@ import * as store from "./store.ts";
 import { slotsOf, withDevice, withModule, CORNERS, type DeviceSlot } from "./swerve.ts";
 import { changeConfig } from "./talonfx-config.ts";
 import type { TunerConstants } from "./tuner-constants.ts";
-import type { Motor, MotorConfig, Sensor, Subsystem, Swerve } from "./types.ts";
+import type { DeviceType, Motor, MotorConfig, MotorModel, Sensor, Subsystem, Swerve } from "./types.ts";
 
-function deviceIn({ deviceType, id }: DeviceSlot): Motor | Sensor | undefined {
-    if (!deviceType) return store.getAs("motor", id);
+function deviceIn({ deviceTypes, id }: DeviceSlot): Motor | Sensor | undefined {
+    if (!deviceTypes) return store.getAs("motor", id);
     const sensor = store.getAs("sensor", id);
-    return sensor?.deviceType === deviceType ? sensor : undefined;
+    return sensor && deviceTypes.includes(sensor.deviceType) ? sensor : undefined;
 }
 
 const swerveOf = (subsystemId: string) => store.getAs("subsystem", subsystemId)?.swerve;
 const save = (subsystemId: string, swerve: Swerve) => store.edit(subsystemId, (): Partial<Subsystem> => ({ swerve }));
 
-function addDevice({ name: wanted, deviceType }: DeviceSlot, port: number, canBus: string) {
+function addDevice({ name: wanted, deviceTypes }: DeviceSlot, port: number, canBus: string) {
+    const [deviceType] = deviceTypes ?? [];
     const kind = deviceType ? "sensor" : "motor";
     const name = store.nameOrNext(wanted, store.list(kind).map((device) => device.name));
     if (deviceType) return store.add("sensor", { name, deviceType, port, canBus });
@@ -34,16 +35,22 @@ export function addMissingDevices(subsystemId: string) {
 }
 
 // A device that the project has already, at this address and not used by anything.
-function findUnused({ deviceType }: DeviceSlot, port: number, canBus: string) {
-    const devices = deviceType ? store.list("sensor").filter((sensor) => sensor.deviceType === deviceType) : store.list("motor");
+function findUnused({ deviceTypes }: DeviceSlot, port: number, canBus: string) {
+    const devices = deviceTypes ? store.list("sensor").filter((sensor) => deviceTypes.includes(sensor.deviceType)) : store.list("motor");
     return devices.find((device) => isSameAddress(device, { port, canBus }) && !usesOf(device.id).length);
 }
 
-function wantedFor({ path: [place, device] }: DeviceSlot, { gyroPort, modules }: TunerConstants): { port: number; config?: MotorConfig } {
-    if (place === "gyroId") return { port: gyroPort };
+interface Wanted {
+    readonly port: number;
+    readonly deviceType?: DeviceType; // if the file says which one of those that fit
+    readonly model?: MotorModel;
+    readonly config?: MotorConfig;
+}
+function wantedFor({ path: [place, device] }: DeviceSlot, { gyroPort, gyroType, driveModel, steerModel, modules }: TunerConstants): Wanted {
+    if (place === "gyroId") return { port: gyroPort, deviceType: gyroType };
     const { driveMotorPort, steerMotorPort, encoderPort, driveConfig, steerConfig } = modules[place];
-    if (device === "driveMotorId") return { port: driveMotorPort, config: driveConfig };
-    if (device === "steerMotorId") return { port: steerMotorPort, config: steerConfig };
+    if (device === "driveMotorId") return { port: driveMotorPort, model: driveModel, config: driveConfig };
+    if (device === "steerMotorId") return { port: steerMotorPort, model: steerModel, config: steerConfig };
     return { port: encoderPort };
 }
 
@@ -53,9 +60,12 @@ export function applyTunerConstants(subsystemId: string, constants: TunerConstan
     if (!swerve) return;
     const canBus = busOf(constants.canBus);
     for (const slot of slotsOf(swerve)) {
-        const { port, config } = wantedFor(slot, constants);
+        const { port, config, deviceType, model } = wantedFor(slot, constants);
         const { id } = deviceIn(slot) ?? findUnused(slot, port, canBus) ?? addDevice(slot, port, canBus);
-        store.edit(id, (device: Motor | Sensor) => ({ port, canBus, ...(config && changeConfig((device as Motor).config, { ...(device as Motor).config, ...config })) }));
+        store.edit(id, (device: Motor | Sensor) => ({
+            port, canBus, ...(deviceType && { deviceType }), ...(model && { model }),
+            ...(config && changeConfig((device as Motor).config, { ...(device as Motor).config, ...config })),
+        }));
         swerve = withDevice(swerve, slot.path, id);
         save(subsystemId, swerve); // so that the next one does not use the same device
     }

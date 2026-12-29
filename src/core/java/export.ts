@@ -12,7 +12,7 @@ import { CLASS_NAMES } from "./imports.ts";
 import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
 import { needsRobotCode, subsystemFile } from "./subsystems.ts";
-import { SWERVE_CLASS, swerveClasses, swerveFile } from "./swerve.ts";
+import { SWERVE_CLASS, heldSubstates, swerveClass, swerveFile } from "./swerve.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
 import { isDecision, isNotYetSupported, stepCode, whyNotYet, type TriggerContext } from "./triggers.ts";
 
@@ -86,10 +86,14 @@ function findLeftOut(paths: readonly Path[]): Finding[] {
         const block = blockOf(path);
         return block ? [{ ...block, way: `from ${store.get(path.from)!.name} to ${store.get(path.to)!.name}` }] : [];
     });
-    return [...Map.groupBy(blocked, ({ trigger }) => trigger)].map(([{ id, name, machineId }, uses]) => {
+    const triggers = [...Map.groupBy(blocked, ({ trigger }) => trigger)].map(([{ id, name, machineId }, uses]) => {
         const ways = [...new Set(uses.map(({ way }) => way))].join(" or ");
         return { entityId: id, path: [], text: `${name}: ${uses[0].why}, so it never leads ${ways}${inMachine(machineId)}` };
     });
+    const substates = store.list("subsystem").filter(isSwerve).flatMap((drive) => heldSubstates(drive).map(({ substate, why }) => ({
+        entityId: drive.id, path: [substate.id], text: `${substate.name} of ${drive.name}: ${why}, so the robot stands still in it`,
+    })));
+    return [...triggers, ...substates];
 }
 
 /* ---- Parts of the class ---- */
@@ -306,9 +310,8 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
     ].filter(Boolean).join("\n\n");
     const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
     const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)];
-    const hasDrive = store.list("subsystem").some(isSwerve);
-    for (const [name, classCode] of Object.entries(hasDrive ? swerveClasses(`${packageName}.${MECHANISMS_FOLDER}`) : {})) {
-        files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${name}.java`, code: classCode });
+    if (store.list("subsystem").some(isSwerve)) {
+        files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClass(`${packageName}.${MECHANISMS_FOLDER}`) });
     }
     return { className, leftOut, files };
 }

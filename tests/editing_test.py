@@ -1018,7 +1018,7 @@ def swerve_drive():
 
     def load_and_wait():
         load(TUNER_FILE)
-        banner("8 motors, 4 CANcoders and a Pigeon 2")
+        banner("8 motors, 4 CANcoders and a Pigeon")
 
     before = snapshot()
     load(TUNER_FILE.replace("kPigeonId", "kOther"))

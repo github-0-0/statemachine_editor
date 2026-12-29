@@ -11,6 +11,7 @@ const PICTURES: Readonly<Record<MotorModel | DeviceType, URL>> = {
     CANANDCOLOR: new URL("../pictures/color-sensor.svg", import.meta.url),
     CANCODER: new URL("../pictures/cancoder.svg", import.meta.url),
     PIGEON2: new URL("../pictures/pigeon2.svg", import.meta.url),
+    PIGEON3: new URL("../pictures/pigeon2.svg", import.meta.url), // the drawing fits both
     VISION: new URL("../pictures/camera.svg", import.meta.url),
 };
 

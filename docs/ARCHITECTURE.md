@@ -269,8 +269,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 | `export.ts` | The class with the state machines: fields, constructor, machines from the lowest up |
 | `subsystems.ts` | The file of a motor subsystem, with its config for `MechanismConfigs` |
 | `swerve.ts` | The file of a swerve drive: its wheels, gyro and substates |
-| `swerve-subsystem.ts` | Nothing. It is the Java class `SwerveSubsystem`, which gives CTRE's drivetrain the substates |
-| `tuner-swerve-drivetrain.ts` | Nothing. It is CTRE's own `TunerSwerveDrivetrain`. Do not change it, so that a newer one can replace it |
+| `swerve-drive.ts` | Nothing. It is the Java class `SwerveDrive`, which adds to the library's `SwerveDriveSubsystem` what the editor needs. Remove from it what the library gets itself |
 | `java-file.ts` | What all files have: header, package, imports, CAN buses |
 | `triggers.ts` | One method for each trigger, and the checks of "Finished" and "Arrived" |
 | `paths.ts` | Nothing. It finds the ways from state to state on a board |

@@ -136,7 +136,7 @@ test("the export names what a swerve drive misses", () => {
         ["drive", { swerve: { ...swerve, gyroId: "" } }, /DRIVE: choose its gyro/],
         ["drive", { swerve: { ...swerve, params: { ...swerve.params, speedAt12Volts: 0 } } }, /DRIVE: enter speed at 12 V/i],
         ["drive", withParams("dPath", { pathName: "" }), /DRIVE: enter the path name of TO REEF/],
-        ["drive", withParams("dPoint", { maxVelocity: 0 }), /DRIVE: enter a limit above 0 for TO FEEDER/],
+        ["pigeon", { deviceType: "PIGEON2" }, /DRIVE: choose a Pigeon 3 as its gyro/],
         ["drive", { substates: store.get("drive").substates.map((substate) => ({ ...substate, name: "SAME" })) }, /DRIVE has two substates called SAME/],
         ["frontLeftSteer", { config: undefined }, /FL STEER: enter its kP/],
         ["stalled", { params: { ...store.get("stalled").params, subsystemId: "drive" } }, /STALLED of MAIN uses DRIVE, which is a swerve drive/],
@@ -148,12 +148,13 @@ test("the export names what a swerve drive misses", () => {
     }
 });
 
-test("vision and color are left out, and nothing moves in their place", () => {
+test("vision, color and paths are left out, and nothing moves in their place", () => {
     restoreGraph(javaProjectWithDrive);
     const { leftOut, files: [{ code: java }] } = exported();
     assert.deepEqual(leftOut.map((finding) => finding.text), [
         "ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN",
         "IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN",
+        "TO REEF of DRIVE: the robot library cannot load paths yet, so the robot stands still in it",
     ]);
     for (const { text: line } of leftOut) assert.ok(java.includes(`// - ${line}.`), line);
     // The machine still knows these ways, because it looks for the way to its target. A NOT does not turn them on.
@@ -161,6 +162,16 @@ test("vision and color are left out, and nothing moves in their place", () => {
         assert.match(java, new RegExp(`registerTransition\\(\\s*${from},\\s*new SmTrigger\\(\\(\\) -> false, "${name}"\\),\\s*${to}\\)`), `${from} to ${to}`);
     }
     assert.match(java, /Never by IS RED: .*\n.*registerTransition\(\s*mainIntake,\s*mainHasPiece\(\)\.and\(mainAtSpeed\(\)\)\s*\.or\(mainClawFull\(\)\)\s*\.or\(mainStalled/, "the other ways between the same states stay");
+});
+
+test("a drive that would move in another way than chosen stands still instead", () => {
+    restoreGraph(javaProjectWithDrive);
+    store.update("oScore", { assignments: { main: "mScore", drive: "dSlow" } });
+    const { leftOut, files } = exported();
+    assert.ok(leftOut.some(({ text }) => /^SLOW of DRIVE: the robot library only drives field-centric yet/.test(text)));
+    const java = files.find(({ path }) => path.endsWith("/Drive.java")).code;
+    assert.match(java, /drive\.addSubstate\(drive\.lockWheels\("SLOW"\)\)/);
+    assert.doesNotMatch(java, /PATH MIDDLE/, "a path that no state uses is not written");
 });
 
 test("machines in a circle are refused, and do not hang the export", () => {

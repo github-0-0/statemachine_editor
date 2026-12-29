@@ -9,10 +9,21 @@ export const isSwerve = (subsystem: Subsystem): subsystem is SwerveSubsystem => 
 const POSITIVE = { min: 0 };
 const ABOVE_ZERO = { min: 0, notZero: true };
 
-// How closely the drive follows PathPlanner. The gains start with those of CTRE's own example.
-export const FOLLOWING_SETTINGS: readonly Param[] = [
-    ["pathPositionGain", "Path position gain (1/s)", "number", 10, POSITIVE],
-    ["pathRotationGain", "Path rotation gain (1/s)", "number", 7, POSITIVE],
+const gains = (key: string, label: string, kP: number): readonly Param[] => [
+    [`${key}KP`, `${label} kP`, "number", kP, POSITIVE],
+    [`${key}KI`, `${label} kI`, "number", 0, POSITIVE],
+    [`${key}KD`, `${label} kD`, "number", 0, POSITIVE],
+];
+
+// How the drive moves by itself, as in the SwerveConfig of the robot library. Its full speed is the speed at 12 V.
+export const MOTION_SETTINGS: readonly Param[] = [
+    ["maxAcceleration", "Max acceleration (m/s²)", "number", 3, ABOVE_ZERO],
+    ["maxTurnRate", "Max turn rate (rot/s)", "number", 0.75, ABOVE_ZERO],
+    ["maxTurnAcceleration", "Max turn acceleration (rot/s²)", "number", 2, ABOVE_ZERO],
+    ...gains("point", "Point", 3),
+    ...gains("pointTurn", "Point turn", 7),
+    ...gains("path", "Path", 10),
+    ...gains("pathTurn", "Path turn", 7),
     ["pointTolerance", "Point tolerance (m)", "number", 0.05, ABOVE_ZERO],
     ["headingTolerance", "Heading tolerance (deg)", "number", 2, ABOVE_ZERO],
 ];
@@ -29,7 +40,7 @@ export const DRIVETRAIN_SETTINGS: readonly Param[] = [
     ["steerOutput", "Steer output", "choice", "Voltage", ["Voltage", "TorqueCurrentFOC"]],
     ["steerFeedback", "Steer feedback", "choice", "FusedCANcoder", ["FusedCANcoder", "SyncCANcoder", "RemoteCANcoder"]],
 ];
-export const SWERVE_SETTINGS: readonly Param[] = [...DRIVETRAIN_SETTINGS, ...FOLLOWING_SETTINGS];
+export const SWERVE_SETTINGS: readonly Param[] = [...DRIVETRAIN_SETTINGS, ...MOTION_SETTINGS];
 const MUST_BE_ENTERED = ["driveGearRatio", "steerGearRatio", "speedAt12Volts"];
 
 // Positions are measured from the middle of the robot.
@@ -61,7 +72,7 @@ export interface DeviceSlot {
     readonly path: readonly ["gyroId"] | readonly [Corner, ModuleDevice];
     readonly role: string;
     readonly name: string; // for a new device
-    readonly deviceType?: DeviceType; // missing for a motor
+    readonly deviceTypes?: readonly DeviceType[]; // that fit, the first for a new one. Missing for a motor
     readonly id: string;
 }
 
@@ -71,10 +82,10 @@ export function slotsOf({ gyroId, modules }: Swerve): DeviceSlot[] {
         return [
             { path: [corner, "driveMotorId"], role: `${label} drive motor`, name: `${prefix} DRIVE`, id: driveMotorId },
             { path: [corner, "steerMotorId"], role: `${label} steer motor`, name: `${prefix} STEER`, id: steerMotorId },
-            { path: [corner, "encoderId"], role: `${label} encoder`, name: `${prefix} ENCODER`, deviceType: "CANCODER", id: encoderId },
+            { path: [corner, "encoderId"], role: `${label} encoder`, name: `${prefix} ENCODER`, deviceTypes: ["CANCODER"], id: encoderId },
         ];
     };
-    return [...CORNERS.flatMap(slotsAt), { path: ["gyroId"], role: "Gyro", name: "PIGEON", deviceType: "PIGEON2", id: gyroId }];
+    return [...CORNERS.flatMap(slotsAt), { path: ["gyroId"], role: "Gyro", name: "PIGEON", deviceTypes: ["PIGEON3", "PIGEON2"], id: gyroId }];
 }
 
 export function withModule(swerve: Swerve, corner: Corner, changes: Partial<SwerveModule>): Swerve {

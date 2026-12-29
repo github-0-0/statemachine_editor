@@ -1,26 +1,19 @@
 // The files of a swerve drive: its wheels, gyro and substates, and the classes that they build on.
 import { busOf } from "../devices.ts";
-import { FOLLOW_PATH } from "../path-substates.ts";
+import { FOLLOW_PATH, GO_TO_POINT } from "../path-substates.ts";
 import * as store from "../store.ts";
 import { CORNERS, type SwerveSubsystem } from "../swerve.ts";
 import type { Corner, FromTemplate, Motor, MotorConfig, Substate } from "../types.ts";
 import type { JavaClass, Unit } from "./imports.ts";
 import { HEADER, createJavaFile, type JavaContext, type Report } from "./java-file.ts";
 import { checkNames, needsRobotCode, settingGroups, settingsOf, symbolOf } from "./subsystems.ts";
-import { SWERVE_SUBSYSTEM } from "./swerve-subsystem.ts";
-import { TUNER_SWERVE_DRIVETRAIN } from "./tuner-swerve-drivetrain.ts";
+import { SWERVE_DRIVE } from "./swerve-drive.ts";
 import { call, comment, createNames, indent, number, text } from "./text.ts";
 
-export const SWERVE_CLASS = "SwerveSubsystem";
+export const SWERVE_CLASS = "SwerveDrive";
 
-// The classes that the file of a drive builds on, by their names.
-export function swerveClasses(packageName: string) {
-    const file = (code: string) => `${HEADER}\npackage ${packageName};\n\n${code}`;
-    return {
-        [SWERVE_CLASS]: file(SWERVE_SUBSYSTEM),
-        TunerSwerveDrivetrain: file(TUNER_SWERVE_DRIVETRAIN),
-    };
-}
+// The class that the files of all drives build on.
+export const swerveClass = (packageName: string) => `${HEADER}\npackage ${packageName};\n\n${SWERVE_DRIVE}`;
 
 // A substate has params, and so do the drive and each wheel.
 type WithParams = Pick<FromTemplate, "params">;
@@ -68,7 +61,7 @@ function motorSettings(kind: "Drive" | "Steer", { config = {} }: Motor, { consta
     ];
 }
 
-function wheelCode({ swerve }: SwerveSubsystem, corner: Corner, constants: Constants, context: JavaContext) {
+function wheelCode({ swerve }: Pick<SwerveSubsystem, "swerve">, corner: Corner, constants: Constants, context: JavaContext) {
     const { imports, report } = context;
     const { driveMotorId, steerMotorId, encoderId, params } = swerve.modules[corner];
     const [drive, steer, encoder] = [store.getAs("motor", driveMotorId), store.getAs("motor", steerMotorId), store.getAs("sensor", encoderId)];
@@ -80,6 +73,7 @@ function wheelCode({ swerve }: SwerveSubsystem, corner: Corner, constants: Const
         `.withDriveMotorInverted(${isInverted(drive)})`,
         ...motorSettings("Drive", drive, constants, context),
         `.withSteerMotorId(${steer.port})`,
+        ...(steer.model === "X44" ? [`.withSteerMotorType(${imports.use("SteerMotorArrangement")}.TalonFX_Integrated_KrakenX44)`] : []),
         `.withSteerMotorInverted(${isInverted(steer)})`,
         ...motorSettings("Steer", steer, constants, context),
         `.withEncoderId(${encoder.port})`,
@@ -111,40 +105,29 @@ function commonCode({ swerve }: SwerveSubsystem, context: JavaContext) {
 }
 
 /* ---- Substates ---- */
-// An argument whose value does not say what it is for.
-const named = (name: string, value: string) => `/* ${name}= */ ${value}`;
-
-function pointCode(subsystem: SwerveSubsystem, substate: Substate & FromTemplate, { imports, report }: JavaContext) {
-    const amount = (unit: Unit, key: string) => {
-        if (!substate.params[key]) report(subsystem.id, [substate.id, key], `${subsystem.name}: enter a limit above 0 for ${substate.name}, or it never gets there`);
-        return imports.amount(unit, numberOf(substate, key));
-    };
-    const heading = `${imports.use("Rotation2d")}.fromDegrees(${numberOf(substate, "heading")})`;
-    return [
-        `new ${imports.use("Pose2d")}(${numberOf(substate, "x")}, ${numberOf(substate, "y")}, ${heading})`,
-        named("mirrorForRed", String(substate.params.mirrorForRed)),
-        call(`new ${imports.use("PathConstraints")}`, [
-            amount("MetersPerSecond", "maxVelocity"), amount("MetersPerSecondPerSecond", "maxAcceleration"),
-            amount("DegreesPerSecond", "maxTurnRate"), amount("DegreesPerSecondPerSecond", "maxTurnAcceleration"),
-        ]),
-    ];
+// Why the robot library cannot do what a substate says, if that is so. The robot stands still in it, and it is never finished.
+export function whyNotYetDriven({ source, templateId, params }: Substate): string | undefined {
+    if (source === "custom") return undefined;
+    if (templateId === FOLLOW_PATH) return "the robot library cannot load paths yet";
+    if (templateId !== "swerve.drive") return undefined;
+    if (!params.fieldCentric) return "the robot library only drives field-centric yet";
+    return params.speed === 1 ? undefined : "the robot library only drives at full speed yet";
 }
 
 function substateCode(subsystem: SwerveSubsystem, substate: Substate, context: JavaContext) {
     const name = text(substate.name);
     if (substate.source === "custom") return `${name}, robotCode.${symbolOf(subsystem, substate, context)}(drive)`;
-    const { params } = substate;
-    const flag = (key: string) => named(key, String(params[key]));
+    const why = whyNotYetDriven(substate);
+    if (why) return `drive.lockWheels(${name})`;
+    const { imports } = context;
     switch (substate.templateId) {
         case "swerve.drive":
-            return call("drive.drive", [
-                name, named("controllerPort", numberOf(substate, "controllerPort")), flag("fieldCentric"), named("speed", numberOf(substate, "speed")),
-                context.imports.amount("RotationsPerSecond", numberOf(substate, "turnRate")), named("deadband", numberOf(substate, "deadband")),
-            ]);
-        case FOLLOW_PATH:
-            return call("drive.followPath", [name, text(String(params.pathName)), flag("mirrorForRed"), flag("startsHere")]);
-        case "swerve.go_to_point":
-            return call("drive.goToPoint", [name, ...pointCode(subsystem, substate, context)]);
+            return call(`new ${imports.use("TeleopDrive")}`, ["drive", `new ${imports.use("XboxController")}(${numberOf(substate, "controllerPort")})`, name]);
+        case GO_TO_POINT: {
+            const heading = `${imports.use("Rotation2d")}.fromDegrees(${numberOf(substate, "heading")})`;
+            const point = `new ${imports.use("Pose2d")}(${numberOf(substate, "x")}, ${numberOf(substate, "y")}, ${heading})`;
+            return call("drive.goToPoint", [name, point, `/* mirrorForRed= */ ${substate.params.mirrorForRed}`]);
+        }
         case "swerve.lock_wheels":
             return `drive.lockWheels(${name})`;
         default:
@@ -152,42 +135,80 @@ function substateCode(subsystem: SwerveSubsystem, substate: Substate, context: J
     }
 }
 
-// The editor gives every path of the robot project a substate. Those that no state chooses are not written, because the
-// robot reads the file of each when it starts, and stops if one is gone.
+// The editor gives every path of the robot project a substate. Those that no state chooses are not written.
 const isChosen = ({ id }: Substate) => store.list("state").some(({ assignments = {} }) => Object.values(assignments).includes(id));
+const isWritten = (substate: Substate) => !whyNotYetDriven(substate) || isChosen(substate);
+
+// The substates that a state chooses and that the robot library cannot do yet.
+export const heldSubstates = ({ substates = [] }: SwerveSubsystem) =>
+    substates.filter(isChosen).flatMap((substate) => {
+        const why = whyNotYetDriven(substate);
+        return why ? [{ substate, why }] : [];
+    });
 
 /* ---- The file ---- */
-function drivetrainCode({ swerve }: SwerveSubsystem, { imports, busName }: JavaContext) {
+function drivetrainCode({ id, name, swerve }: SwerveSubsystem, constants: Constants, context: JavaContext) {
+    const { imports, busName, report } = context;
     const gyro = store.getAs("sensor", swerve.gyroId);
     if (!gyro) return ""; // named as unfinished
-    return `new ${imports.use("SwerveDrivetrainConstants")}().withNetwork(${busName(busOf(gyro.canBus))}).withPigeon2Id(${gyro.port})`;
+    if (gyro.deviceType !== "PIGEON3") report(id, ["gyroId"], `${name}: choose a Pigeon 3 as its gyro, because the robot library works with no other`);
+    const settings = [
+        `new ${imports.use("SwerveDrivetrainConstants")}<${imports.use("Pigeon3Configuration")}>()`,
+        `\t\t.withNetwork(${busName(busOf(gyro.canBus))})`,
+        `\t\t.withPigeonType(${imports.use("PigeonArrangement")}.Pigeon3)`,
+        `\t\t.withPigeonId(${gyro.port})`,
+    ].join("\n");
+    const wheels = CORNERS.map(({ corner, label }) => `// ${label}\n${wheelCode({ swerve }, corner, constants, context)}`);
+    return call(`new ${imports.use("TunerSwerveDrivetrain")}`, [settings, ...wheels]);
 }
 
-function followingCode({ swerve }: SwerveSubsystem, { imports }: JavaContext) {
-    return call(`new ${SWERVE_CLASS}.Following`, [
-        named("positionGain", numberOf(swerve, "pathPositionGain")), named("rotationGain", numberOf(swerve, "pathRotationGain")),
-        named("pointTolerance", numberOf(swerve, "pointTolerance")), `${imports.use("Rotation2d")}.fromDegrees(${numberOf(swerve, "headingTolerance")})`,
+function configCode({ swerve }: SwerveSubsystem, { imports }: JavaContext) {
+    const gains = (key: string) => `new ${imports.use("PidvConstants")}(${["KP", "KI", "KD"].map((gain) => numberOf(swerve, key + gain)).join(", ")})`;
+    const turnLimits = call(`new ${imports.use("TrapezoidProfile")}.Constraints`, [
+        `MAX_TURN_RATE.in(${imports.unit("RadiansPerSecond")})`, `MAX_TURN_ACCELERATION.in(${imports.unit("RadiansPerSecondPerSecond")})`,
     ]);
+    return call(`new ${imports.use("SwerveConfig")}`, [
+        "drivetrain", "FULL_SPEED", "MAX_TURN_RATE",
+        imports.amount("MetersPerSecondPerSecond", numberOf(swerve, "maxAcceleration")), "MAX_TURN_ACCELERATION",
+        `// To a point\n${gains("point")}`, call(`new ${imports.use("ProfiledPidvConstants")}`, [gains("pointTurn"), turnLimits]),
+        `// Along a path\n${gains("path")}`, gains("pathTurn"),
+        `// What counts as there\n${imports.amount("Meters", numberOf(swerve, "pointTolerance"))}`, imports.amount("Degrees", numberOf(swerve, "headingTolerance")),
+    ]);
+}
+
+function limitsCode({ swerve }: SwerveSubsystem, { imports }: JavaContext) {
+    const limit = (type: "LinearVelocity" | "AngularVelocity" | "AngularAcceleration", name: string, unit: Unit, key: string) =>
+        `private static final ${imports.use(type)} ${name} = ${imports.amount(unit, numberOf(swerve, key))};`;
+    return [
+        `${limit("LinearVelocity", "FULL_SPEED", "MetersPerSecond", "speedAt12Volts")} // at 12 volts`,
+        limit("AngularVelocity", "MAX_TURN_RATE", "RotationsPerSecond", "maxTurnRate"),
+        limit("AngularAcceleration", "MAX_TURN_ACCELERATION", "RotationsPerSecondPerSecond", "maxTurnAcceleration"),
+    ].join("\n");
+}
+
+function addSubstateCode(subsystem: SwerveSubsystem, substate: Substate, context: JavaContext) {
+    const why = whyNotYetDriven(substate);
+    const note = why ? `// ${comment(substate.name)} stands still, because ${why}.\n` : "";
+    return `${note}${call("drive.addSubstate", [substateCode(subsystem, substate, context)])};`;
 }
 
 // `robotCode` is the full name of the interface for robot code.
 export function swerveFile(subsystem: SwerveSubsystem, packageName: string, className: string, robotCode: string, report: Report) {
     const { context, constantCode, fileCode } = createJavaFile(report);
     const { imports } = context;
-    const { name, swerve, substates = [] } = subsystem;
+    const { name, substates = [] } = subsystem;
     checkNames(subsystem, context);
     const constants = createConstants();
-    const wheels = CORNERS.map(({ corner, label }) => `// ${label}\n${wheelCode(subsystem, corner, constants, context)}`);
-    const creation = call(`new ${SWERVE_CLASS}`, [text(name), "FULL_SPEED", followingCode(subsystem, context), drivetrainCode(subsystem, context), ...wheels]);
     const steps = [
-        `${SWERVE_CLASS} drive = ${creation};`,
-        ...substates.filter((substate) => substate.templateId !== FOLLOW_PATH || isChosen(substate)).map((substate) => `${call("drive.addSubstate", [substateCode(subsystem, substate, context)])};`),
+        `${imports.use("TunerSwerveDrivetrain")} drivetrain = ${drivetrainCode(subsystem, constants, context)};`,
+        `${imports.use("SwerveConfig")} config = ${configCode(subsystem, context)};`,
+        `${SWERVE_CLASS} drive = new ${SWERVE_CLASS}(${text(name)}, config);`,
+        ...substates.filter(isWritten).map((substate) => addSubstateCode(subsystem, substate, context)),
         "return drive;",
     ];
-    const linearVelocity = imports.use("LinearVelocity");
     const params = needsRobotCode(subsystem) ? `${imports.useOwn(robotCode)} robotCode` : "";
     const body = [
-        [constantCode(), `private static final ${linearVelocity} FULL_SPEED = ${imports.amount("MetersPerSecond", numberOf(swerve, "speedAt12Volts"))}; // at 12 volts`, constants.code()].filter(Boolean).join("\n"),
+        [constantCode(), limitsCode(subsystem, context), constants.code()].filter(Boolean).join("\n"),
         commonCode(subsystem, context),
         `public static ${SWERVE_CLASS} createSubsystem(${params}) {\n${indent(steps.join("\n"))}\n}`,
         `private ${className}() {}`,

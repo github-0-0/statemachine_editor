@@ -125,7 +125,7 @@ const drive = {
         driveSubstate("dIdle", "IDLE", "idle"),
         driveSubstate("dDrive", "DRIVE", "drive"),
         driveSubstate("dSlow", "SLOW", "drive", { fieldCentric: false, speed: 0.3, controllerPort: 1 }),
-        driveSubstate("dPoint", "TO FEEDER", "go_to_point", { x: 1.2, y: 7.05, heading: -54, mirrorForRed: false }),
+        driveSubstate("dPoint", "TO FEEDER", "go_to_point", { x: 1.2, y: 7.05, heading: -54 }),
         driveSubstate("dLock", "LOCK", "lock_wheels"),
         { id: "dSpin", name: "SPIN", source: "custom", symbol: "wiggle" }, // also a symbol of the arm
     ],
@@ -137,7 +137,7 @@ items.push(
     { id: "camera", kind: "sensor", name: "CAMERA", deviceType: "VISION", port: 1 },
     { id: "color", kind: "sensor", name: "COLOR", deviceType: "CANANDCOLOR", port: 30 },
     ...wheelDevices,
-    { id: "pigeon", kind: "sensor", name: "PIGEON", deviceType: "PIGEON2", port: 52, canBus: "CV" },
+    { id: "pigeon", kind: "sensor", name: "PIGEON", deviceType: "PIGEON3", port: 52, canBus: "CV" },
     drive,
     state("oDefault", "auto", "DEFAULT", { main: "mDefault", drive: "dIdle" }),
     state("oPath", "auto", "TO REEF", { drive: "dPath" }),

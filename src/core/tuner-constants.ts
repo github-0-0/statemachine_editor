@@ -7,7 +7,7 @@ import { numberIn } from "./java-numbers.ts";
 import { isParamValue, type Param } from "./registry.ts";
 import { CORNERS, DRIVETRAIN_SETTINGS, MODULE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, isChoice, type ConfigField } from "./talonfx-config.ts";
-import type { Corner, MotorConfig, Params, ParamValue } from "./types.ts";
+import type { Corner, DeviceType, MotorConfig, MotorModel, Params, ParamValue } from "./types.ts";
 
 export interface TunerModule {
     readonly driveMotorPort: number;
@@ -20,6 +20,9 @@ export interface TunerModule {
 export interface TunerConstants {
     readonly canBus: string;
     readonly gyroPort: number;
+    readonly gyroType: DeviceType;
+    readonly driveModel?: MotorModel; // only newer files have it
+    readonly steerModel?: MotorModel;
     readonly params: Params;
     readonly modules: Readonly<Record<Corner, TunerModule>>;
     readonly skipped: readonly string[]; // the names of the gains and settings that could not be read
@@ -172,12 +175,15 @@ function readModuleSettings({ number, boolean }: Reader, name: string, skipped: 
     }, skipped);
 }
 
+// Such as "X44" of SteerMotorArrangement.TalonFX_Integrated_KrakenX44. Before Phoenix 27, a file did not say.
+const modelIn = ({ has, choice }: Reader, name: string) => (has(name) ? /_Kraken(X60|X44)$/.exec(choice(name))?.[1] as MotorModel | undefined : undefined);
+
 function checkFile(java: string, { has, choice }: Reader) {
     if (java.trimStart().startsWith("{")) throw new Error("Choose the TunerConstants.java that Tuner X generates, not its project file.");
     if (has("kFrontLeftXPosInches")) throw new Error("It is from Tuner X of 2024. Generate it again with a newer one.");
     if (!has("kFrontLeftDriveMotorId")) throw new Error("It does not have the constants that the swerve generator of Tuner X writes, such as kFrontLeftDriveMotorId.");
     for (const name of ["kDriveMotorType", "kSteerMotorType"]) {
-        if (has(name) && choice(name) !== "TalonFX_Integrated") throw new Error(`${name} is ${choice(name)}. The editor knows only motors with a TalonFX.`);
+        if (has(name) && !choice(name).startsWith("TalonFX_Integrated")) throw new Error(`${name} is ${choice(name)}. The editor knows only motors with a TalonFX.`);
     }
 }
 
@@ -201,7 +207,9 @@ export function parseTunerConstants(java: string): TunerConstants {
     });
     const modules = CORNERS.map(({ corner, left }) => [corner, moduleAt(corner[0].toUpperCase() + corner.slice(1), left === 1)]);
     return {
-        canBus: canBus("kCANBus"), gyroPort: port("kPigeonId"), params: readDriveSettings(reader, skipped),
+        canBus: canBus("kCANBus"), gyroPort: port("kPigeonId"),
+        gyroType: /\bPigeon3/.test(withoutComments(java)) ? "PIGEON3" : "PIGEON2",
+        driveModel: modelIn(reader, "kDriveMotorType"), steerModel: modelIn(reader, "kSteerMotorType"), params: readDriveSettings(reader, skipped),
         modules: Object.fromEntries(modules), skipped,
     };
 }
