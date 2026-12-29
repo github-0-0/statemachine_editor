@@ -196,23 +196,38 @@ function setParts(robot: Robot, joints: readonly RobotJoint[], nodes: readonly O
         const fromParent = node.parent!.matrixWorld.clone().invert();
         return [joint.name, { node, joint, fromParent, rest: node.matrixWorld.clone(), leader: null, ratio: 1, followers: [], linkage: null }];
     }));
+    for (const { node } of parts.values()) node.matrixAutoUpdate = false;
+    robot.linkages = connectParts(parts, robot.loops);
+    Object.assign(robot, { joints: [...parts.values()].map(({ joint }) => joint), parts });
+    robot.box = measure(robot);
+    robot.sections = findSections(robot);
+    robot.version += 1;
+}
+
+// Finds what moves together, and tells the parts.
+function connectParts(parts: ReadonlyMap<string, Part>, loops: readonly Loop[]): Linkage[] {
     for (const part of parts.values()) {
-        part.node.matrixAutoUpdate = false;
         const { isStage, parent, follows } = part.joint;
         if (!isStage && !follows) continue;
         part.leader = parts.get(isStage ? parent! : follows!.name)!;
         part.ratio = isStage ? 1 : follows!.ratio;
         part.leader.followers.push(part);
     }
-    const linkages = findLinkages(parts, robot.loops, (name, values) => displacementOf(name, values, parts));
+    const linkages = findLinkages(parts, loops, (name, values) => displacementOf(name, values, parts));
     joinParts(linkages);
     const elevators = findContinuousElevators(parts); // of the parts that are in no linkage
     joinParts(elevators);
-    robot.linkages = [...linkages, ...elevators];
-    Object.assign(robot, { joints: [...parts.values()].map(({ joint }) => joint), parts });
-    robot.box = measure(robot);
-    robot.sections = findSections(robot);
-    robot.version += 1;
+    return [...linkages, ...elevators];
+}
+
+// The joints as they are once the model is loaded, with what they are linked with, but without its files.
+export function connectJoints(joints: readonly RobotJoint[], loops: readonly Loop[]): RobotJoint[] {
+    const parts = new Map(joints.map((joint): [string, Part] =>
+        [joint.name, { node: new Group(), joint, fromParent: new Matrix4(), rest: new Matrix4(), leader: null, ratio: 1, followers: [], linkage: null }]));
+    // Without its file, the middle of a part is not known. Where that matters, the export says so.
+    for (const part of parts.values()) if (!part.joint.pivot) part.joint = { ...part.joint, pivot: [0, 0, 0] };
+    connectParts(parts, loops);
+    return joints.map(({ name, pivot }) => ({ ...parts.get(name)!.joint, pivot }));
 }
 
 // Tells the parts what they move with.
