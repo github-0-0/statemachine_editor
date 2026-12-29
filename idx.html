@@ -40,22 +40,22 @@
         </script>
         <header class="nav" id="nav">
             <h1 class="nav-brand" aria-label="Monophonic">
-                <!-- The logo: an m that ends in an arrow. g.css has its colors, src/pictures/tab-icon.svg is its version for the tab. -->
+                <!-- The logo: a wave from a state to an arrow. g.css has its colors, src/pictures/tab-icon.svg is its version for the tab. -->
                 <svg class="logo" viewBox="0 0 160 160" aria-hidden="true">
                     <pattern id="logoGrid" x="6" y="6" width="18.5" height="18.5" patternUnits="userSpaceOnUse">
                         <path class="logo-grid" d="M18.5 0V18.5H0"/>
                     </pattern>
+                    <linearGradient id="logoWave" gradientUnits="userSpaceOnUse" x1="5" x2="126">
+                        <stop class="logo-start"/>
+                        <stop class="logo-middle" offset="0.5"/>
+                        <stop class="logo-end" offset="1"/>
+                    </linearGradient>
                     <rect class="logo-tile" x="3" y="3" width="154" height="154" rx="30"/>
                     <rect fill="url(#logoGrid)" x="6" y="6" width="148" height="148" rx="27"/>
-                    <g transform="translate(14.3 23.3) scale(0.9)">
-                        <g class="logo-edge">
-                            <path d="M8.6 23H30V102.4M30 64C30 47 37 38 47.5 38C58 38 64 45 64 57V102.4M64 64C64 47 71 38 81.5 38C92 38 98 45 98 57V94H120"/>
-                            <path class="logo-tip" d="M117 79L135 94L117 109Z"/>
-                        </g>
-                        <g class="logo-m">
-                            <path d="M11 23H30V100M30 64C30 47 37 38 47.5 38C58 38 64 45 64 57V100M64 64C64 47 71 38 81.5 38C92 38 98 45 98 57V94H120"/>
-                            <path class="logo-tip" d="M117 79L135 94L117 109Z"/>
-                        </g>
+                    <g transform="translate(12.7 18.8) scale(1.02)" fill="none" stroke="url(#logoWave)">
+                        <circle cx="22" cy="60" r="13" stroke-width="9"/>
+                        <path d="M35 60H38C46 60 50.5 59 53 48C56.5 32 57 21 63.5 21C73 21 67 99 76.5 99C83 99 83.5 88 87 72C89.5 61 94 60 102 60H108" stroke-width="11"/>
+                        <path d="M106 44L126 60L106 76Z" fill="url(#logoWave)" stroke="none"/>
                     </g>
                 </svg>
                 MONOPHONIC

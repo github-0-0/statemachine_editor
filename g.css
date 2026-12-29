@@ -103,12 +103,11 @@ h2 {
 h1.nav-brand { display: flex; align-items: center; gap: 8px; }
 
 .logo { flex: none; width: 32px; height: 32px; margin-block: -2px; /* no taller than the buttons beside it */ }
-.logo-tile { fill: light-dark(#bcc0cc, #17181c); stroke: light-dark(#eceef3, #55575f); stroke-width: 6; }
-.logo-grid { fill: none; stroke: light-dark(#a3a8b7, #30323a); stroke-width: 1.6; }
-.logo-edge { fill: none; stroke: light-dark(#dfe6fb, #c3d1fb); stroke-width: 16.8; }
-.logo-edge .logo-tip { fill: light-dark(#dfe6fb, #c3d1fb); stroke-width: 4.8; }
-.logo-m { fill: none; stroke: light-dark(#4f74dc, #5b82f0); stroke-width: 12; }
-.logo-m .logo-tip { fill: light-dark(#4f74dc, #5b82f0); stroke: none; }
+.logo-tile { fill: light-dark(#f7f8fb, #17181c); stroke: light-dark(#b9bfcc, #55575f); stroke-width: 6; }
+.logo-grid { fill: none; stroke: light-dark(#dde1e9, #30323a); stroke-width: 1.6; }
+.logo-start { stop-color: light-dark(#1f55ea, #3f7bff); }
+.logo-middle { stop-color: light-dark(#4a6fc4, #8fadf0); }
+.logo-end { stop-color: light-dark(#76808f, #e3e7ee); }
 
 .nav-project {
     display: flex;
