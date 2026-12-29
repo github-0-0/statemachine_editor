@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import * as boards from "../src/core/boards.ts";
 import * as store from "../src/core/store.ts";
+import { duplicateMachine, serializeGraph } from "../src/core/project.ts";
 import { parseProject } from "../src/core/validate.ts";
 import { createHistory } from "../src/core/history.ts";
 import { changed, onGraphChange } from "../src/core/changes.ts";
@@ -14,7 +16,7 @@ import { Box3, BoxGeometry, Group, Mesh } from "../vendor/three/three.module.js"
 import { STORAGE_FULL, STORAGE_KEY, readProjects, writeProjects } from "../src/core/saved-projects.ts";
 import { MOTOR_COLORS, newMotorLook } from "../src/core/motors.ts";
 import { conflicts, nextPort, sharedDevices, strayFollowers, straySwerveDevices } from "../src/core/devices.ts";
-import { allAssignments, machineTree, offeredTo, pathToOpen, setOpenMachine, whyNotAbove } from "../src/core/machines.ts";
+import { allAssignments, isUnlinked, machineTree, offeredTo, pathToOpen, setOpenMachine, whyNotAbove, whyNotShared } from "../src/core/machines.ts";
 import { findProblems } from "../src/core/problems.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { presetFields } from "../src/core/new-items.ts";
@@ -1123,24 +1125,67 @@ test("a state of a lower machine is chosen like a substate", () => {
     assert.deepEqual(problems(), ["state PLACE of AUTO uses a deleted state of ROBOT"]);
 });
 
-test("the machine tree has each machine under those that run it", () => {
+test("the machine tree has each machine once, with a line from each of those that share it", () => {
     const { state } = nested();
-    // Such as "AUTO(ROBOT[ARM])". A * marks a place that leaves out what is below.
+    // Such as "TELEOP(ROBOT[ARM])". A * marks a machine that contains itself.
     const textOf = ({ machine, subsystems, below, isRepeated }) => {
         const [runs, lower] = [subsystems.map(({ name }) => name), below.map(textOf)];
         return `${machine.name}${isRepeated ? "*" : ""}${runs.length ? `[${runs}]` : ""}${lower.length ? `(${lower})` : ""}`;
     };
-    const tree = () => machineTree().map(textOf);
-    assert.deepEqual(tree(), ["AUTO(ROBOT[ARM])", "TELEOP(ROBOT[ARM])"]);
+    const tree = () => machineTree().roots.map(textOf);
+    const lines = () => machineTree().shared.map(({ machine, userIds }) => `${userIds} > ${machine.id}`);
+    assert.deepEqual(tree(), ["AUTO", "TELEOP", "ROBOT[ARM]"]);
+    assert.deepEqual(lines(), ["auto,teleop > robot"]);
     store.add("machine", { id: "lift", name: "LIFT" });
-    assert.deepEqual(tree().at(-1), "LIFT", "a new machine is on top");
+    assert.deepEqual(tree(), ["AUTO", "TELEOP", "ROBOT[ARM]", "LIFT"], "a new machine is on top");
+    assert.deepEqual(["auto", "robot", "lift"].map((id) => isUnlinked(store.get(id))), [false, false, true]);
     store.add("state", state("high", "lift"));
     store.update("ready", { assignments: { lift: "high" } });
-    assert.deepEqual(tree(), ["AUTO(ROBOT[ARM](LIFT))", "TELEOP(ROBOT*[ARM])"], "what is below a shared machine is shown once");
+    assert.deepEqual(tree(), ["AUTO", "TELEOP", "ROBOT[ARM](LIFT)"], "what is below a shared machine is shown once");
+    store.update("drive", { assignments: { lift: "high" } });
+    assert.deepEqual(tree(), ["AUTO(ROBOT[ARM])", "TELEOP", "LIFT"]);
+    assert.deepEqual(lines(), ["teleop,auto > lift"], "a line starts at the machine on top");
+    store.update("drive", { assignments: {} });
     store.update("high", { assignments: { robot: "idle" } });
     store.update("place", { assignments: {} });
-    store.update("drive", { assignments: {} });
-    assert.deepEqual(tree(), ["AUTO", "TELEOP", "ROBOT[ARM](LIFT(ROBOT*[ARM]))"], "machines in a circle are left out, or never end");
+    assert.deepEqual(tree(), ["ROBOT[ARM](LIFT(ROBOT*[ARM]))", "AUTO", "TELEOP"], "machines in a circle are left out, or never end");
+    store.update("place", { assignments: { robot: "score" } });
+    assert.deepEqual([tree(), lines()], [["AUTO", "ROBOT[ARM](LIFT)", "TELEOP"], ["auto > robot"]]);
+});
+
+test("a copy of a machine has its own states, triggers and board, and chooses the same", () => {
+    nested();
+    store.update("arm", { substates: [{ id: "up", name: "UP", source: "custom" }] });
+    boards.replaceAll(boards.emptyBoard());
+    store.update("drive", { notAwaited: ["robot"] });
+    store.add("state", { id: "start", name: "DEFAULT", machineId: "teleop" });
+    const trigger = store.add("trigger", { name: "THERE", machineId: "teleop", source: "template", templateId: "arrived", params: { machineId: "robot" } });
+    const nodes = ["start", trigger.id, trigger.id].map((itemId, i) => boards.add("nodes", { itemId, position: [20, 100 * i], notSide: i ? "left" : null }));
+    boards.add("arrows", { startNodeId: nodes[0].id, endNodeId: nodes[2].id, waypoints: [[40, 60]] });
+    boards.add("notBlocks", { position: [300, 20], machineId: "teleop" });
+
+    // Everything about a machine, with names in place of its own IDs.
+    const contents = (id) => {
+        const own = store.list("state", "trigger").filter(({ machineId }) => machineId === id);
+        const board = boards.boardOf(id);
+        const place = (nodeId) => board.nodes.findIndex((node) => node.id === nodeId);
+        return {
+            items: own.map(({ id: _, machineId, ...item }) => item),
+            nodes: board.nodes.map(({ itemId, position, notSide }) => [store.get(itemId).name, position, notSide]),
+            arrows: board.arrows.map(({ startNodeId, endNodeId, waypoints }) => [place(startNodeId), place(endNodeId), waypoints]),
+            notBlocks: board.notBlocks.map(({ position }) => position),
+        };
+    };
+    const before = contents("teleop");
+    const copy = duplicateMachine("teleop");
+    assert.equal(copy.name, "TELEOP 2");
+    assert.deepEqual(contents(copy.id), before);
+    assert.deepEqual(contents("teleop"), before, "the original changed");
+    assert.equal(before.arrows[0][1], 2, "the arrow leads to the wrong copy of the trigger");
+    assert.deepEqual([whyNotShared(copy), findProblems()], ["", []], "machines on top can share");
+    assert.equal(duplicateMachine("teleop").name, "TELEOP 3");
+    assert.match(whyNotShared(duplicateMachine("robot")), /^ROBOT 2 and ROBOT both run ARM,/);
+    parseProject(serializeGraph());
 });
 
 test("the path to the open machine goes through the one that the user came from", () => {

@@ -8,6 +8,7 @@ import { button, element, ignoreHeldKeys, named, select } from "../ui/controls.t
 import { redraw } from "../ui/redraw.ts";
 import { renderMachinePath } from "./machine-path.ts";
 import { treeOfMachines } from "./machine-tree.ts";
+import { duplicateAndOpen } from "./machine-view.ts";
 
 type OpenSettings = (machineId: string) => void;
 
@@ -16,7 +17,7 @@ function addAndOpen(openSettings: OpenSettings, place?: Place) {
     openSettings(addMachine(store.freeName("MACHINE", store.list("machine").map(({ name }) => name)), place).id);
 }
 
-// Asks where the new machine goes: above or below the open one, or on its own.
+// Asks where the new machine goes: above or below the open one, or on its own. Or it is a copy of the open one.
 function openAddMenu(openSettings: OpenSettings, opener: HTMLElement) {
     const machine = openMachine();
     const { id: machineId, name } = machine;
@@ -26,6 +27,7 @@ function openAddMenu(openSettings: OpenSettings, opener: HTMLElement) {
         [`Above ${name}`, () => (refusal ? showBanner(refusal) : addAndOpen(openSettings, { side: "above", machineId }))],
         [`Below ${name}`, () => addAndOpen(openSettings, { side: "below", machineId })],
         ["Not linked", () => addAndOpen(openSettings)],
+        [`Duplicate ${name}`, () => openSettings(duplicateAndOpen(machineId).id)],
     ], { clientX: left, clientY: bottom });
 }
 

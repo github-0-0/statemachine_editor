@@ -97,7 +97,7 @@ A project can hold several state machines, each with its own board. A state of o
 1. Press **+** next to the machine's name, at the top left of **FSM Editor**. Choose whether the new machine goes above the open one, below it, or is not linked yet. It opens. The dropdown goes from one to another.
 2. Add its states. In the inspector, choose the state of the machine below for each one. The **Machine tree** at the top left then shows it below. Click a machine there to open it. The line below the tabs shows the open one and those above it, such as AUTO › ROBOT.
 3. To wait until the machine below is there, add a trigger with the preset **Arrived**.
-4. Press **⚙** next to the name to rename or delete a machine, or **×** in the tree to delete one. The inspector also shows this while nothing is selected.
+4. Press **⚙** next to the name to rename, duplicate or delete a machine, or **×** in the tree to delete one. The inspector also shows this while nothing is selected.
 5. Every machine starts in its state **DEFAULT**. It is always on the board and cannot be renamed or deleted.
 
 A state is finished when all its subsystems are. No way out of it is taken before that. Uncheck those that do not matter under **Must be finished** in the inspector.
