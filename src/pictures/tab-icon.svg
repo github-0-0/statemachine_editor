@@ -2,18 +2,26 @@
     <title>Monophonic</title>
     <!-- The logo of idx.html for the browser's tab: larger, and without the lines that blur at this size -->
     <style>
-        .tile { fill: #bcc0cc; stroke: #eceef3; stroke-width: 9; }
-        .line { fill: none; stroke: #4f74dc; stroke-width: 12; }
-        .tip { fill: #4f74dc; }
+        .tile { fill: #f7f8fb; stroke: #b9bfcc; stroke-width: 9; }
+        .start { stop-color: #1f55ea; }
+        .middle { stop-color: #4a6fc4; }
+        .end { stop-color: #76808f; }
         @media (prefers-color-scheme: dark) {
             .tile { fill: #17181c; stroke: #55575f; }
-            .line { stroke: #5b82f0; }
-            .tip { fill: #5b82f0; }
+            .start { stop-color: #3f7bff; }
+            .middle { stop-color: #8fadf0; }
+            .end { stop-color: #e3e7ee; }
         }
     </style>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="5" x2="126">
+        <stop class="start"/>
+        <stop class="middle" offset="0.5"/>
+        <stop class="end" offset="1"/>
+    </linearGradient>
     <rect class="tile" x="4.5" y="4.5" width="151" height="151" rx="30"/>
-    <g transform="translate(5.5 15.7) scale(1.02)">
-        <path class="line" d="M11 23H30V100M30 64C30 47 37 38 47.5 38C58 38 64 45 64 57V100M64 64C64 47 71 38 81.5 38C92 38 98 45 98 57V94H120"/>
-        <path class="tip" d="M117 79L135 94L117 109Z"/>
+    <g transform="translate(8.7 15.2) scale(1.08)" fill="none" stroke="url(#wave)">
+        <circle cx="22" cy="60" r="13" stroke-width="9"/>
+        <path d="M35 60H38C46 60 50.5 59 53 48C56.5 32 57 21 63.5 21C73 21 67 99 76.5 99C83 99 83.5 88 87 72C89.5 61 94 60 102 60H108" stroke-width="11"/>
+        <path d="M106 44L126 60L106 76Z" fill="url(#wave)" stroke="none"/>
     </g>
 </svg>
