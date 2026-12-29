@@ -68,14 +68,14 @@ If the project has a [3D robot](robot-model.md) from a robot folder, and its sub
 
 ```java
 public void robotPeriodic() {
-    robot.logComponents();
+    juan.logComponents();
 }
 ```
 
 The class has this method only if a subsystem moves a part of a 3D robot.
 
 1. In AdvantageScope, choose **Use Custom Assets Folder** in the app's menu, and open the folder `assets` of your robot project, not the robot's own folder in it. Then choose your robot in a **3D Field** tab. Use the folder that the editor saved, because AdvantageScope cannot show every `.zip` from FRCShaper.
-2. Add the pose of the drive as the robot, such as `DRIVE/Pose`.
+2. Add the pose of the drive as the robot, such as `DRIVETRAIN/Pose` for juan.
 3. Drag the list `Components` onto the robot. It has all parts in the right order.
 
 Your robot library needs `TalonFxSubsystem.visualize()` and `logComponents()` for this.
