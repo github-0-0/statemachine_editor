@@ -21,7 +21,7 @@ Not read are settings of the Pigeon and values for simulation. Phoenix uses the 
 
 ## Set it up by hand
 
-Choose the motors and sensors from the dropdowns, or press **Add missing devices** to add all that are not chosen yet. Then set their CAN IDs on the **Hardware** tab, and enter the gear ratios and the speed at 12 V.
+Choose the motors and sensors from the dropdowns, or press **Add missing devices** to add all that are not chosen yet. Then set their CAN IDs on the **Hardware** tab, and enter the gear ratios and the speed at 12 V. For the [Java export](#what-the-java-has), you need the file as well.
 
 **Forward** and **Left** are the place of a wheel, measured from the middle of the robot.
 
@@ -70,6 +70,8 @@ These are on the card **How it moves**, below the wheels, and hold for all its s
 The robot goes to a point in a straight line, at up to full speed. It does not avoid obstacles. If it drives past the point, lower **Point kP** or raise **Point kD**.
 
 ## What the Java has
+
+The export copies the `TunerConstants.java` that you loaded into `mechanisms`, and builds the drive from its constants. What you changed in the editor since then, such as a CAN ID or a gain, is set on top of them, and the copy stays as Tuner X wrote it. So the export needs this file, also for a drive that you set up by hand. If your project had its drive before, press **Load CTRE file** once more.
 
 The [Java export](java-export.md) builds on `SwerveDriveSubsystem` of the robot library, so the robot project needs a library that has this class, with WPILib 2027 beta 1 and Phoenix 27. It takes a **Pigeon 3** as its gyro, and no Pigeon 2.
 

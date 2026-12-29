@@ -1399,11 +1399,9 @@ test("gains and settings that a team calculates are worked out", () => {
 });
 
 test("a TunerConstants.java for Phoenix 27 also names the motors and the gyro", () => {
-    assert.equal(parseTunerConstants(TUNER_FILE).gyroType, "PIGEON2");
-    const newer = TUNER_FILE.replace("DriveMotorArrangement.TalonFX_Integrated", "$&_KrakenX60")
-        .replace("SteerMotorArrangement.TalonFX_Integrated", "$&_KrakenX44") + "Pigeon3Configuration pigeonConfigs = null;";
+    assert.equal(parseTunerConstants(TUNER_FILE.replaceAll("Pigeon3", "Pigeon2")).gyroType, "PIGEON2");
     loadDrive();
-    applyTunerConstants("d", parseTunerConstants(newer));
+    applyTunerConstants("d", parseTunerConstants(TUNER_FILE));
     const [drive, steer] = driveSlots();
     assert.deepEqual([store.get(drive.id).model, store.get(steer.id).model, store.get(driveSlots().at(-1).id).deviceType], ["X60", "X44", "PIGEON3"]);
 });
@@ -1440,9 +1438,11 @@ test("what cannot be worked out is left out and named, and keeps its value", () 
     assert.deepEqual(constants.skipped, ["kP of driveGains", "kFrontLeftXPos", "kDriveGearRatio", "kWheelRadius", "kSteerFeedbackType"]);
     loadDrive();
     applyTunerConstants("d", parseTunerConstants(TUNER_FILE));
-    const before = JSON.stringify(store.list());
+    const { swerve: { tunerFile, ...before } } = store.get("d");
+    const devices = JSON.stringify(store.list("motor", "sensor"));
     applyTunerConstants("d", constants);
-    assert.equal(JSON.stringify(store.list()), before);
+    assert.deepEqual(store.get("d").swerve, { ...before, tunerFile: unclear });
+    assert.equal(JSON.stringify(store.list("motor", "sensor")), devices);
 });
 
 const loadDrive = (items = []) => store.replaceAll([MAIN, ...items, { id: "d", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive", swerve: newSwerve(), substates: [] }]);
@@ -1516,6 +1516,8 @@ test("a damaged drive is refused, and so are templates that do not fit", () => {
     load({});
     assert.throws(() => load({ swerve: { ...swerve, modules: {} } }), /front left of DRIVE/);
     assert.throws(() => load({ swerve: { ...swerve, loadedPaths: "Score" } }), /paths of DRIVE/);
+    load({ swerve: { ...swerve, tunerFile: TUNER_FILE } });
+    for (const tunerFile of [5, "class Other {}"]) assert.throws(() => load({ swerve: { ...swerve, tunerFile } }), /TunerConstants.java of DRIVE/);
     assert.throws(() => load({ swerve: { ...swerve, gyroId: 5 } }), /swerve drive DRIVE/);
     assert.throws(() => load({ swerve: { ...swerve, params: { ...swerve.params, driveOutput: "Magic" } } }), /parameter driveOutput of DRIVE/);
     assert.throws(() => load({ swerve: undefined }), /template of GO/);

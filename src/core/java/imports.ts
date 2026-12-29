@@ -5,11 +5,9 @@ const PHOENIX = "com.ctre.phoenix6";
 // The package of each class that the export uses, or the class that it is a part of.
 const PACKAGES = {
     [PHOENIX]: ["CANBus"],
-    [`${PHOENIX}.configs`]: ["CurrentLimitsConfigs", "FeedbackConfigs", "MotionMagicConfigs", "MotorOutputConfigs", "Slot0Configs", "TalonFXConfiguration", "CANcoderConfiguration", "Pigeon3Configuration"],
+    [`${PHOENIX}.configs`]: ["CurrentLimitsConfigs", "FeedbackConfigs", "MotionMagicConfigs", "MotorOutputConfigs", "Slot0Configs", "TalonFXConfiguration"],
     [`${PHOENIX}.hardware`]: ["CANrange"],
     [`${PHOENIX}.signals`]: ["GainSchedBehaviorValue", "GravityTypeValue", "InvertedValue", "MotorAlignmentValue", "NeutralModeValue", "StaticFeedforwardSignValue"],
-    [`${PHOENIX}.swerve`]: ["SwerveDrivetrainConstants", "SwerveModuleConstants"],
-    [`${PHOENIX}.swerve.SwerveDrivetrainConstants`]: ["PigeonArrangement"],
     [`${PHOENIX}.swerve.SwerveModuleConstants`]: ["ClosedLoopOutputType", "SteerFeedbackType", "SteerMotorArrangement"],
     [`${LIB}.config`]: ["MotorConfig", "SubstateConfig", "SubsystemConfig", "SwerveConfig", "UnitBasis"],
     [`${LIB}.config.MechanismConfigs`]: ["ArmConfig", "ElevatorConfig", "RollerConfig"],
@@ -19,7 +17,6 @@ const PACKAGES = {
     [`${LIB}.subsystem`]: ["TalonFxSubsystem"],
     [`${LIB}.subsystem.statemachine`]: ["SmDecision", "SmTrigger", "State", "StateMachine", "Substates", "Superstate"],
     [`${LIB}.subsystem.swerve.SwerveDriveSubsystem`]: ["TeleopDrive"],
-    [`${LIB}.subsystem.swerve.TunerConstants`]: ["TunerSwerveDrivetrain"],
     "java.util": ["Map", "Set"],
     "java.util.function": ["BooleanSupplier"],
     "org.wpilib.math.geometry": ["Pose2d", "Rotation2d"],

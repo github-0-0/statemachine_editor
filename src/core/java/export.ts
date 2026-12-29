@@ -13,6 +13,7 @@ import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
 import { needsRobotCode, subsystemFile } from "./subsystems.ts";
 import { SWERVE_CLASS, heldSubstates, isPath, swerveClass, swerveFile } from "./swerve.ts";
+import { tunerClassName, tunerFile } from "./tuner-file.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
 import { isDecision, isNotYetSupported, stepCode, whenFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
 
@@ -166,7 +167,7 @@ function robotCode({ context: { imports, fieldOf } }: JavaClassParts, triggerIds
     return `/** What the project leaves to robot code, by the symbols of its custom triggers and substates. */\npublic interface RobotCode {\n${indent(all.join("\n\n"))}\n}`;
 }
 
-// Declares a subsystem, and returns its file and what the constructor does for it.
+// Declares a subsystem, and returns its files and what the constructor does for it.
 function subsystemParts(parts: JavaClassParts, subsystem: Subsystem, names: Names) {
     const { context: { imports, report }, nameField, declarations } = parts;
     const field = nameField(subsystem.id, camelCase(subsystem.name, "subsystem"));
@@ -180,8 +181,15 @@ function subsystemParts(parts: JavaClassParts, subsystem: Subsystem, names: Name
     const creation = `${field} = ${creator}.createSubsystem(${isDrive && isCustom ? "robotCode" : ""});`;
     declarations[0].push(`public final ${type} ${isCustom ? `${field};` : creation}`);
     const robotCode = `${names.packageName}.${names.className}.RobotCode`;
-    const code = isDrive ? swerveFile(subsystem, packageName, className, robotCode, report) : subsystemFile(subsystem, packageName, className, robotCode, report);
-    return { file: { path: `${names.folder}/${MECHANISMS_FOLDER}/${className}.java`, code }, creation: isCustom ? [creation] : [] };
+    const file = (name: string, code: string): JavaFile => ({ path: `${names.folder}/${MECHANISMS_FOLDER}/${name}.java`, code });
+    const others = { creation: isCustom ? [creation] : [] };
+    if (!isDrive) return { files: [file(className, subsystemFile(subsystem, packageName, className, robotCode, report))], ...others };
+    const java = subsystem.swerve.tunerFile ?? "";
+    const tunerClass = names.newClass(tunerClassName(java));
+    return { files: [
+        file(className, swerveFile(subsystem, packageName, className, tunerClass, robotCode, report)),
+        file(tunerClass, tunerFile(java, packageName, tunerClass)),
+    ], ...others };
 }
 
 /* ---- State machines ---- */
@@ -314,7 +322,7 @@ export function exportJava(projectName: string, boardOf: BoardOf): JavaExport {
         ...parts.methodCode(),
     ].filter(Boolean).join("\n\n");
     const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
-    const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.map(({ file }) => file)];
+    const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.flatMap((subsystem) => subsystem.files)];
     if (store.list("subsystem").some(isSwerve)) {
         files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClass(`${packageName}.${MECHANISMS_FOLDER}`) });
     }

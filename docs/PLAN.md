@@ -403,7 +403,7 @@ The mapping:
 
 | Editor | Java |
 |---|---|
-| Swerve drive | `SwerveDrive`, with a `SwerveConfig` and CTRE's `TunerSwerveDrivetrain` from the editor's values |
+| Swerve drive | `SwerveDrive`, with a `SwerveConfig` and the `TunerSwerveDrivetrain` of the copied `TunerConstants.java` |
 | Drive with a controller | `TeleopDrive` of the library |
 | Follow path | Later `FollowTrajectory` of the library. The robot stands still for now |
 | Go to point | `AlignToPoint` of the library, one for each alliance |
@@ -412,6 +412,7 @@ The mapping:
 
 Settled:
 - **The library's class instead of our own:** the user decided this on 2026-12-28. Before, the export had its own class with PathPlanner's commands (commit 6d310bb).
+- **`TunerConstants.java` is copied**, as the user asked on 2026-12-28. The project keeps its text. `Drive.java` uses its constants, and sets only what was changed in the editor since it was loaded. Of the file, only `createDrivetrain()` is left out, because it needs CTRE's `CommandSwerveDrivetrain`.
 - **What the library cannot do yet:** the robot stands still in such a substate and is never finished, and the export lists it. It must not move in another way than chosen.
 - **Limits and gains** belong to the drive and not to a substate, because `SwerveConfig` has them once. Older projects are upgraded.
 - **Both alliances:** the editor measures from the blue corner, and Phoenix 27 from the red one. The field looks the same from both, so a mirrored point has the same numbers for red, and is turned around for blue. A point that is not mirrored is always turned around.

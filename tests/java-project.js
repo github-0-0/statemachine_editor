@@ -1,4 +1,6 @@
 // A project that uses everything the Java export can write. tests/java-expected/ is what it becomes.
+import { readFileSync } from "node:fs";
+import { parseTunerConstants } from "../src/core/tuner-constants.ts";
 import { CORNERS, newSwerve } from "../src/core/swerve.ts";
 import { defaultParams, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "../src/core/registry.ts";
 
@@ -99,24 +101,29 @@ way("tScore", "scored", "tDefault");
 
 export const javaProject = JSON.stringify({ format: "monophonic-project", version: 6, items, nodes, arrows, notBlocks: [] });
 
-// A swerve drive with everything it can do.
+// A swerve drive with everything it can do. It is as its file says, except for a few later changes.
+const tunerFile = readFileSync(new URL("TunerConstants.java", import.meta.url), "utf8");
+const tuner = parseTunerConstants(tunerFile);
 const swerve = newSwerve();
-const gains = { "MotorOutput.NeutralMode": "Brake", "CurrentLimits.StatorCurrentLimit": 60, "CurrentLimits.SupplyCurrentLimit": 40 };
-const wheelDevices = CORNERS.flatMap(({ corner, prefix, left }, i) => [
-    motor(`${corner}Drive`, `${prefix} DRIVE`, 40 + i, { config: { ...gains, "Slot0.kP": 0.1, "Slot0.kV": 0.124, ...(left < 0 && { "MotorOutput.Inverted": "Clockwise_Positive" }) } }),
-    motor(`${corner}Steer`, `${prefix} STEER`, 44 + i, { config: { ...gains, "Slot0.kP": corner === "backRight" ? 90 : 100, "Slot0.StaticFeedforwardSign": "UseClosedLoopSign" } }),
-    { id: `${corner}Encoder`, kind: "sensor", name: `${prefix} ENCODER`, deviceType: "CANCODER", port: 48 + i, canBus: "CV" },
-]);
+const wheelDevices = CORNERS.flatMap(({ corner, prefix }) => {
+    const { driveMotorPort, steerMotorPort, encoderPort, driveConfig, steerConfig } = tuner.modules[corner];
+    const steer = corner === "backRight" ? { ...steerConfig, "Slot0.kP": 90 } : steerConfig;
+    return [
+        motor(`${corner}Drive`, `${prefix} DRIVE`, corner === "backRight" ? 15 : driveMotorPort, { config: driveConfig, canBus: "canivore" }),
+        motor(`${corner}Steer`, `${prefix} STEER`, steerMotorPort, { config: steer, canBus: "canivore", model: "X44" }),
+        { id: `${corner}Encoder`, kind: "sensor", name: `${prefix} ENCODER`, deviceType: "CANCODER", port: encoderPort, canBus: "canivore" },
+    ];
+});
 const driveSubstate = (id, name, template, params) => ({
     id, name, source: "template", templateId: `swerve.${template}`, params: { ...defaultParams(SUBSTATE_TEMPLATES[`swerve.${template}`]), ...params },
 });
 const drive = {
     id: "drive", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive",
     swerve: {
-        gyroId: "pigeon", params: { ...swerve.params, driveGearRatio: 6.75, steerGearRatio: 21.5, coupleRatio: 3.5, speedAt12Volts: 4.5 },
-        modules: Object.fromEntries(CORNERS.map(({ corner }, i) => [corner, {
+        tunerFile, gyroId: "pigeon", params: { ...swerve.params, ...tuner.params },
+        modules: Object.fromEntries(CORNERS.map(({ corner }) => [corner, {
             driveMotorId: `${corner}Drive`, steerMotorId: `${corner}Steer`, encoderId: `${corner}Encoder`,
-            params: { ...swerve.modules[corner].params, encoderOffset: -0.25 + i / 8, encoderInverted: i === 3 },
+            params: { ...tuner.modules[corner].params, ...(corner === "frontLeft" && { encoderOffset: 0.125 }) },
         }])),
     },
     substates: [
@@ -137,7 +144,7 @@ items.push(
     { id: "camera", kind: "sensor", name: "CAMERA", deviceType: "VISION", port: 1 },
     { id: "color", kind: "sensor", name: "COLOR", deviceType: "CANANDCOLOR", port: 30 },
     ...wheelDevices,
-    { id: "pigeon", kind: "sensor", name: "PIGEON", deviceType: "PIGEON3", port: 52, canBus: "CV" },
+    { id: "pigeon", kind: "sensor", name: "PIGEON", deviceType: "PIGEON3", port: 1, canBus: "canivore" },
     drive,
     state("oDefault", "auto", "DEFAULT", { main: "mDefault", drive: "dIdle" }),
     state("oPath", "auto", "TO REEF", { drive: "dPath" }),

@@ -18,6 +18,7 @@ export interface TunerModule {
     readonly params: Params;
 }
 export interface TunerConstants {
+    readonly java: string; // the file itself
     readonly canBus: string;
     readonly gyroPort: number;
     readonly gyroType: DeviceType;
@@ -207,7 +208,7 @@ export function parseTunerConstants(java: string): TunerConstants {
     });
     const modules = CORNERS.map(({ corner, left }) => [corner, moduleAt(corner[0].toUpperCase() + corner.slice(1), left === 1)]);
     return {
-        canBus: canBus("kCANBus"), gyroPort: port("kPigeonId"),
+        java, canBus: canBus("kCANBus"), gyroPort: port("kPigeonId"),
         gyroType: /\bPigeon3/.test(withoutComments(java)) ? "PIGEON3" : "PIGEON2",
         driveModel: modelIn(reader, "kDriveMotorType"), steerModel: modelIn(reader, "kSteerMotorType"), params: readDriveSettings(reader, skipped),
         modules: Object.fromEntries(modules), skipped,

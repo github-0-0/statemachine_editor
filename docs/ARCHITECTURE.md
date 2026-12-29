@@ -217,7 +217,7 @@ Triggers and substates have a `source`: `"template"` (with `templateId` and `par
 
 A subsystem with `swerve` is a swerve drive. Ask with `isSwerve()`, not with `classId`.
 
-- `swerve` has `gyroId`, `params` (`SWERVE_SETTINGS`), and `modules`: for each of the four corners `driveMotorId`, `steerMotorId`, `encoderId` and `params` (`MODULE_SETTINGS`). An ID that is `""` is still to be chosen. Lengths are in inches, like in Tuner X.
+- `swerve` has `gyroId`, `params` (`SWERVE_SETTINGS`), and `modules`: for each of the four corners `driveMotorId`, `steerMotorId`, `encoderId` and `params` (`MODULE_SETTINGS`). `tunerFile` is the text of the file that was loaded last, for the Java export. An ID that is `""` is still to be chosen. Lengths are in inches, like in Tuner X.
 - `slotsOf()` lists its 13 devices with the path to each field. Checks, dropdowns and loading all use that list.
 - Gains, directions and current limits of motors are in the `config` of each motor, as for other subsystems. Phoenix replaces the stator limit of drive motors with the slip current, so the file's own is not read.
 - `templatesFor(subsystem)` gives the substate templates that fit. A project with others is refused.
@@ -269,7 +269,8 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 |---|---|
 | `export.ts` | The class with the state machines: fields, constructor, machines from the lowest up |
 | `subsystems.ts` | The file of a motor subsystem, with its config for `MechanismConfigs` |
-| `swerve.ts` | The file of a swerve drive: its wheels, gyro and substates |
+| `swerve.ts` | The file of a swerve drive: its settings and substates, and what was changed since its `TunerConstants.java` was loaded |
+| `tuner-file.ts` | The copy of that `TunerConstants.java` |
 | `swerve-drive.ts` | Nothing. It is the Java class `SwerveDrive`, which adds to the library's `SwerveDriveSubsystem` what the editor needs. Remove from it what the library gets itself |
 | `java-file.ts` | What all files have: header, package, imports, CAN buses |
 | `triggers.ts` | One method for each trigger, and the checks of "Finished" and "Arrived" |

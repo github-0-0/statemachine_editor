@@ -1,13 +1,16 @@
-// The files of a swerve drive: its wheels, gyro and substates, and the classes that they build on.
+// The files of a swerve drive: its settings and substates, and the class that they build on.
 import { busOf } from "../devices.ts";
 import { FOLLOW_PATH, GO_TO_POINT } from "../path-substates.ts";
 import * as store from "../store.ts";
 import { CORNERS, type SwerveSubsystem } from "../swerve.ts";
-import type { Corner, FromTemplate, Motor, MotorConfig, Substate } from "../types.ts";
-import type { JavaClass, Unit } from "./imports.ts";
+import { changeConfig } from "../talonfx-config.ts";
+import { parseTunerConstants, type TunerConstants } from "../tuner-constants.ts";
+import type { Corner, FromTemplate, Motor, MotorConfig, Params, Substate } from "../types.ts";
+import type { Imports, JavaClass, Unit } from "./imports.ts";
 import { HEADER, createJavaFile, type JavaContext, type Report } from "./java-file.ts";
 import { checkNames, needsRobotCode, settingGroups, settingsOf, symbolOf } from "./subsystems.ts";
 import { SWERVE_DRIVE } from "./swerve-drive.ts";
+import { isForExport } from "./tuner-file.ts";
 import { call, comment, createNames, indent, number, text } from "./text.ts";
 
 export const SWERVE_CLASS = "SwerveDrive";
@@ -40,68 +43,74 @@ function createConstants() {
 type Constants = ReturnType<typeof createConstants>;
 
 /* ---- Wheels ---- */
-const isInverted = ({ config }: Motor) => config?.["MotorOutput.Inverted"] === "Clockwise_Positive";
+const isInverted = ({ config }: Pick<Motor, "config">) => config?.["MotorOutput.Inverted"] === "Clockwise_Positive";
 const settingsIn = (config: MotorConfig, start: string): MotorConfig => Object.fromEntries(Object.entries(config).filter(([key]) => key.startsWith(start)));
 
-// The type of the constants of a wheel.
-function moduleType({ imports }: JavaContext) {
-    const motor = imports.use("TalonFXConfiguration");
-    return `${imports.use("SwerveModuleConstants")}<${motor}, ${motor}, ${imports.use("CANcoderConfiguration")}>`;
-}
-
 // What Phoenix takes from the settings of a motor. It sets the others itself, such as the stator limit of a drive motor.
-function motorSettings(kind: "Drive" | "Steer", { config = {} }: Motor, { constant }: Constants, context: JavaContext) {
-    const { imports } = context;
+function motorChanges(kind: "Drive" | "Steer", motor: Motor, inFile: MotorConfig, { constant }: Constants, context: JavaContext) {
+    const { config = {} } = motor;
     const name = kind.toUpperCase();
-    const gains = settingGroups(settingsIn(config, "Slot0."), context).get("Slot0") ?? `new ${imports.use("Slot0Configs")}()`;
-    const limits = settingsIn(config, kind === "Drive" ? "CurrentLimits.Supply" : "CurrentLimits.");
-    return [
-        `.with${kind}MotorGains(${constant(`${name}_GAINS`, "Slot0Configs", gains)})`,
-        `.with${kind}MotorInitialConfigs(${constant(`${name}_SETTINGS`, "TalonFXConfiguration", settingsOf(limits, context))})`,
-    ];
+    const isChanged = (start: string) => Object.hasOwn(changeConfig(settingsIn(inFile, start), settingsIn(config, start)), "config");
+    const changes: string[] = [];
+    if (kind === "Steer" && !config["Slot0.kP"] && (Object.hasOwn(inFile, "Slot0.kP") || isChanged("Slot0."))) {
+        context.report(motor.id, ["Slot0.kP"], `${motor.name}: enter its kP, because it cannot turn the wheel without it`);
+    }
+    if (isChanged("Slot0.")) {
+        const gains = settingGroups(settingsIn(config, "Slot0."), context).get("Slot0") ?? `new ${context.imports.use("Slot0Configs")}()`;
+        changes.push(`.with${kind}MotorGains(${constant(`${name}_GAINS`, "Slot0Configs", gains)})`);
+    }
+    const limits = kind === "Drive" ? "CurrentLimits.Supply" : "CurrentLimits.";
+    if (isChanged(limits)) {
+        changes.push(`.with${kind}MotorInitialConfigs(${constant(`${name}_SETTINGS`, "TalonFXConfiguration", settingsOf(settingsIn(config, limits), context))})`);
+    }
+    if (isInverted(motor) !== isInverted({ config: inFile })) changes.push(`.with${kind}MotorInverted(${isInverted(motor)})`);
+    return changes;
 }
 
-function wheelCode({ swerve }: Pick<SwerveSubsystem, "swerve">, corner: Corner, constants: Constants, context: JavaContext) {
-    const { imports, report } = context;
+// How each setting of the drive and of a wheel is written.
+type Setter = readonly [key: string, method: string, code: (value: string, imports: Imports) => string];
+const plain = (value: string) => value;
+const COMMON_SETTERS: readonly Setter[] = [
+    ["driveGearRatio", "withDriveMotorGearRatio", plain],
+    ["steerGearRatio", "withSteerMotorGearRatio", plain],
+    ["coupleRatio", "withCouplingGearRatio", plain],
+    ["wheelRadius", "withWheelRadius", (value, imports) => imports.amount("Inches", value)],
+    ["speedAt12Volts", "withSpeedAt12Volts", () => "FULL_SPEED"],
+    ["slipCurrent", "withSlipCurrent", (value, imports) => imports.amount("Amps", value)],
+    ["driveOutput", "withDriveMotorClosedLoopOutput", (value, imports) => `${imports.use("ClosedLoopOutputType")}.${value}`],
+    ["steerOutput", "withSteerMotorClosedLoopOutput", (value, imports) => `${imports.use("ClosedLoopOutputType")}.${value}`],
+    ["steerFeedback", "withFeedbackSource", (value, imports) => `${imports.use("SteerFeedbackType")}.${value}`],
+];
+const WHEEL_SETTERS: readonly Setter[] = [
+    ["encoderInverted", "withEncoderInverted", plain],
+    ["encoderOffset", "withEncoderOffset", (value, imports) => imports.amount("Rotations", value)],
+    ["x", "withLocationX", (value, imports) => imports.amount("Inches", value)],
+    ["y", "withLocationY", (value, imports) => imports.amount("Inches", value)],
+];
+// A value that the editor could not read from the file stays as the file has it.
+const settingChanges = (setters: readonly Setter[], params: Params, inFile: Params, imports: Imports) =>
+    setters.filter(([key]) => Object.hasOwn(inFile, key) && params[key] !== inFile[key])
+        .map(([key, method, code]) => `.${method}(${code(typeof params[key] === "number" ? number(params[key]) : String(params[key]), imports)})`);
+
+// The constants of the file, and after them only what was changed in the editor since it was loaded.
+const withChanges = (constants: string, changes: readonly string[]) => [constants, ...changes.map((change) => indent(change, 2))].join("\n");
+
+function wheelCode({ swerve }: SwerveSubsystem, corner: Corner, file: TunerConstants, constants: Constants, context: JavaContext) {
+    const { imports } = context;
     const { driveMotorId, steerMotorId, encoderId, params } = swerve.modules[corner];
     const [drive, steer, encoder] = [store.getAs("motor", driveMotorId), store.getAs("motor", steerMotorId), store.getAs("sensor", encoderId)];
-    if (!drive || !steer || !encoder) return ""; // named as unfinished
-    if (!steer.config?.["Slot0.kP"]) report(steer.id, ["Slot0.kP"], `${steer.name}: enter its kP, because it cannot turn the wheel without it`);
-    const place = (key: "x" | "y") => imports.amount("Inches", numberOf({ params }, key));
-    return ["wheel()", ...[
-        `.withDriveMotorId(${drive.port})`,
-        `.withDriveMotorInverted(${isInverted(drive)})`,
-        ...motorSettings("Drive", drive, constants, context),
-        `.withSteerMotorId(${steer.port})`,
-        ...(steer.model === "X44" ? [`.withSteerMotorType(${imports.use("SteerMotorArrangement")}.TalonFX_Integrated_KrakenX44)`] : []),
-        `.withSteerMotorInverted(${isInverted(steer)})`,
-        ...motorSettings("Steer", steer, constants, context),
-        `.withEncoderId(${encoder.port})`,
-        `.withEncoderInverted(${params.encoderInverted})`,
-        `.withEncoderOffset(${imports.amount("Rotations", numberOf({ params }, "encoderOffset"))})`,
-        `.withLocationX(${place("x")})`,
-        `.withLocationY(${place("y")})`,
-    ].map((line) => indent(line, 2))].join("\n");
-}
-
-function commonCode({ swerve }: SwerveSubsystem, context: JavaContext) {
-    const { imports } = context;
-    const { params } = swerve;
-    const amount = (unit: Unit, key: string) => imports.amount(unit, numberOf(swerve, key));
-    const setters = [
-        `.withDriveMotorGearRatio(${numberOf(swerve, "driveGearRatio")})`,
-        `.withSteerMotorGearRatio(${numberOf(swerve, "steerGearRatio")})`,
-        `.withCouplingGearRatio(${numberOf(swerve, "coupleRatio")})`,
-        `.withWheelRadius(${amount("Inches", "wheelRadius")})`,
-        `.withSpeedAt12Volts(FULL_SPEED)`,
-        `.withSlipCurrent(${amount("Amps", "slipCurrent")})`,
-        `.withDriveMotorClosedLoopOutput(${imports.use("ClosedLoopOutputType")}.${params.driveOutput})`,
-        `.withSteerMotorClosedLoopOutput(${imports.use("ClosedLoopOutputType")}.${params.steerOutput})`,
-        `.withEncoderInitialConfigs(new ${imports.use("CANcoderConfiguration")}())`, // Phoenix needs all three, also without a setting
-        `.withFeedbackSource(${imports.use("SteerFeedbackType")}.${params.steerFeedback})`,
+    if (!drive || !steer || !encoder) return []; // named as unfinished
+    const inFile = file.modules[corner];
+    return [
+        ...(drive.port !== inFile.driveMotorPort ? [`.withDriveMotorId(${drive.port})`] : []),
+        ...motorChanges("Drive", drive, inFile.driveConfig, constants, context),
+        ...(steer.port !== inFile.steerMotorPort ? [`.withSteerMotorId(${steer.port})`] : []),
+        ...(file.steerModel && steer.model !== file.steerModel ? [`.withSteerMotorType(${imports.use("SteerMotorArrangement")}.TalonFX_Integrated_Kraken${steer.model})`] : []),
+        ...motorChanges("Steer", steer, inFile.steerConfig, constants, context),
+        ...(encoder.port !== inFile.encoderPort ? [`.withEncoderId(${encoder.port})`] : []),
+        ...settingChanges(WHEEL_SETTERS, params, inFile.params, imports),
+        ...settingChanges(COMMON_SETTERS, swerve.params, file.params, imports),
     ];
-    const type = moduleType(context);
-    return `/** What all wheels have in common. */\nprivate static ${type} wheel() {\n${indent(`return new ${type}()\n${indent(setters.join("\n"), 2)};`)}\n}`;
 }
 
 /* ---- Substates ---- */
@@ -150,19 +159,24 @@ export const heldSubstates = ({ substates = [] }: SwerveSubsystem) =>
     });
 
 /* ---- The file ---- */
-function drivetrainCode({ id, name, swerve }: SwerveSubsystem, constants: Constants, context: JavaContext) {
-    const { imports, busName, report } = context;
+function drivetrainCode(subsystem: SwerveSubsystem, tunerClass: string, constants: Constants, context: JavaContext) {
+    const { id, name, swerve } = subsystem;
     const gyro = store.getAs("sensor", swerve.gyroId);
     if (!gyro) return ""; // named as unfinished
-    if (gyro.deviceType !== "PIGEON3") report(id, ["gyroId"], `${name}: choose a Pigeon 3 as its gyro, because the robot library works with no other`);
-    const settings = [
-        `new ${imports.use("SwerveDrivetrainConstants")}<${imports.use("Pigeon3Configuration")}>()`,
-        `\t\t.withNetwork(${busName(busOf(gyro.canBus))})`,
-        `\t\t.withPigeonType(${imports.use("PigeonArrangement")}.Pigeon3)`,
-        `\t\t.withPigeonId(${gyro.port})`,
-    ].join("\n");
-    const wheels = CORNERS.map(({ corner, label }) => `// ${label}\n${wheelCode({ swerve }, corner, constants, context)}`);
-    return call(`new ${imports.use("TunerSwerveDrivetrain")}`, [settings, ...wheels]);
+    if (!isForExport(swerve.tunerFile)) {
+        context.report(id, [], `${name}: press Load CTRE file and choose the TunerConstants.java of Tuner X for Phoenix 27, because the Java is built on it`);
+        return "";
+    }
+    if (gyro.deviceType !== "PIGEON3") context.report(id, ["gyroId"], `${name}: choose a Pigeon 3 as its gyro, because the robot library works with no other`);
+    const file = parseTunerConstants(swerve.tunerFile);
+    const canBus = busOf(gyro.canBus);
+    const changes = [
+        ...(canBus === busOf(file.canBus) ? [] : [`.withNetwork(${context.busName(canBus)})`]),
+        ...(gyro.port === file.gyroPort ? [] : [`.withPigeonId(${gyro.port})`]),
+    ];
+    const wheels = CORNERS.map(({ corner }) =>
+        withChanges(`${tunerClass}.${corner[0].toUpperCase()}${corner.slice(1)}`, wheelCode(subsystem, corner, file, constants, context)));
+    return call(`new ${tunerClass}.TunerSwerveDrivetrain`, [withChanges(`${tunerClass}.DrivetrainConstants`, changes), ...wheels]);
 }
 
 function configCode({ swerve }: SwerveSubsystem, { imports }: JavaContext) {
@@ -195,15 +209,15 @@ function addSubstateCode(subsystem: SwerveSubsystem, substate: Substate, context
     return `${note}${call("drive.addSubstate", [substateCode(subsystem, substate, context)])};`;
 }
 
-// `robotCode` is the full name of the interface for robot code.
-export function swerveFile(subsystem: SwerveSubsystem, packageName: string, className: string, robotCode: string, report: Report) {
+// `robotCode` is the full name of the interface for robot code, and `tunerClass` the class of the file from Tuner X.
+export function swerveFile(subsystem: SwerveSubsystem, packageName: string, className: string, tunerClass: string, robotCode: string, report: Report) {
     const { context, constantCode, fileCode } = createJavaFile(report);
     const { imports } = context;
     const { name, substates = [] } = subsystem;
     checkNames(subsystem, context);
     const constants = createConstants();
     const steps = [
-        `${imports.use("TunerSwerveDrivetrain")} drivetrain = ${drivetrainCode(subsystem, constants, context)};`,
+        `${tunerClass}.TunerSwerveDrivetrain drivetrain = ${drivetrainCode(subsystem, tunerClass, constants, context)};`,
         `${imports.use("SwerveConfig")} config = ${configCode(subsystem, context)};`,
         `${SWERVE_CLASS} drive = new ${SWERVE_CLASS}(${text(name)}, config);`,
         ...substates.filter(isWritten).map((substate) => addSubstateCode(subsystem, substate, context)),
@@ -212,9 +226,8 @@ export function swerveFile(subsystem: SwerveSubsystem, packageName: string, clas
     const params = needsRobotCode(subsystem) ? `${imports.useOwn(robotCode)} robotCode` : "";
     const body = [
         [constantCode(), limitsCode(subsystem, context), constants.code()].filter(Boolean).join("\n"),
-        commonCode(subsystem, context),
         `public static ${SWERVE_CLASS} createSubsystem(${params}) {\n${indent(steps.join("\n"))}\n}`,
         `private ${className}() {}`,
     ].join("\n\n");
-    return fileCode(packageName, `/** The wheels, gyro and substates of ${comment(name)}. */`, className, body);
+    return fileCode(packageName, `/** The drivetrain, settings and substates of ${comment(name)}. */`, className, body);
 }

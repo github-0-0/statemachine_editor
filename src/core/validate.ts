@@ -8,6 +8,7 @@ import {
 import { MECHANISMS, isMechanism } from "./simulation.ts";
 import { CORNERS, MODULE_SETTINGS, MOTION_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, upgradeConfig } from "./talonfx-config.ts";
+import { parseTunerConstants } from "./tuner-constants.ts";
 import { UNIT_BASES } from "../preview/pose.ts";
 import { withDefaultStates } from "./default-state.ts";
 import { OLD_KINDS, addMainMachine, convertDecisions, separateMotors } from "./old-formats.ts";
@@ -105,10 +106,19 @@ function checkParams(name: string, params: Unchecked, schema: readonly Param[]) 
     for (const key of Object.keys(params ?? {})) check(schema.some((p) => p[0] === key), `unknown parameter ${key} of ${name}`);
 }
 
+function isTunerFile(java: unknown) {
+    try {
+        return typeof java === "string" && !!parseTunerConstants(java);
+    } catch {
+        return false;
+    }
+}
+
 function checkSwerve({ name, swerve }: Unchecked) {
     if (swerve === undefined) return;
     check(isObject(swerve) && typeof swerve.gyroId === "string" && isObject(swerve.modules), `swerve drive ${name}`);
-    const { loadedPaths = [] } = swerve;
+    const { loadedPaths = [], tunerFile } = swerve;
+    check(tunerFile === undefined || isTunerFile(tunerFile), `TunerConstants.java of ${name}`);
     check(Array.isArray(loadedPaths) && loadedPaths.every(isText), `paths of ${name}`);
     checkParams(name, swerve.params, SWERVE_SETTINGS);
     for (const { corner, label } of CORNERS) {

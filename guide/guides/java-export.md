@@ -52,7 +52,7 @@ For custom triggers and substates, the class has an interface `RobotCode` with o
 
 - A **mechanism** with its constants on the simulation card of each subsystem.
 - A **position tolerance** or **velocity tolerance** for each subsystem that a state moves to a position or speed, because the robot waits until it is there. **Must be finished** in the inspector of a state says which ones count.
-- For a **swerve drive**, a Pigeon 3 and a robot library with `SwerveDriveSubsystem`. See [What the Java has](swerve-drive.md#what-the-java-has).
+- For a **swerve drive**, its `TunerConstants.java` for Phoenix 27, a Pigeon 3 and a robot library with `SwerveDriveSubsystem`. See [What the Java has](swerve-drive.md#what-the-java-has).
 - A substate for every subsystem in **DEFAULT**, because the robot starts there.
 
 ## Which path wins

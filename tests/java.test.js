@@ -9,6 +9,7 @@ import { TALON_FX_CONFIG_SCHEMA } from "../src/core/talonfx-config.ts";
 import { listZip, packZip } from "../src/preview/zip.ts";
 import { TALONFX_TEMPLATES, defaultParams } from "../src/core/registry.ts";
 import * as store from "../src/core/store.ts";
+import { parseTunerConstants } from "../src/core/tuner-constants.ts";
 import { javaProject, javaProjectWithDrive } from "./java-project.js";
 
 const load = () => restoreGraph(javaProject);
@@ -136,6 +137,8 @@ test("the export names what a swerve drive misses", () => {
         ["drive", { swerve: { ...swerve, gyroId: "" } }, /DRIVE: choose its gyro/],
         ["drive", { swerve: { ...swerve, params: { ...swerve.params, speedAt12Volts: 0 } } }, /DRIVE: enter speed at 12 V/i],
         ["drive", withParams("dPath", { pathName: "" }), /DRIVE: enter the path name of TO REEF/],
+        ["drive", { swerve: { ...swerve, tunerFile: undefined } }, /DRIVE: press Load CTRE file/],
+        ["drive", { swerve: { ...swerve, tunerFile: swerve.tunerFile.replaceAll("Pigeon3", "Pigeon2") } }, /DRIVE: press Load CTRE file/],
         ["pigeon", { deviceType: "PIGEON2" }, /DRIVE: choose a Pigeon 3 as its gyro/],
         ["drive", { substates: store.get("drive").substates.map((substate) => ({ ...substate, name: "SAME" })) }, /DRIVE has two substates called SAME/],
         ["frontLeftSteer", { config: undefined }, /FL STEER: enter its kP/],
@@ -162,6 +165,28 @@ test("vision, color and paths are left out, and nothing moves in their place", (
         assert.match(java, new RegExp(`registerTransition\\(\\s*${from},\\s*new SmTrigger\\(\\(\\) -> false, "${name}"\\),\\s*${to}\\)`), `${from} to ${to}`);
     }
     assert.match(java, /Never by IS RED: .*\n.*registerTransition\(\s*mainIntake,\s*mainIntakeWhenFinished\(\)\.and\(mainHasPiece\(\)\.and\(mainAtSpeed\(\)\)\s*\.or\(mainClawFull\(\)\)\s*\.or\(mainStalled/, "the other ways between the same states stay");
+});
+
+test("the file of Tuner X is copied, and only later changes are written besides", () => {
+    restoreGraph(javaProjectWithDrive);
+    const fileOf = (name) => exported().files.find(({ path }) => path.endsWith(`/${name}.java`)).code;
+    const { swerve } = store.get("drive");
+    const inFile = parseTunerConstants(swerve.tunerFile);
+    assert.doesNotMatch(fileOf("TunerConstants"), /CommandSwerveDrivetrain/, "the robot project does not have this class");
+    assert.match(fileOf("TunerConstants"), /kBackRightDriveMotorId = 5;/, "the file itself stays as it is");
+
+    store.update("backRightDrive", { port: inFile.modules.backRight.driveMotorPort });
+    store.update("backRightSteer", { config: inFile.modules.backRight.steerConfig });
+    const modules = { ...swerve.modules, frontLeft: { ...swerve.modules.frontLeft, params: inFile.modules.frontLeft.params } };
+    store.update("drive", { swerve: { ...swerve, modules } });
+    assert.match(fileOf("Drive"), /TunerSwerveDrivetrain\(\s*TunerConstants\.DrivetrainConstants,\s*TunerConstants\.FrontLeft,\s*TunerConstants\.FrontRight,\s*TunerConstants\.BackLeft,\s*TunerConstants\.BackRight\);/);
+
+    store.update("pigeon", { port: 9 });
+    store.update("drive", { name: "Tuner constants", swerve: { ...swerve, modules, params: { ...swerve.params, slipCurrent: 80 } } });
+    const java = fileOf("TunerConstants");
+    assert.match(java, /TunerConstants2\.DrivetrainConstants\s*\.withPigeonId\(9\)/);
+    assert.equal(java.match(/\.withSlipCurrent\(Amps\.of\(80\)\)/g).length, 4);
+    assert.match(fileOf("TunerConstants2"), /public class TunerConstants2 \{/);
 });
 
 test("a drive that would move in another way than chosen stands still instead", () => {

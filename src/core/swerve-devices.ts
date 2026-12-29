@@ -70,5 +70,5 @@ export function applyTunerConstants(subsystemId: string, constants: TunerConstan
         save(subsystemId, swerve); // so that the next one does not use the same device
     }
     for (const { corner } of CORNERS) swerve = withModule(swerve, corner, { params: { ...swerve.modules[corner].params, ...constants.modules[corner].params } });
-    save(subsystemId, { ...swerve, params: { ...swerve.params, ...constants.params } });
+    save(subsystemId, { ...swerve, tunerFile: constants.java, params: { ...swerve.params, ...constants.params } });
 }

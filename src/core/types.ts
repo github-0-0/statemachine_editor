@@ -118,6 +118,7 @@ export interface Swerve {
     readonly gyroId: string;
     readonly params: Params; // see SWERVE_SETTINGS in swerve.ts
     readonly modules: Readonly<Record<Corner, SwerveModule>>;
+    readonly tunerFile?: string; // the text of the TunerConstants.java that was loaded last. The Java export is built on it
     readonly loadedPaths?: readonly string[]; // the paths that got a substate, see path-substates.ts
 }
 
