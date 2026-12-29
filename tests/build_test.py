@@ -47,6 +47,25 @@ def check_preview(page):
     expect(page.locator(".preview-host canvas")).to_be_visible()
 
 
+CONTRAST = """(theme) => {
+    document.documentElement.dataset.theme = theme;
+    const { color, backgroundColor } = getComputedStyle(document.querySelector("#pathsList .subsystem"));
+    const brightness = (text) => text.match(/[\\d.]+/g).slice(0, 3)
+        .map((value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+    const [dark, light] = [brightness(color), brightness(backgroundColor)].sort((a, b) => a - b);
+    return (light + 0.05) / (dark + 0.05);
+}"""
+
+
+def check_colors(page):
+    """The build rewrites light-dark(), which once gave the Paths tab dark text on dark purple."""
+    page.click("[data-view-tab=paths]")
+    for theme in ("light", "dark"):
+        contrast = page.evaluate(CONTRAST, theme)
+        assert contrast >= 4.5, f"the text on the Paths tab is hard to read in {theme} mode: {contrast:.1f}"
+
+
 def check_guide(page, address):
     page.goto(f"{address}/idx.html")
     with page.expect_popup() as popup:
@@ -68,6 +87,7 @@ def main():
         check_bare_address(page, address)
         check_editor(page, address)
         check_preview(page)
+        check_colors(page)
         check_guide(page, address)
         browser.close()
         if errors:
