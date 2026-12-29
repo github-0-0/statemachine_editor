@@ -9,6 +9,7 @@ import { TALON_FX_CONFIG_SCHEMA } from "../src/core/talonfx-config.ts";
 import { listZip, packZip } from "../src/preview/zip.ts";
 import { TALONFX_TEMPLATES, defaultParams } from "../src/core/registry.ts";
 import * as store from "../src/core/store.ts";
+import { parseTunerConstants } from "../src/core/tuner-constants.ts";
 import { javaProject, javaProjectWithDrive } from "./java-project.js";
 
 const load = () => restoreGraph(javaProject);
@@ -22,14 +23,19 @@ function withChange(id, fields, check) {
     check();
 }
 
+// After a change on purpose, write the new code to these files, and compile them with the library again.
+function assertExpected(name) {
+    const { files } = exported(name);
+    const folder = new URL("java-expected/", import.meta.url);
+    const [project] = files[0].path.split("/");
+    const expected = readdirSync(new URL(project, folder), { recursive: true }).map((path) => `${project}/${path.replaceAll("\\", "/")}`).filter((path) => path.endsWith(".java"));
+    assert.deepEqual(files.map(({ path }) => path).sort(), expected.sort());
+    for (const { path, code } of files) assert.equal(code, readFileSync(new URL(path, folder), "utf8").replaceAll("\r\n", "\n"), path);
+}
+
 test("a project becomes the Java files that were compiled with the robot library", () => {
     load();
-    const { files } = exported();
-    const folder = new URL("java-expected/", import.meta.url);
-    const expected = readdirSync(folder, { recursive: true }).map((path) => path.replaceAll("\\", "/")).filter((path) => path.endsWith(".java"));
-    assert.deepEqual(files.map(({ path }) => path).sort(), expected.sort());
-    // After a change on purpose: write the new code to these files, and compile them with the library again.
-    for (const { path, code } of files) assert.equal(code, readFileSync(new URL(path, folder), "utf8").replaceAll("\r\n", "\n"), path);
+    assertExpected("Robot Example");
 });
 
 test("the .zip of the files has them all", async () => {
@@ -105,38 +111,92 @@ test("the export names what is missing instead of writing code that fails", () =
     }
 });
 
-test("a swerve drive, vision and color are left out, and nothing moves in their place", () => {
+test("a swerve drive is exported with its substates, and Finished waits for a path", () => {
     restoreGraph(javaProjectWithDrive);
-    const { files, leftOut, findings: missing } = exported();
-    assert.equal(missing, undefined, "the drive has no devices yet, but that does not matter here");
-    assert.deepEqual(files.map(({ path }) => path.split("/").at(-1)), ["RobotExample.java", "Elevator.java", "Arm.java", "Roller.java"]);
+    assertExpected("Robot With Drive");
+    const [{ code: java }] = exported().files;
+    assert.match(java, /autoToReefIsFinished\(\) \{\s*return drive\.isFinished\("TO REEF"\);/);
+    assert.match(java, /autoScoreIsFinished\(\) \{\s*return main\.getState\(\) == mainScore\s*&& mainScoreIsFinished\(\);/, "idle has no end to wait for");
+    store.update("oPath", { notAwaited: ["drive"] });
+    assert.doesNotMatch(exported().files[0].code, /drive\.isFinished/);
+});
+
+test("a drive below that has not arrived keeps its machine from arriving", () => {
+    restoreGraph(javaProjectWithDrive);
+    for (const id of ["oDefault", "oPath", "oScore"]) store.update(id, { assignments: { main: "mDefault" } }); // one machine at a time has the drive
+    store.update("mDefault", { assignments: { ...store.get("mDefault").assignments, drive: "dIdle" } });
+    store.update("mHold", { assignments: { arm: "aScore", drive: "dPoint" } });
+    assert.match(exported().files[0].code, /mainHoldIsFinished\(\) \{\s*return [^;]*drive\.isFinished\("TO FEEDER"\)/);
+});
+
+test("the export names what a swerve drive misses", () => {
+    const withParams = (id, params) => ({ substates: store.get("drive").substates.map((substate) => (substate.id === id ? { ...substate, params: { ...substate.params, ...params } } : substate)) });
+    restoreGraph(javaProjectWithDrive);
+    const { swerve } = store.get("drive");
+    const cases = [
+        ["drive", { swerve: { ...swerve, gyroId: "" } }, /DRIVE: choose its gyro/],
+        ["drive", { swerve: { ...swerve, params: { ...swerve.params, speedAt12Volts: 0 } } }, /DRIVE: enter speed at 12 V/i],
+        ["drive", withParams("dPath", { pathName: "" }), /DRIVE: enter the path name of TO REEF/],
+        ["drive", { swerve: { ...swerve, tunerFile: undefined } }, /DRIVE: press Load CTRE file/],
+        ["drive", { swerve: { ...swerve, tunerFile: swerve.tunerFile.replaceAll("Pigeon3", "Pigeon2") } }, /DRIVE: press Load CTRE file/],
+        ["pigeon", { deviceType: "PIGEON2" }, /DRIVE: choose a Pigeon 3 as its gyro/],
+        ["drive", { substates: store.get("drive").substates.map((substate) => ({ ...substate, name: "SAME" })) }, /DRIVE has two substates called SAME/],
+        ["frontLeftSteer", { config: undefined }, /FL STEER: enter its kP/],
+        ["stalled", { params: { ...store.get("stalled").params, subsystemId: "drive" } }, /STALLED of MAIN uses DRIVE, which is a swerve drive/],
+    ];
+    for (const [id, fields, expected] of cases) {
+        restoreGraph(javaProjectWithDrive);
+        store.update(id, fields);
+        assert.ok(findings().some((text) => expected.test(text)), `${expected} is not in ${findings()}`);
+    }
+});
+
+test("vision, color and paths are left out, and nothing moves in their place", () => {
+    restoreGraph(javaProjectWithDrive);
+    const { leftOut, files: [{ code: java }] } = exported();
     assert.deepEqual(leftOut.map((finding) => finding.text), [
-        "DRIVE: a swerve drive cannot be exported yet, so the robot does not drive",
         "ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN",
         "IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN",
-        "TO REEF: it waits for DRIVE, and a swerve drive cannot be exported yet, so it never leads from TO REEF to SCORE or from TO REEF to DEFAULT of AUTO",
+        "TO REEF of DRIVE: the robot library cannot load paths yet, so the robot stands still in it, and a state that waits for it is never left",
     ]);
-    const [{ code: java }] = files;
     for (const { text: line } of leftOut) assert.ok(java.includes(`// - ${line}.`), line);
     // The machine still knows these ways, because it looks for the way to its target. A NOT does not turn them on.
-    for (const [from, name, to] of [["mainDefault", "ALIGNED", "mainScore"], ["mainScore", "ALIGNED", "mainHold"],
-        ["autoToReef", "TO REEF", "autoScore"], ["autoToReef", "TO REEF", "autoDefault"]]) {
+    for (const [from, name, to] of [["mainDefault", "ALIGNED", "mainScore"], ["mainScore", "ALIGNED", "mainHold"]]) {
         assert.match(java, new RegExp(`registerTransition\\(\\s*${from},\\s*new SmTrigger\\(\\(\\) -> false, "${name}"\\),\\s*${to}\\)`), `${from} to ${to}`);
     }
     assert.match(java, /Never by IS RED: .*\n.*registerTransition\(\s*mainIntake,\s*mainIntakeWhenFinished\(\)\.and\(mainHasPiece\(\)\.and\(mainAtSpeed\(\)\)\s*\.or\(mainClawFull\(\)\)\s*\.or\(mainStalled/, "the other ways between the same states stay");
-    assert.match(java, /autoToReef = auto\.createSuperstate\(Substates\.of\(\), "TO REEF"\)/);
-    assert.match(java, /autoScore = auto\.createSuperstate\(Substates\.of\(mainScore\), "SCORE"\)/);
-    assert.doesNotMatch(java, /TalonFxSubsystem drive|drive\.getSubstate|autoThere/);
 });
 
-test("what waits for a drive below is left out too, unless the state does not wait for it", () => {
+test("the file of Tuner X is copied, and only later changes are written besides", () => {
     restoreGraph(javaProjectWithDrive);
-    for (const id of ["oDefault", "oPath", "oScore"]) store.update(id, { assignments: { main: "mDefault" } }); // one machine at a time has the drive
-    store.update("mHold", { assignments: { arm: "aScore", drive: "dPath" } });
-    const names = () => new Set(exported().leftOut.map((finding) => finding.text.split(":")[0]));
-    assert.ok(names().has("HOLD") && names().has("INTAKE"), [...names()].join());
-    store.update("mHold", { notAwaited: ["drive"] });
-    assert.ok(!names().has("HOLD") && !names().has("INTAKE"), [...names()].join());
+    const fileOf = (name) => exported().files.find(({ path }) => path.endsWith(`/${name}.java`)).code;
+    const { swerve } = store.get("drive");
+    const inFile = parseTunerConstants(swerve.tunerFile);
+    assert.doesNotMatch(fileOf("TunerConstants"), /CommandSwerveDrivetrain/, "the robot project does not have this class");
+    assert.match(fileOf("TunerConstants"), /kBackRightDriveMotorId = 5;/, "the file itself stays as it is");
+
+    store.update("backRightDrive", { port: inFile.modules.backRight.driveMotorPort });
+    store.update("backRightSteer", { config: inFile.modules.backRight.steerConfig });
+    const modules = { ...swerve.modules, frontLeft: { ...swerve.modules.frontLeft, params: inFile.modules.frontLeft.params } };
+    store.update("drive", { swerve: { ...swerve, modules } });
+    assert.match(fileOf("Drive"), /TunerSwerveDrivetrain\(\s*TunerConstants\.DrivetrainConstants,\s*TunerConstants\.FrontLeft,\s*TunerConstants\.FrontRight,\s*TunerConstants\.BackLeft,\s*TunerConstants\.BackRight\);/);
+
+    store.update("pigeon", { port: 9 });
+    store.update("drive", { name: "Tuner constants", swerve: { ...swerve, modules, params: { ...swerve.params, slipCurrent: 80 } } });
+    const java = fileOf("TunerConstants");
+    assert.match(java, /TunerConstants2\.DrivetrainConstants\s*\.withPigeonId\(9\)/);
+    assert.equal(java.match(/\.withSlipCurrent\(Amps\.of\(80\)\)/g).length, 4);
+    assert.match(fileOf("TunerConstants2"), /public class TunerConstants2 \{/);
+});
+
+test("a drive that would move in another way than chosen stands still instead", () => {
+    restoreGraph(javaProjectWithDrive);
+    store.update("oScore", { assignments: { main: "mScore", drive: "dSlow" } });
+    const { leftOut, files } = exported();
+    assert.ok(leftOut.some(({ text }) => /^SLOW of DRIVE: the robot library only drives field-centric yet/.test(text)));
+    const java = files.find(({ path }) => path.endsWith("/Drive.java")).code;
+    assert.match(java, /drive\.addSubstate\(drive\.lockWheels\("SLOW"\)\)/);
+    assert.doesNotMatch(java, /PATH MIDDLE/, "a path that no state uses is not written");
 });
 
 test("machines in a circle are refused, and do not hang the export", () => {
@@ -175,14 +235,11 @@ test("an arrow from state to state asks for the tolerance that says when the sta
     assert.match(findings().join(), /ROLLER: enter its velocity tolerance/);
 });
 
-test("an arrow out of a state that waits for a drive is never taken", () => {
+test("an arrow out of a state with a drive waits until the drive is finished", () => {
     restoreGraph(javaProjectWithDrive);
     connect("oPath", "oDefault");
-    const { files: [{ code: java }], leftOut } = exported();
-    assert.ok(leftOut.some(({ entityId, text: line }) => entityId === "oPath"
-        && line.startsWith("TO REEF: it waits for DRIVE, and a swerve drive cannot be exported yet, so it never leads from TO REEF to")));
-    assert.match(java, /Never by TO REEF: /);
-    assert.doesNotMatch(java, /autoToReefWhenFinished/);
+    assert.match(exported().files[0].code, /registerTransition\(autoToReef, autoToReefWhenFinished\(\), autoDefault\)/);
+    assert.match(exported().files[0].code, /autoToReefIsFinished\(\) \{\s*return drive\.isFinished\("TO REEF"\);/);
 });
 
 test("every way out waits until its state is finished, also with a trigger or decision", () => {

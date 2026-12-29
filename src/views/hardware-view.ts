@@ -139,7 +139,7 @@ export function renderHardware() {
 }
 
 export function setupHardwareAdders() {
-    const types: DeviceType[] = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANANDCOLOR", "CANCODER", "PIGEON2", "VISION"];
+    const types: DeviceType[] = ["DIO_DIGITAL_INPUT", "CANRANGE", "CANANDCOLOR", "CANCODER", "PIGEON2", "PIGEON3", "VISION"];
     byId("sensorTypeSelect").replaceChildren(...types.map((type) => new Option(type)));
 
     // `add` puts the device with this name in the store.

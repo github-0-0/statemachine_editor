@@ -8,26 +8,34 @@ const PACKAGES = {
     [`${PHOENIX}.configs`]: ["CurrentLimitsConfigs", "FeedbackConfigs", "MotionMagicConfigs", "MotorOutputConfigs", "Slot0Configs", "TalonFXConfiguration"],
     [`${PHOENIX}.hardware`]: ["CANrange"],
     [`${PHOENIX}.signals`]: ["GainSchedBehaviorValue", "GravityTypeValue", "InvertedValue", "MotorAlignmentValue", "NeutralModeValue", "StaticFeedforwardSignValue"],
-    [`${LIB}.config`]: ["MotorConfig", "SubstateConfig", "SubsystemConfig", "UnitBasis"],
+    [`${PHOENIX}.swerve.SwerveModuleConstants`]: ["ClosedLoopOutputType", "SteerFeedbackType", "SteerMotorArrangement"],
+    [`${LIB}.config`]: ["MotorConfig", "SubstateConfig", "SubsystemConfig", "SwerveConfig", "UnitBasis"],
     [`${LIB}.config.MechanismConfigs`]: ["ArmConfig", "ElevatorConfig", "RollerConfig"],
     [`${LIB}.config.MotorConfig`]: ["MotorModel"],
+    [`${LIB}.control.ControlConstants`]: ["PidvConstants", "ProfiledPidvConstants"],
     [`${LIB}.io.IMotor`]: ["ControlMode"],
     [`${LIB}.subsystem`]: ["TalonFxSubsystem"],
     [`${LIB}.subsystem.statemachine`]: ["SmDecision", "SmTrigger", "State", "StateMachine", "Substates", "Superstate"],
+    [`${LIB}.subsystem.swerve.SwerveDriveSubsystem`]: ["TeleopDrive"],
     "java.util": ["Map", "Set"],
     "java.util.function": ["BooleanSupplier"],
+    "org.wpilib.math.geometry": ["Pose2d", "Rotation2d"],
+    "org.wpilib.math.trajectory": ["TrapezoidProfile"],
+    "org.wpilib.units.measure": ["AngularAcceleration", "AngularVelocity", "LinearVelocity"],
     "org.wpilib.driverstation": ["XboxController"],
     "org.wpilib.hardware.discrete": ["DigitalInput"],
 } as const;
 const UNITS = "org.wpilib.units.Units";
 
 export type JavaClass = (typeof PACKAGES)[keyof typeof PACKAGES][number];
-export type Unit = "Amps" | "Degrees" | "Inches" | "Meters" | "PoundSquareInches" | "Pounds" | "Seconds";
+export type Unit = "Amps" | "Degrees" | "DegreesPerSecond" | "DegreesPerSecondPerSecond" | "Inches" | "Meters" | "MetersPerSecond"
+    | "MetersPerSecondPerSecond" | "PoundSquareInches" | "Pounds" | "RadiansPerSecond" | "RadiansPerSecondPerSecond" | "Rotations"
+    | "RotationsPerSecond" | "RotationsPerSecondPerSecond" | "Seconds";
 
 const packageOf = new Map<string, string>(Object.entries(PACKAGES).flatMap(([name, classes]) => classes.map((className) => [className, name])));
 
 // What the generated classes cannot be called.
-export const CLASS_NAMES: readonly string[] = [...packageOf.keys(), "RobotCode", "Boolean", "Math", "Object", "Override", "String"];
+export const CLASS_NAMES: readonly string[] = [...packageOf.keys(), "RobotCode", "SwerveDrive", "Boolean", "Math", "Object", "Override", "String"];
 
 export function createImports() {
     const classes = new Set<string>();

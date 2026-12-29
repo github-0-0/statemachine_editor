@@ -4,7 +4,7 @@ import { usersOf } from "../core/machines.ts";
 import type { Param } from "../core/registry.ts";
 import * as store from "../core/store.ts";
 import {
-    CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS, slotsOf, withDevice, withModule, type DeviceSlot, type SwerveSubsystem,
+    CORNERS, DRIVETRAIN_SETTINGS, MODULE_SETTINGS, MOTION_SETTINGS, slotsOf, withDevice, withModule, type DeviceSlot, type SwerveSubsystem,
 } from "../core/swerve.ts";
 import { addMissingDevices, applyTunerConstants } from "../core/swerve-devices.ts";
 import { parseTunerConstants, type TunerConstants } from "../core/tuner-constants.ts";
@@ -29,14 +29,17 @@ function settingRows(schema: readonly Param[], params: Params, place: string, sa
     });
 }
 
+const driveSettings = ({ id, swerve }: SwerveSubsystem, schema: readonly Param[]) =>
+    settingRows(schema, swerve.params, "", (key, value) => editSwerve(id, (current) => ({ ...current, params: { ...current.params, [key]: value } })));
+
 // The row to choose a motor or sensor, and to go to its card.
-function deviceField(subsystem: SwerveSubsystem, { path, role, deviceType, id }: DeviceSlot, label = role) {
-    const devices = deviceType ? store.list("sensor").filter((sensor) => sensor.deviceType === deviceType) : store.list("motor");
+function deviceField(subsystem: SwerveSubsystem, { path, role, deviceTypes, id }: DeviceSlot, label = role) {
+    const devices = deviceTypes ? store.list("sensor").filter((sensor) => deviceTypes.includes(sensor.deviceType)) : store.list("motor");
     const options = devices.map((device): SelectOption => {
         const [use] = usesOf(device.id).filter((other) => other.subsystem.id !== subsystem.id || other.role !== role);
         return [device.id, use ? `${device.name} (${use.role.toLowerCase()} of ${use.subsystem.name})` : device.name];
     });
-    const control = select(withLinked([["", "Choose…"], ...options], id, deviceType ? "sensor" : "motor"), id,
+    const control = select(withLinked([["", "Choose…"], ...options], id, deviceTypes ? "sensor" : "motor"), id,
         (next) => editSwerve(subsystem.id, (swerve) => withDevice(swerve, path, next)));
     const row = field(label, named(role, control));
     row.classList.add("motor-row");
@@ -50,7 +53,7 @@ function deviceField(subsystem: SwerveSubsystem, { path, role, deviceType, id }:
 }
 
 function setupCard(subsystem: SwerveSubsystem, slots: readonly DeviceSlot[]) {
-    const { id, name, swerve } = subsystem;
+    const { id, name } = subsystem;
     const card = keyed("setup", element("div", "", "subsystem glass no-active"));
     const missing = slots.filter((slot) => !slot.id).length;
     const load = button("Load CTRE file", "Choose the TunerConstants.java that Tuner X generated", () => byId("tunerConstantsFile").click());
@@ -62,13 +65,22 @@ function setupCard(subsystem: SwerveSubsystem, slots: readonly DeviceSlot[]) {
     const users = usersOf(id).map((machine) => machine.name).join(", ");
     card.append(
         element("h3", `${name} swerve drive`),
-        element("p", "Load the TunerConstants.java of Tuner X, or choose 8 motors, 4 CANcoders and a Pigeon 2 yourself.", "inspector-hint"),
+        element("p", "Load the TunerConstants.java of Tuner X, or choose 8 motors, 4 CANcoders and a Pigeon yourself.", "inspector-hint"),
         buttonRow(load, ignoreHeldKeys(add)),
         element("p", users ? `Used by ${users}.`
             : "Use it in the state machines on top, such as TELEOP and each auto routine. The machine below them then moves only the rest of the robot.", "inspector-hint"),
         deviceField(subsystem, slots.find(({ path }) => path[0] === "gyroId")!),
-        ...settingRows(SWERVE_SETTINGS, swerve.params, "", (key, value) =>
-            editSwerve(id, (current) => ({ ...current, params: { ...current.params, [key]: value } }))),
+        ...driveSettings(subsystem, DRIVETRAIN_SETTINGS),
+    );
+    return card;
+}
+
+function motionCard(subsystem: SwerveSubsystem) {
+    const card = keyed("motion", element("div", "", "subsystem glass no-active"));
+    card.append(
+        element("h3", "How it moves"),
+        element("p", "Point is for going to a point, and Path for following a path. Turn is for the heading of the robot.", "inspector-hint"),
+        ...driveSettings(subsystem, MOTION_SETTINGS),
     );
     return card;
 }
@@ -87,7 +99,7 @@ export function swerveCards(subsystem: SwerveSubsystem) {
         );
         return card;
     });
-    return [setupCard(subsystem, slots), ...moduleCards];
+    return [setupCard(subsystem, slots), ...moduleCards, motionCard(subsystem)];
 }
 
 async function loadTunerConstants(subsystemId: string, file: File) {
@@ -100,7 +112,7 @@ async function loadTunerConstants(subsystemId: string, file: File) {
     applyTunerConstants(subsystemId, constants);
     const { skipped } = constants;
     const note = skipped.length ? ` The editor could not work out these values, so check them: ${skipped.join(", ")}.` : "";
-    showBanner(`Loaded "${file.name}": 8 motors, 4 CANcoders and a Pigeon 2.${note}`, !note);
+    showBanner(`Loaded "${file.name}": 8 motors, 4 CANcoders and a Pigeon.${note}`, !note);
 }
 
 export function setupTunerFile() {

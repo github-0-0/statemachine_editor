@@ -38,12 +38,12 @@ export function brokenLinks(entity: Entity | Links, get: GetEntity): BrokenLink[
     const isMotor = (id: string | undefined) => !id || get(id)?.kind === "motor"; // none is chosen yet, or it is there
     if (!isMotor(motorId)) report("motorId", "a deleted motor");
     for (const follower of followers) if (!isMotor(follower.motorId)) report([follower.id, "motorId"], "a deleted motor");
-    for (const { id, path, deviceType } of swerve ? slotsOf(swerve) : []) {
+    for (const { id, path, deviceTypes } of swerve ? slotsOf(swerve) : []) {
         const device = id ? get(id) : undefined;
-        if (!id || (device?.kind === "motor" && !deviceType)) continue;
-        if (!deviceType) report([...path], "a deleted motor");
+        if (!id || (device?.kind === "motor" && !deviceTypes)) continue;
+        if (!deviceTypes) report([...path], "a deleted motor");
         else if (device?.kind !== "sensor") report([...path], "a deleted sensor");
-        else if (device.deviceType !== deviceType) report([...path], `${device.name}, which is not a ${deviceType} sensor`);
+        else if (!deviceTypes.includes(device.deviceType)) report([...path], `${device.name}, which is not a ${deviceTypes.join(" or ")} sensor`);
     }
     const measured = get(params.subsystemId as string);
     if (measured?.kind === "subsystem" && measured.swerve) report("subsystemId", `${measured.name}, which is a swerve drive`);

@@ -217,7 +217,7 @@ Triggers and substates have a `source`: `"template"` (with `templateId` and `par
 
 A subsystem with `swerve` is a swerve drive. Ask with `isSwerve()`, not with `classId`.
 
-- `swerve` has `gyroId`, `params` (`SWERVE_SETTINGS`), and `modules`: for each of the four corners `driveMotorId`, `steerMotorId`, `encoderId` and `params` (`MODULE_SETTINGS`). An ID that is `""` is still to be chosen. Lengths are in inches, like in Tuner X.
+- `swerve` has `gyroId`, `params` (`SWERVE_SETTINGS`), and `modules`: for each of the four corners `driveMotorId`, `steerMotorId`, `encoderId` and `params` (`MODULE_SETTINGS`). `tunerFile` is the text of the file that was loaded last, for the Java export. An ID that is `""` is still to be chosen. Lengths are in inches, like in Tuner X.
 - `slotsOf()` lists its 13 devices with the path to each field. Checks, dropdowns and loading all use that list.
 - Gains, directions and current limits of motors are in the `config` of each motor, as for other subsystems. Phoenix replaces the stator limit of drive motors with the slip current, so the file's own is not read.
 - `templatesFor(subsystem)` gives the substate templates that fit. A project with others is refused.
@@ -269,6 +269,9 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 |---|---|
 | `export.ts` | The class with the state machines: fields, constructor, machines from the lowest up |
 | `subsystems.ts` | The file of a motor subsystem, with its config for `MechanismConfigs` |
+| `swerve.ts` | The file of a swerve drive: its settings and substates, and what was changed since its `TunerConstants.java` was loaded |
+| `tuner-file.ts` | The copy of that `TunerConstants.java` |
+| `swerve-drive.ts` | Nothing. It is the Java class `SwerveDrive`, which adds to the library's `SwerveDriveSubsystem` what the editor needs. Remove from it what the library gets itself |
 | `java-file.ts` | What all files have: header, package, imports, CAN buses |
 | `triggers.ts` | One method for each trigger, and the checks of "Finished" and "Arrived" |
 | `paths.ts` | Nothing. It finds the ways from state to state on a board |
@@ -279,10 +282,9 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - DEFAULT does not wait for a machine below without a target. That happens after a change of mode, and waiting would never end.
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
-- **What cannot be written yet** (swerve drives, vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
-  - States leave the drive's substate out.
+- **What cannot be written yet** (vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
   - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
-  - States that wait for the end of a drive's path (`whyNeverFinished()`) and "Arrived" for such a machine are never finished either. They must not count as finished, or the robot would go on too early.
+  - A substate of a drive that the library cannot do yet is written as standing still (`whyNotYetDriven()`). A path is then never finished, so a state that waits for it is never left. It must not count as finished, or the robot would go on without having driven it.
 - `tests/java-expected/` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
 
 ## Robot project

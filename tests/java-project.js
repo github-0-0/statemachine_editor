@@ -1,5 +1,7 @@
 // A project that uses everything the Java export can write. tests/java-expected/ is what it becomes.
-import { newSwerve } from "../src/core/swerve.ts";
+import { readFileSync } from "node:fs";
+import { parseTunerConstants } from "../src/core/tuner-constants.ts";
+import { CORNERS, newSwerve } from "../src/core/swerve.ts";
 import { defaultParams, SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "../src/core/registry.ts";
 
 const motor = (id, name, port, others) => ({ id, kind: "motor", name, model: "X60", color: "blue", port, canBus: "CV", ...others });
@@ -99,14 +101,51 @@ way("tScore", "scored", "tDefault");
 
 export const javaProject = JSON.stringify({ format: "monophonic-project", version: 6, items, nodes, arrows, notBlocks: [] });
 
-// The same with what the export cannot write yet: a swerve drive, vision and a color sensor.
+// A swerve drive with everything it can do. It is as its file says, except for a few later changes.
+const tunerFile = readFileSync(new URL("TunerConstants.java", import.meta.url), "utf8");
+const tuner = parseTunerConstants(tunerFile);
+const swerve = newSwerve();
+const wheelDevices = CORNERS.flatMap(({ corner, prefix }) => {
+    const { driveMotorPort, steerMotorPort, encoderPort, driveConfig, steerConfig } = tuner.modules[corner];
+    const steer = corner === "backRight" ? { ...steerConfig, "Slot0.kP": 90 } : steerConfig;
+    return [
+        motor(`${corner}Drive`, `${prefix} DRIVE`, corner === "backRight" ? 15 : driveMotorPort, { config: driveConfig, canBus: "canivore" }),
+        motor(`${corner}Steer`, `${prefix} STEER`, steerMotorPort, { config: steer, canBus: "canivore", model: "X44" }),
+        { id: `${corner}Encoder`, kind: "sensor", name: `${prefix} ENCODER`, deviceType: "CANCODER", port: encoderPort, canBus: "canivore" },
+    ];
+});
+const driveSubstate = (id, name, template, params) => ({
+    id, name, source: "template", templateId: `swerve.${template}`, params: { ...defaultParams(SUBSTATE_TEMPLATES[`swerve.${template}`]), ...params },
+});
+const drive = {
+    id: "drive", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive",
+    swerve: {
+        tunerFile, gyroId: "pigeon", params: { ...swerve.params, ...tuner.params },
+        modules: Object.fromEntries(CORNERS.map(({ corner }) => [corner, {
+            driveMotorId: `${corner}Drive`, steerMotorId: `${corner}Steer`, encoderId: `${corner}Encoder`,
+            params: { ...tuner.modules[corner].params, ...(corner === "frontLeft" && { encoderOffset: 0.125 }) },
+        }])),
+    },
+    substates: [
+        driveSubstate("dPath", "TO REEF", "follow_path", { pathName: "Left to reef", startsHere: true }),
+        driveSubstate("dUnused", "PATH MIDDLE", "follow_path", { pathName: "Middle" }), // no state uses it, so it is not written
+        driveSubstate("dIdle", "IDLE", "idle"),
+        driveSubstate("dDrive", "DRIVE", "drive"),
+        driveSubstate("dSlow", "SLOW", "drive", { fieldCentric: false, speed: 0.3, controllerPort: 1 }),
+        driveSubstate("dPoint", "TO FEEDER", "go_to_point", { x: 1.2, y: 7.05, heading: -54 }),
+        driveSubstate("dLock", "LOCK", "lock_wheels"),
+        { id: "dSpin", name: "SPIN", source: "custom", symbol: "wiggle" }, // also a symbol of the arm
+    ],
+};
+
+// The same project with an auto routine that drives, and with what the export cannot write yet: vision and a color sensor.
 items.push(
     { id: "auto", kind: "machine", name: "AUTO" },
     { id: "camera", kind: "sensor", name: "CAMERA", deviceType: "VISION", port: 1 },
     { id: "color", kind: "sensor", name: "COLOR", deviceType: "CANANDCOLOR", port: 30 },
-    { id: "drive", kind: "subsystem", name: "DRIVE", classId: "SwerveDrive", swerve: newSwerve(), substates: [
-        { id: "dPath", name: "TO REEF", source: "template", templateId: "swerve.follow_path", params: { pathName: "reef", mirrorForRed: true } },
-        { id: "dIdle", name: "IDLE", source: "template", templateId: "swerve.idle", params: {} }] },
+    ...wheelDevices,
+    { id: "pigeon", kind: "sensor", name: "PIGEON", deviceType: "PIGEON3", port: 1, canBus: "canivore" },
+    drive,
     state("oDefault", "auto", "DEFAULT", { main: "mDefault", drive: "dIdle" }),
     state("oPath", "auto", "TO REEF", { drive: "dPath" }),
     state("oScore", "auto", "SCORE", { main: "mScore", drive: "dIdle" }),

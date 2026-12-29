@@ -6,12 +6,13 @@ import {
     SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, templatesFor, type Param, type Template,
 } from "./registry.ts";
 import { MECHANISMS, isMechanism } from "./simulation.ts";
-import { CORNERS, MODULE_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
+import { CORNERS, MODULE_SETTINGS, MOTION_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, upgradeConfig } from "./talonfx-config.ts";
+import { parseTunerConstants } from "./tuner-constants.ts";
 import { UNIT_BASES } from "../preview/pose.ts";
 import { withDefaultStates } from "./default-state.ts";
 import { OLD_KINDS, addMainMachine, convertDecisions, separateMotors } from "./old-formats.ts";
-import type { Entity, NodeData, Point, Project, Unchecked } from "./types.ts";
+import type { Entity, NodeData, Params, Point, Project, Unchecked } from "./types.ts";
 
 // Raise VERSION when the format changes in a way that older files need converting for.
 export const FORMAT = "monophonic-project";
@@ -33,12 +34,28 @@ function check(ok: unknown, problem: string): asserts ok {
 const fields = Object.fromEntries(Object.entries(TALON_FX_CONFIG_SCHEMA).flatMap(([group, list]) =>
     list.map(([name, , allowed]) => [`${group}.${name}`, allowed])));
 
+// Settings that a project from before them does not have get these values. The others stay as they are, in their order.
+const withNew = (params: Unchecked, added: Params): Unchecked => ({ ...params, ...added, ...params });
+
+// The robot library has one limit for the whole drive, so these are no longer chosen for each substate. The deadband is fixed there.
+const NOW_OF_THE_DRIVE = ["deadband", "turnRate", "maxVelocity", "maxAcceleration", "maxTurnRate", "maxTurnAcceleration"];
+const without = (params: Unchecked, keys: readonly string[]): Unchecked => Object.fromEntries(Object.entries(params ?? {}).filter(([key]) => !keys.includes(key)));
+
+function upgradeDrive(swerve: Unchecked, substates: Unchecked): Unchecked {
+    const added = defaultParams({ label: "", params: MOTION_SETTINGS });
+    const driving = Array.isArray(substates) ? substates.find((substate) => substate?.templateId === "swerve.drive") : undefined;
+    if (driving?.params?.turnRate > 0) added.maxTurnRate = driving.params.turnRate;
+    return { ...swerve, params: withNew(without(swerve.params, ["pathPositionGain", "pathRotationGain"]), added) };
+}
+
 // Early drafts had no `source`. They marked custom entries by a missing or "custom" templateId.
 function upgradeSubstate(substate: Unchecked): Unchecked {
     if (substate?.params === null) {
         const { params, ...others } = substate;
         return upgradeSubstate(others);
     }
+    if (substate?.templateId === "swerve.follow_path") return { ...substate, params: withNew(substate.params, { startsHere: false }) };
+    if (["swerve.drive", "swerve.go_to_point"].includes(substate?.templateId)) return { ...substate, params: without(substate.params, NOW_OF_THE_DRIVE) };
     if (!substate || substate.source) return substate;
     const { id, name, templateId, setpoint, symbol = "" } = substate;
     if (templateId === "custom") return { id, name, source: "custom", symbol };
@@ -59,6 +76,7 @@ function upgrade(source: Record<string, unknown>): Unchecked {
     const entity: Unchecked = Object.fromEntries(Object.entries(source).filter(([key, value]) =>
         !Object.hasOwn(OWNERS, key) || (OWNERS[key] === source.kind && (value !== null || key === "unitBasis"))));
     if (entity.kind === "trigger" && !entity.source) entity.source = entity.templateId === undefined ? "custom" : "template";
+    if (isObject(entity.swerve?.params)) entity.swerve = upgradeDrive(entity.swerve, entity.substates);
     if (Array.isArray(entity.substates)) entity.substates = entity.substates.map(upgradeSubstate);
     if (isObject(entity.config)) entity.config = upgradeConfig(entity.config);
     if (entity.unitBasis !== undefined && !UNIT_BASES.includes(entity.unitBasis)) entity.unitBasis = "rot";
@@ -88,10 +106,19 @@ function checkParams(name: string, params: Unchecked, schema: readonly Param[]) 
     for (const key of Object.keys(params ?? {})) check(schema.some((p) => p[0] === key), `unknown parameter ${key} of ${name}`);
 }
 
+function isTunerFile(java: unknown) {
+    try {
+        return typeof java === "string" && !!parseTunerConstants(java);
+    } catch {
+        return false;
+    }
+}
+
 function checkSwerve({ name, swerve }: Unchecked) {
     if (swerve === undefined) return;
     check(isObject(swerve) && typeof swerve.gyroId === "string" && isObject(swerve.modules), `swerve drive ${name}`);
-    const { loadedPaths = [] } = swerve;
+    const { loadedPaths = [], tunerFile } = swerve;
+    check(tunerFile === undefined || isTunerFile(tunerFile), `TunerConstants.java of ${name}`);
     check(Array.isArray(loadedPaths) && loadedPaths.every(isText), `paths of ${name}`);
     checkParams(name, swerve.params, SWERVE_SETTINGS);
     for (const { corner, label } of CORNERS) {

@@ -1018,7 +1018,7 @@ def swerve_drive():
 
     def load_and_wait():
         load(TUNER_FILE)
-        banner("8 motors, 4 CANcoders and a Pigeon 2")
+        banner("8 motors, 4 CANcoders and a Pigeon")
 
     before = snapshot()
     load(TUNER_FILE.replace("kPigeonId", "kOther"))
@@ -1038,7 +1038,7 @@ def swerve_drive():
     new.locator("select").first.select_option(label="Follow path")
     assert "enter the path name" in page.text_content("#problemsList"), page.text_content("#problemsList")
     one_step(lambda: enter(new.locator("[data-param=pathName] input"), "Left to Reef"))
-    assert item("DRIVETRAIN")["substates"][1]["params"] == {"pathName": "Left to Reef", "mirrorForRed": True}
+    assert item("DRIVETRAIN")["substates"][1]["params"] == {"pathName": "Left to Reef", "mirrorForRed": True, "startsHere": False}
     assert not page.locator("#subsystemPane .preview-panel").count(), "a drive has no preview"
 
     page.click("#subsystemPane [aria-label='Edit the front left drive motor']")
