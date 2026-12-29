@@ -65,7 +65,7 @@ A state and a trigger can have the same name. Two states of one state machine ca
 
 ## Problems and unfinished things
 
-The **Problems** tab lists what is wrong or missing. Its number is in the top bar on every tab, or a ✓ if there is nothing. Red problems contradict something, such as two devices with the same CAN ID. Orange things are not there yet, such as a trigger without a sensor or a state that leads nowhere. Press a line to go to the place where you can fix it. If a trigger has copies on the board, all of them are selected. The states and triggers in the list also have a **!** on the board and in the sidebar.
+The **Problems** tab lists what is wrong or missing. Its number is in the top bar on every tab, or a ✓ if there is nothing. Red problems contradict something, such as two devices with the same CAN ID. Orange things are not there yet, such as a trigger without a sensor or a state that leads nowhere. Press a line to go to the place where you can fix it. If a trigger has copies on the board, all of them are selected. Dark yellow warnings name motors with gains at 0, and motion limits at 0 that a substate uses. A 0 can be right, so warnings are not in the number and do not stop the Java export. The states, triggers and motors in the list also have a **!** on the board, in the sidebar and on their card.
 
 An error message, such as for a name that is already taken, stays at the bottom until you close it or the next try works.
 

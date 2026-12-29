@@ -24,11 +24,12 @@ const SETTING_NAMES: Readonly<Record<string, SettingName>> = {
 
     "Feedback.SensorToMechanismRatio": { label: "Gear ratio" },
 
-    "MotionMagic.MotionMagicCruiseVelocity": { label: "Trapezoidal max velocity" },
-    "MotionMagic.MotionMagicAcceleration": { label: "Trapezoidal max acceleration" },
-    "MotionMagic.MotionMagicJerk": { label: "Trapezoidal max jerk" },
-    "MotionMagic.MotionMagicExpo_kV": { label: "Exponential kV" },
-    "MotionMagic.MotionMagicExpo_kA": { label: "Exponential kA" },
+    // Rotations are those of the mechanism, after the gear ratio, whatever the unit basis of the subsystem is.
+    "MotionMagic.MotionMagicCruiseVelocity": { label: "Trapezoidal max velocity (rot/s)" },
+    "MotionMagic.MotionMagicAcceleration": { label: "Trapezoidal max acceleration (rot/s²)" },
+    "MotionMagic.MotionMagicJerk": { label: "Trapezoidal max jerk (rot/s³)" },
+    "MotionMagic.MotionMagicExpo_kV": { label: "Exponential kV (V/(rot/s))" },
+    "MotionMagic.MotionMagicExpo_kA": { label: "Exponential kA (V/(rot/s²))" },
 
     "Slot0.GravityType": {
         label: "Gravity type",

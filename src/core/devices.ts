@@ -57,6 +57,12 @@ function* devicesOf(subsystem: Subsystem): Generator<DeviceUse & { readonly id: 
 export const usesOf = (deviceId: string): DeviceUse[] =>
     store.list("subsystem").flatMap((subsystem) => [...devicesOf(subsystem)].filter(({ id }) => id === deviceId));
 
+// Such a motor has the settings of its leader, and its own are not used.
+export function isOnlyFollower(motorId: string) {
+    const uses = usesOf(motorId);
+    return uses.length > 0 && uses.every(({ role }) => role === "Follower");
+}
+
 // A device can do only one thing. The problem is at the last place that uses it.
 export function sharedDevices(): Finding[] {
     return store.list("motor", "sensor").flatMap(({ id, kind, name }) => {

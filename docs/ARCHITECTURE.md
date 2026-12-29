@@ -136,7 +136,8 @@ Zoom, scroll position and hidden side panels are not part of the project, so cha
 
 `findProblems()` in `problems.ts` is the only list of problems, and `findUnfinished()` in `unfinished.ts` the only list of what is missing. Each item names the entity to open and the `path` to its field: the `data-key` of the field in the inspector, on a card or in the subsystem editor. So a field that can have a problem needs a key. An item about one place on the board also has a `nodeId`.
 A thing is a problem when it contradicts something else, and unfinished when it only is not there yet. An item is in one list, not in both.
-`views/issues.ts` works out both lists once for each redraw. The Problems tab, the nodes and the rows read them from there.
+`findWarnings()` in `views/motor-warnings.ts` lists motor settings at 0 that may have been forgotten. A 0 can be intended, so warnings do not stop the Java export and are not in the number of the Problems tab.
+`views/issues.ts` works out all three lists once for each redraw. The Problems tab, the nodes and the rows read them from there.
 `problems-view.ts` draws the Problems tab and the number in its name, and goes to an item. This selects and scrolls, but changes no project data.
 When copies of one trigger are selected together, the inspector shows the settings they share.
 

@@ -1556,7 +1556,7 @@ def go_to_problems():
     start(json.dumps(robot))
     before = snapshot()
     badge = page.locator("#problemsBadge")
-    count = page.locator("#problemsList button").count()
+    count = page.locator("#problemsList section:not(.is-warning) button").count()
     assert page.locator("#problemsList .is-problem button").count() == 4 and badge.inner_text() == str(count), badge.inner_text()
     assert "is-problem" in badge.get_attribute("class"), "the tab does not show that something is wrong"
     focused = lambda: page.evaluate("document.activeElement.closest('[data-key]:not(button)')?.dataset.key ?? document.activeElement.id")
@@ -1590,6 +1590,31 @@ def go_to_problems():
     go("trigger SCORE")
     assert focused() == "sensorId" and page.is_visible("#board"), f"from the Hardware tab: focus on {focused()}"
     assert snapshot() == before and page.is_disabled("#undoBtn"), "going to a problem changed the project"
+
+
+def motor_warnings():
+    """Settings at 0 are listed and marked, but not counted. A click opens their group on the motor's card."""
+    robot = json.loads(ROBOT)
+    robot["items"] = [{**i, "config": {}} if i["kind"] == "motor" else i for i in robot["items"]]
+    start(json.dumps(robot))
+    warnings = page.locator("#problemsList .is-warning button")
+    fixes = page.locator("#problemsList section:not(.is-warning) button").count()
+    assert page.inner_text("#problemsBadge") == (str(fixes) if fixes else "✓"), "warnings are counted"
+    gains = warnings.filter(has_text="ARM: kP, kI, kD, kS, kV, kA, kG are 0")
+    assert gains.count() == 1 and not warnings.filter(has_text="trapezoidal").count(), warnings.all_text_contents()
+
+    tab("problems")
+    gains.click()
+    kp = row("arm-motor", "[data-key='Slot0.kP'] input")
+    assert kp.is_visible() and kp.evaluate("el => el === document.activeElement"), "the field is not open"
+    page.keyboard.type("3")
+    page.keyboard.press("Enter")
+    assert warnings.filter(has_text="ARM: kI, kD, kS, kV, kA, kG are 0").count() == 1, warnings.all_text_contents()
+    assert kp.is_visible() and row("arm-motor", ".issue-mark").count() == 1, "the group closed, or the card has no mark"
+
+    tab("subsystems")
+    row("s0", "select").select_option("talonfx.position_motion_magic")
+    assert warnings.filter(has_text="trapezoidal max velocity, trapezoidal max acceleration, trapezoidal max jerk are 0, but S0 uses them").count() == 1, warnings.all_text_contents()
 
 
 def errors_stay():
@@ -1655,5 +1680,6 @@ run([
     ("scrolling names", scrolling_names),
     ("put on the board", put_on_board),
     ("go to problems", go_to_problems),
+    ("motor warnings", motor_warnings),
     ("errors stay", errors_stay),
 ])

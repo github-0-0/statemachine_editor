@@ -17,9 +17,20 @@ export interface Sides {
 }
 const CONTROL = ":is(input, select, button):not(:disabled)";
 
+// Nothing in a group can have the focus while the group is closed, or while it slides open.
+function openGroupOf(control: HTMLElement) {
+    const group = control.closest("details");
+    if (!group || group.open) return;
+    group.classList.add("opens-at-once");
+    group.open = true;
+    group.getBoundingClientRect(); // applies the class before it is removed again
+    group.classList.remove("opens-at-once");
+}
+
 // Focuses a control and marks it, or the row it is in, until it loses the focus.
 function goToControl(control: HTMLElement | null, marked = control) {
     if (!control) return;
+    openGroupOf(control);
     marked!.classList.add("found");
     control.addEventListener("blur", () => marked!.classList.remove("found"), { once: true });
     ignoreHeldKeys(control); // the Enter that chose the problem can still be held down
@@ -95,7 +106,7 @@ export function goToDevice(id: string, path: readonly string[] = []) {
     });
 }
 
-// Goes to an item of findProblems() or findUnfinished().
+// Goes to an item of findProblems(), findUnfinished() or findWarnings().
 export function goTo({ entityId, nodeId, path }: Finding, { leftSide, rightSide }: Sides) {
     const entity = store.get(entityId);
     if (!entity) return;
