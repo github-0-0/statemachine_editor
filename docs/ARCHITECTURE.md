@@ -151,7 +151,7 @@ Every plain click on a node starts or finishes an arrow (`connect.ts`), and also
 - `add-menu.ts` is the menu for what comes next. It opens while an arrow waits, after a double-click on the empty board, with a right-click, or with **+ State** or **+ Trigger** in the left panel. `cancelConnecting()` closes it. The name is asked for in the menu, so the node, its arrow and its name are one edit. A press outside adds what was typed, or else nothing.
 - Opened from the left panel, the menu has an `opener`, the button that was pressed. Then it adds without an arrow in a free place (`findPlace()`), and the button gets the focus back.
 - Undo, redo, loading and opening another state machine close the menu with `dropAddMenu()`, because what the menu lists may be gone. `drawBoard()` does that. A typed name is dropped.
-- An arrow can lead straight from state to state. It has no field of its own: that it waits until the first state is finished follows from its two ends. `VERSION` was not raised for it, but older copies of the editor refuse such a project.
+- An arrow can lead straight from state to state. Every way out of a state waits until the state is finished, so this needs no field in the project. `VERSION` was not raised for it, but older copies of the editor refuse such a project.
 - `placeNear()` in `placement.ts` puts the new node at the place that was clicked, or at the free one closest to it.
 - A double-click deletes a node, NOT block or waypoint. It counts only if both presses were plain clicks and the first one did not finish an arrow (`double-click.ts`). The browser also reports one after a drag, and for two quick clicks that finish one arrow and start the next.
 - `board-menu.ts` says what a right-click on the board offers, and `ui/context-menu.ts` shows it. If what was clicked is part of a selection, the menu is for all of it.
@@ -275,13 +275,14 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 | `imports.ts`, `text.ts` | Imports, names and values |
 
 - Each use of a trigger calls its method, so it is a new `SmTrigger`: a debounce or timer remembers what it has seen. A decision is one field, because `NOT` must see the same one.
-- A way without triggers gets `finishedCode()`, the same check as "Finished".
+- `whenFinished()` adds the check of the state to every way out of it. A state that has nothing to wait for gets no check.
+- DEFAULT does not wait for a machine below without a target. That happens after a change of mode, and waiting would never end.
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
 - **What cannot be written yet** (swerve drives, vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
   - States leave the drive's substate out.
   - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
-  - "Finished" and "Arrived" that wait for the end of a drive's path are such triggers (`whyNotYet()`). They must not count as finished, or the robot would go on too early.
+  - States that wait for the end of a drive's path (`whyNeverFinished()`) and "Arrived" for such a machine are never finished either. They must not count as finished, or the robot would go on too early.
 - `tests/java-expected/` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
 
 ## Robot project

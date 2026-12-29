@@ -80,7 +80,7 @@ def between_states():
 
 
 def without_trigger():
-    """An arrow straight from state to state, which waits until the first one is finished."""
+    """An arrow straight from state to state, which waits for nothing but the end of the first one."""
     start(project(("IDLE", "state", 200, 100), ("RUN", "state", 200, 500)))
     offers = lambda name: page.locator(".add-menu").get_by_role("button", name=name, exact=True).count() == 1
     connect_to("IDLE", *middle("RUN"))
@@ -100,7 +100,7 @@ def without_trigger():
     page.evaluate("async (json) => (await import('./src/core/project.ts')).restoreGraph(json)", before)
     assert arrows() == ["IDLE > RUN"], "it is not in the project that is loaded again"
     page.evaluate("document.querySelector('.edge-hit').dispatchEvent(new MouseEvent('click', { bubbles: true }))")
-    assert "Taken as soon as IDLE is finished." in page.inner_text("#inspectorContent"), repr(page.inner_text("#inspectorContent"))
+    assert "Waits until IDLE is finished." in page.inner_text("#inspectorContent"), repr(page.inner_text("#inspectorContent"))
 
     start(project(("IDLE", "state", 200, 100)))
     node("IDLE").click()

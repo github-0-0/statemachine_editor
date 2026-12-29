@@ -12,7 +12,6 @@ Press **+ Trigger** at the top left and choose a preset. Then select it on the b
 | Current spike | The motor draws more current than the threshold | Subsystem, threshold, debounce |
 | Timer elapsed | The time is over | Duration |
 | Vision aligned | The camera sees the target close and straight enough | Camera, maximum distance, yaw tolerance |
-| Finished | The state before it has done what it asks for, such as following a path. Only needed together with another trigger, because an [arrow straight to the next state](../guides/state-machines.md#go-on-without-a-trigger) waits for the same | None |
 | Arrived | The [machine below](../guides/state-machines.md) has reached the chosen state | State machine |
 | Decision | The way to the target leads [through it](../guides/decisions.md) | None |
 
@@ -25,6 +24,8 @@ A `CANRANGE` works as a beam break too: it sees something that is closer than th
 **At setpoint** with a tolerance of 0 uses the tolerance of the subsystem.
 
 **Debounce** and **hold** are times in seconds. The signal must stay that long before it counts.
+
+The robot leaves a state only when it [is finished](../guides/state-machines.md#when-a-state-is-finished), whatever the trigger. Older projects can have a trigger **Finished** for this. It still works, but you no longer need it.
 
 ## Your own code
 

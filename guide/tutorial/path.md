@@ -31,7 +31,7 @@ Now click **DEFAULT**, because the robot starts again from there.
 Read it from the top: in DEFAULT, the robot waits for INTAKE BTN. When the driver presses it, the robot goes to INTAKE, and so on.
 
 {% hint style="info" %}
-If you connect a state to another state, the editor asks what the robot waits for. Choose a trigger, or **DEFAULT is finished** (with the name of your state) to go on [without a trigger](../guides/state-machines.md#go-on-without-a-trigger).
+If you connect a state to another state, the editor asks what the robot waits for. It always waits until the first state [is finished](../guides/state-machines.md#when-a-state-is-finished). Choose what else it waits for, or the first entry for nothing else.
 {% endhint %}
 
 {% hint style="info" %}

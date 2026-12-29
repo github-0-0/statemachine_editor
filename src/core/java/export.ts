@@ -13,7 +13,7 @@ import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
 import { needsRobotCode, subsystemFile } from "./subsystems.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
-import { finishedCode, isDecision, isNotYetSupported, stepCode, whyNotYet, type TriggerContext } from "./triggers.ts";
+import { isDecision, isNotYetSupported, stepCode, whenFinished, whyNeverFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
 
 export const JAVA_PACKAGE = "org.redtierobotics.generated";
 
@@ -68,16 +68,17 @@ function knownFindings(boardOf: BoardOf) {
 }
 
 /* ---- What is left out ---- */
-// The first trigger on a path that cannot be written yet, and why. Without triggers, it is the state that must be finished.
+// What on a path cannot be written yet, and why: the state that must be finished first, or else the first such trigger.
 function blockOf({ from, steps }: Path) {
     const state = store.getAs("state", from)!;
+    const whyState = whyNeverFinished([state]);
+    if (whyState) return { cause: state, why: whyState };
     for (const { triggerId } of steps) {
         const trigger = store.getAs("trigger", triggerId)!;
-        const why = whyNotYet(trigger, state);
+        const why = whyNotYet(trigger);
         if (why) return { cause: trigger, why };
     }
-    const why = steps.length ? undefined : whyNotYet(null, state);
-    return why ? { cause: state, why } : undefined;
+    return undefined;
 }
 
 const inMachine = (machineId: string) => (store.list("machine").length > 1 ? ` of ${store.get(machineId)!.name}` : "");
@@ -214,8 +215,10 @@ function transitionCode({ context }: JavaClassParts, machine: Machine, paths: re
     return statesOf(machine.id).flatMap((state) => sorted.filter(([{ from }]) => from === state.id)).map((joined) => {
         const [{ from, to }] = joined;
         const state = store.getAs("state", from)!;
-        const conditions = joined.filter((path) => !blockOf(path)).map(({ steps }) => {
-            if (!steps.length) return finishedCode(state, context);
+        const ways = joined.filter((path) => !blockOf(path));
+        // An arrow without a trigger waits for nothing else, so then the other ways to the same state do not matter.
+        const isDirect = ways.some(({ steps }) => !steps.length);
+        const conditions = isDirect ? [] : ways.map(({ steps }) => {
             const [first, ...others] = steps.map((step) => stepCode(step, state, machineField, context) ?? "missing");
             return first + others.map((step) => `.and(${step})`).join("");
         });
@@ -223,9 +226,11 @@ function transitionCode({ context }: JavaClassParts, machine: Machine, paths: re
         // detour to its target, or stop the robot code because there is no way at all.
         const blocks = joined.flatMap((path) => blockOf(path) ?? []);
         const notes = new Set(blocks.map(({ cause, why }) => `// Never by ${comment(cause.name)}: ${comment(why)}.\n`));
-        const [first = `new ${context.imports.use("SmTrigger")}(() -> false, ${text(blocks[0]?.cause.name ?? "")})`, ...others] = conditions;
-        const condition = first + others.map((other) => `\n\t\t.or(${other})`).join("");
-        return `${[...notes].join("")}${call(`${machineField}.registerTransition`, [context.fieldOf(from), condition, context.fieldOf(to)])};`;
+        const [first = null, ...others] = conditions;
+        const condition = first && first + others.map((other) => `\n\t\t.or(${other})`).join("");
+        const trigger = ways.length ? whenFinished(state, condition, context)
+            : `new ${context.imports.use("SmTrigger")}(() -> false, ${text(blocks[0].cause.name)})`;
+        return `${[...notes].join("")}${call(`${machineField}.registerTransition`, [context.fieldOf(from), trigger, context.fieldOf(to)])};`;
     });
 }
 

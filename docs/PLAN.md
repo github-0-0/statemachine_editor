@@ -309,10 +309,10 @@ How the project maps to the library:
 | Custom substate or trigger | A method with the name of the symbol, in the interface `RobotCode` of the generated class. Robot code implements it, so Java itself says what is missing |
 | Subsystem and all its substates | `registerSubsystem(subsystem, subsystem.getSubstates())` |
 | State | `machine.createSuperstate(Substates.of(...), name)` |
-| Path from state to state | `registerTransition(from, trigger, to)`. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
+| Path from state to state | `registerTransition(from, trigger, to)`, where the trigger also waits until `from` is finished. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
 | Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" and "Color seen" are never true for now, because a camera has no settings yet and the robot project does not have ReduxLib. The export says so |
-| Finished, Arrived | `SmTrigger` with the generated checks of the state, see below |
+| Finished state, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |
 
@@ -333,7 +333,7 @@ In the editor:
 - [ ] **Order:** (the export already uses the order that applies until it is changed) the inspector of a state with several ways out has a numbered list of them, which can be reordered. The first true one wins. Until it is changed, paths with a decision come first, then the others in the order in which they were drawn.
 - [x] **Finished is a kind of trigger:** the editor writes the check into the generated class, and the library does not change for it. The check of a state is `positionIsNear` or `velocityIsNear` for each subsystem that must be finished.
   - A new preset "Finished" is true when the state it leads out of is finished. "Arrived" uses the same checks for the machine below.
-  - An arrow straight from state to state means the same, so that preset is only needed together with another trigger. The other ways out do not wait for it.
+  - Since 2026-12-29, every way out of a state waits until it is finished, also one with a trigger or decision. An arrow straight from state to state waits for nothing else. The preset is only for older projects. To let a trigger interrupt a state, uncheck its subsystems under "Must be finished".
   - Each subsystem has a tolerance for position and one for velocity. "At setpoint" uses them while its own is 0.
   - Subsystems that are unchanged, or have no setpoint to reach (neutral, duty cycle, voltage, current), count as finished. So do custom substates: a custom trigger can check those.
 

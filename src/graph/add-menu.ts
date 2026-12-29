@@ -120,17 +120,22 @@ function connectStates() {
     to!.el.focus({ preventScroll: true });
 }
 
-// What needs no trigger after a state. Nothing if that arrow is there already.
+// Above the triggers after a state: every way out waits until the state is finished. An arrow without a trigger waits for
+// nothing else, and is only offered if it is not there already.
 function finishedItems() {
     const { from, to } = menu!;
-    if (from?.data.kind !== "state" || (to && !canConnect(from, to))) return [];
-    return [item(`${from.name} is finished`, to ? connectStates : () => showStatesAfter(from))];
+    if (from?.data.kind !== "state") return [];
+    const isNew = !to || canConnect(from, to);
+    return [
+        ...(isNew ? [item(`${from.name} is finished`, to ? connectStates : () => showStatesAfter(from))] : []),
+        heading("It is finished, and also…"),
+    ];
 }
 
 function showTriggers(title: string) {
     const askName = (fields: NewTrigger, label: string) => () => show(heading("Name this trigger"), nameForm("trigger", fields, freeTriggerName(label)));
-    // Between two states, finishedItems() says the same as this preset.
-    const templates = Object.entries(TRIGGER_TEMPLATES).filter(([id]) => !(menu!.to && id === "finished"));
+    // Every way out of a state waits until it is finished, so that preset is only for older projects.
+    const templates = Object.entries(TRIGGER_TEMPLATES).filter(([id]) => id !== "finished");
     const presets = templates.map(([id, { label }]) => item(label, askName(presetFields(id), label)));
     const notBlock = item("NOT block", () => placeLoose(addNotBlock, { goesOn: true }));
     const existing = store.list("trigger").filter(({ machineId }) => machineId === openMachine().id);

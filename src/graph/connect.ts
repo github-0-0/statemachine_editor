@@ -1,6 +1,6 @@
 // Connecting nodes. After a click on a node, an arrow waits there. The next click on another node finishes it.
-// On the empty board, or between two states, a menu offers what can come next. An arrow straight from state to state waits
-// until the first one is finished.
+// On the empty board, or between two states, a menu offers what can come next. Every arrow out of a state waits until
+// the state is finished, and an arrow straight to another state waits for nothing else.
 import type { Box } from "../core/types.ts";
 import { clearError } from "../ui/banner.ts";
 import { besidePointer, openAddMenu } from "./add-menu.ts";

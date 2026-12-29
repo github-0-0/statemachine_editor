@@ -26,7 +26,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 
 1. In **Hardware**, add your motors and sensors. Each has a card with its address and settings. In **Subsystems**, add the subsystems, and choose the motors and substates of each. For a [swerve drive](guide/guides/swerve-drive.md), you can load the `TunerConstants.java` of CTRE's Tuner X. In **Paths**, change the paths of PathPlanner and the points that the drive goes to, on a drawing of the field.
 2. In **FSM Editor**, add states and triggers in the left panel. For a state, press **+ State**, type a name and press Enter. Press Enter again for the next one. For a trigger, press **+ Trigger** and choose a preset. It suggests a name. Each lands in a free place, states in every other column and triggers in the ones between.
-3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. Between two states, a menu offers a trigger, or an arrow without one that is taken as soon as the first state is finished.
+3. Connect nodes by clicking one and then the other. Click an empty place instead to add there what comes next. The robot leaves a state only when it is finished. Between two states, a menu offers what else it waits for, or an arrow without a trigger.
 4. In **Substates**, choose what each subsystem does in each state. If a substate is missing, press **+** next to the subsystem's name, which goes to the Subsystems tab to add it. Type a name in the last row to add a state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. The 3D preview beside the table shows the state whose row you used last. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
 6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono` file. Older files that end in `.mono.json` still open.
@@ -100,7 +100,7 @@ A project can hold several state machines, each with its own board. A state of o
 4. Press **⚙** next to the name to rename or delete a machine, or **×** in the tree to delete one. The inspector also shows this while nothing is selected.
 5. Every machine starts in its state **DEFAULT**. It is always on the board and cannot be renamed or deleted.
 
-A state is finished when all its subsystems are. An arrow straight to another state is then taken. Uncheck those that do not matter under **Must be finished** in the inspector.
+A state is finished when all its subsystems are. No way out of it is taken before that. Uncheck those that do not matter under **Must be finished** in the inspector.
 The problems list shows subsystems that several machines use at once. If the machine below has no path to a state chosen from above, it stays where it is.
 Projects from before this have one machine, called MAIN.
 
