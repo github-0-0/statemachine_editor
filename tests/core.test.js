@@ -961,7 +961,6 @@ test("each small breakage of a good project is refused with its own message", ()
         ["Invalid project: arrow end", arrow({ endNodeId: "node-0" })],
         ["Invalid project: arrow end", arrow({ endNodeId: "node-9" })],
         ["Invalid project: arrow end", arrow({ startNodeId: undefined })],
-        ["Invalid project: state to state", arrow({ endNodeId: "node-1" })],
         ["Invalid project: waypoint", arrow({ waypoints: null })],
         ["Invalid project: waypoint", arrow({ waypoints: [[0, "0"]] })],
         ["Invalid project: duplicate arrow", (p) => { p.arrows.push({ ...p.arrows[0], id: "arrow-2" }); }],
@@ -1247,6 +1246,14 @@ test("organizing puts parallel paths side by side, and leads the way back around
     const [below, above] = waypoints.get("z>A");
     assert.equal(below[0], above[0], "the way back is vertical");
     assert.ok([...positions.values()].every(([left]) => below[0] < left || below[0] > left + 4), "the way back runs through a node");
+});
+
+test("organizing leads straight down also from state to state", () => {
+    const { positions, waypoints } = organized("A B C", "A>B B>C C>A");
+    const [a, b, c] = ["A", "B", "C"].map((id) => positions.get(id));
+    assert.ok(a[0] === b[0] && b[0] === c[0] && a[1] < b[1] && b[1] < c[1], "the states are not below each other");
+    assert.deepEqual([waypoints.get("A>B"), waypoints.get("B>C")], [[], []]);
+    assert.ok(waypoints.get("C>A").length, "the way back crosses the other states");
 });
 
 test("organizing gives every node a place of its own", () => {

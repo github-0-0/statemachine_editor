@@ -12,9 +12,9 @@ import { CLASS_NAMES } from "./imports.ts";
 import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
 import { needsRobotCode, subsystemFile } from "./subsystems.ts";
-import { SWERVE_CLASS, heldSubstates, swerveClass, swerveFile } from "./swerve.ts";
+import { SWERVE_CLASS, heldSubstates, isPath, swerveClass, swerveFile } from "./swerve.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
-import { isDecision, isNotYetSupported, stepCode, whyNotYet, type TriggerContext } from "./triggers.ts";
+import { isDecision, isNotYetSupported, stepCode, whenFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
 
 export const JAVA_PACKAGE = "org.redtierobotics.generated";
 
@@ -91,7 +91,7 @@ function findLeftOut(paths: readonly Path[]): Finding[] {
         return { entityId: id, path: [], text: `${name}: ${uses[0].why}, so it never leads ${ways}${inMachine(machineId)}` };
     });
     const substates = store.list("subsystem").filter(isSwerve).flatMap((drive) => heldSubstates(drive).map(({ substate, why }) => ({
-        entityId: drive.id, path: [substate.id], text: `${substate.name} of ${drive.name}: ${why}, so the robot stands still in it`,
+        entityId: drive.id, path: [substate.id], text: `${substate.name} of ${drive.name}: ${why}, so the robot stands still in it${isPath(substate) ? ", and a state that waits for it is never left" : ""}`,
     })));
     return [...triggers, ...substates];
 }
@@ -216,7 +216,10 @@ function transitionCode({ context }: JavaClassParts, machine: Machine, paths: re
     return statesOf(machine.id).flatMap((state) => sorted.filter(([{ from }]) => from === state.id)).map((joined) => {
         const [{ from, to }] = joined;
         const state = store.getAs("state", from)!;
-        const conditions = joined.filter((path) => !blockOf(path)).map(({ steps }) => {
+        const ways = joined.filter((path) => !blockOf(path));
+        // An arrow without a trigger waits for nothing else, so then the other ways to the same state do not matter.
+        const isDirect = ways.some(({ steps }) => !steps.length);
+        const conditions = isDirect ? [] : ways.map(({ steps }) => {
             const [first, ...others] = steps.map((step) => stepCode(step, state, machineField, context) ?? "missing");
             return first + others.map((step) => `.and(${step})`).join("");
         });
@@ -224,9 +227,11 @@ function transitionCode({ context }: JavaClassParts, machine: Machine, paths: re
         // detour to its target, or stop the robot code because there is no way at all.
         const blocks = joined.flatMap((path) => blockOf(path) ?? []);
         const notes = new Set(blocks.map(({ trigger, why }) => `// Never by ${comment(trigger.name)}: ${comment(why)}.\n`));
-        const [first = `new ${context.imports.use("SmTrigger")}(() -> false, ${text(blocks[0]?.trigger.name ?? "")})`, ...others] = conditions;
-        const condition = first + others.map((other) => `\n\t\t.or(${other})`).join("");
-        return `${[...notes].join("")}${call(`${machineField}.registerTransition`, [context.fieldOf(from), condition, context.fieldOf(to)])};`;
+        const [first = null, ...others] = conditions;
+        const condition = first && first + others.map((other) => `\n\t\t.or(${other})`).join("");
+        const trigger = ways.length ? whenFinished(state, condition, context)
+            : `new ${context.imports.use("SmTrigger")}(() -> false, ${text(blocks[0].trigger.name)})`;
+        return `${[...notes].join("")}${call(`${machineField}.registerTransition`, [context.fieldOf(from), trigger, context.fieldOf(to)])};`;
     });
 }
 

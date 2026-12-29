@@ -105,7 +105,10 @@ function commonCode({ swerve }: SwerveSubsystem, context: JavaContext) {
 }
 
 /* ---- Substates ---- */
-// Why the robot library cannot do what a substate says, if that is so. The robot stands still in it, and it is never finished.
+// It is never finished while the library cannot follow it.
+export const isPath = ({ templateId }: Substate) => templateId === FOLLOW_PATH;
+
+// Why the robot library cannot do what a substate says, if that is so. The robot stands still in it.
 export function whyNotYetDriven({ source, templateId, params }: Substate): string | undefined {
     if (source === "custom") return undefined;
     if (templateId === FOLLOW_PATH) return "the robot library cannot load paths yet";

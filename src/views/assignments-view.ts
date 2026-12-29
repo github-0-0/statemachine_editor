@@ -65,7 +65,7 @@ function awaitedFields({ id, assignments = {}, notAwaited = [] }: State, subsyst
     const used = subsystems.filter((subsystem) => assignments[subsystem.id]);
     if (!used.length) return [];
     const group = keyed("awaited", element("fieldset", "", "awaited"));
-    group.append(element("legend", "Must be finished"), ...used.map((subsystem) => {
+    group.append(element("legend", "Must be finished"), element("p", "The robot leaves this state only when these are finished.", "inspector-hint"), ...used.map((subsystem) => {
         const label = keyed(subsystem.id, element("label"));
         label.append(checkbox(!notAwaited.includes(subsystem.id), (isAwaited) =>
             store.edit(id, (current: State) => awaiting(current.notAwaited, subsystem.id, isAwaited))), ` ${subsystem.name}`);

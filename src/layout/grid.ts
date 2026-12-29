@@ -1,6 +1,6 @@
 // The first half of "Organize": gives each node a row and a column. Pure: no board here.
-// Arrows lead down one row at a time, so states and triggers alternate. A path stays in one column as long as it can,
-// which makes its arrows vertical.
+// Arrows lead down one row at a time, so states and the triggers between them take turns. A path stays in one column as
+// long as it can, which makes its arrows vertical.
 
 export interface GridNode {
     readonly id: string;

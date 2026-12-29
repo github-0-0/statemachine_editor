@@ -43,7 +43,7 @@ Points are measured from the corner of the blue alliance, as in PathPlanner. Wit
 Use the drive in the [state machines on top](state-machines.md), next to the machine that moves the rest of the robot:
 
 - **TELEOP** has a state in which the drivetrain is in DRIVE.
-- **AUTO** has a state for each path. Lead from one to the next with the trigger **Finished**, which is true when the path has been followed to its end.
+- **AUTO** has a state for each path. Connect each one straight to the next. The robot goes on when the path has been followed to its end.
 
 They take turns, so they can share the drive. If the machine below them uses it, they cannot.
 
@@ -73,9 +73,9 @@ The robot goes to a point in a straight line, at up to full speed. It does not a
 
 The [Java export](java-export.md) builds on `SwerveDriveSubsystem` of the robot library, so the robot project needs a library that has this class, with WPILib 2027 beta 1 and Phoenix 27. It takes a **Pigeon 3** as its gyro, and no Pigeon 2.
 
-The library cannot do these yet. If a state uses one, the export says so, and the robot stands still there with its wheels in an X. **Finished** never becomes true for it:
+The library cannot do these yet. If a state uses one, the export says so, and the robot stands still there with its wheels in an X:
 
-- **Follow path**, because the library cannot load paths until PathPlanner is there for WPILib 2027 beta.
+- **Follow path**, because the library cannot load paths until PathPlanner is there for WPILib 2027 beta. A state with a path is never finished, so the state machine waits in it.
 - **Drive with a controller** that is not field-centric, or slower than full speed.
 
 {% hint style="warning" %}

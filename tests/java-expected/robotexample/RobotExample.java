@@ -86,19 +86,25 @@ public final class RobotExample {
 						arm.getSubstate("SCORE"),
 						roller.getSubstate("INTAKE")),
 				"SCORE");
-		main.registerTransition(mainDefault, mainWantPiece, mainIntake);
-		main.registerTransition(mainIntake, mainTooLong(), mainDefault);
+		main.registerTransition(
+				mainDefault,
+				mainDefaultWhenFinished().and(mainWantPiece),
+				mainIntake);
 		main.registerTransition(
 				mainIntake,
-				mainHasPiece().and(mainAtSpeed())
+				mainIntakeWhenFinished().and(mainTooLong()),
+				mainDefault);
+		main.registerTransition(
+				mainIntake,
+				mainIntakeWhenFinished().and(mainHasPiece().and(mainAtSpeed())
 						.or(mainClawFull())
-						.or(mainStalled().and(mainJammed().not())),
+						.or(mainStalled().and(mainJammed().not()))),
 				mainHold);
 		main.registerTransition(mainHold, mainWantScore, mainScore);
 		main.registerTransition(mainHold, mainDone(), mainDefault);
 		main.registerTransition(
 				mainScore,
-				mainDone2().and(mainHasPiece().not()),
+				mainScoreWhenFinished().and(mainDone2().and(mainHasPiece().not())),
 				mainDefault);
 		main.setDefault(mainDefault);
 
@@ -107,19 +113,45 @@ public final class RobotExample {
 		teleopDefault = teleop.createSuperstate(Substates.of(mainDefault), "DEFAULT");
 		teleopIntake = teleop.createSuperstate(Substates.of(mainHold), "INTAKE");
 		teleopScore = teleop.createSuperstate(Substates.of(mainScore), "SCORE");
-		teleop.registerTransition(teleopDefault, teleopIntakeButton(), teleopIntake);
-		teleop.registerTransition(teleopDefault, teleopScoreButton(), teleopScore);
+		teleop.registerTransition(
+				teleopDefault,
+				teleopDefaultWhenFinished().and(teleopIntakeButton()),
+				teleopIntake);
+		teleop.registerTransition(
+				teleopDefault,
+				teleopDefaultWhenFinished().and(teleopScoreButton()),
+				teleopScore);
 		teleop.registerTransition(
 				teleopIntake,
-				teleopArrived()
-						.or(teleopCancel()),
+				teleopIntakeWhenFinished().and(teleopArrived()
+						.or(teleopCancel())),
 				teleopDefault);
-		teleop.registerTransition(teleopScore, teleopScored(), teleopDefault);
+		teleop.registerTransition(
+				teleopScore,
+				teleopScoreWhenFinished().and(teleopScored()),
+				teleopDefault);
 		teleop.setDefault(teleopDefault);
+	}
+
+	private boolean mainDefaultIsFinished() {
+		return elevator.motor.positionIsNear(UnitBasis.IN.toAngle(0.5, Inches.of(1)))
+				&& arm.motor.positionIsNear(UnitBasis.DEG.toAngle(3, null));
+	}
+
+	private SmTrigger mainDefaultWhenFinished() {
+		return new SmTrigger(this::mainDefaultIsFinished, "DEFAULT is finished");
 	}
 
 	private SmTrigger mainTooLong() {
 		return SmTrigger.timer(Seconds.of(1.5), "TOO LONG");
+	}
+
+	private boolean mainIntakeIsFinished() {
+		return roller.motor.velocityIsNear(UnitBasis.ROT_RPM.toVelocity(30, null));
+	}
+
+	private SmTrigger mainIntakeWhenFinished() {
+		return new SmTrigger(this::mainIntakeIsFinished, "INTAKE is finished");
 	}
 
 	private SmTrigger mainHasPiece() {
@@ -162,22 +194,25 @@ public final class RobotExample {
 		return new SmTrigger(this::mainScoreIsFinished, "DONE");
 	}
 
+	private SmTrigger mainScoreWhenFinished() {
+		return new SmTrigger(this::mainScoreIsFinished, "SCORE is finished");
+	}
+
 	private SmTrigger teleopIntakeButton() {
 		return new SmTrigger(controller0::getAButton, "INTAKE BUTTON");
+	}
+
+	private boolean teleopDefaultIsFinished() {
+		return (main.getTarget() == null || (main.getState() == mainDefault && mainDefaultIsFinished()));
+	}
+
+	private SmTrigger teleopDefaultWhenFinished() {
+		return new SmTrigger(this::teleopDefaultIsFinished, "DEFAULT is finished");
 	}
 
 	private SmTrigger teleopScoreButton() {
 		return new SmTrigger(() -> controller1.getRightTrigger() > 0.5, "SCORE BUTTON")
 				.debounce(Seconds.of(0.05), "SCORE BUTTON");
-	}
-
-	private boolean mainDefaultIsFinished() {
-		return elevator.motor.positionIsNear(UnitBasis.IN.toAngle(0.5, Inches.of(1)))
-				&& arm.motor.positionIsNear(UnitBasis.DEG.toAngle(3, null));
-	}
-
-	private boolean mainIntakeIsFinished() {
-		return roller.motor.velocityIsNear(UnitBasis.ROT_RPM.toVelocity(30, null));
 	}
 
 	private boolean mainHasArrived() {
@@ -198,6 +233,15 @@ public final class RobotExample {
 		return new SmTrigger(controller0::getMenuButton, "CANCEL");
 	}
 
+	private boolean teleopIntakeIsFinished() {
+		return main.getState() == mainHold
+				&& mainHoldIsFinished();
+	}
+
+	private SmTrigger teleopIntakeWhenFinished() {
+		return new SmTrigger(this::teleopIntakeIsFinished, "INTAKE is finished");
+	}
+
 	private boolean teleopScoreIsFinished() {
 		return main.getState() == mainScore
 				&& mainScoreIsFinished();
@@ -205,5 +249,9 @@ public final class RobotExample {
 
 	private SmTrigger teleopScored() {
 		return new SmTrigger(this::teleopScoreIsFinished, "SCORED");
+	}
+
+	private SmTrigger teleopScoreWhenFinished() {
+		return new SmTrigger(this::teleopScoreIsFinished, "SCORE is finished");
 	}
 }

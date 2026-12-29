@@ -51,7 +51,7 @@ For custom triggers and substates, the class has an interface `RobotCode` with o
 ## What it needs
 
 - A **mechanism** with its constants on the simulation card of each subsystem.
-- A **position tolerance** or **velocity tolerance** for subsystems that a **Finished**, **Arrived** or **At setpoint** trigger waits for.
+- A **position tolerance** or **velocity tolerance** for each subsystem that a state moves to a position or speed, because the robot waits until it is there. **Must be finished** in the inspector of a state says which ones count.
 - For a **swerve drive**, a Pigeon 3 and a robot library with `SwerveDriveSubsystem`. See [What the Java has](swerve-drive.md#what-the-java-has).
 - A substate for every subsystem in **DEFAULT**, because the robot starts there.
 
@@ -63,6 +63,7 @@ If several ways out of a state are possible at the same moment, those with a dec
 
 These are left out, and everything else is written. The editor lists them after the export, and so does the top of the Java file:
 
+- **Some substates of a swerve drive**, such as following a path. The robot [stands still in them](swerve-drive.md#what-the-java-has).
 - **Vision aligned** and **Color seen.** Paths with these triggers are never taken, also with a NOT.
 
 {% hint style="warning" %}

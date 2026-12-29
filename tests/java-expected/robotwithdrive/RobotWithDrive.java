@@ -29,7 +29,7 @@ import org.wpilib.hardware.discrete.DigitalInput;
 // Left out:
 // - ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN.
 // - IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN.
-// - TO REEF of DRIVE: the robot library cannot load paths yet, so the robot stands still in it.
+// - TO REEF of DRIVE: the robot library cannot load paths yet, so the robot stands still in it, and a state that waits for it is never left.
 /**
  * The subsystems and state machines of the project. Call {@code start()} of a machine on top when its mode begins,
  * then its {@code periodic()} and {@code log()} in every loop. It runs the machines below it.
@@ -101,25 +101,31 @@ public final class RobotWithDrive {
 						arm.getSubstate("SCORE"),
 						roller.getSubstate("INTAKE")),
 				"SCORE");
-		main.registerTransition(mainDefault, mainWantPiece, mainIntake);
+		main.registerTransition(
+				mainDefault,
+				mainDefaultWhenFinished().and(mainWantPiece),
+				mainIntake);
 		// Never by ALIGNED: vision cannot be exported yet.
 		main.registerTransition(
 				mainDefault,
 				new SmTrigger(() -> false, "ALIGNED"),
 				mainScore);
-		main.registerTransition(mainIntake, mainTooLong(), mainDefault);
+		main.registerTransition(
+				mainIntake,
+				mainIntakeWhenFinished().and(mainTooLong()),
+				mainDefault);
 		// Never by IS RED: color sensors cannot be exported yet.
 		main.registerTransition(
 				mainIntake,
-				mainHasPiece().and(mainAtSpeed())
+				mainIntakeWhenFinished().and(mainHasPiece().and(mainAtSpeed())
 						.or(mainClawFull())
-						.or(mainStalled().and(mainJammed().not())),
+						.or(mainStalled().and(mainJammed().not()))),
 				mainHold);
 		main.registerTransition(mainHold, mainWantScore, mainScore);
 		main.registerTransition(mainHold, mainDone(), mainDefault);
 		main.registerTransition(
 				mainScore,
-				mainDone2().and(mainHasPiece().not()),
+				mainScoreWhenFinished().and(mainDone2().and(mainHasPiece().not())),
 				mainDefault);
 		// Never by ALIGNED: vision cannot be exported yet.
 		main.registerTransition(
@@ -133,14 +139,23 @@ public final class RobotWithDrive {
 		teleopDefault = teleop.createSuperstate(Substates.of(mainDefault), "DEFAULT");
 		teleopIntake = teleop.createSuperstate(Substates.of(mainHold), "INTAKE");
 		teleopScore = teleop.createSuperstate(Substates.of(mainScore), "SCORE");
-		teleop.registerTransition(teleopDefault, teleopIntakeButton(), teleopIntake);
-		teleop.registerTransition(teleopDefault, teleopScoreButton(), teleopScore);
+		teleop.registerTransition(
+				teleopDefault,
+				teleopDefaultWhenFinished().and(teleopIntakeButton()),
+				teleopIntake);
+		teleop.registerTransition(
+				teleopDefault,
+				teleopDefaultWhenFinished().and(teleopScoreButton()),
+				teleopScore);
 		teleop.registerTransition(
 				teleopIntake,
-				teleopArrived()
-						.or(teleopCancel()),
+				teleopIntakeWhenFinished().and(teleopArrived()
+						.or(teleopCancel())),
 				teleopDefault);
-		teleop.registerTransition(teleopScore, teleopScored(), teleopDefault);
+		teleop.registerTransition(
+				teleopScore,
+				teleopScoreWhenFinished().and(teleopScored()),
+				teleopDefault);
 		teleop.setDefault(teleopDefault);
 
 		// AUTO
@@ -153,15 +168,44 @@ public final class RobotWithDrive {
 		autoScore = auto.createSuperstate(
 				Substates.of(mainScore, drive.getSubstate("IDLE")),
 				"SCORE");
-		auto.registerTransition(autoDefault, autoSoon(), autoToReef);
-		auto.registerTransition(autoToReef, autoThere(), autoScore);
-		auto.registerTransition(autoToReef, autoThere().not(), autoDefault);
-		auto.registerTransition(autoScore, autoScored(), autoDefault);
+		auto.registerTransition(
+				autoDefault,
+				autoDefaultWhenFinished().and(autoSoon()),
+				autoToReef);
+		auto.registerTransition(
+				autoToReef,
+				autoToReefWhenFinished().and(autoThere()),
+				autoScore);
+		auto.registerTransition(
+				autoToReef,
+				autoToReefWhenFinished().and(autoThere().not()),
+				autoDefault);
+		auto.registerTransition(
+				autoScore,
+				autoScoreWhenFinished().and(autoScored()),
+				autoDefault);
 		auto.setDefault(autoDefault);
+	}
+
+	private boolean mainDefaultIsFinished() {
+		return elevator.motor.positionIsNear(UnitBasis.IN.toAngle(0.5, Inches.of(1)))
+				&& arm.motor.positionIsNear(UnitBasis.DEG.toAngle(3, null));
+	}
+
+	private SmTrigger mainDefaultWhenFinished() {
+		return new SmTrigger(this::mainDefaultIsFinished, "DEFAULT is finished");
 	}
 
 	private SmTrigger mainTooLong() {
 		return SmTrigger.timer(Seconds.of(1.5), "TOO LONG");
+	}
+
+	private boolean mainIntakeIsFinished() {
+		return roller.motor.velocityIsNear(UnitBasis.ROT_RPM.toVelocity(30, null));
+	}
+
+	private SmTrigger mainIntakeWhenFinished() {
+		return new SmTrigger(this::mainIntakeIsFinished, "INTAKE is finished");
 	}
 
 	private SmTrigger mainHasPiece() {
@@ -204,22 +248,25 @@ public final class RobotWithDrive {
 		return new SmTrigger(this::mainScoreIsFinished, "DONE");
 	}
 
+	private SmTrigger mainScoreWhenFinished() {
+		return new SmTrigger(this::mainScoreIsFinished, "SCORE is finished");
+	}
+
 	private SmTrigger teleopIntakeButton() {
 		return new SmTrigger(controller0::getAButton, "INTAKE BUTTON");
+	}
+
+	private boolean teleopDefaultIsFinished() {
+		return (main.getTarget() == null || (main.getState() == mainDefault && mainDefaultIsFinished()));
+	}
+
+	private SmTrigger teleopDefaultWhenFinished() {
+		return new SmTrigger(this::teleopDefaultIsFinished, "DEFAULT is finished");
 	}
 
 	private SmTrigger teleopScoreButton() {
 		return new SmTrigger(() -> controller1.getRightTrigger() > 0.5, "SCORE BUTTON")
 				.debounce(Seconds.of(0.05), "SCORE BUTTON");
-	}
-
-	private boolean mainDefaultIsFinished() {
-		return elevator.motor.positionIsNear(UnitBasis.IN.toAngle(0.5, Inches.of(1)))
-				&& arm.motor.positionIsNear(UnitBasis.DEG.toAngle(3, null));
-	}
-
-	private boolean mainIntakeIsFinished() {
-		return roller.motor.velocityIsNear(UnitBasis.ROT_RPM.toVelocity(30, null));
 	}
 
 	private boolean mainHasArrived() {
@@ -240,6 +287,15 @@ public final class RobotWithDrive {
 		return new SmTrigger(controller0::getMenuButton, "CANCEL");
 	}
 
+	private boolean teleopIntakeIsFinished() {
+		return main.getState() == mainHold
+				&& mainHoldIsFinished();
+	}
+
+	private SmTrigger teleopIntakeWhenFinished() {
+		return new SmTrigger(this::teleopIntakeIsFinished, "INTAKE is finished");
+	}
+
 	private boolean teleopScoreIsFinished() {
 		return main.getState() == mainScore
 				&& mainScoreIsFinished();
@@ -249,8 +305,20 @@ public final class RobotWithDrive {
 		return new SmTrigger(this::teleopScoreIsFinished, "SCORED");
 	}
 
+	private SmTrigger teleopScoreWhenFinished() {
+		return new SmTrigger(this::teleopScoreIsFinished, "SCORE is finished");
+	}
+
 	private SmTrigger autoSoon() {
 		return SmTrigger.timer(Seconds.of(0.5), "SOON");
+	}
+
+	private boolean autoDefaultIsFinished() {
+		return (main.getTarget() == null || (main.getState() == mainDefault && mainDefaultIsFinished()));
+	}
+
+	private SmTrigger autoDefaultWhenFinished() {
+		return new SmTrigger(this::autoDefaultIsFinished, "DEFAULT is finished");
 	}
 
 	private boolean autoToReefIsFinished() {
@@ -261,6 +329,10 @@ public final class RobotWithDrive {
 		return new SmTrigger(this::autoToReefIsFinished, "THERE");
 	}
 
+	private SmTrigger autoToReefWhenFinished() {
+		return new SmTrigger(this::autoToReefIsFinished, "TO REEF is finished");
+	}
+
 	private boolean autoScoreIsFinished() {
 		return main.getState() == mainScore
 				&& mainScoreIsFinished();
@@ -268,5 +340,9 @@ public final class RobotWithDrive {
 
 	private SmTrigger autoScored() {
 		return new SmTrigger(this::autoScoreIsFinished, "SCORED");
+	}
+
+	private SmTrigger autoScoreWhenFinished() {
+		return new SmTrigger(this::autoScoreIsFinished, "SCORE is finished");
 	}
 }

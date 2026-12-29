@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { boardOf } from "../src/core/boards.ts";
+import { add, boardOf, placesOf } from "../src/core/boards.ts";
 import { exportJava } from "../src/core/java/export.ts";
 import { camelCase, comment, createNames, number, text } from "../src/core/java/text.ts";
 import { restoreGraph } from "../src/core/project.ts";
@@ -154,14 +154,14 @@ test("vision, color and paths are left out, and nothing moves in their place", (
     assert.deepEqual(leftOut.map((finding) => finding.text), [
         "ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN",
         "IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN",
-        "TO REEF of DRIVE: the robot library cannot load paths yet, so the robot stands still in it",
+        "TO REEF of DRIVE: the robot library cannot load paths yet, so the robot stands still in it, and a state that waits for it is never left",
     ]);
     for (const { text: line } of leftOut) assert.ok(java.includes(`// - ${line}.`), line);
     // The machine still knows these ways, because it looks for the way to its target. A NOT does not turn them on.
     for (const [from, name, to] of [["mainDefault", "ALIGNED", "mainScore"], ["mainScore", "ALIGNED", "mainHold"]]) {
         assert.match(java, new RegExp(`registerTransition\\(\\s*${from},\\s*new SmTrigger\\(\\(\\) -> false, "${name}"\\),\\s*${to}\\)`), `${from} to ${to}`);
     }
-    assert.match(java, /Never by IS RED: .*\n.*registerTransition\(\s*mainIntake,\s*mainHasPiece\(\)\.and\(mainAtSpeed\(\)\)\s*\.or\(mainClawFull\(\)\)\s*\.or\(mainStalled/, "the other ways between the same states stay");
+    assert.match(java, /Never by IS RED: .*\n.*registerTransition\(\s*mainIntake,\s*mainIntakeWhenFinished\(\)\.and\(mainHasPiece\(\)\.and\(mainAtSpeed\(\)\)\s*\.or\(mainClawFull\(\)\)\s*\.or\(mainStalled/, "the other ways between the same states stay");
 });
 
 test("a drive that would move in another way than chosen stands still instead", () => {
@@ -182,4 +182,51 @@ test("at setpoint works for a subsystem that the state leaves as it was", () => 
     withChange("atSpeed", { params: { subsystemId: "elevator", tolerance: 2, holdTimeSec: 0 } }, () => {
         assert.match(code(), /elevator\.motor\.positionIsNear\(UnitBasis\.IN\.toAngle\(2, Inches\.of\(1\)\)\)/);
     });
+});
+
+// Draws an arrow between the nodes of two states, without a trigger.
+const nodeOf = (stateId) => placesOf(stateId)[0].id;
+const connect = (from, to) => add("arrows", { startNodeId: nodeOf(from), endNodeId: nodeOf(to), waypoints: [] });
+
+test("an arrow from state to state waits until the first one is finished", () => {
+    load();
+    connect("mScore", "mHold");
+    const [{ code: java }] = exported().files;
+    assert.match(java, /registerTransition\(mainScore, mainScoreWhenFinished\(\), mainHold\)/);
+    assert.match(java, /new SmTrigger\(this::mainScoreIsFinished, "SCORE is finished"\)/);
+    assert.match(java, /boolean mainScoreIsFinished\(\) \{\n\t\treturn elevator.*\n.*&& arm/, "it does not wait for the subsystems of the state");
+});
+
+test("beside an arrow from state to state, other paths between the two do not matter", () => {
+    load();
+    connect("mScore", "mDefault");
+    assert.match(code(), /registerTransition\(mainScore, mainScoreWhenFinished\(\), mainDefault\)/);
+});
+
+test("an arrow from state to state asks for the tolerance that says when the state is finished", () => {
+    load();
+    connect("mIntake", "mDefault");
+    store.update("roller", { velocityTolerance: undefined });
+    assert.match(findings().join(), /ROLLER: enter its velocity tolerance/);
+});
+
+test("an arrow out of a state with a drive waits until the drive is finished", () => {
+    restoreGraph(javaProjectWithDrive);
+    connect("oPath", "oDefault");
+    assert.match(exported().files[0].code, /registerTransition\(autoToReef, autoToReefWhenFinished\(\), autoDefault\)/);
+    assert.match(exported().files[0].code, /autoToReefIsFinished\(\) \{\s*return drive\.isFinished\("TO REEF"\);/);
+});
+
+test("every way out waits until its state is finished, also with a trigger or decision", () => {
+    load();
+    assert.match(code(), /mainDefault,\s*mainDefaultWhenFinished\(\)\.and\(mainWantPiece\),\s*mainIntake/);
+    assert.match(code(), /mainIntake,\s*mainIntakeWhenFinished\(\)\.and\(mainTooLong\(\)\),\s*mainDefault/);
+    store.update("mIntake", { notAwaited: ["roller"] });
+    assert.match(code(), /registerTransition\(mainIntake, mainTooLong\(\), mainDefault\)/, "a state that waits for nothing is left at once");
+});
+
+test("DEFAULT does not wait for a machine below that has no target", () => {
+    load();
+    assert.match(code(), /teleopDefaultIsFinished\(\) \{\s*return \(main\.getTarget\(\) == null \|\| \(main\.getState\(\) == mainDefault && mainDefaultIsFinished\(\)\)\);/);
+    assert.match(code(), /teleopScoreIsFinished\(\) \{\s*return main\.getState\(\) == mainScore\s*&& mainScoreIsFinished\(\);/);
 });
