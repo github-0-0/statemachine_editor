@@ -889,13 +889,23 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 /* ==========================================================================
    SUBSTATES VIEW
    ========================================================================== */
-.assign-view {
-    flex-direction: column;
-    gap: 10px;
+.assign-view.active {
+    display: grid;
+    grid-template: auto auto auto minmax(0, 1fr) / auto minmax(0, 1fr);
+    gap: 10px 14px;
     padding: 14px;
 }
+.assign-view > h2 { grid-area: 1 / 1 / auto / -1; }
 
-.assign-layout { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 14px; }
+/* The open machine tree is left of the table and scrolls, so that any number of machines leaves the table its room.
+   Closed, it is a line above it. */
+.assign-view .machine-bar { display: contents; }
+.assign-view .machine-row { grid-area: 2 / 1 / auto / -1; }
+.assign-view .machine-tree { grid-area: 3 / 1 / auto / -1; }
+.assign-view .machine-tree[open] { grid-area: 4 / 1; box-sizing: border-box; width: 250px; padding-right: 6px; overflow-y: auto; }
+.assign-view:has(.machine-tree[open]) .assign-layout { grid-column: 2; }
+
+.assign-layout { grid-area: 4 / 1 / auto / -1; min-width: 0; min-height: 0; display: flex; align-items: flex-start; gap: 14px; }
 
 /* The state names and the header stay visible while it scrolls, and must not cover a cell that gets the focus. */
 .assign-area {
@@ -990,9 +1000,11 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 
 /* Too narrow for both side by side: the preview goes below. */
 @media (max-width: 1100px) {
-    .assign-view { overflow-y: auto; }
-    .assign-layout { flex: none; flex-direction: column; }
-    .assign-area { max-width: 100%; max-height: 60vh; }
+    .assign-view.active { overflow-y: auto; grid-template-rows: repeat(4, max-content); }
+    .assign-view .machine-tree[open] { grid-area: 3 / 1 / auto / -1; width: auto; max-height: 40vh; }
+    .assign-view:has(.machine-tree[open]) .assign-layout { grid-column: 1 / -1; }
+    .assign-layout { flex-direction: column; }
+    .assign-area { flex: none; max-width: 100%; max-height: 60vh; }
     .assign-preview { flex: none; height: 420px; }
 }
 
@@ -1099,6 +1111,8 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .robot-model-name { flex: 1; min-width: 0; font-size: 12px; text-transform: none; overflow-wrap: anywhere; }
 .preview-setup { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 0 4px 4px 0; }
 .preview-setup > * { flex-shrink: 0; }
+/* Leaves room for the settings below, however many machines there are. */
+.preview-joints .machine-tree { max-height: 35vh; overflow-y: auto; }
 .preview-setup h3 { margin: 0 0 8px; }
 .robot-part { padding: 12px 14px; border-radius: 8px; }
 .robot-part h3 { font-size: 14px; overflow-wrap: anywhere; }
