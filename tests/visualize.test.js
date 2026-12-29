@@ -28,10 +28,9 @@ function exported(robot = javaRobot()) {
 /* ---- The robot library ---- */
 const numbersIn = (text) => text.split(",").map(Number);
 
-// What visualize() of the library does with the calls in the Java. Returns each list of poses, by its key. `values` has
+// What the library does with the calls in the Java. Returns the list of poses that logComponents() publishes. `values` has
 // what each subsystem measures, in meters or radians.
 function publish(java, values) {
-    const lists = {};
     const joints = {};
     for (const [, field, parent, axis, parts] of java.matchAll(/(\w+)\.visualize\(\s*(\w+),\s*new Translation3d\((.*?)\),\s*(new Joint\.Part.*?)\);/gs)) {
         assert.ok(parent === "null" || joints[parent], `${field} comes before ${parent}, which carries it`);
@@ -50,16 +49,13 @@ function publish(java, values) {
         pose.premultiply(change);
         return parent ? move(parent, pose, 1) : pose;
     };
-    for (const [field, joint] of Object.entries(joints)) {
-        lists[`${store.get(field).name}/Components`] = joint.parts.map(({ position, travel }) => move(joint, new Matrix4().makeTranslation(position), travel));
-    }
-    for (const [, key, poses] of java.matchAll(/Telemetry\.log\(\s*"(.*?)",\s*new Pose3d\[\] \{(.*?)\},/gs)) {
-        lists[key] = [...poses.matchAll(/Translation3d\((.*?)\)/g)].map(([, position]) => new Matrix4().makeTranslation(new Vector3(...numbersIn(position))));
-    }
-    // AdvantageScope puts the lists after each other, as the comment says.
-    const order = [...java.matchAll(/^\s*\/\/ - (.*\/Components)$/gm)].map(([, key]) => key);
-    assert.deepEqual([...order].sort(), Object.keys(lists).sort());
-    return order.flatMap((key) => lists[key]);
+    const componentsOf = (field) => joints[field].parts.map(({ position, travel }) => move(joints[field], new Matrix4().makeTranslation(position), travel));
+    const [, body] = /public void logComponents\(\) \{(.*?)\n\t\}/s.exec(java);
+    const fields = /TalonFxSubsystem\.logComponents\((.*?)\)/s.exec(body)?.[1];
+    if (fields) return fields.split(",").flatMap((field) => componentsOf(field.trim()));
+    // Either the poses of a subsystem, or one of a part that stands still.
+    return [...body.matchAll(/(\w+)\.getComponents\(\)|Translation3d\((.*?)\)/g)].flatMap(([, field, position]) =>
+        (field ? componentsOf(field) : [new Matrix4().makeTranslation(new Vector3(...numbersIn(position)))]));
 }
 
 /* ---- The preview ---- */
@@ -155,7 +151,7 @@ test("stages without a relation are not published, because they move one after t
     assert.match(leftOut[0], /the stages of its continuous elevator move one after the other, so ELEVATOR stands still/);
 });
 
-test("a subsystem that no state uses is not logged, so it gets no list", () => {
+test("a subsystem that no state uses stands still", () => {
     load();
     for (const state of store.list("state")) {
         if (state.machineId !== "main") continue;
@@ -165,4 +161,13 @@ test("a subsystem that no state uses is not logged, so it gets no list", () => {
     const { java, leftOut } = exported();
     assert.match(leftOut.join(), /no state uses it, so ELEVATOR stands still/);
     assert.equal(publish(java, { arm: 1 }).length, 5);
+});
+
+test("no trigger takes the name of the method that publishes the poses", () => {
+    load();
+    store.update("main", { name: "LOG" });
+    const trigger = store.list("trigger").find(({ machineId, name }) => machineId === "main" && name === "HAS PIECE");
+    store.update(trigger.id, { name: "COMPONENTS" });
+    const { java } = exported();
+    assert.match(java, /SmTrigger logComponents2\(\) \{/);
 });

@@ -16,7 +16,7 @@ import { SWERVE_CLASS, heldSubstates, isPath, swerveClass, swerveFile } from "./
 import { tunerClassName, tunerFile } from "./tuner-file.ts";
 import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
 import { isDecision, isNotYetSupported, stepCode, whenFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
-import { visualize, type ModelForExport } from "./visualize.ts";
+import { LOG_COMPONENTS, visualize, type ModelForExport } from "./visualize.ts";
 
 export const JAVA_PACKAGE = "org.redtierobotics.generated";
 
@@ -104,7 +104,7 @@ function createClass(report: Report) {
     const { context: fileContext, constantCode, fileCode } = createJavaFile(report);
     const { imports, busName } = fileContext;
     const newField = createNames(["robotCode"]);
-    const newMethod = createNames();
+    const newMethod = createNames([LOG_COMPONENTS]);
     const fields = new Map<string, string>(); // entity ID to field
     const controllers = new Map<number, string>();
     const methods = new Map<string, string>(); // the code after the name, to the name
@@ -320,10 +320,10 @@ export function prepareJava(projectName: string, boardOf: BoardOf): (model: Mode
     const robotInterface = robotCode(parts, usedTriggers);
     const creation = [...(robotInterface ? ["this.robotCode = robotCode;"] : []), ...subsystems.flatMap((subsystem) => subsystem.creation)].join("\n");
     const allSubsystems = store.list("subsystem");
-    const logged = new Set(machines.flatMap(usedBy).map(({ id }) => id));
+    const used = new Set(machines.flatMap(usedBy).map(({ id }) => id));
 
     return (model) => {
-        const poses = visualize(model, allSubsystems, (id) => logged.has(id), parts.context, parts.context.fieldOf);
+        const poses = visualize(model, allSubsystems, (id) => used.has(id), parts.context, parts.context.fieldOf);
         const leftOut = [...pathsLeftOut, ...poses.leftOut];
         const body = [
             robotInterface,
@@ -331,6 +331,7 @@ export function prepareJava(projectName: string, boardOf: BoardOf): (model: Mode
             robotInterface && "private final RobotCode robotCode;",
             ...[declarations[0], sensors, ...declarations.slice(1)].map((lines) => lines.join("\n")),
             `public ${className}(${robotInterface ? "RobotCode robotCode" : ""}) {\n${indent([creation, poses.code, ...machineCode].filter(Boolean).join("\n\n"))}\n}`,
+            poses.method,
             ...parts.methodCode(),
         ].filter(Boolean).join("\n\n");
         const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);

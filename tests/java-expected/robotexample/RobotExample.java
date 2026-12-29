@@ -9,7 +9,9 @@ import static org.wpilib.units.Units.Seconds;
 
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.hardware.CANrange;
+import java.util.Arrays;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.redtierobotics.generated.robotexample.mechanisms.Arm;
 import org.redtierobotics.generated.robotexample.mechanisms.Elevator;
 import org.redtierobotics.generated.robotexample.mechanisms.Roller;
@@ -71,10 +73,7 @@ public final class RobotExample {
 		this.robotCode = robotCode;
 		arm = Arm.config(robotCode).createSubsystem();
 
-		// Where the parts of the robot model Example are. In AdvantageScope, add these to the robot as components, in this order:
-		// - Still parts/Components
-		// - ELEVATOR/Components
-		// - ARM/Components
+		// Where the parts of the robot model Example are.
 		elevator.visualize(
 				null,
 				new Translation3d(0, 0, 1),
@@ -85,10 +84,6 @@ public final class RobotExample {
 				new Translation3d(0, 1, 0),
 				new Joint.Part(new Translation3d(0.7, 0.1, 0.8), 1),
 				new Joint.Part(new Translation3d(0.2, 0, 0.8), 1));
-		Telemetry.log(
-				"Still parts/Components",
-				new Pose3d[] {new Pose3d(new Translation3d(0.3, 0, 0.1), Rotation3d.ZERO)},
-				Pose3d.struct);
 
 		// MAIN
 		main.registerSubsystem(elevator, elevator.getSubstates());
@@ -155,6 +150,22 @@ public final class RobotExample {
 				teleopScoreWhenFinished().and(teleopScored()),
 				teleopDefault);
 		teleop.setDefault(teleopDefault);
+	}
+
+	/**
+	 * Publishes where the parts of the robot model Example are, as the list {@code Components} for AdvantageScope.
+	 * Call it in every loop, after {@code log()} of the machine.
+	 */
+	public void logComponents() {
+		Telemetry.log(
+				"Components",
+				Stream.of(
+						new Pose3d[] {new Pose3d(new Translation3d(0.3, 0, 0.1), Rotation3d.ZERO)},
+						elevator.getComponents(),
+						arm.getComponents())
+						.flatMap(Arrays::stream)
+						.toArray(Pose3d[]::new),
+				Pose3d.struct);
 	}
 
 	private boolean mainDefaultIsFinished() {

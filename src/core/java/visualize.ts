@@ -1,6 +1,6 @@
 // Writes where the parts of the robot model are, so that AdvantageScope can draw them. The library's
-// TalonFxSubsystem.visualize() takes one joint for each subsystem, and publishes a list of poses for it. Together, these
-// lists need a pose for every moving part of the robot folder, in the order of its files. Pure.
+// TalonFxSubsystem.visualize() takes one joint for each subsystem, and getComponents() returns the poses of its parts. A
+// method of the exported class publishes them all as one list, in the order of the robot folder's files. Pure.
 import { leadOf } from "../../preview/attachments.ts";
 import type { ExportRobot } from "../../preview/export-robot.ts";
 import { jointOf } from "../../preview/pose.ts";
@@ -8,8 +8,9 @@ import type { RobotJoint } from "../../preview/types.ts";
 import { isSwerve } from "../swerve.ts";
 import type { AxisName, Finding, Motion, Subsystem, Vector } from "../types.ts";
 import type { JavaContext } from "./java-file.ts";
-import { call, comment, number, text } from "./text.ts";
+import { call, comment, indent, number } from "./text.ts";
 
+export const LOG_COMPONENTS = "logComponents"; // the method of the exported class
 const METERS_PER_INCH = 0.0254;
 const TOLERANCE = 1e-6;
 const PIVOT_TOLERANCE = 0.001; // meters. Exports are rounded.
@@ -171,6 +172,7 @@ const rounded = (value: number) => number(Number(value.toFixed(6)));
 
 export interface Visualization {
     readonly code: string; // for the constructor, or ""
+    readonly method: string; // for the class, or ""
     readonly leftOut: readonly Finding[];
 }
 
@@ -186,40 +188,51 @@ function writeJoints(robot: ExportRobot, joints: readonly LibraryJoint[], { impo
         ...parts.map(({ position, travel }) => `new ${imports.use("Joint")}.Part(${vector(position)}, ${rounded(travel)})`),
     ])};`);
 
-    // AdvantageScope counts the poses, so parts that stay still need one too if others come after them.
-    const lists = new Map<number, string>(); // by the first part in them
-    for (const { mover, parts } of joints) lists.set(parts[0].index, `${mover.subsystem.name}/Components`);
-    const moved = new Set(joints.flatMap(({ parts }) => parts.map(({ index }) => index)));
-    let still: number[] = [];
-    const stillCalls: string[] = [];
-    for (let index = 0; index <= Math.max(...moved); index++) {
-        if (!moved.has(index)) {
-            still.push(index);
-            continue;
-        }
-        if (!still.length) continue;
-        const key = `Still parts${stillCalls.length ? ` ${stillCalls.length + 1}` : ""}/Components`;
-        lists.set(still[0], key);
-        const poses = still.map((at) => `new ${imports.use("Pose3d")}(${vector(robot.origins[at]!)}, ${imports.use("Rotation3d")}.ZERO)`);
-        stillCalls.push(`${call(`${imports.use("Telemetry")}.log`, [text(key), call(`new ${imports.use("Pose3d")}[]`, poses).replace(/\((.*)\)$/s, " {$1}"), `${imports.use("Pose3d")}.struct`])};`);
-        still = [];
-    }
-    const order = [...lists].sort(([a], [b]) => a - b).map(([, key]) => `// - ${comment(key)}`);
-    return [
-        `// Where the parts of the robot model ${comment(robot.name)} are. In AdvantageScope, add these to the robot as components, in this order:`,
-        ...order, ...calls, ...stillCalls,
-    ].join("\n");
+    return [`// Where the parts of the robot model ${comment(robot.name)} are.`, ...calls].join("\n");
 }
 
-// `isLogged` tells whether a state machine logs a subsystem. Only then its poses are published.
+// The method that publishes all poses as one list. AdvantageScope counts them, so parts that stay still need one too if
+// others come after them.
+function writeMethod(robot: ExportRobot, joints: readonly LibraryJoint[], { imports }: JavaContext, fieldOf: (id: string) => string) {
+    const stillPose = (index: number) =>
+        `new ${imports.use("Pose3d")}(new ${imports.use("Translation3d")}(${robot.origins[index]!.map(rounded).join(", ")}), ${imports.use("Rotation3d")}.ZERO)`;
+    const ordered = joints.toSorted((a, b) => a.parts[0].index - b.parts[0].index);
+    const lists: string[] = [];
+    let next = 0;
+    for (const { mover, parts } of ordered) {
+        const still: string[] = [];
+        for (; next < parts[0].index; next++) still.push(stillPose(next));
+        if (still.length) lists.push(`new Pose3d[] {${still.join(", ")}}`);
+        lists.push(`${fieldOf(mover.subsystem.id)}.getComponents()`);
+        next = parts.at(-1)!.index + 1;
+    }
+    // The library's own logComponents() takes only subsystems.
+    const hasStillParts = lists.length > ordered.length;
+    const body = hasStillParts
+        ? `${imports.use("Telemetry")}.log(\n${indent([
+            '"Components"',
+            `${call(`${imports.use("Stream")}.of`, lists)}\n${indent(`.flatMap(${imports.use("Arrays")}::stream)\n.toArray(Pose3d[]::new)`, 2)}`,
+            "Pose3d.struct",
+        ].join(",\n"), 2)});`
+        : `${call(`${imports.use("TalonFxSubsystem")}.logComponents`, ordered.map(({ mover }) => fieldOf(mover.subsystem.id)))};`;
+    return `/**
+ * Publishes where the parts of the robot model ${comment(robot.name)} are, as the list {@code Components} for AdvantageScope.
+ * Call it in every loop, after {@code log()} of the machine.
+ */
+public void ${LOG_COMPONENTS}() {
+${indent(body)}
+}`;
+}
+
+// `isUsed` tells whether a state machine runs a subsystem. Only then the library reads where it is.
 export function visualize(
     robot: ModelForExport, subsystems: readonly Subsystem[],
-    isLogged: (id: string) => boolean, context: JavaContext, fieldOf: (id: string) => string,
+    isUsed: (id: string) => boolean, context: JavaContext, fieldOf: (id: string) => string,
 ): Visualization {
     const linked = subsystems.filter((subsystem) => !isSwerve(subsystem) && subsystem.visualization?.jointName);
-    if (!robot || !linked.length) return { code: "", leftOut: [] };
+    if (!robot || !linked.length) return { code: "", method: "", leftOut: [] };
     const nothing = (why: string): Visualization =>
-        ({ code: "", leftOut: [{ entityId: linked[0].id, path: ["visualization"], text: `Poses for AdvantageScope: ${why}, so none are published` }] });
+        ({ code: "", method: "", leftOut: [{ entityId: linked[0].id, path: ["visualization"], text: `Poses for AdvantageScope: ${why}, so none are published` }] });
     if ("problem" in robot) return nothing(robot.problem);
     const turned = robot.joints.find((_, index) => !robot.origins[index]);
     if (turned) return nothing(`config.json turns ${turned.name} in another way than the robot`);
@@ -238,7 +251,7 @@ export function visualize(
         movers.push(mover);
     }
     movers = movers.filter((mover) => {
-        const why = isLogged(mover.subsystem.id) ? whyNotDrawn(mover) : "no state uses it";
+        const why = isUsed(mover.subsystem.id) ? whyNotDrawn(mover) : "no state uses it";
         if (why) hold({ mover, why });
         return !why;
     });
@@ -259,5 +272,6 @@ export function visualize(
         }
         joints = findJoints(robot, movers, stuck);
     }
-    return { code: joints.length ? writeJoints(robot, joints, context, fieldOf) : "", leftOut };
+    if (!joints.length) return { code: "", method: "", leftOut };
+    return { code: writeJoints(robot, joints, context, fieldOf), method: writeMethod(robot, joints, context, fieldOf), leftOut };
 }

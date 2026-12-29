@@ -282,7 +282,7 @@ def poses():
     page.click("#saveProjectBtn")
     wait_until(lambda: "arm.visualize(" in read(f"{JAVA}/bot/Bot.java"), "the Java does not have the pose")
     java = read(f"{JAVA}/bot/Bot.java")
-    assert "// - ARM/Components" in java and "new Joint.Part(new Translation3d(0, 0, 0.5), 1)" in java, java
+    assert "TalonFxSubsystem.logComponents(arm);" in java and "new Joint.Part(new Translation3d(0, 0, 0.5), 1)" in java, java
     reload_page()
     tab("saves")
     page.click("#saveProjectBtn")
