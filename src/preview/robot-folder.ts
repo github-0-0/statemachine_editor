@@ -24,6 +24,9 @@ export interface RobotFolder {
     readonly body: Placement; // of the .glb files
     readonly joints: readonly RobotJoint[]; // one for each moving part, in order
     readonly loops: readonly Loop[]; // what makes linkages of them
+    // Where AdvantageScope has to put each part so that it is as exported, in robot coordinates. Null if it would also
+    // have to turn it.
+    readonly origins: readonly (Vector | null)[];
     readonly gaps: readonly string[]; // what the preview cannot show, for the user
 }
 // What the notes say about one part.
@@ -115,8 +118,14 @@ export function parseRobotFolder(configText: string, notesText = "", matesText =
             follows: follows && { name: names[follows.part], ratio: follows.ratio },
         };
     });
+    const origins = components.map((component: Unchecked, index: number): Vector | null => {
+        const { turns, position: [x, y, z] } = readPlace(component, `${CONFIG}, component ${index}`, "zeroed");
+        const [bodyX, bodyY, bodyZ] = body.position;
+        const isTurned = JSON.stringify(turns.map(({ axis, degrees }) => [axis, degrees])) !== JSON.stringify(body.turns.map(({ axis, degrees }) => [axis, degrees]));
+        return isTurned ? null : [bodyX - x, bodyY - y, bodyZ - z];
+    });
     const nameOf = (index: number | null) => (index === null ? null : names[index]);
     const loops = (mates?.loops ?? []).map(({ parts: [a, b], point, lockedSlides, lockedTurns }): Loop =>
         ({ parts: [nameOf(a), nameOf(b)], point: toView(point), lockedSlides: lockedSlides.map(toView), lockedTurns: lockedTurns.map(toView) }));
-    return { name: typeof name === "string" && name ? name : "Robot", body, joints: withoutCircles(joints), loops, gaps: mates?.gaps ?? [] };
+    return { name: typeof name === "string" && name ? name : "Robot", body, joints: withoutCircles(joints), loops, origins, gaps: mates?.gaps ?? [] };
 }

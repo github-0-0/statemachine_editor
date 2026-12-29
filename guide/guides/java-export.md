@@ -44,6 +44,16 @@ Only the machine for the current mode runs. It also runs the machines below it.
 
 Without a machine on top, robot code chooses the target, such as `robot.main.setTarget(robot.mainScoreL4)`.
 
+## See it in AdvantageScope
+
+If the project has a [3D robot](robot-model.md) from a robot folder, and its subsystems are linked to parts there, the robot code publishes where these parts are.
+
+1. In AdvantageScope, open the assets folder of your robot project with **Use Custom Assets Folder**, and choose your robot in a **3D Field** tab.
+2. Add the pose of the drive as the robot, such as `DRIVE/Pose`.
+3. Drag the lists called `Components` onto the robot, such as `ARM/Components`. The order matters: it is in the Java file, above the calls of `visualize`.
+
+Your robot library needs `TalonFxSubsystem.visualize()` for this.
+
 ## Your own code
 
 For custom triggers and substates, the class has an interface `RobotCode` with one method for each symbol. Pass an object that has these methods: `new Robot2027(new MyRobotCode())`. Java reports the ones that are missing.
@@ -69,5 +79,7 @@ These are left out, and everything else is written. The editor lists them after 
 {% hint style="warning" %}
 A state machine can stop at such a place and wait. Look at the list before you run the robot.
 {% endhint %}
+
+These parts stand still in AdvantageScope, which changes nothing on the robot: linkages such as a 4-bar, continuous elevators, and parts that turn and have an offset in **3D Preview**.
 
 Gain slots other than 0 are not possible yet either. Those must be changed before the export.

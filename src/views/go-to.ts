@@ -101,6 +101,7 @@ export function goTo({ entityId, nodeId, path }: Finding, { leftSide, rightSide 
     if (!entity) return;
     if (nodeId) return goToPlace(entity, nodeId);
     if (entity.kind === "machine") return goToSettings(entityId, rightSide, path);
+    if (entity.kind === "subsystem" && path[0] === "visualization") return goToPart(entityId);
     if (entity.kind === "subsystem") return goToSubsystem(entityId, path);
     if (entity.kind === "motor" || entity.kind === "sensor") return goToDevice(entityId, path);
     showMachine(entity.machineId);

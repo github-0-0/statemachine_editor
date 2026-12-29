@@ -272,6 +272,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 | `swerve.ts` | The file of a swerve drive: its settings and substates, and what was changed since its `TunerConstants.java` was loaded |
 | `tuner-file.ts` | The copy of that `TunerConstants.java` |
 | `swerve-drive.ts` | Nothing. It is the Java class `SwerveDrive`, which adds to the library's `SwerveDriveSubsystem` what the editor needs. Remove from it what the library gets itself |
+| `visualize.ts` | Where the parts of the 3D robot are, for AdvantageScope, see below |
 | `java-file.ts` | What all files have: header, package, imports, CAN buses |
 | `triggers.ts` | One method for each trigger, and the checks of "Finished" and "Arrived" |
 | `paths.ts` | Nothing. It finds the ways from state to state on a board |
@@ -285,7 +286,13 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - **What cannot be written yet** (vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
   - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
   - A substate of a drive that the library cannot do yet is written as standing still (`whyNotYetDriven()`). A path is then never finished, so a state that waits for it is never left. It must not count as finished, or the robot would go on without having driven it.
-- `tests/java-expected/` is the export of `tests/java-project.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
+- `prepareJava()` reads the project at once and returns a function that finishes the export, because reading the 3D robot takes a moment and the project could change meanwhile.
+- **Poses for AdvantageScope:** `visualize.ts` writes one `visualize()` of the library for each subsystem that is linked to a part. The library then logs `<subsystem>/Components`, a list with a pose for each part that the subsystem moves.
+  - AdvantageScope puts the lists after each other and gives the first pose to `model_0.glb`, the next one to `model_1.glb`, and so on. So every part needs one: a part that nothing moves gets a fixed pose in `Still parts/Components`, unless it comes after all others. The comment above the calls has the order.
+  - A pose replaces `zeroedPosition`, so the place of a part at rest is `position - zeroedPosition` (`origins`).
+  - The library turns everything on a joint about its last part, and moves everything on a sliding joint by the same distance. It has no offset for a joint that turns. What does not fit stands still and is in `leftOut`: linkages, continuous elevators, some orders of the parts.
+  - `readExportRobot()` works without the `.glb` files. `tests/visualize.test.js` does with the calls what the library does, and compares the poses with the 3D preview.
+- `tests/java-expected/` is the export of `tests/java-project.js` with the robot of `tests/java-robot.js`, and was compiled with the library. After a change on purpose, compile the new files before you replace them.
 
 ## Robot project
 
