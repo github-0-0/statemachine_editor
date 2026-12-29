@@ -101,7 +101,7 @@ def edit_path():
     page.click("text=+ Add heading")
     enter(setting("Heading 1 Robot heading (deg)"), "45")
     drag(handle("heading goalEndState"), 0, 150)
-    assert row("Score").inner_text().lower().endswith("unsaved") and badge(), row("Score").inner_text()
+    assert badge_of_path("Score") and badge(), row("Score").inner_text()
     assert saved_path() == before, "it was saved too early"
     save_with_paths()
     banner("Saved 1 path.")
@@ -129,7 +129,7 @@ def waypoints():
     page.locator("#pathSettings button", has_text="Start").click()
     page.click("text=+ Insert after")
     assert count() == 5
-    page.click("#pathSettings button:text-is('Delete')")
+    page.click("[aria-label='Delete Waypoint 2']")
     page.click("#undoBtn")
     page.click("#undoBtn")
     assert count() == 4
@@ -184,6 +184,33 @@ def choose_path():
     delete(f"{PATHS}/Score.path")
     page.evaluate("dispatchEvent(new Event('focus'))")
     wait_until(lambda: 'the path "Score" of PATH LEFT TO REEF is not in the robot project' in page.text_content("#problemsList"), "a missing path is no problem")
+
+
+def delete_paths():
+    """A path and a point are deleted in the list. The file goes when the project is saved, and undo brings it back."""
+    open_paths({"Score": SCORE, "Pickup": SCORE, "Broken": "{"})
+    assert "cannot follow paths yet" in page.inner_text("#pathsWarning")
+    names = lambda: [substate["name"] for substate in substates()]
+    enter(setting("New point name"), "reef")
+    page.click("[aria-label='Delete point POINT REEF']")
+    assert names() == ["DRIVE", "PATH PICKUP", "PATH SCORE"], names()
+    page.click("#undoBtn")
+    assert "POINT REEF" in names(), names()
+
+    assert not page.locator("[aria-label='Delete path Broken']").count(), "undo could not bring it back"
+    page.click("[aria-label='Delete path Score']")
+    banner("Its file is deleted when you save.")
+    assert not row("Score").count() and "PATH SCORE" not in names(), names()
+    assert saved_path(), "the file is deleted before saving"
+    page.click("#undoBtn")
+    assert row("Score").count() and "PATH SCORE" in names(), names()
+    page.click("#redoBtn")
+    save_with_paths()
+    wait_until(lambda: saved_path() is None, "the file is still there")
+    assert saved_path("Pickup")
+    page.click("#undoBtn")
+    page.click("#saveProjectBtn")
+    wait_until(lambda: saved_path() == json.loads(SCORE), "undo does not bring the file back")
 
 
 def picture(width, height):
@@ -289,5 +316,6 @@ run([("points", points), ("own field", own_field), ("background", background)] i
     ("edit path", edit_path),
     ("waypoints", waypoints),
     ("choose path", choose_path),
+    ("delete paths", delete_paths),
     ("changed in PathPlanner", changed_in_path_planner),
 ])

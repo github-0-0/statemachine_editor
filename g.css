@@ -1820,6 +1820,8 @@ h3 { overflow-wrap: anywhere; }
 #pathSettings .inspector-hint { margin: 8px 0 0; }
 .field-area { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .field-area .inspector-hint { margin: 0; }
+.paths-warning { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--warning); color: #fff; font-size: 12px; text-transform: none; }
+#pathSettings .leftright > [aria-expanded] { flex: 1; }
 .field-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12px; }
 .field-choice .leftright { margin: 0; }
 .field-choice .form-input-65 { width: 110px; }

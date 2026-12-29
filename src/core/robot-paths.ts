@@ -124,7 +124,7 @@ export function pathNames() {
 export const unsavedPaths = () => [...beforeEdits.keys()].filter((name) => essenceOf(pathNamed(name)) !== essenceOf(savedPath(name)));
 
 /* ---- Editing ---- */
-function setPath(name: string, path: FieldPath) {
+function setPath(name: string, path: FieldPath | null) {
     if (!beforeEdits.has(name)) beforeEdits.set(name, pathNamed(name) ?? null);
     edits.set(name, path);
 }
@@ -149,6 +149,13 @@ export function addPath(name: string): string | undefined {
     // Windows and macOS take names that differ only in capital letters for the same file.
     if (pathNames().some((other) => other.toLowerCase() === name.toLowerCase())) return `"${name}" already exists.`;
     setPath(name, newPath(folder!.limits));
+    changed();
+}
+
+// Its file is deleted when the project is saved. A path that cannot be read stays, because undo could not bring it back.
+export function deletePath(name: string) {
+    if (!pathNamed(name)) return;
+    setPath(name, null);
     changed();
 }
 

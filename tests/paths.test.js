@@ -12,7 +12,7 @@ import {
 import { FIELD_2026, fieldFromFile, fieldWidth, pixelsPerMeter, sizeProblem } from "../src/core/fields.ts";
 import { findProblems } from "../src/core/problems.ts";
 import * as store from "../src/core/store.ts";
-import { loadPathSubstates } from "../src/core/path-substates.ts";
+import { deletePathWithSubstates, loadPathSubstates, pathWarnings } from "../src/core/path-substates.ts";
 import { newSwerve } from "../src/core/swerve.ts";
 import { folderOf } from "./folder.js";
 
@@ -239,6 +239,35 @@ test("each path gets a substate once, and a deleted one does not come back", asy
     addPath("Left to Reef");
     assert.equal(loadPathSubstates(), true);
     assert.deepEqual(names(), ["PATH LEFT TO REEF"]);
+    showPaths(null);
+});
+
+test("a deleted path takes the substates along that no state chooses", async () => {
+    const names = () => store.get("drive").substates.map(({ name }) => name);
+    const follow = (id, pathName) => ({ id, name: id, source: "template", templateId: "swerve.follow_path", params: { pathName, mirrorForRed: true } });
+    store.replaceAll([
+        { id: "drive", kind: "subsystem", name: "DRIVE", swerve: newSwerve(), substates: [follow("CHOSEN", "Score"), follow("FREE", "Score"), follow("OTHER", "Pickup")] },
+        { id: "main", kind: "machine", name: "MAIN" },
+        { id: "s", kind: "state", name: "S", machineId: "main", assignments: { drive: "CHOSEN" } },
+    ]);
+    const folder = await open({ [at("Score")]: SCORE, [at("Pickup")]: SCORE, [at("Broken")]: "{" });
+    loadPathSubstates();
+    assert.deepEqual(pathWarnings().map(({ path }) => path), [["CHOSEN"]]);
+
+    deletePathWithSubstates("Score");
+    assert.deepEqual([pathNames(), names(), loadPathSubstates()], [["Broken", "Pickup"], ["CHOSEN", "OTHER"], false]);
+    assert.ok(findProblems().some(({ text }) => text.includes('the path "Score" of CHOSEN is not in the robot project')));
+    showPaths(await readPaths(folder)); // the window got the focus
+    assert.deepEqual([pathNames(), unsavedPaths()], [["Broken", "Pickup"], ["Score"]]);
+    await savePaths(folder, async () => assert.fail("nobody else changed the file"));
+    assert.deepEqual([...(await readPaths(folder)).files.keys()].sort(), ["Broken", "Pickup"]);
+
+    deletePathWithSubstates("Broken");
+    assert.ok(pathNames().includes("Broken"), "undo could not bring it back");
+    deletePathWithSubstates("Pickup");
+    addPath("Pickup");
+    assert.equal(loadPathSubstates(), true, "a new path with this name gets a substate again");
+    assert.deepEqual(names(), ["CHOSEN", "PATH PICKUP"]);
     showPaths(null);
 });
 

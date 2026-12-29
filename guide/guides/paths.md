@@ -4,6 +4,10 @@ The **Paths** tab shows the field from above. You can draw the paths of [PathPla
 
 ![A path on the field](../pictures/paths.jpg)
 
+{% hint style="warning" %}
+The robot cannot follow paths yet, because PathPlannerLib is not out for WPILib 2027 beta. You can already draw paths, but the robot stands still in a state with a path, and does not leave it by itself. Points work.
+{% endhint %}
+
 ## Open your paths
 
 In Chrome or Edge, open the folder of your [robot project](robot-project.md) in **Saves & Export**. The paths in `src/main/deploy/pathplanner/paths` are then listed on the left. You can add new ones there too.
@@ -14,6 +18,7 @@ In Chrome or Edge, open the folder of your [robot project](robot-project.md) in 
 - Drag the black dot at the front of a robot to turn it. Green is the start, red the end, and a dashed robot is a heading on the way.
 - Double-click the field to add a waypoint at the end. **+ Insert after** adds one in the middle.
 - Enter exact values on the right.
+- **×** next to a waypoint deletes it. A path keeps at least two.
 
 The size of the robot is that from the settings of PathPlanner. Waypoints that are linked in PathPlanner move in all paths that use them.
 
@@ -22,6 +27,12 @@ Undo works as everywhere. Changes are written into the files when you save with 
 {% hint style="info" %}
 PathPlanner does not notice new files while it is open. Save here, then open the project in PathPlanner again, or it can write its older version over yours. If PathPlanner saved a path while you changed it here, the editor asks before it replaces that.
 {% endhint %}
+
+## Delete a path or a point
+
+Press **×** next to it in the list on the left. A path takes its substates along, except those that a state still uses. **Problems** then names them, so you can choose something else there.
+
+The file of a path is deleted when you save. Undo brings the path back, also after saving. A path that the editor cannot read has no **×**, so delete its file in the folder.
 
 ## Follow a path
 

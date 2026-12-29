@@ -1,6 +1,6 @@
 // The files of a swerve drive: its settings and substates, and the class that they build on.
 import { busOf } from "../devices.ts";
-import { FOLLOW_PATH, GO_TO_POINT } from "../path-substates.ts";
+import { FOLLOW_PATH, GO_TO_POINT, WHY_PATHS_WAIT, isChosen } from "../path-substates.ts";
 import * as store from "../store.ts";
 import { CORNERS, type SwerveSubsystem } from "../swerve.ts";
 import { changeConfig } from "../talonfx-config.ts";
@@ -120,7 +120,7 @@ export const isPath = ({ templateId }: Substate) => templateId === FOLLOW_PATH;
 // Why the robot library cannot do what a substate says, if that is so. The robot stands still in it.
 export function whyNotYetDriven({ source, templateId, params }: Substate): string | undefined {
     if (source === "custom") return undefined;
-    if (templateId === FOLLOW_PATH) return "the robot library cannot load paths yet";
+    if (templateId === FOLLOW_PATH) return WHY_PATHS_WAIT;
     if (templateId !== "swerve.drive") return undefined;
     if (!params.fieldCentric) return "the robot library only drives field-centric yet";
     return params.speed === 1 ? undefined : "the robot library only drives at full speed yet";
@@ -148,7 +148,6 @@ function substateCode(subsystem: SwerveSubsystem, substate: Substate, context: J
 }
 
 // The editor gives every path of the robot project a substate. Those that no state chooses are not written.
-const isChosen = ({ id }: Substate) => store.list("state").some(({ assignments = {} }) => Object.values(assignments).includes(id));
 const isWritten = (substate: Substate) => !whyNotYetDriven(substate) || isChosen(substate);
 
 // The substates that a state chooses and that the robot library cannot do yet.

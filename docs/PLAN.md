@@ -394,7 +394,7 @@ In the editor:
 - [x] Choose a path from those in the robot project (`src/main/deploy/pathplanner/paths`).
 - [x] A Paths tab with the field: change the waypoints and headings of a path, add a path, place the point of "Go to point".
 - [x] Each path gets a substate by itself, such as PATH LEFT TO REEF, and a point can have a name.
-- [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming and deleting paths, autos, and playing a path.
+- [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming paths, autos, and playing a path.
 - [x] Own fields from a picture.
 - [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`).
 

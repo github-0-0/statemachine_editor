@@ -77,7 +77,7 @@ The [Java export](java-export.md) builds on `SwerveDriveSubsystem` of the robot 
 
 The library cannot do these yet. If a state uses one, the export says so, and the robot stands still there with its wheels in an X:
 
-- **Follow path**, because the library cannot load paths until PathPlanner is there for WPILib 2027 beta. A state with a path is never finished, so the state machine waits in it.
+- **Follow path**, because PathPlannerLib is not out for WPILib 2027 beta yet. A state with a path is never finished, so the state machine waits in it.
 - **Drive with a controller** that is not field-centric, or slower than full speed.
 
 {% hint style="warning" %}
