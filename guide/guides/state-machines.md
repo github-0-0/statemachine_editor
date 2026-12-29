@@ -37,7 +37,7 @@ A copy of a machine that is below another one, such as MAIN, runs the same subsy
 
 ## The machine tree
 
-With two or more machines, the **Machine tree** at the top left shows which machine controls which. Each machine is under the ones that choose its states, with the subsystems it runs. The open one is marked.
+With two or more machines, the **Machine tree** shows which machine controls which. It is at the top left of **FSM Editor**, to the left of the table in **Substates**, and at the right in **3D Preview**. Each machine is under the ones that choose its states, with the subsystems it runs. The open one is marked.
 
 - Click a machine to open it.
 - A machine that several others share, such as MAIN, is there once. A line leads to it from each machine that controls it.
@@ -55,7 +55,7 @@ Press **⚙** next to the machine's name, or click the empty board. The inspecto
 ## Go from one machine to another
 
 - The dropdown at the top left opens any machine. **Substates** and **3D Preview** have it too.
-- The machine tree under it does too.
+- A click in the machine tree does too.
 - The line below the tabs shows where you are, such as **TELEOP › MAIN**. Click a name there to go up. If several machines share MAIN, it shows the one you came from, and **+1** says that there is one more.
 - When a state is selected, **Open** in the inspector goes to the machine it uses.
 
