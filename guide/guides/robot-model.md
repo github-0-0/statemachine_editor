@@ -30,6 +30,18 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 
 A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose any of them as the **Part**, and the others follow. The setpoint is how far the chosen stage gets in total. So choose the last stage if your setpoint is the height of the carriage. In a continuous elevator, always choose the last one.
 
+## See it on the field
+
+If a state machine runs a [swerve drive](swerve-drive.md), its states show the robot on the field:
+
+- **Go to point** puts it at the point.
+- **Follow path** drives it along the path, again and again. For this, open your [robot project](robot-project.md), because the paths are in its folder. The speed is about right, but constraint zones are left out.
+- With any other substate, nobody knows where the robot is. It then stands in front of the blue wall, and the line below the view says so.
+
+Under **Show** in the **3D Preview** tab, choose **Whole field**, **Robot on the field** or **Robot only**. If there is no **Show**, the open machine does not run the drive. Open the one above it, such as TELEOP.
+
+The field is that of the **Paths** tab, seen by the blue alliance. Without a 3D robot, a box with bumpers stands for yours. Its size comes from the settings of PathPlanner.
+
 ## Example: juan
 
 juan's arm is a telescope on a pivot, with the intake at its end. These are its links:

@@ -21,6 +21,7 @@ import { setupFieldChoice } from "./field-choice.ts";
 import { drawField, frontOf, setupField, type FieldHandle, type FieldRobot, type FieldScene } from "./field-view.ts";
 import { goToSubsystem } from "./go-to.ts";
 import { paramFields } from "./param-fields.ts";
+import { refreshPreview } from "./preview-view.ts";
 
 type PointSubstate = Substate & FromTemplate;
 interface PointRef {
@@ -404,7 +405,10 @@ export function renderPaths() {
 
 export function setupPaths() {
     setupField({ onPress: press, onDrag: drag, onDrop: drop, onCancel: forgetDrag, onDoubleClick: appendAt });
-    setupFieldChoice(renderPaths);
+    setupFieldChoice(() => {
+        renderPaths();
+        refreshPreview(); // it shows the same field
+    });
     byId("pathsWarning").textContent = `The robot cannot follow paths yet, because ${WHY_PATHS_WAIT}. You can already draw them, but the robot stands still in a state with a path, and does not leave it by itself. Points work.`;
     byId("fieldHint").textContent = "The blue alliance is on the left. X goes to the right and Y up, from the corner at the bottom left.";
 }

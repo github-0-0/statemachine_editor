@@ -39,6 +39,7 @@ export interface FieldPath {
     readonly eventMarkers: readonly EventMarker[];
     readonly idealStartingState: EndState;
     readonly goalEndState: EndState;
+    readonly globalConstraints?: Partial<PathLimits>;
 }
 export type Control = "prevControl" | "nextControl";
 export type End = "idealStartingState" | "goalEndState";

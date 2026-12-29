@@ -8,7 +8,7 @@ import { keyed, redraw } from "../ui/redraw.ts";
 import { machineFields } from "./machine-view.ts";
 import { assignmentFields } from "./assignments-view.ts";
 import { paramFields } from "./param-fields.ts";
-import { movingSubsystems, previewPanel } from "./preview-view.ts";
+import { hasStatePreview, previewPanel } from "./preview-view.ts";
 import * as store from "../core/store.ts";
 import { openMachine } from "../core/machines.ts";
 import { isDefaultState } from "../core/default-state.ts";
@@ -85,7 +85,7 @@ export function renderInspector() {
     const { entity, node } = selected;
     redraw(area, `${node?.id} ${entity.id}`, () => {
         const fields = entity.kind === "state" ? stateFields(entity) : triggerFields(entity, node);
-        const preview = entity.kind === "state" && movingSubsystems().length ? [previewPanel()] : [];
+        const preview = entity.kind === "state" && hasStatePreview() ? [previewPanel()] : [];
         const place = nodesOf(entity.id).length ? [] : [element("p", "Not on the board.", "inspector-hint")];
         return [element("h3", entity.name), ...place, ...preview, ...fields];
     });

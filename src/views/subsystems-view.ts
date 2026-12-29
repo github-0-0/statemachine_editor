@@ -135,10 +135,8 @@ function substateCard(subsystem: Subsystem) {
         const showOnField = whereOnField(subsystem.id, substate);
         if (showOnField) box.append(buttonRow(named(`Show ${substate.name} on the field`, button("Show on the field", "Open it on the Paths tab", showOnField))));
         keyed(substate.id, box);
-        if (!isSwerve(subsystem)) {
-            box.classList.toggle("previewed", previewedSubstate(subsystem) === substate);
-            followSubstate(box, subsystem.id, substate);
-        }
+        box.classList.toggle("previewed", previewedSubstate(subsystem) === substate);
+        followSubstate(box, subsystem.id, substate);
         card.append(box);
     }
     const add = button("+ Add substate", "Add a substate", () => {
@@ -177,7 +175,7 @@ function column(...cards: HTMLElement[]) {
 
 function columns(subsystem: Subsystem | undefined) {
     if (!subsystem) return [column(element("p", "Add a subsystem to start.", "inspector-hint"))];
-    if (isSwerve(subsystem)) return [column(...swerveCards(subsystem)), column(substateCard(subsystem))];
+    if (isSwerve(subsystem)) return [column(...swerveCards(subsystem)), column(previewPanel(), substateCard(subsystem))];
     return [column(motorsCard(subsystem), simulationCard(subsystem), ...othersCard(subsystem)), column(previewPanel(), substateCard(subsystem))];
 }
 
