@@ -73,7 +73,7 @@ function missingMotors(): Finding[] {
 }
 
 // "Speed at 12 V (m/s)" becomes "speed at 12 V".
-const shortLabel = (label: string) => label[0].toLowerCase() + label.slice(1).replace(/ \(.*/, "");
+export const shortLabel = (label: string) => label[0].toLowerCase() + label.slice(1).replace(/ \(.*/, "");
 
 const labelsOf = (settings: readonly Param[]) => settings.map(([, label]) => shortLabel(label)).join(", ");
 
