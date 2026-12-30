@@ -1,0 +1,6 @@
+{
+  // The MCP server runs in Node, so it has other types than the page.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["node", "vite/client"] },
+  "include": ["."]
+}

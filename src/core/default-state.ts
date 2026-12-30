@@ -15,28 +15,32 @@ const GAP = 40;
 const STEP = 40;
 
 // Something on the board. Its width is only a guess.
-interface Place {
+export interface Place {
     position: Point;
     width: number;
 }
 // Up to version 5, a machine could have any state as its default one.
 type OldMachine = Machine & { defaultStateId?: string };
 
-const widthOf = (name: string) => 40 + 14 * name.length; // rather too wide, because text cannot be measured here
+export const widthOf = (name: string) => 40 + 14 * name.length; // rather too wide, because text cannot be measured here
 
 function* allPlaces(): Generator<Point> {
     for (let x = FIRST_PLACE[0]; x <= LAST_PLACE[0]; x += STEP) for (let y = FIRST_PLACE[1]; y <= LAST_PLACE[1]; y += STEP) yield [x, y];
+}
+
+// The free place closest to a point, for something of this width.
+export function freePlaceNear(point: Point, boxes: readonly Place[], ownWidth = SIZE[0]): Point {
+    const isFree = ([x, y]: Point) => boxes.every(({ position: [left, top], width }) =>
+        x >= left + width + GAP || left >= x + ownWidth + GAP || y >= top + SIZE[1] + GAP || top >= y + SIZE[1] + GAP);
+    const distance = ([x, y]: Point) => Math.hypot(x - point[0], y - point[1]);
+    return [...allPlaces()].filter(isFree).sort((a, b) => distance(a) - distance(b))[0] ?? FIRST_PLACE;
 }
 
 // A free place close to the top left corner of what is on the board.
 function freePlace(boxes: readonly Place[]): Point {
     if (!boxes.length) return FIRST_PLACE;
     const smallest = (axis: 0 | 1) => Math.min(...boxes.map(({ position }) => position[axis]));
-    const corner = [smallest(0), smallest(1)];
-    const isFree = ([x, y]: Point) => boxes.every(({ position: [left, top], width }) =>
-        x >= left + width + GAP || left >= x + SIZE[0] + GAP || y >= top + SIZE[1] + GAP || top >= y + SIZE[1] + GAP);
-    const distance = ([x, y]: Point) => Math.hypot(x - corner[0], y - corner[1]);
-    return [...allPlaces()].filter(isFree).sort((a, b) => distance(a) - distance(b))[0] ?? FIRST_PLACE;
+    return freePlaceNear([smallest(0), smallest(1)], boxes);
 }
 
 function freeId(id: string, project: ProjectContents) {
