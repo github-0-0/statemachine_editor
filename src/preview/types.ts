@@ -26,6 +26,14 @@ export interface Linkage {
     readonly liftedBy?: (driver: string) => readonly string[]; // only in an elevator: the stages below that one
 }
 
+// What a part weighs, without the parts that sit on it. In the coordinates of the joint that has it.
+export interface PartMass {
+    readonly kilograms: number; // 0 if none of its parts in the CAD has a mass
+    readonly center: Vector;
+    readonly inertia: readonly [Vector, Vector, Vector]; // about the center, in kg·m²
+    readonly unweighed: readonly string[]; // its parts in the CAD that have no mass
+}
+
 // How a part of a robot model moves. In the model's coordinates, with every joint at rest.
 export interface RobotJoint {
     readonly name: string;
@@ -39,6 +47,7 @@ export interface RobotJoint {
     readonly axis: Vector | null; // of length 1
     readonly pivot: Vector | null; // null if nobody knows it
     readonly limits: readonly [min: number, max: number] | null; // in meters or radians. An open end is infinite.
+    readonly mass?: PartMass | null; // only from a mates.json whose exporter weighed the parts
 }
 
 // What the user changed about the parts of a robot folder, by their names. See attachments.ts.

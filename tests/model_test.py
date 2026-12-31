@@ -929,6 +929,29 @@ with sync_playwright() as playwright:
         assert "At its upper limit, it lifts Stage 1" in other.page.inner_text("#previewSetup"), "nothing says that it lifts the first stage"
         other.link("LIFT", "Stage 1")
 
+        def fill_in():
+            other.tab("subsystems")
+            other.page.click("#subsystemPane >> text=Fill in from 3D robot")
+
+        other.tab("subsystems")
+        other.page.locator("#subsystemPane [data-key=mechanism] select").select_option("elevator")
+        fill_in()
+        other.banner("This export of the robot has no masses")
+        weighed = {"inertial": {"mass": 0.45359237, "centerOfMassInRobot": [0, 0, 1], "inertia": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}}
+        bodies = [mates["bodies"][0], {**mates["bodies"][1], **weighed}, {**mates["bodies"][2], **weighed, "partsWithoutMass": ["Bolt <1>"]}]
+        files["mates.json"] = json.dumps({**mates, "bodies": bodies, "units": {**mates["units"], "mass": "kilogram"}})
+        other.tab("preview3d")
+        choose_files()
+        other.banner('Loaded "Slant"')
+        fill_in()
+        other.banner("these parts have no mass in the CAD: Bolt <1>")
+        mass = lambda: other.page.input_value("#subsystemPane [data-key=carriageMass] input")
+        # LIFT is linked to the first stage, and the second one goes three times as far: 1 lb + 3 * 1 lb.
+        assert mass() == "4", f"the elevator carries {mass()} lb"
+        if SHOTS:
+            other.page.screenshot(path=SHOTS / "masses.png")
+        other.tab("preview3d")
+
         files["mates.json"] = json.dumps({**mates, "formatVersion": 2})
         choose_files()
         other.banner("mates.json: It was made for a newer version of this editor")

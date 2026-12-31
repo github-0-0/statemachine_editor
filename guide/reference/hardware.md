@@ -86,6 +86,7 @@ A simulated robot moves without real hardware. For that, the **simulation** card
 - The units are always those next to each field, whatever the **Unit basis** is.
 - The gear ratio, and the model and number of motors, come from the motors. The card shows them.
 - An arm is horizontal at 0 degrees. Its moment of inertia is the one about its pivot. CAD programs can calculate it.
+- **Fill in from 3D robot** takes the mass, the center of gravity and the moment of inertia from your [3D robot](../guides/robot-model.md). Choose the **Part** of the subsystem in **3D Preview** first. Everything that sits on the part counts too, in the pose of the export. You still enter the radius and the ends of the travel yourself.
 
 The editor stores these constants. It does not run a simulation itself.
 

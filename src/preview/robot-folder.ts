@@ -7,7 +7,7 @@ import type { AxisName, Motion, Unchecked, Vector } from "../core/types.ts";
 import { readJson } from "../core/validate.ts";
 import { withoutCircles } from "./attachments.ts";
 import { parseMates, type MatedPart } from "./mates.ts";
-import type { Loop, RobotJoint } from "./types.ts";
+import type { Loop, PartMass, RobotJoint } from "./types.ts";
 
 export const CONFIG = "config.json";
 export const NOTES = "FRCShaper.md";
@@ -30,7 +30,7 @@ export interface RobotFolder {
     readonly gaps: readonly string[]; // what the preview cannot show, for the user
 }
 // What the notes say about one part.
-type Note = Omit<MatedPart, "limits" | "follows">;
+type Note = Omit<MatedPart, "limits" | "follows" | "mass">;
 
 const isObject = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isNumbers = (value: unknown): value is Vector => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
@@ -41,6 +41,13 @@ function check(ok: unknown, problem: string) {
 
 // Adding 0 avoids -0.
 export const toView = ([x, y, z]: Vector): Vector => [x, z, -y + 0];
+
+const transposed = ([a, b, c]: PartMass["inertia"]): PartMass["inertia"] =>
+    [[a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], b[2], c[2]]];
+const rowsToView = ([a, b, c]: PartMass["inertia"]): PartMass["inertia"] => [toView(a), toView(b), toView(c)];
+
+const massToView = (mass: PartMass): PartMass =>
+    ({ ...mass, center: toView(mass.center), inertia: rowsToView(transposed(rowsToView(mass.inertia))) });
 
 // `prefix` is "" for the body and "zeroed" for a part.
 function readPlace(value: Unchecked, place: string, prefix = ""): Placement {
@@ -103,7 +110,7 @@ export function parseRobotFolder(configText: string, notesText = "", matesText =
     }
     const joints = components.map((component: Unchecked, index: number): RobotJoint => {
         const { position } = readPlace(component, `${CONFIG}, component ${index}`, "zeroed");
-        const { parent = null, motion = null, axis = null, pivot = null, limits = null, follows = null } = notes.get(index) ?? {};
+        const { parent = null, motion = null, axis = null, pivot = null, limits = null, follows = null, mass = null } = notes.get(index) ?? {};
         // This moves the pivot to the robot's origin. If it moves nothing, the pivot was not set.
         const isSet = position.some(Boolean);
         const [bodyX, bodyY, bodyZ] = body.position;
@@ -116,6 +123,7 @@ export function parseRobotFolder(configText: string, notesText = "", matesText =
             pivot: known && toView(known),
             limits,
             follows: follows && { name: names[follows.part], ratio: follows.ratio },
+            ...(mass && { mass: massToView(mass) }),
         };
     });
     const origins = components.map((component: Unchecked, index: number): Vector | null => {

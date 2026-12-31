@@ -19,6 +19,8 @@ Export the robot from Onshape with FRCShaper. You get a `.zip` with the robot, i
 
 Newer exports have a `mates.json` in the `.zip`, with the directions, limits and relations from your CAD. Older ones do not, so export and load your robot again to get them.
 
+If you export with the Robot exporter mod for FRCShaper, version 0.5.0 or newer, the `.zip` also has the mass and inertia of each part. They can [fill in the simulation](../reference/hardware.md#simulation) of your subsystems. For that, give every part a material in Onshape.
+
 Any other AdvantageScope robot folder works too. Its parts are then only numbered.
 
 ## Load it
