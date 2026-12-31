@@ -73,6 +73,10 @@ const OWNERS: Record<string, string> = {
     swerve: "subsystem", simulation: "subsystem", camera: "sensor",
 };
 
+// "Vision aligned" compared the distance and angle of a camera's target. Now the drive has to be at a point, which is still to be chosen.
+const upgradeTrigger = (trigger: Unchecked): Unchecked => (trigger.templateId === "vision_aligned"
+    ? { ...trigger, templateId: "drive_aligned", params: defaultParams(TRIGGER_TEMPLATES.drive_aligned) } : trigger);
+
 function upgrade(source: Record<string, unknown>): Unchecked {
     const entity: Unchecked = Object.fromEntries(Object.entries(source).filter(([key, value]) =>
         !Object.hasOwn(OWNERS, key) || (OWNERS[key] === source.kind && (value !== null || key === "unitBasis"))));
@@ -87,7 +91,7 @@ function upgrade(source: Record<string, unknown>): Unchecked {
     if (isObject(entity.assignments)) {
         entity.assignments = Object.fromEntries(Object.entries(entity.assignments).filter(([, substateId]) => substateId !== ""));
     }
-    return entity;
+    return upgradeTrigger(entity);
 }
 
 // Checks a trigger or substate against its template.

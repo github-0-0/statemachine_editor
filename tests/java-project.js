@@ -155,7 +155,7 @@ items.push(
     trigger("soon", "auto", "SOON", "timer_elapsed", { durationSec: 0.5 }),
     trigger("there", "auto", "THERE", "finished"),
     trigger("scoredAuto", "auto", "SCORED", "finished"),
-    trigger("aligned", "main", "ALIGNED", "vision_aligned", { sensorId: "camera" }),
+    trigger("aligned", "main", "ALIGNED", "drive_aligned", { pointId: "dPoint", maxDistM: 0.1 }),
     trigger("seesTag", "main", "SEES TAG", "target_seen", { sensorId: "backCamera", debounceSec: 0.1 }),
     trigger("isRed", "main", "IS RED", "color_seen", { sensorId: "color" }),
 );

@@ -61,17 +61,17 @@ public final class RobotWithDrive {
 	public final TalonFxSubsystem roller = Roller.CONFIG.createSubsystem();
 	public final SwerveDrive drive;
 
+	public final DigitalInput indexerBeam = new DigitalInput(3);
+	public final CANrange clawRange = new CANrange(24, CV_BUS);
+	public final LimelightCamera backCamera = new LimelightCamera("BACK CAMERA", "limelightsc0", null);
+	private final XboxController controller0 = new XboxController(0);
+	private final XboxController controller1 = new XboxController(1);
 	public final LimelightCamera camera = new LimelightCamera(
 			"CAMERA",
 			"limelight-front",
 			new Pose3d(
 					new Translation3d(Inches.of(11.5), Inches.of(-4), Inches.of(20)),
 					new Rotation3d(Degrees.of(0), Degrees.of(-25), Degrees.of(10))));
-	public final DigitalInput indexerBeam = new DigitalInput(3);
-	public final CANrange clawRange = new CANrange(24, CV_BUS);
-	public final LimelightCamera backCamera = new LimelightCamera("BACK CAMERA", "limelightsc0", null);
-	private final XboxController controller0 = new XboxController(0);
-	private final XboxController controller1 = new XboxController(1);
 
 	public final StateMachine main = new StateMachine("MAIN");
 	public final Superstate mainDefault;
@@ -243,8 +243,7 @@ public final class RobotWithDrive {
 	}
 
 	private SmTrigger mainAligned() {
-		return new SmTrigger(() -> camera.isAligned(Meters.of(3), Degrees.of(2)), "ALIGNED")
-				.tunableInSim("MAIN/ALIGNED");
+		return new SmTrigger(() -> drive.isAligned("TO FEEDER", Meters.of(0.1), Degrees.of(2)), "ALIGNED");
 	}
 
 	private SmTrigger mainTooLong() {

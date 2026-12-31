@@ -191,7 +191,7 @@ test("a camera is exported with its place, corrects the drive if it should, and 
     assert.match(java, /new LimelightCamera\("BACK CAMERA", "limelightsc0", null\)/, "a place of all zeros is that on the camera's web page");
     assert.match(java, /drive\.addCamera\(camera\);/);
     assert.doesNotMatch(java, /addCamera\(backCamera\)/);
-    for (const name of ["ALIGNED", "SEES TAG"]) assert.ok(java.includes(`.tunableInSim("MAIN/${name}")`), name);
+    assert.ok(java.includes('.tunableInSim("MAIN/SEES TAG")'));
     assert.doesNotMatch(codeWith({ ...camera, correctsPose: false }), /addCamera/);
 
     const old = codeWith(undefined);
@@ -205,18 +205,28 @@ test("a camera is exported with its place, corrects the drive if it should, and 
 test("a camera of PhotonVision is left out until its library is there, and nothing waits for it", () => {
     restoreGraph(javaProjectWithDrive);
     const { camera } = store.get("camera");
+    store.update("seesTag", { params: { sensorId: "camera", debounceSec: 0 } });
     // The other software may use the same name, and what is left out needs none.
     for (const cameraName of ["limelightsc0", ""]) {
         store.update("camera", { camera: { ...camera, software: "PhotonVision", cameraName } });
         const { files, leftOut } = exported();
         const java = files[0].code;
         assert.doesNotMatch(java, /addCamera|PhotonVisionCamera|limelight-front/);
-        assert.match(java, /new LimelightCamera\("BACK CAMERA"/, "the other camera stays");
-        assert.match(java, /Never by ALIGNED: PhotonLib is not out/);
+        assert.match(java, /Never by SEES TAG: PhotonLib is not out/);
         const texts = leftOut.map(({ text }) => text).join("\n");
-        assert.match(texts, /ALIGNED: PhotonLib is not out .* so it never leads/);
+        assert.match(texts, /SEES TAG: PhotonLib is not out .* so it never leads/);
         assert.match(texts, /CAMERA: PhotonLib is not out .* so it does not correct the position of DRIVE/);
     }
+});
+
+test("the trigger Drive aligned waits for a point of the drive, which has to be chosen", () => {
+    restoreGraph(javaProjectWithDrive);
+    assert.match(exported().files[0].code, /drive\.isAligned\("TO FEEDER", Meters\.of\(0\.1\), Degrees\.of\(2\)\)/);
+    const { params } = store.get("aligned");
+    store.update("aligned", { params: { ...params, pointId: "" } });
+    assert.match(findings().join(), /ALIGNED: choose a point/);
+    store.update("aligned", { params: { ...params, pointId: "dIdle" } });
+    assert.match(findings().join(), /ALIGNED.* uses a deleted point/);
 });
 
 test("the file of Tuner X is copied, and only later changes are written besides", () => {

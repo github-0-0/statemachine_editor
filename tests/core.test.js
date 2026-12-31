@@ -177,11 +177,17 @@ test("a sensor that does not fit its trigger is reported", () => {
     assert.deepEqual(types.map((type) => problems("beam_break", type).length), [0, 0, 1, 1, 1, 1]);
     assert.deepEqual(types.map((type) => problems("object_near", type).length), [1, 0, 1, 1, 1, 1], "only a CANrange measures a distance");
     assert.deepEqual(types.map((type) => problems("color_seen", type).length), [1, 1, 0, 1, 1, 1]);
-    assert.deepEqual(types.map((type) => problems("vision_aligned", type).length), [1, 1, 1, 1, 1, 0]);
-    assert.deepEqual(problems("vision_aligned", "PIGEON2"), ["BEAM, which is not a VISION sensor"]);
+    assert.deepEqual(types.map((type) => problems("target_seen", type).length), [1, 1, 1, 1, 1, 0]);
+    assert.deepEqual(problems("target_seen", "PIGEON2"), ["BEAM, which is not a VISION sensor"]);
     assert.deepEqual(problems("constructor", "PIGEON2"), []);
     const link = { id: "t", kind: "trigger", name: "SEEN", source: "template", templateId: "beam_break", params: { sensorId: "s", inverted: false } };
     assert.equal(parseProject(project([{ ...sensor, deviceType: "VISION" }, link])).items[1].params.sensorId, "s", "the link is kept");
+});
+
+test("the old trigger Vision aligned becomes Drive aligned, and its point is still to be chosen", () => {
+    const old = { id: "t", kind: "trigger", name: "ALIGNED", source: "template", templateId: "vision_aligned", params: { sensorId: "s", maxDistM: 3, yawTolDeg: 2 } };
+    const [trigger] = itemsOf(project([old]));
+    assert.deepEqual(trigger, { ...old, templateId: "drive_aligned", params: { pointId: "", maxDistM: 0.05, headingTolDeg: 2, debounceSec: 0 } });
 });
 
 test("validation accepts a good project and rejects bad ones", () => {

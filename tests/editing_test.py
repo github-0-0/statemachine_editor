@@ -710,7 +710,7 @@ def fitting_sensors():
         ("beam", "DIO_DIGITAL_INPUT"), ("range", "CANRANGE"), ("coder", "CANCODER"), ("gyro", "PIGEON2"), ("camera", "VISION"))]
     robot = json.loads(project(("SEEN", "trigger", 100, 100), ("AIMED", "trigger", 500, 100), items=sensors))
     robot["items"][0].update(templateId="beam_break", params={"sensorId": "camera", "inverted": False})
-    robot["items"][1].update(templateId="vision_aligned", params={"sensorId": "", "maxDistM": 3, "yawTolDeg": 2})
+    robot["items"][1].update(templateId="target_seen", params={"sensorId": "", "debounceSec": 0})
     start(json.dumps(robot))
     sensor = page.locator("#inspectorContent [data-key=sensorId] select")
     offered = lambda: sensor.locator("option").all_inner_texts()

@@ -8,7 +8,7 @@ import { missingSettings as missingDriveSettings, isSwerve, slotsOf, type Swerve
 import * as store from "./store.ts";
 import type { ArrowData, Boards, Finding, Kind, NodeData, Trigger } from "./types.ts";
 
-const isLink = ([, , type]: Param) => store.KINDS.includes(type as Kind);
+const isLink = ([, , type]: Param) => type === "point" || store.KINDS.includes(type as Kind);
 
 // The settings that a trigger cannot work without: { path, text }.
 function missingSettings({ name, source, symbol, templateId, params }: Trigger): Pick<Finding, "path" | "text">[] {

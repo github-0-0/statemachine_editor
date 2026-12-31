@@ -82,7 +82,7 @@ Verified:
 
 ## Phase 3: templates and custom entries
 
-- [x] Trigger templates: button, beam break, object near, color seen, at setpoint, current spike, timer, target seen, vision aligned
+- [x] Trigger templates: button, beam break, object near, color seen, at setpoint, current spike, timer, target seen, drive aligned
 - [x] Substate templates: neutral, duty cycle, voltage, velocity voltage, Motion Magic position, custom
 - [x] Explicit `source: "template" | "custom"` on triggers and substates (`kind` is the entity type)
 - [x] Validate parameters against the registry, and TalonFX settings against CTRE's limits
