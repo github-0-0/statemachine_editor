@@ -105,7 +105,7 @@ function helpText() {
     steps.append(...[
         "Add this line to build.gradle, below wpi.sim.addDriverstation(): wpi.sim.addWebsocketsServer().defaultEnabled = true",
         "Update the robot library to a version that has OutsideWorld.",
-        "Run “Simulate Robot Code” in VS Code, or gradlew simulateJava.",
+        "Run “Simulate Robot Code” in VS Code, or gradlew run.",
         "If the Sim GUI opens, choose DS > Turn off DS there, or it overwrites the gamepad.",
         "Press Start here. The editor finds the robot code by itself, also if it starts later.",
     ].map((text) => element("li", text)));
