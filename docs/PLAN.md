@@ -118,6 +118,8 @@ The preview appears where you work, using one shared Three.js view that moves be
 - [x] **Subsystems:** the subsystem editor shows a preview above the substates, with that subsystem highlighted. Clicking a substate moves it to that setpoint, and editing the setpoint updates it live.
 - [x] The 3D Preview tab becomes the full-size view and the place to set up the model.
 
+- [x] **The field:** if a state machine runs a swerve drive, the robot is on the 3D field, at its point or driving along its path. Not shown: the red alliance, constraint zones, and where a robot is that a person drives.
+
 Model and data:
 
 - [x] Placeholder model from basic shapes, so the preview works without CAD
@@ -395,9 +397,9 @@ In the editor:
 - [x] Choose a path from those in the robot project (`src/main/deploy/pathplanner/paths`).
 - [x] A Paths tab with the field: change the waypoints and headings of a path, add a path, place the point of "Go to point".
 - [x] Each path gets a substate by itself, such as PATH LEFT TO REEF, and a point can have a name.
-- [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming paths, autos, and playing a path.
+- [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming paths and autos. The 3D preview plays a path, but not at the exact speed.
 - [x] Own fields from a picture.
-- [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`).
+- [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`) and a 3D model (`vendor/advantagescope/`).
 
 - [x] Export it as Java. It builds on `SwerveDriveSubsystem` of the robot library. The class `SwerveDrive` extends it with what the editor needs besides, and each project has a file with its own wheels and substates.
 

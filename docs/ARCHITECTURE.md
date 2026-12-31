@@ -27,6 +27,7 @@
 | `src/core/java/` | Writes the project as Java for the robot library, see [below](#java-export) |
 | `src/core/folder-files.ts` | Reads and writes files in a folder that the user opened |
 | `src/core/path-file.ts` | Reads, changes and writes a `.path` file of PathPlanner |
+| `src/core/path-drive.ts` | Where the robot is on a path after some time |
 | `src/core/robot-paths.ts` | The paths of the open robot project and their unsaved changes, see [below](#paths) |
 | `src/core/robot-project.ts` | The editor's files in the folder of a robot project, see [below](#robot-project) |
 | `src/core/database.ts` | Safe access to one value in IndexedDB |
@@ -52,6 +53,8 @@
 | `src/preview/robot-assets.ts` | A project's robot model in the folder of a robot project |
 | `src/preview/project-file.ts` | The file of an exported project, with its robot model |
 | `src/preview/model-storage.ts` | Keeps robot models in IndexedDB |
+| `src/preview/field-place.ts` | Where a substate of the swerve drive puts the robot on the field, no graphics |
+| `src/preview/field.ts` | Draws the field and the path, and moves the robot on it, see [below](#the-field-in-3d) |
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
 | `src/pictures/` | Pictures of motors and sensors. The SVG drawings were made for this editor, so they are free to publish. The Kraken PNGs are renders of the real motors. The makers do not allow copies of their photos. `tab-icon.svg` is the logo for the browser's tab; the one in the header is in `idx.html`, because it follows the theme switch |
@@ -62,6 +65,7 @@
 | `src/ui/press.ts` | Holds drawing back while the mouse button is down |
 | `src/ui/by-id.ts` | Finds an element of `idx.html` |
 | `src/ui/` | Form controls, modal, banner, rename, tabs and toggles |
+| `vendor/advantagescope/` | The 3D field from AdvantageScope, and the script that makes it small |
 | `vendor/pathplanner/` | The drawing of the field from PathPlanner |
 | `vendor/three/` | Copy of Three.js, its orbit controls and its glTF loader, so the editor works offline |
 | `vite.config.ts`, `tsconfig.json` | How the editor is served, built and checked |
@@ -431,6 +435,18 @@ The stored model is read when a preview or the 3D tab is first shown. If it cann
 Lights in the `.glb` are left out, because the 3D view has its own.
 The camera moves back when a pose does not fit the usual view. That check uses one stored box per moving part (`posedCorners`), because measuring every mesh is slow.
 Each frame computes parts from their rest positions, so errors do not add up. The subsystem editor tints copies of the materials, because parts can share them. So does the 3D tab while a subsystem's settings have the focus. The tinted part is drawn once more over everything else, because it can be inside the robot.
+
+### The field in 3D
+
+The field is shown if the open state machine, or one below it, runs a swerve drive. The machines below usually do not, so they show only the robot, as before.
+
+- `field-place.ts` turns a substate of the drive into a place: a point, the drive along a path, or "unknown" with a text. A robot without a known place stands in front of the blue wall.
+- `scene.ts` has a group `standing` that holds the robot. `field.ts` moves this group, so nothing about the parts of a robot changes. `arrangeParts()` takes the robot out of it for a moment, because it measures in the view's coordinates.
+- The view's origin is the middle of the field. Places are measured from the blue corner, as in PathPlanner. Only the blue alliance is shown.
+- `path-drive.ts` works out the speed from the limits of the path, its bends and how fast the robot has to turn. It leaves out constraint zones and "point towards" zones, and knows nothing about the motors.
+- The 3D field is only for 2026. A user's own field is its picture, on the floor.
+- `field26.glb` has no normals, to be small. So its surfaces are drawn flat.
+- The camera is a setting of this browser. While a part is being set up in the 3D tab, it shows only the robot.
 
 ## Extending
 

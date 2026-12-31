@@ -1073,7 +1073,7 @@ def swerve_drive():
     assert "enter the path name" in page.text_content("#problemsList"), page.text_content("#problemsList")
     one_step(lambda: enter(new.locator("[data-param=pathName] input"), "Left to Reef"))
     assert item("DRIVETRAIN")["substates"][1]["params"] == {"pathName": "Left to Reef", "mirrorForRed": True, "startsHere": False}
-    assert not page.locator("#subsystemPane .preview-panel").count(), "a drive has no preview"
+    assert "is not in an open robot project" in page.inner_text("#subsystemPane .preview-status"), "the preview does not say where the robot is"
 
     page.click("#subsystemPane [aria-label='Edit the front left drive motor']")
     assert "slip current of the swerve drive" in page.locator("#motorCards .device-card").first.inner_text(), "the card does not say what limits the stator current"

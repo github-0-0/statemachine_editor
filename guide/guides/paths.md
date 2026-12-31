@@ -48,7 +48,7 @@ Enter a name and press **+ Add point**. This adds a **Go to point** substate, su
 
 ## What stays in PathPlanner
 
-Speed limits, event markers, constraint zones, point towards zones and autos are changed in PathPlanner, and so are the names and links of waypoints and paths. The editor keeps all of them. It shows event markers as orange dots. It does not play the path or say how long it takes.
+Speed limits, event markers, constraint zones, point towards zones and autos are changed in PathPlanner, and so are the names and links of waypoints and paths. The editor keeps all of them. It shows event markers as orange dots. The [3D preview](robot-model.md#see-it-on-the-field) plays a path and says about how long it takes.
 
 ## Use your own field
 
@@ -58,7 +58,7 @@ The tab starts with the field of the 2026 season. To use another one, such as th
 - **Room around it** is how much the picture shows beyond the edge of the field, on each side. X and Y start at the bottom left corner of the field, not of the picture.
 - A picture that is named like the custom fields of PathPlanner, such as `Shop_200.png` with 200 pixels per meter, gets its size from its name.
 
-Your fields stay in this browser. They are not part of the project, and choosing another one does not move your paths and points.
+The 3D preview shows your picture on the floor. Your fields stay in this browser. They are not part of the project, and choosing another one does not move your paths and points.
 
 ## Light or dark background
 
@@ -67,3 +67,5 @@ The field is dark in dark mode. **Background** below the drawing makes it always
 ## The drawing of the 2026 field
 
 It comes from PathPlanner, Copyright (c) 2022 Michael Jansen, under the [MIT license](https://github.com/mjansen4857/pathplanner/blob/main/LICENSE).
+
+The 3D field in the 3D preview comes from AdvantageScope, Copyright (c) 2021-2026 Littleton Robotics, under the [BSD license](https://github.com/Mechanical-Advantage/AdvantageScopeAssets/blob/main/LICENSE). It is simplified for the browser.

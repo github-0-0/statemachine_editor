@@ -30,7 +30,7 @@ The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/i
 4. In **Substates**, choose what each subsystem does in each state. If a substate is missing, press **+** next to the subsystem's name, which goes to the Subsystems tab to add it. Type a name in the last row to add a state. To make a state do the same as another one, press **Copy from…** in its row and choose that one. The 3D preview beside the table shows the state whose row you used last. You can also select a single state in **FSM Editor** and set its substates there.
 5. In **FSM Editor**, select a trigger to set its parameters.
 6. Type the project's name at the top and press Enter to save it in the browser. After that, Ctrl/Cmd+S saves from any tab. In **Saves & Export**, start a new project, open a saved one, or export a `.mono` file. Older files that end in `.mono.json` still open.
-7. In **3D Preview**, choose a state to see how the robot stands in it.
+7. In **3D Preview**, choose a state to see how the robot stands in it. If the state machine runs a swerve drive, the robot is on the field.
 
 | Action | How |
 |---|---|
@@ -109,6 +109,8 @@ Projects from before this have one machine, called MAIN.
 Unfinished: see [what is missing](docs/PLAN.md#phase-4-3d-preview).
 
 The **3D Preview** tab shows every subsystem in the pose of the chosen state, and sets which part of the robot each one moves. The same view appears in **Substates**, in the inspector when a state is selected, and in the subsystem editor. There, choose a substate for each other subsystem under **Other subsystems** to see them all together. If a line below it says that a subsystem is not linked to a part, click it to choose the part. Without a robot model it uses simple shapes.
+
+If the open state machine, or one below it, runs a swerve drive, the robot is on the field: at the point of **Go to point**, or driving along the path of **Follow path**. Under **Show**, choose the whole field, the robot on it, or only the robot. The other previews are smaller, so they look at the robot. The drive's own substates are shown on the whole field in **Subsystems**.
 
 To use your own robot:
 

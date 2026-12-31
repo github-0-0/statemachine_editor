@@ -1,0 +1,110 @@
+"""Browser test: the robot on the playing field in the 3D preview. Each check starts on a new page.
+
+Run from the project root: python3 tests/field_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
+"""
+import math
+import sys
+
+sys.dont_write_bytecode = True
+from pages import *
+
+STATE = "#previewStatePicker label:has-text('State') select"
+SHOW = "#previewStatePicker label:has-text('Show') select"
+info = lambda: page.evaluate("async () => (await import('./src/views/preview-view.ts')).previewInfo()")
+camera = lambda: page.evaluate("async () => (await import('./src/views/preview-view.ts')).previewCamera().position.toArray()")
+status = lambda: page.inner_text(".view-panel.active .preview-status")
+robot_is_at = lambda x, y: wait_until(lambda: info()["field"] and math.hypot(info()["field"]["x"] - x, info()["field"]["y"] - y) < 0.01,
+                                      f"the robot is not at {x}, {y}: {info()}")
+
+point = lambda name, x, y: {"id": name, "name": name, "source": "template", "templateId": "swerve.go_to_point",
+                            "params": {"x": x, "y": y, "heading": 90, "mirrorForRed": True}}
+
+
+def open_robot():
+    """TOP runs the drive and the machine BELOW, which has an arm."""
+    start()
+    tab("subsystems")
+    page.select_option("#subsystemTypeSelect", label="Swerve drive")
+    page.click("#addSubsystemBtn")
+    page.evaluate("""async (points) => {
+        const store = await import('./src/core/store.ts');
+        const { showMachine } = await import('./src/core/project.ts');
+        const drive = store.list('subsystem')[0].id;
+        const arm = store.add('subsystem', { name: 'ARM', port: 40, canBus: 'rio', unitBasis: 'deg', followers: [], config: {},
+            substates: [{ ...points[0], id: 'out', name: 'OUT', templateId: 'talonfx.position_voltage', params: { setpoint: 90, slot: 0, enableFOC: false, feedforward: 0 } }] }).id;
+        const below = store.add('machine', { name: 'BELOW' }).id;
+        const lower = store.add('state', { name: 'REACHING', machineId: below, assignments: { [arm]: 'out' } }).id;
+        store.edit(drive, () => ({ substates: points }));
+        store.add('state', { name: 'FAR', machineId: 'main', assignments: { [drive]: 'FAR', [below]: lower } });
+        store.add('state', { name: 'NEAR', machineId: 'main', assignments: { [drive]: 'NEAR' } });
+        showMachine('main');
+    }""", [point("NEAR", 3, 2), point("FAR", 12, 6)])
+
+
+def states():
+    """The robot stands where the drive goes in the chosen state, and the camera follows if it looks at the robot."""
+    open_robot()
+    tab("preview3d")
+    page.select_option(STATE, label="NEAR")
+    robot_is_at(3, 2)
+    assert "NEAR, at X 3 m, Y 2 m, 90°" in status(), status()
+    before = camera()
+    page.select_option(STATE, label="FAR")
+    robot_is_at(12, 6)
+    assert camera() == before, "the camera of the whole field moved"
+    page.select_option(SHOW, label="Robot on the field")
+    wait_until(lambda: camera() != before, "the camera does not look at the robot")
+    before = camera()
+    page.select_option(STATE, label="NEAR")
+    robot_is_at(3, 2)
+    moved = [after - old for after, old in zip(camera(), before)]
+    assert all(abs(a - b) < 0.05 for a, b in zip(moved, (-9, 0, 4))), moved
+    page.select_option(SHOW, label="Robot only")
+    wait_until(lambda: info()["field"] is None, "the field is still there")
+    save_as("BOT")
+    banner("Project saved")
+    reload_page()
+    tab("preview3d")
+    assert page.eval_on_selector(SHOW, "(select) => select.selectedOptions[0].text") == "Robot only", "the choice was forgotten"
+
+
+def without_a_drive():
+    """A machine that does not run the drive shows no field."""
+    open_robot()
+    page.evaluate("async () => (await import('./src/core/project.ts')).showMachine((await import('./src/core/store.ts')).list('machine').find(({ name }) => name === 'BELOW').id)")
+    tab("preview3d")
+    wait_until(lambda: info()["values"] is not None, "the 3D view did not start")
+    assert info()["field"] is None and page.locator(SHOW).count() == 0
+    assert "DRIVETRAIN" not in status(), status()
+
+
+def drive_substates():
+    """The substates of the drive are shown on the field when their boxes are used, and follow their settings."""
+    open_robot()
+    tab("subsystems")
+    page.locator("#subsystemPane, .hw-list-item").get_by_text("DRIVETRAIN", exact=True).first.click()
+    robot_is_at(3, 2)
+    page.locator(".substate-editor-row", has=page.locator("input[value='FAR'], input")).nth(1).click(position={"x": 4, "y": 4})
+    robot_is_at(12, 6)
+    x = page.locator(".substate-editor-row").nth(1).get_by_label("X (m)")
+    x.fill("10")
+    x.press("Enter")
+    robot_is_at(10, 6)
+
+
+def missing_model():
+    """The robot is still on the field if the 3D field cannot be loaded, and a message says so."""
+    open_robot()
+    page.route("**/field26*.glb*", lambda route: route.abort())
+    tab("preview3d")
+    page.select_option(STATE, label="FAR")
+    banner("The 3D field could not be loaded")
+    robot_is_at(12, 6)
+
+
+run([
+    ("states", states),
+    ("without a drive", without_a_drive),
+    ("drive substates", drive_substates),
+    ("missing model", missing_model),
+])

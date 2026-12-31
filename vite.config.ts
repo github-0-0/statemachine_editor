@@ -19,6 +19,23 @@ function copyGuide(): Plugin {
     };
 }
 
+// The license of the 3D field has to be wherever the field is.
+function copyFieldLicense(): Plugin {
+    let root = "";
+    let outDir = "";
+    return {
+        name: "copy-field-license",
+        apply: "build",
+        configResolved(config) {
+            root = config.root;
+            outDir = config.build.outDir;
+        },
+        writeBundle() {
+            cpSync(resolve(root, "vendor/advantagescope/LICENSE"), resolve(root, outDir, "licenses/advantagescope.txt"));
+        },
+    };
+}
+
 // A website shows index.html at its bare address, so the editor is there too.
 function copyEditorToIndex(): Plugin {
     let outDir = "";
@@ -42,5 +59,5 @@ export default defineConfig({
     server: { port: 8000, strictPort: true, open: "/idx.html" },
     preview: { port: 8000, strictPort: true, open: "/idx.html" },
     build: { rolldownOptions: { input: "idx.html" } },
-    plugins: [copyGuide(), copyEditorToIndex()],
+    plugins: [copyGuide(), copyFieldLicense(), copyEditorToIndex()],
 });
