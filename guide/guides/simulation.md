@@ -12,6 +12,8 @@ This is a first version. The robot can pick up cones and cubes, but not score th
 2. Open **Simulation** and press **Start**, then **Enable**.
 3. Drive with a gamepad, or with **W A S D** and turn with **Q** and **E**.
 
+To use other keys, open **Change keys**, click the key of an action and press the new one. If another action already has that key, the two swap. **Escape** cancels, and **Reset keys** brings the first ones back. The keys are kept in this browser and are named as on a US keyboard.
+
 **Put back** puts the robot, cones and cubes back. A subsystem moves only if its simulation card on the **Subsystems** tab is filled in. Without robot code, only the drive and the intake move. What cannot be simulated is listed under **Not simulated**.
 
 **Robot mass** and where it starts are kept in this browser, not in the project. For the red alliance, it starts at the mirrored place. Changes to the project count from the next **Start**.
@@ -25,7 +27,7 @@ The intake is a subsystem whose simulation card says **Roller**. Under **Intake*
 - **Voltage that pulls in**: positive or negative.
 - **Sensor that sees the piece**: a digital input or CANrange, if the robot has one.
 
-Drive up to a cone or cube until it is in front of the bumpers, and let the roller turn inward. Without robot code, the left trigger (key **7**) pulls in and the right one (key **8**) pushes out. The piece moves in as fast as the roller turns.
+Drive up to a cone or cube until it is in front of the bumpers, and let the roller turn inward. Without robot code, the left trigger (at first key **7**) pulls in and the right one (at first key **8**) pushes out. The piece moves in as fast as the roller turns.
 
 When it is all the way in, the intake holds it:
 

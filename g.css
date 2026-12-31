@@ -1139,6 +1139,8 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .simulation-side { overflow-y: auto; }
 .simulation-side > * { flex-shrink: 0; margin-block: 0; }
 .simulation-side .leftright > .form-input-65 { flex: none; width: 170px; }
+.simulation-keys summary { cursor: pointer; font-size: 12px; text-transform: none; }
+.simulation-keys > :not(summary) { margin-top: 6px; }
 .simulation-help { font-size: 12px; text-transform: none; overflow-wrap: anywhere; }
 .simulation-help summary { cursor: pointer; }
 .simulation-help li { user-select: text; margin-top: 6px; }

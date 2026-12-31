@@ -6,23 +6,60 @@ const BUTTONS = 15; // of Gamepad.Button in WPILib 2027
 const FROM_STANDARD = [0, 1, 2, 3, 9, 10, null, null, 4, 6, 7, 8, 11, 12, 13, 14, 5];
 const [LEFT_X, LEFT_Y, RIGHT_X, , LEFT_TRIGGER, RIGHT_TRIGGER] = [0, 1, 2, 3, 4, 5];
 
-// What a key does, by its KeyboardEvent.code, so it is at the same place on every keyboard.
-const AXIS_KEYS: Readonly<Record<string, readonly [axis: number, value: number]>> = {
-    KeyW: [LEFT_Y, -1], KeyS: [LEFT_Y, 1], KeyA: [LEFT_X, -1], KeyD: [LEFT_X, 1],
-    KeyQ: [RIGHT_X, -0.6], KeyE: [RIGHT_X, 0.6], Digit7: [LEFT_TRIGGER, 1], Digit8: [RIGHT_TRIGGER, 1],
-};
-const BUTTON_KEYS: Readonly<Record<string, number>> = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 9, Digit6: 10 };
-export const KEY_HELP = "W A S D drive, Q and E turn. 1 to 4 are the buttons A, B, X and Y, 5 and 6 the bumpers, 7 and 8 the triggers. Without robot code, the left trigger pulls a piece in and the right one pushes it out.";
+// What a key can do: move an axis or press a button. `key` is a KeyboardEvent.code, so it is at the same place on every
+// keyboard.
+interface ActionDescription {
+    readonly id: string;
+    readonly label: string;
+    readonly key: string; // at first
+    readonly axis?: readonly [axis: number, value: number];
+    readonly button?: number;
+}
+export const DRIVE_ACTIONS = [
+    { id: "away", label: "Drive away", key: "KeyW", axis: [LEFT_Y, -1] },
+    { id: "back", label: "Drive back", key: "KeyS", axis: [LEFT_Y, 1] },
+    { id: "left", label: "Drive left", key: "KeyA", axis: [LEFT_X, -1] },
+    { id: "right", label: "Drive right", key: "KeyD", axis: [LEFT_X, 1] },
+    { id: "turnLeft", label: "Turn left", key: "KeyQ", axis: [RIGHT_X, -0.6] },
+    { id: "turnRight", label: "Turn right", key: "KeyE", axis: [RIGHT_X, 0.6] },
+    { id: "a", label: "Button A", key: "Digit1", button: 0 },
+    { id: "b", label: "Button B", key: "Digit2", button: 1 },
+    { id: "x", label: "Button X", key: "Digit3", button: 2 },
+    { id: "y", label: "Button Y", key: "Digit4", button: 3 },
+    { id: "leftBumper", label: "Left bumper", key: "Digit5", button: 9 },
+    { id: "rightBumper", label: "Right bumper", key: "Digit6", button: 10 },
+    { id: "leftTrigger", label: "Left trigger", key: "Digit7", axis: [LEFT_TRIGGER, 1] },
+    { id: "rightTrigger", label: "Right trigger", key: "Digit8", axis: [RIGHT_TRIGGER, 1] },
+] as const satisfies readonly ActionDescription[];
+export type DriveAction = (typeof DRIVE_ACTIONS)[number]["id"];
+export type DriveKeys = Readonly<Record<DriveAction, string>>;
+export const DEFAULT_KEYS = Object.fromEntries(DRIVE_ACTIONS.map(({ id, key }) => [id, key])) as DriveKeys;
 
-export const isDriveKey = (code: string) => code in AXIS_KEYS || code in BUTTON_KEYS;
+// Keys that the browser or the page needs. An unknown key has no code.
+export const isUsableKey = (code: string) => code !== "" && !/^(Escape|Tab|CapsLock|ContextMenu|F\d+|(Control|Alt|Meta|OS).*)$/.test(code);
+
+// As on a US keyboard, such as "W", "7", "Arrow Up" or "Space".
+export const keyName = (code: string) => code.replace(/^(Key|Digit)/, "").replace(/([a-z])([A-Z0-9])/g, "$1 $2");
+
+// If another action has this key, the two swap theirs, so that no key does two things.
+export function withKey(keys: DriveKeys, action: DriveAction, code: string): DriveKeys {
+    const other = DRIVE_ACTIONS.find(({ id }) => keys[id] === code)?.id;
+    return { ...keys, ...(other && { [other]: keys[action] }), [action]: code };
+}
+
+export function keyHelp(keys: DriveKeys) {
+    const names = (...actions: readonly DriveAction[]) => actions.map((action) => keyName(keys[action])).join(", ");
+    return `${names("away", "left", "back", "right")} drive, and ${names("turnLeft", "turnRight")} turn. `
+        + `Without robot code, ${names("leftTrigger")} pulls a piece in and ${names("rightTrigger")} pushes it out.`;
+}
 
 interface BrowserGamepad {
     readonly axes: readonly number[];
     readonly buttons: readonly { readonly pressed: boolean; readonly value: number }[];
 }
 
-// A gamepad that lies still and the keyboard work together. `keys` are the codes of the keys that are down.
-export function driverGamepad(pad: BrowserGamepad | null, keys: ReadonlySet<string>): Gamepad {
+// A gamepad that lies still and the keyboard work together. `actions` are the ids of those whose keys are down.
+export function driverGamepad(pad: BrowserGamepad | null, actions: ReadonlySet<string>): Gamepad {
     const axes = [0, 1, 2, 3].map((axis) => pad?.axes[axis] ?? 0);
     axes.push(pad?.buttons[6]?.value ?? 0, pad?.buttons[7]?.value ?? 0);
     const buttons = Array<boolean>(BUTTONS).fill(false);
@@ -30,11 +67,10 @@ export function driverGamepad(pad: BrowserGamepad | null, keys: ReadonlySet<stri
         const button = FROM_STANDARD[i];
         if (pressed && typeof button === "number") buttons[button] = true;
     });
-    for (const key of keys) {
-        if (key in AXIS_KEYS) {
-            const [axis, value] = AXIS_KEYS[key];
-            axes[axis] += value;
-        } else if (key in BUTTON_KEYS) buttons[BUTTON_KEYS[key]] = true;
+    for (const { id, axis, button } of DRIVE_ACTIONS as readonly ActionDescription[]) {
+        if (!actions.has(id)) continue;
+        if (axis) axes[axis[0]] += axis[1];
+        if (button !== undefined) buttons[button] = true;
     }
     return { axes: axes.map((value) => Math.min(1, Math.max(-1, value))), buttons };
 }

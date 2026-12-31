@@ -5,7 +5,7 @@ import { test } from "node:test";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { driveWithGamepad, intakeWithGamepad } from "../src/simulation/built-in-driver.ts";
 import { readFieldMesh } from "../src/simulation/field-mesh.ts";
-import { driverGamepad } from "../src/simulation/gamepad.ts";
+import { DEFAULT_KEYS, driverGamepad, isUsableKey, keyName, withKey } from "../src/simulation/gamepad.ts";
 import { controlMessages, createRobotLink, withPieceHeld } from "../src/simulation/robot-link.ts";
 import { createWorld } from "../src/simulation/world.ts";
 
@@ -37,9 +37,18 @@ test("a gamepad and the keyboard become what WPILib expects", () => {
     const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
     buttons[4] = { pressed: true, value: 1 }; // the left bumper
     buttons[7] = { pressed: true, value: 0.5 }; // the right trigger
-    const gamepad = driverGamepad({ axes: [0.1, -0.2, 0.3, 0.4], buttons }, new Set(["Digit1", "KeyW"]));
+    const gamepad = driverGamepad({ axes: [0.1, -0.2, 0.3, 0.4], buttons }, new Set(["a", "away"]));
     assert.deepEqual(gamepad.axes, [0.1, -1, 0.3, 0.4, 0, 0.5]);
     assert.deepEqual(gamepad.buttons.flatMap((isPressed, i) => (isPressed ? [i] : [])), [0, 9]);
+});
+
+test("a key does one thing: taking the key of another action swaps the two", () => {
+    const free = withKey(DEFAULT_KEYS, "away", "ArrowUp");
+    assert.deepEqual(free, { ...DEFAULT_KEYS, away: "ArrowUp" });
+    assert.deepEqual(withKey(free, "left", "ArrowUp"), { ...DEFAULT_KEYS, away: "KeyA", left: "ArrowUp" });
+    assert.deepEqual(withKey(free, "away", "ArrowUp"), free);
+    assert.deepEqual(["KeyW", "Digit7", "ArrowUp", "Space", "Numpad4", "ShiftLeft"].map(keyName), ["W", "7", "Arrow Up", "Space", "Numpad 4", "Shift Left"]);
+    assert.deepEqual(["KeyW", "Space", "Tab", "F5", "ControlLeft", "Escape", ""].filter(isUsableKey), ["KeyW", "Space"]);
 });
 
 test("the driver station and the sensors are sent as WPILib names them", () => {

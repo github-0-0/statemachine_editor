@@ -82,6 +82,46 @@ def intake():
     press("Stop")
 
 
+def changing_keys():
+    """A key is changed by pressing the new one. A taken key swaps, Escape cancels, and all of it is kept."""
+    open_robot()
+    side = page.locator("#simulationSide")
+    key = lambda action: side.get_by_label(action)
+    def change(action, pressed):
+        key(action).click()
+        assert key(action).inner_text() == "Press a key…", key(action).inner_text()
+        page.keyboard.press(pressed)
+    side.get_by_text("Change keys").click()
+    change("Drive away", "Space")
+    assert key("Drive away").inner_text() == "Space", key("Drive away").inner_text()
+    change("Drive back", "a")
+    assert (key("Drive back").inner_text(), key("Drive left").inner_text()) == ("A", "S")
+    change("Button A", "Escape")
+    assert key("Button A").inner_text() == "1"
+    change("Button A", "F2")
+    banner("The browser needs this key.")
+    assert key("Button A").inner_text() == "1"
+
+    page.keyboard.press("Control+s")  # or the robot is gone
+    page.reload()
+    tab("simulation")
+    assert "Space, S, A, D drive" in side.inner_text(), side.inner_text()
+    begin()
+    press("Enable")  # it has the focus now, but Space only drives
+    before = state()["pose"]["x"]
+    page.keyboard.down("w")
+    page.wait_for_timeout(300)
+    page.keyboard.up("w")
+    assert abs(state()["pose"]["x"] - before) < 0.01, "the old key still drives"
+    page.keyboard.down("Space")
+    wait_until(lambda: state()["pose"]["x"] > before + 0.3, "the new key does not drive")
+    page.keyboard.up("Space")
+    assert page.locator("#simulationSide button:text-is('Disable')").count() == 1, "Space pressed the button"
+    side.get_by_text("Change keys").click()
+    side.get_by_text("Reset keys").click()
+    assert key("Drive away").inner_text() == "W"
+
+
 def leaving_the_tab():
     """The world goes on while another tab is open, but no key stays pressed."""
     open_robot()
@@ -116,6 +156,7 @@ def missing_field():
 run([
     ("driving", driving),
     ("intake", intake),
+    ("changing keys", changing_keys),
     ("leaving the tab", leaving_the_tab),
     ("not simulated", not_simulated),
     ("missing field", missing_field),

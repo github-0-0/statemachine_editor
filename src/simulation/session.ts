@@ -1,6 +1,6 @@
 // The field simulation that is running, if any: starts and ends its worker, and passes on what the driver does.
 import type { FieldPose } from "../core/path-drive.ts";
-import { driverGamepad } from "./gamepad.ts";
+import { driverGamepad, type DriveAction } from "./gamepad.ts";
 import type { RobotDescription } from "./robot-description.ts";
 import type { Controls } from "./robot-link.ts";
 import type { FromWorker, LinkState, ToWorker } from "./worker.ts";
@@ -26,7 +26,7 @@ export interface SessionStart {
 
 let session: Session | null = null;
 let station: DriverStation = { isEnabled: false, mode: "teleop", alliance: "blue", sensors: [] };
-const pressedKeys = new Set<string>();
+const pressedActions = new Set<DriveAction>(); // whose keys are down
 const listeners: ((failure?: string) => void)[] = [];
 
 export const currentSession = () => session;
@@ -42,18 +42,18 @@ const send = (message: ToWorker) => session?.worker.postMessage(message);
 export const connectedGamepad = () => navigator.getGamepads?.().find((pad) => pad?.connected) ?? null;
 
 function sendControls() {
-    send({ type: "controls", controls: { ...station, gamepad: driverGamepad(connectedGamepad(), pressedKeys) } });
+    send({ type: "controls", controls: { ...station, gamepad: driverGamepad(connectedGamepad(), pressedActions) } });
 }
 
 export function setDriverStation(changes: Partial<DriverStation>) {
     station = { ...station, ...changes };
     sendControls();
 }
-export function pressKey(code: string, isDown: boolean) {
-    if (isDown) pressedKeys.add(code);
-    else pressedKeys.delete(code);
+export function pressAction(action: DriveAction, isDown: boolean) {
+    if (isDown) pressedActions.add(action);
+    else pressedActions.delete(action);
 }
-export const releaseKeys = () => pressedKeys.clear();
+export const releaseActions = () => pressedActions.clear();
 
 export function startSession({ address, robot, pose }: SessionStart) {
     stopSession();

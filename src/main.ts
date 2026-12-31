@@ -31,7 +31,7 @@ import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.ts
 import { Node } from "./graph/node.ts";
 import { organizeBoard } from "./graph/organize.ts";
 import { clientToBoard, fitToScreen, frameIfWaiting, viewport } from "./graph/viewport.ts";
-import { releaseKeys } from "./simulation/session.ts";
+import { releaseActions } from "./simulation/session.ts";
 import { closeError, hideBanner } from "./ui/banner.ts";
 import { isModalOpen } from "./ui/modal.ts";
 import { afterPress } from "./ui/press.ts";
@@ -49,7 +49,7 @@ setupViewTabs((view) => {
     if (view === "paths") renderPaths();
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
     if (view === "simulation") renderSimulation();
-    else releaseKeys(); // or the robot would drive on
+    else releaseActions(); // or the robot would drive on
     refreshPreview();
 });
 const leftSide = setupSidebar({

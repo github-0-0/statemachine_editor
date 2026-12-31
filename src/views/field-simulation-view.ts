@@ -1,19 +1,19 @@
 // The Simulation tab: the robot of the project on the 2023 field, moved by its own code or by a gamepad.
 import * as store from "../core/store.ts";
 import type { IntakeSide } from "../simulation/intake.ts";
-import { isDriveKey, KEY_HELP } from "../simulation/gamepad.ts";
+import { keyHelp } from "../simulation/gamepad.ts";
 import { describeRobot } from "../simulation/robot-description.ts";
 import type { TrippedSensor } from "../simulation/robot-link.ts";
 import {
-    connectedGamepad, currentSession, driverStation, onSession, placeRobot, pressKey, releaseKeys, setDriverStation, startSession, stopSession,
+    connectedGamepad, currentSession, driverStation, onSession, placeRobot, setDriverStation, startSession, stopSession,
 } from "../simulation/session.ts";
 import type { LinkState } from "../simulation/worker.ts";
 import { FIELD_2023 } from "../simulation/world.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import { button, buttonRow, checkbox, element, field, numberInput, select, textInput, type SelectOption } from "../ui/controls.ts";
-import { isModalOpen } from "../ui/modal.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
+import { driveKeys, keyList, setupDriveKeys } from "./drive-keys-view.ts";
 import {
     changeSettings, chosenIntake, intakeRoller, intakeSensor, NONE, rollers, simulatedSensors, simulationSettings, startPose,
     type SimulatedSensor, type SimulationSettings,
@@ -159,7 +159,7 @@ export function renderSimulation() {
         ...(isRunning ? [] : [...setupFields(), heading("Intake"), ...intakeFields()]),
         ...(sensors.length ? [heading("Sensors"), ...sensors.map(sensorField)] : []),
         ...(problems.length ? [heading("Not simulated"), ...problems.map((problem) => keyed(problem, hint(`${problem}.`)))] : []),
-        heading("Driving"), keyed("keys", hint(KEY_HELP)), helpText(),
+        heading("Driving"), keyed("keys", hint(keyHelp(driveKeys()))), keyList(renderSimulation), helpText(),
     ]);
     showReadings();
 }
@@ -192,8 +192,6 @@ function showReadings() {
 }
 
 /* ---- Setup ---- */
-const isTyping = (target: HTMLElement) => target.matches("select, textarea, input:not([type=checkbox])");
-
 export function setupSimulation() {
     const panel = previewPanel();
     panel.append(element("ul", "", "simulation-readings"));
@@ -210,10 +208,5 @@ export function setupSimulation() {
     });
     setInterval(() => { if (currentSession() && isActive()) showReadings(); }, READINGS);
 
-    window.addEventListener("keydown", (event) => {
-        if (!currentSession() || !isActive() || isModalOpen() || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (isDriveKey(event.code) && !isTyping(event.target as HTMLElement)) pressKey(event.code, true);
-    });
-    window.addEventListener("keyup", ({ code }) => pressKey(code, false));
-    window.addEventListener("blur", releaseKeys);
+    setupDriveKeys(isActive, renderSimulation);
 }

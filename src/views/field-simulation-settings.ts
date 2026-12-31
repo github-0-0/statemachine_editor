@@ -4,6 +4,7 @@ import { readSetting, writeSetting } from "../core/storage.ts";
 import * as store from "../core/store.ts";
 import type { Sensor } from "../core/types.ts";
 import type { IntakeDescription, IntakeSide } from "../simulation/intake.ts";
+import type { DriveKeys } from "../simulation/gamepad.ts";
 import { DEFAULT_ADDRESS } from "../simulation/robot-link.ts";
 import { driverStation } from "../simulation/session.ts";
 import { FIELD_2023 } from "../simulation/world.ts";
@@ -18,6 +19,7 @@ const DEFAULTS = {
     x: 2, y: 4.6, heading: 0,
     // The intake: ids of its roller and sensor, or "" as long as nothing is chosen.
     intakeId: "", intakeSensorId: "", intakeSide: "front" as IntakeSide, intakeInward: 1 as 1 | -1,
+    keys: {} as Partial<DriveKeys>, // empty until the user changes one
 };
 export type SimulationSettings = Readonly<typeof DEFAULTS>;
 
