@@ -127,9 +127,9 @@ const AT_POSITION: Substate = { id: "", name: "", source: "template", templateId
 
 // Where a mechanism of the field simulation puts its joint. `angle` (radians) is how far its shaft has turned, and `travel`
 // (meters) how far that moves an elevator.
-export function simulatedValue(subsystem: Subsystem, { angle, travel }: { readonly angle: number; readonly travel: number }, model: Model) {
+export function simulatedValue(subsystem: Subsystem, { angle, travel }: { readonly angle: number; readonly travel: number | null }, model: Model) {
     const [natural, , size] = UNITS[subsystem.unitBasis!] ?? UNITS.rot;
-    const position = (natural === "linear" ? travel : angle) / size;
+    const position = (natural === "linear" ? travel ?? 0 : angle) / size;
     return poseOf(subsystem, AT_POSITION, position, model).value;
 }
 

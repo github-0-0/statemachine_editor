@@ -137,8 +137,8 @@ export function renderSimulation() {
 /* ---- The numbers under the view ---- */
 const rounded = (value: number, digits = 1) => (Math.abs(value) < 0.5 / 10 ** digits ? 0 : value).toFixed(digits);
 
-function mechanismLine({ id, angle, travel, current }: { readonly id: string; readonly angle: number; readonly travel: number; readonly current: number }) {
-    const place = travel ? `${rounded(travel, 2)} m` : `${rounded((angle * 180) / Math.PI, 0)}°`;
+function mechanismLine({ id, angle, travel, current }: { readonly id: string; readonly angle: number; readonly travel: number | null; readonly current: number }) {
+    const place = travel !== null ? `${rounded(travel, 2)} m` : `${rounded((angle * 180) / Math.PI, 0)}°`;
     return `${store.getAs("subsystem", id)?.name ?? "Deleted subsystem"}: ${place}, ${rounded(current, 0)} A`;
 }
 

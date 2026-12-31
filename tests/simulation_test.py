@@ -23,7 +23,7 @@ def open_robot():
         const [drive] = store.list('subsystem');
         store.edit(drive.id, ({ swerve }) => ({ name: 'D', swerve: { ...swerve, params: { ...swerve.params, coupleRatio: 3.5714286,
             driveGearRatio: 6.75, steerGearRatio: 21.4285714, speedAt12Volts: 4.6 } } }));
-        const motorId = store.add('motor', { name: 'LIFT', port: 20, canBus: 'CV', model: 'X60', color: 'black',
+        const motorId = store.add('motor', { name: 'LIFT', port: 20, canBus: 'CV', model: 'X60', color: 'blue',
             config: { 'Feedback.SensorToMechanismRatio': 5 } }).id;
         store.add('subsystem', { name: 'E', unitBasis: 'rot', motorId, followers: [], substates: [], simulation: { mechanism: 'elevator', params: { sprocketRadius: 1, carriageMass: 10, minHeight: 0, maxHeight: 60 } } });
         store.add('sensor', { name: 'BEAM', deviceType: 'DIO_DIGITAL_INPUT', port: 3 });

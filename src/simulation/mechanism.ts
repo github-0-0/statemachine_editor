@@ -21,8 +21,8 @@ export function createMechanism({ type, gearbox, range: [min, max], inertia, rad
             current = torqueOf(gearbox, voltage, speed / radius).current;
             return supplyCurrent(voltage, current, batteryVoltage);
         },
-        // `angle` is that of the shaft in radians, `travel` what it moves in meters. An arm or roller only has an angle.
-        state: () => ({ angle: position / radius, travel: type === "elevator" ? position : 0, speed, current }),
+        // `angle` is that of the shaft in radians, `travel` what it moves in meters. It is null for an arm or roller.
+        state: () => ({ angle: position / radius, travel: type === "elevator" ? position : null, speed, current }),
         // In turns, as a TalonFX measures it.
         rotor: () => ({ position: ((position / radius) * gearbox.ratio) / TURN, velocity: ((speed / radius) * gearbox.ratio) / TURN }),
     };
