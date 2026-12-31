@@ -19,8 +19,10 @@ import org.redtierobotics.lib.subsystem.statemachine.State;
 import org.redtierobotics.lib.subsystem.swerve.SwerveDriveSubsystem;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
+import org.wpilib.hardware.hal.SimBoolean;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.simulation.SimDeviceSim;
 import org.wpilib.system.Notifier;
 import org.wpilib.system.RobotController;
 
@@ -44,8 +46,13 @@ public class SwerveDrive extends SwerveDriveSubsystem {
 		this.config = config;
 		drivetrain = config.drivetrain();
 		if (Utils.isSimulation()) {
-			simulation = new Notifier(
-					() -> drivetrain.updateSimState(SIMULATION_SECONDS, RobotController.getBatteryVoltage()));
+			// Of the library's class OutsideWorld. Null if the library is too old to have it.
+			SimBoolean isSimulatedOutside = new SimDeviceSim("Monophonic World").getBoolean("connected");
+			simulation = new Notifier(() -> {
+				if (isSimulatedOutside == null || !isSimulatedOutside.get()) {
+					drivetrain.updateSimState(SIMULATION_SECONDS, RobotController.getBatteryVoltage());
+				}
+			});
 			simulation.startPeriodic(SIMULATION_SECONDS);
 		}
 	}

@@ -16,5 +16,8 @@
     "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0"
   }
 }

@@ -427,6 +427,16 @@ Still open:
 - `SwerveDrive` can shrink once the library has locked wheels, idle, "is at the point" and simulation.
 - **What the editor does not read** from `TunerConstants.java`: settings of the Pigeon and simulation.
 
+## Phase 9: field simulation
+
+First version: the robot drives on the 2023 field, by itself or with its real code. See [how it works](ARCHITECTURE.md#field-simulation). Missing:
+
+- **Picking up and scoring** cones and cubes. For this, the editor needs to know where the intake is.
+- **Sensors that see** the cones and cubes. Now they are switched by hand.
+- **The shape of the robot.** It is a box with bumpers for the physics, whatever the 3D model looks like.
+- **Mass from the CAD.** It is entered by hand.
+- **Vision**, which would need the AprilTags of the field.
+
 ## Work order
 
 1. Phase 0 hardening and tests
@@ -441,3 +451,4 @@ Still open:
 10. Phase 6 (robot project and code export)
 11. Phase 7 (nested state machines)
 12. Phase 8 (swerve drive and PathPlanner)
+13. Phase 9 (field simulation)

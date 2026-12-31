@@ -1,5 +1,5 @@
 // Decides what the 3D preview shows, and moves the one 3D view to where it is needed:
-// the inspector (selected state), the Substates tab, the Subsystems tab, or the 3D Preview tab.
+// the inspector (selected state), the Substates tab, the Subsystems tab, the 3D Preview tab, or the Simulation tab.
 import * as store from "../core/store.ts";
 import { allAssignments, isBelow, openMachine, statesOf, usersOf } from "../core/machines.ts";
 import { inRange } from "../core/registry.ts";
@@ -11,7 +11,8 @@ import type { AxisName, State, Subsystem, Substate, Visualization } from "../cor
 import { attachParts, leadOf } from "../preview/attachments.ts";
 import type { ShownField } from "../preview/field.ts";
 import { fieldPlaceOf, type FieldPlace } from "../preview/field-place.ts";
-import { jointOf, poseOf, statePoses } from "../preview/pose.ts";
+import type { ShownWorld } from "../preview/live-world.ts";
+import { jointOf, poseOf, simulatedValue, statePoses } from "../preview/pose.ts";
 import { changeModel, cleanUpModels, idOf, modelId, onModelChange, openedProject, readModel } from "../preview/project-model.ts";
 import { readRobotFiles, type FilesByName, type PairFiles, type RobotFiles } from "../preview/robot-files.ts";
 import { CONFIG, NOTES, parseRobotFolder } from "../preview/robot-folder.ts";
@@ -20,9 +21,11 @@ import type { FolderRobot } from "../preview/model-loader.ts";
 import { parseRobotModel } from "../preview/robot-model.ts";
 import type { PreviewScene } from "../preview/scene.ts";
 import type { PartChanges, Robot, RobotJoint, ShownJoint } from "../preview/types.ts";
+import { currentSession, FIELD_2023_MODEL, onSession } from "../simulation/session.ts";
 import { connectionCard, readChanges, writeChanges } from "./robot-parts.ts";
 import { selectedEntity } from "../graph/selection.ts";
 import { chosenFieldFor3d } from "./field-choice.ts";
+import { simulationCamera, startPose } from "./field-simulation-settings.ts";
 import { goToPart } from "./go-to.ts";
 import { selectedSubsystem } from "./selected-subsystem.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
@@ -160,6 +163,7 @@ interface View {
     readonly highlighted?: string | null;
     readonly drive?: ShownDrive | null;
     readonly camera?: Camera; // only matters with a drive
+    readonly world?: ShownWorld; // only in the Simulation tab
 }
 interface ShownDrive {
     readonly id: string;
@@ -224,8 +228,28 @@ function currentView(setpoint?: number): View | null {
         // A part that is being set up would be too small on the field.
         return { parent: byId("preview3dView"), ...stateView(chosenState()), zoom: true, highlighted: robot && highlighted, camera: highlighted ? "none" : camera };
     }
+    if (view === "simulation") {
+        const world: ShownWorld = { model: FIELD_2023_MODEL, camera: simulationCamera(), size: robotSize(), start: startPose() };
+        return { parent: byId("simulationView"), joints: statePoses(subsystems, {}, robot), others: [], zoom: true, world };
+    }
     return null;
 }
+
+// Draws where the field simulation has moved everything.
+function showSimulation() {
+    const session = currentSession();
+    if (!scene || !byId("simulationView").classList.contains("active")) return;
+    if (!session?.state) {
+        scene.forgetWorld();
+        return refreshPreview();
+    }
+    const positions = new Map(session.state.mechanisms.flatMap(({ id, angle, travel }) => {
+        const subsystem = store.getAs("subsystem", id);
+        return subsystem ? [[id, simulatedValue(subsystem, { angle, travel }, robot)] as const] : [];
+    }));
+    scene.showWorld(session.state, positions);
+}
+onSession(showSimulation);
 
 function loadScene() {
     canvas = element("canvas");
@@ -299,7 +323,7 @@ export function refreshPreview(setpoint?: number) {
     scene.resize();
     scene.show({
         list: view.joints, focusId: view.focus?.id ?? view.highlighted ?? null, zoom: Boolean(view.zoom), robot,
-        isWide: Boolean(view.others?.length), field: fieldOf(view),
+        isWide: Boolean(view.others?.length), field: fieldOf(view), world: view.world ?? null,
     });
 }
 

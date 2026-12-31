@@ -123,6 +123,16 @@ export function poseOf(
     return at("unknown", `${label}${params.length ? ` ${setpoint}` : ""}, position unknown`);
 }
 
+const AT_POSITION: Substate = { id: "", name: "", source: "template", templateId: "talonfx.position_voltage", params: {} };
+
+// Where a mechanism of the field simulation puts its joint. `angle` (radians) is how far its shaft has turned, and `travel`
+// (meters) how far that moves an elevator.
+export function simulatedValue(subsystem: Subsystem, { angle, travel }: { readonly angle: number; readonly travel: number }, model: Model) {
+    const [natural, , size] = UNITS[subsystem.unitBasis!] ?? UNITS.rot;
+    const position = (natural === "linear" ? travel : angle) / size;
+    return poseOf(subsystem, AT_POSITION, position, model).value;
+}
+
 // One joint per subsystem, posed by the substates a state assigns.
 // `joint` names the robot model joint it moves. The first subsystem linked to a joint gets it, with its whole linkage.
 export function statePoses(subsystems: readonly Subsystem[], assignments: Assignments = {}, model: Model = null): ShownJoint[] {

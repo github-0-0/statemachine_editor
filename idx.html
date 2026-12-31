@@ -75,6 +75,7 @@
                 <button type="button" class="nav-tab glass" data-view-tab="paths" data-link="paths" role="tab" aria-selected="false" title="PathPlanner paths and points on the field">Paths</button>
                 <button type="button" class="nav-tab glass" data-view-tab="saves" data-link="saves" role="tab" aria-selected="false">Saves &amp; Export</button>
                 <button type="button" class="nav-tab glass" data-view-tab="preview3d" data-link="3d-preview" role="tab" aria-selected="false" title="Robot poses and 3D setup">3D Preview</button>
+                <button type="button" class="nav-tab glass" data-view-tab="simulation" data-link="simulation" role="tab" aria-selected="false" title="Drive the robot on a simulated field">Simulation</button>
                 <button type="button" class="nav-tab glass" data-view-tab="problems" data-link="problems" role="tab" aria-selected="false" title="What is wrong or missing in this project">Problems <span class="problems-badge" id="problemsBadge" aria-live="polite"></span></button>
             </nav>
 
@@ -278,7 +279,15 @@
             </div>
         </section>
 
-        <!-- ======================== VIEW 8: PROBLEMS ======================== -->
+        <!-- ======================== VIEW 8: SIMULATION ====================== -->
+        <section class="view-panel preview3d-view" data-view-panel="simulation" id="simulationView">
+            <div class="preview-layout">
+                <div class="preview-main" id="simulationMain"></div>
+                <aside class="preview-side simulation-side" id="simulationSide"></aside>
+            </div>
+        </section>
+
+        <!-- ======================== VIEW 9: PROBLEMS ======================== -->
         <section class="view-panel problems-view" data-view-panel="problems" id="problemsView">
             <div id="problemsList"></div>
         </section>
