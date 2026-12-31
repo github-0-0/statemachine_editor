@@ -12,7 +12,7 @@ const AXIS_KEYS: Readonly<Record<string, readonly [axis: number, value: number]>
     KeyQ: [RIGHT_X, -0.6], KeyE: [RIGHT_X, 0.6], Digit7: [LEFT_TRIGGER, 1], Digit8: [RIGHT_TRIGGER, 1],
 };
 const BUTTON_KEYS: Readonly<Record<string, number>> = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 9, Digit6: 10 };
-export const KEY_HELP = "W A S D drive, Q and E turn. 1 to 4 are the buttons A, B, X and Y, 5 and 6 the bumpers, 7 and 8 the triggers.";
+export const KEY_HELP = "W A S D drive, Q and E turn. 1 to 4 are the buttons A, B, X and Y, 5 and 6 the bumpers, 7 and 8 the triggers. Without robot code, the left trigger pulls a piece in and the right one pushes it out.";
 
 export const isDriveKey = (code: string) => code in AXIS_KEYS || code in BUTTON_KEYS;
 

@@ -6,6 +6,7 @@ import type { FieldPose } from "../core/path-drive.ts";
 import { createChargeStation, STATIONS } from "./charge-station.ts";
 import { createDrive } from "./drive.ts";
 import type { FieldMesh } from "./field-mesh.ts";
+import { createIntake } from "./intake.ts";
 import { createMechanism } from "./mechanism.ts";
 import { createBattery } from "./motors.ts";
 import { GROUPS, type Physics } from "./physics.ts";
@@ -100,6 +101,7 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
 
     const drive = robot.drive && createDrive(RAPIER, world, frame, robot.drive, GRAVITY);
     const mechanisms = new Map(robot.mechanisms.map((mechanism) => [mechanism.name, { id: mechanism.id, ...createMechanism(mechanism) }]));
+    const intake = robot.intake && createIntake(robot.intake, size, frame, pieces);
     const battery = createBattery();
     let yaw = start.heading; // degrees. It counts whole turns, as a gyro does
     let seconds = 0;
@@ -108,7 +110,10 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
         const { voltage } = battery.state();
         const limited = (wanted = 0) => Math.min(voltage, Math.max(-voltage, wanted));
         let current = 0;
-        for (const [name, mechanism] of mechanisms) current += mechanism.step(limited(voltages.mechanisms[name]), voltage, passed);
+        for (const [name, mechanism] of mechanisms) {
+            const blocked = name === robot.intake?.mechanism ? intake!.blocked() : 0;
+            current += mechanism.step(limited(voltages.mechanisms[name]), voltage, passed, blocked);
+        }
         frame.setLinvel({ ...frame.linvel(), y: frame.linvel().y - GRAVITY * passed }, true);
         if (drive) {
             const modules = drive.modules().map((_, i) => ({ drive: limited(voltages.modules[i]?.drive), steer: limited(voltages.modules[i]?.steer) }));
@@ -119,6 +124,7 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
         yaw += frame.angvel().y * DEGREES * passed;
         world.timestep = passed;
         world.step();
+        if (intake) intake.step(mechanisms.get(robot.intake!.mechanism)!.state().speed, passed);
         seconds += passed;
     }
 
@@ -137,6 +143,7 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
         },
         // Puts everything back. The mechanisms and wheels stay as they are, because the robot code knows them.
         reset(next: FieldPose) {
+            intake?.release();
             placeRobot(next);
             yaw = next.heading;
             drive?.reset();
@@ -152,12 +159,16 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
             battery: battery.state().voltage, gyro: gyro(), modules: drive?.rotors() ?? [],
             mechanisms: Object.fromEntries([...mechanisms].map(([name, mechanism]) => [name, mechanism.rotor()])),
         }),
+        // Whether the intake has a piece all the way in, where its sensor sees it.
+        isPieceHeld: () => intake?.state()?.isHeld ?? false,
         state() {
             const { x, z } = frame.translation();
+            const gripped = intake?.state();
             return {
                 seconds, robot: placeOf(frame), battery: battery.state(), speed: Math.hypot(frame.linvel().x, frame.linvel().z),
                 pose: { x: x + FIELD_2023.length / 2, y: FIELD_2023.width / 2 - z, heading: yaw } satisfies FieldPose,
                 modules: drive?.modules() ?? [], stations: stations.map((station) => station.tilt()),
+                intake: gripped ? { type: gripped.piece.type, isHeld: gripped.isHeld } : null,
                 pieces: pieces.map(({ type, body }) => ({ type, ...placeOf(body) })),
                 mechanisms: [...mechanisms.values()].map(({ id, state }) => ({ id, ...state() })),
             };

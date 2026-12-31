@@ -20,7 +20,8 @@ export interface TrippedSensor {
     readonly type: "DIO" | "CANRANGE";
     readonly port: number;
     readonly bus: string;
-    readonly isTripped: boolean;
+    readonly isTripped: boolean; // on, or near something
+    readonly isAtIntake: boolean; // it changes when the intake holds a piece
 }
 export interface Controls {
     readonly isEnabled: boolean;
@@ -40,6 +41,10 @@ function sensorMessage({ type, port, bus, isTripped }: TrippedSensor) {
     if (type === "DIO") return message("DIO", port, { "<>value": isTripped });
     return message("CAN", `CANrange (v6)[${bus}][${port}]`, { ">distance": isTripped ? NEAR : FAR });
 }
+
+// The sensors while the intake holds a piece. The one at the intake is then the other way around.
+export const withPieceHeld = (controls: Controls): Controls =>
+    ({ ...controls, sensors: controls.sensors.map((sensor) => ({ ...sensor, isTripped: sensor.isTripped !== sensor.isAtIntake })) });
 
 // What the driver station, gamepad and sensors say.
 export const controlMessages = ({ isEnabled, mode, alliance, gamepad: { axes, buttons }, sensors }: Controls) => [

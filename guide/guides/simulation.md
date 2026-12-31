@@ -3,7 +3,7 @@
 The **Simulation** tab puts your robot on the 2023 field (Charged Up). Motors, battery, wheels and collisions are simulated. You can drive it at once, or run your own robot code in this world.
 
 {% hint style="warning" %}
-This is a first version. The robot can push cones and cubes, but not pick them up or score yet.
+This is a first version. The robot can pick up cones and cubes, but not score them yet.
 {% endhint %}
 
 ## Drive it
@@ -12,9 +12,31 @@ This is a first version. The robot can push cones and cubes, but not pick them u
 2. Open **Simulation** and press **Start**, then **Enable**.
 3. Drive with a gamepad, or with **W A S D** and turn with **Q** and **E**.
 
-**Put back** puts the robot, cones and cubes back. A subsystem moves only if its simulation card on the **Subsystems** tab is filled in, and only with robot code. What cannot be simulated is listed under **Not simulated**.
+**Put back** puts the robot, cones and cubes back. A subsystem moves only if its simulation card on the **Subsystems** tab is filled in. Without robot code, only the drive and the intake move. What cannot be simulated is listed under **Not simulated**.
 
 **Robot mass** and where it starts are kept in this browser, not in the project. For the red alliance, it starts at the mirrored place. Changes to the project count from the next **Start**.
+
+## Pick up cones and cubes
+
+The intake is a subsystem whose simulation card says **Roller**. Under **Intake**, before you press **Start**, choose:
+
+- **Roller**: the subsystem. At first it is the one with "intake" in its name, or else the first roller.
+- **Side of the robot** where the intake is.
+- **Voltage that pulls in**: positive or negative.
+- **Sensor that sees the piece**: a digital input or CANrange, if the robot has one.
+
+Drive up to a cone or cube until it is in front of the bumpers, and let the roller turn inward. Without robot code, the left trigger (key **7**) pulls in and the right one (key **8**) pushes out. The piece moves in as fast as the roller turns.
+
+When it is all the way in, the intake holds it:
+
+- The roller cannot turn further, so its motor stalls and the **current rises**, as on the real robot.
+- The **sensor** sees the piece. A digital input turns on, or off if it is set to inverted. A CANrange measures 2 cm.
+
+So the triggers **Current spike**, **Beam break** and **Object near** of your robot code fire by themselves. For exported triggers, the robot library needs a version whose `tunableInSim()` knows this simulation. With an older one, use the [switches on the dashboard](java-export.md#game-pieces-in-the-simulation).
+
+{% hint style="info" %}
+How high the current gets depends on your gains. If a **Current spike** never fires, look at the amperes below the view while the intake holds a piece.
+{% endhint %}
 
 ## Connect your robot code
 
@@ -33,10 +55,11 @@ The code runs on your computer, in WPILib's simulation. The editor sends it what
 
 Subsystems and the drive are matched by their names, so they have to be the same in the editor and in the code. Only one browser tab can be connected at a time.
 
-Under **Sensors** you switch digital inputs and CANranges by hand, because the simulation does not know where they are on the robot.
+Under **Sensors** you switch the other digital inputs and CANranges by hand, because the simulation does not know where they are on the robot.
 
 ## What is not exact
 
 - The weight and damping of the charge stations are guesses, as is the height of the robot's center of mass.
 - Only the wheels touch the ramps of a charge station, not the frame.
+- The intake works at floor height, in whatever position the arm is. It holds one piece, and a held piece weighs nothing and touches nothing.
 - Paths and points use the size of the 2026 field, which is 6 cm wider.

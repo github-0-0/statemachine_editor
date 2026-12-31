@@ -5,6 +5,7 @@ import { missingConstants, simulatedMotors } from "../core/simulation.ts";
 import * as store from "../core/store.ts";
 import { CORNERS, isSwerve, missingSettings, type SwerveSubsystem } from "../core/swerve.ts";
 import type { MechanismType, Motor, Subsystem } from "../core/types.ts";
+import type { IntakeDescription } from "./intake.ts";
 import type { Gearbox } from "./motors.ts";
 
 export interface MechanismDescription {
@@ -34,6 +35,7 @@ export interface RobotDescription {
     readonly mass: number;
     readonly mechanisms: readonly MechanismDescription[];
     readonly drive: DriveDescription | null;
+    readonly intake: IntakeDescription | null; // its roller is one of the mechanisms
 }
 
 const INCH = 0.0254;
@@ -79,15 +81,17 @@ function driveOf({ name, swerve }: SwerveSubsystem): DriveDescription | string {
 }
 
 // `problems` names what cannot be simulated. The rest of the robot works without it.
-export function describeRobot(mass: number): { readonly robot: RobotDescription; readonly problems: readonly string[] } {
+export function describeRobot(mass: number, intake: IntakeDescription | null): { readonly robot: RobotDescription; readonly problems: readonly string[] } {
     const subsystems = store.list("subsystem");
-    const mechanisms = subsystems.filter((subsystem) => !isSwerve(subsystem)).map(mechanismOf);
+    const described = subsystems.filter((subsystem) => !isSwerve(subsystem)).map(mechanismOf);
+    const mechanisms = described.filter((mechanism) => typeof mechanism !== "string");
     const [drive, ...otherDrives] = subsystems.filter(isSwerve).map(driveOf);
-    const problems = [...mechanisms, ...(drive === undefined ? ["The project has no swerve drive, so the robot stands still"] : [drive])];
+    const problems = [...described, ...(drive === undefined ? ["The project has no swerve drive, so the robot stands still"] : [drive])];
     return {
         robot: {
-            size: robotSize(), mass, mechanisms: mechanisms.filter((mechanism) => typeof mechanism !== "string"),
+            size: robotSize(), mass, mechanisms,
             drive: typeof drive === "object" ? drive : null,
+            intake: mechanisms.some(({ name }) => name === intake?.mechanism) ? intake : null,
         },
         problems: [...problems.filter((problem) => typeof problem === "string"), ...(otherDrives.length ? ["Only the first swerve drive is simulated"] : [])],
     };

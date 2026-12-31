@@ -125,7 +125,7 @@ The model is kept in this browser, not in the project file.
 
 ## Field simulation
 
-The **Simulation** tab puts the robot on the 2023 field, with simulated motors, battery, wheels, cones, cubes and charge stations. Drive it with a gamepad or the keyboard, or connect the robot code, which then runs in this world. See [the guide](guide/guides/simulation.md).
+The **Simulation** tab puts the robot on the 2023 field, with simulated motors, battery, wheels, cones, cubes and charge stations. The robot can pick up cones and cubes, which makes the motor current rise and trips a beam break. Drive it with a gamepad or the keyboard, or connect the robot code, which then runs in this world. See [the guide](guide/guides/simulation.md).
 
 ## Saving
 

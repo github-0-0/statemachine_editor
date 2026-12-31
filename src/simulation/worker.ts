@@ -1,11 +1,11 @@
 // Runs the simulated world beside the page, so that drawing and editing do not slow it down.
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { FieldPose } from "../core/path-drive.ts";
-import { driveWithGamepad } from "./built-in-driver.ts";
+import { driveWithGamepad, intakeWithGamepad } from "./built-in-driver.ts";
 import { readFieldMesh } from "./field-mesh.ts";
-import { controlMessages, createRobotLink, type Controls } from "./robot-link.ts";
+import { controlMessages, createRobotLink, withPieceHeld, type Controls } from "./robot-link.ts";
 import type { RobotDescription } from "./robot-description.ts";
-import { createWorld, type SimulatedWorld, type WorldState } from "./world.ts";
+import { createWorld, type SimulatedWorld, type Voltages, type WorldState } from "./world.ts";
 
 // "waiting" for robot code to start, "old library" if it has no OutsideWorld.
 export type LinkState = "waiting" | "connected" | "old library";
@@ -65,16 +65,25 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
     }
     connect();
 
+    // Without robot code, the gamepad moves the robot directly.
+    function driverVoltages(): Voltages {
+        if (!controls?.isEnabled) return { mechanisms: {}, modules: [] };
+        const { gamepad, alliance } = controls;
+        return {
+            mechanisms: robot.intake ? intakeWithGamepad(gamepad, robot.intake) : {},
+            modules: robot.drive ? driveWithGamepad(gamepad, robot.drive, world, alliance) : [],
+        };
+    }
+
     setInterval(() => {
         const now = performance.now();
         const passed = Math.min((now - last) / 1000, LONGEST_GAP);
         last = now;
         if (socket) return; // the robot code gives the time
-        const isDriving = controls?.isEnabled && robot.drive;
-        world.step(isDriving ? driveWithGamepad(controls!.gamepad, robot.drive!, world, controls!.alliance) : { mechanisms: {}, modules: [] }, passed);
+        world.step(driverVoltages(), passed);
     }, STEP);
     setInterval(() => tell({ type: "state", state: world.state(), link: linkState() }), FRAME);
-    setInterval(() => { if (controls) send(controlMessages(controls)); }, CONTROLS);
+    setInterval(() => { if (controls) send(controlMessages(world.isPieceHeld() ? withPieceHeld(controls) : controls)); }, CONTROLS);
 
     return (message: ToWorker) => {
         if (message.type === "controls") controls = message.controls;

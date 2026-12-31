@@ -12,3 +12,10 @@ export function turned({ x, y, z, w }: Rotation, vector: Vector): Vector {
     const twice = scaled(cross(axis, vector), 2);
     return add(add(vector, scaled(twice, w)), cross(axis, twice));
 }
+
+// Of rotations: the turn back, and `second` followed by `first`.
+export const inverse = ({ x, y, z, w }: Rotation): Rotation => ({ x: -x, y: -y, z: -z, w });
+export function product(first: Rotation, second: Rotation): Rotation {
+    const axis = add(add(scaled(second, first.w), scaled(first, second.w)), cross(first, second));
+    return { ...axis, w: first.w * second.w - dot(first, second) };
+}

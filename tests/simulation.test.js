@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { driveWithGamepad } from "../src/simulation/built-in-driver.ts";
+import { driveWithGamepad, intakeWithGamepad } from "../src/simulation/built-in-driver.ts";
 import { readFieldMesh } from "../src/simulation/field-mesh.ts";
 import { driverGamepad } from "../src/simulation/gamepad.ts";
-import { controlMessages, createRobotLink } from "../src/simulation/robot-link.ts";
+import { controlMessages, createRobotLink, withPieceHeld } from "../src/simulation/robot-link.ts";
 import { createWorld } from "../src/simulation/world.ts";
 
 await RAPIER.init();
@@ -19,6 +19,7 @@ const MECHANISM = { id: "e", name: "LIFT", type: "elevator", gearbox: gearbox(5)
 const ROBOT = {
     size: { length: 0.85, width: 0.85, offsetX: 0, offsetY: 0 }, mass: 55, mechanisms: [MECHANISM],
     drive: { name: "DRIVE", wheelRadius: 0.0508, coupleRatio: 3.57, modules: [moduleAt(0.25, 0.25), moduleAt(0.25, -0.25), moduleAt(-0.25, 0.25), moduleAt(-0.25, -0.25)] },
+    intake: null,
 };
 const STEP = 0.004;
 const near = (actual, expected, tolerance) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not about ${expected}`);
@@ -26,7 +27,7 @@ const near = (actual, expected, tolerance) => assert.ok(Math.abs(actual - expect
 // Runs a world for some seconds. `stick` is [right, back, turn right], as the axes of a gamepad.
 function drive(world, seconds, stick, onStep = () => {}) {
     for (let time = 0; time < seconds; time += STEP) {
-        world.step(driveWithGamepad({ axes: stick, buttons: [] }, ROBOT.drive, world, "blue"), STEP);
+        world.step({ mechanisms: {}, modules: driveWithGamepad({ axes: stick, buttons: [] }, ROBOT.drive, world, "blue") }, STEP);
         onStep(world.state());
     }
     return world.state();
@@ -42,13 +43,18 @@ test("a gamepad and the keyboard become what WPILib expects", () => {
 });
 
 test("the driver station and the sensors are sent as WPILib names them", () => {
-    const sensors = [{ type: "DIO", port: 3, bus: "", isTripped: true }, { type: "CANRANGE", port: 24, bus: "CV", isTripped: false }];
-    const messages = controlMessages({ isEnabled: true, mode: "autonomous", alliance: "red", gamepad: { axes: [], buttons: [] }, sensors }).map(JSON.parse);
+    const sensors = [{ type: "DIO", port: 3, bus: "", isTripped: true, isAtIntake: false }, { type: "CANRANGE", port: 24, bus: "CV", isTripped: false, isAtIntake: true }];
+    const controls = { isEnabled: true, mode: "autonomous", alliance: "red", gamepad: { axes: [], buttons: [] }, sensors };
+    const messages = controlMessages(controls).map(JSON.parse);
     const dataOf = (type) => messages.find((message) => message.type === type);
     assert.deepEqual(dataOf("DIO"), { type: "DIO", device: "3", data: { "<>value": true } });
     assert.deepEqual(dataOf("CAN"), { type: "CAN", device: "CANrange (v6)[CV][24]", data: { ">distance": 3 } });
     assert.equal(dataOf("DriverStation").data[">station"], "red1");
     assert.equal(dataOf("DriverStation").data[">robotMode"], 1);
+    // With a piece in the intake, only its own sensor changes.
+    const [dio, canRange] = controlMessages(withPieceHeld(controls)).map(JSON.parse);
+    assert.equal(dio.data["<>value"], true);
+    assert.equal(canRange.data[">distance"], 0.02);
 });
 
 test("a step begins when the robot code sent its time, with all voltages before it", () => {
@@ -127,4 +133,61 @@ test("an elevator moves with its voltage and stops at its end", () => {
     for (let i = 0; i < 250; i++) world.step({ mechanisms: {}, modules: [] }, STEP);
     assert.ok(lift().travel < 1 && lift().travel > 0.8, `it is at ${lift().travel}`);
     world.free();
+});
+
+const ROLLER = { id: "i", name: "INTAKE", type: "roller", gearbox: { model: "X44", count: 1, ratio: 1 }, range: [-Infinity, Infinity], inertia: 0.0004, radius: 1, gravity: 0 };
+const intakeRobot = (intake) => ({ ...ROBOT, mechanisms: [ROLLER], intake: { mechanism: "INTAKE", ...intake } });
+// Runs the roller for some seconds, while the robot drives with a voltage at all wheels.
+function runIntake(world, seconds, roller, wheels = 0) {
+    const modules = ROBOT.drive.modules.map(() => ({ drive: wheels, steer: 0 }));
+    for (let time = 0; time < seconds; time += STEP) world.step({ mechanisms: { INTAKE: roller }, modules }, STEP);
+    return world.state();
+}
+
+test("the intake pulls a cone in, stalls while it holds it, and pushes it out", () => {
+    const start = { x: 6.45, y: 8.01 / 2 - 1.87, heading: 0 }; // a cone is just in front of the bumpers
+    const world = createWorld(RAPIER, FIELD, intakeRobot({ side: "front", inward: 1 }), start);
+    const free = runIntake(world, 0.02, 2);
+    assert.equal(world.isPieceHeld(), false);
+    const held = runIntake(world, 1.5, 2);
+    assert.deepEqual(held.intake, { type: "cone", isHeld: true });
+    assert.equal(world.isPieceHeld(), true);
+    near(held.mechanisms[0].speed, 0, 1e-9);
+    near(held.mechanisms[0].current, 2 / 0.042995, 0.1); // that of a motor that stands still
+    assert.ok(free.mechanisms[0].speed > 0);
+
+    // The cone comes along, also while the roller is off.
+    const moved = runIntake(world, 0.6, 0, -4);
+    assert.ok(moved.pose.x < held.pose.x - 0.2, "the robot did not drive");
+    near(moved.pieces[1].position.x - moved.robot.position.x, held.pieces[1].position.x - held.robot.position.x, 0.01);
+    near(moved.mechanisms[0].current, 0, 1e-6);
+
+    const ejected = runIntake(world, 1, -4);
+    assert.equal(ejected.intake, null);
+    assert.ok(ejected.pieces[1].position.x > moved.pieces[1].position.x + 0.3, "the cone was not pushed out");
+    assert.ok(ejected.pieces[1].position.y < 0.2, "the cone is not on the floor");
+    world.free();
+});
+
+test("the intake works at every side, in both directions, and lets go at a reset", () => {
+    for (const [side, heading] of [["front", 0], ["left", -90], ["back", 180], ["right", 90]]) {
+        const start = { x: 6.45, y: 8.01 / 2 - 1.87, heading };
+        const world = createWorld(RAPIER, null, intakeRobot({ side, inward: -1 }), start);
+        const before = world.state().pieces[1].position;
+        assert.equal(runIntake(world, 0.3, 4).intake, null, `${side}: it pulls the wrong way`);
+        assert.equal(runIntake(world, 1, -4).intake?.isHeld, true, `${side}: it holds nothing`);
+        world.reset(start);
+        const after = world.state();
+        assert.equal(after.intake, null);
+        near(after.pieces[1].position.x, before.x, 0.01);
+        near(after.pieces[1].position.y, before.y, 0.01);
+        world.free();
+    }
+});
+
+test("without robot code, the triggers run the intake", () => {
+    const voltsOf = (left, right, inward) => intakeWithGamepad({ axes: [0, 0, 0, 0, left, right], buttons: [] }, { mechanism: "INTAKE", side: "front", inward }).INTAKE;
+    assert.equal(voltsOf(1, 0, 1), 6);
+    assert.equal(voltsOf(1, 0, -1), -6);
+    assert.equal(voltsOf(0, 0.5, 1), -3);
 });

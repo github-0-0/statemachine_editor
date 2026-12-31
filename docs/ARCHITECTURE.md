@@ -455,8 +455,9 @@ The Simulation tab runs the robot on the 2023 field. `session.ts` starts a Web W
 
 - `world.ts` has the field, cones, cubes and the robot as bodies of [Rapier](https://rapier.rs). It uses the coordinates of the 3D view. The field's shape is that of `field23.glb`, which is also what is drawn.
 - `drive.ts` has the swerve wheels. Each one is a ray to the ground with a spring, and pushes with as much grip as its load gives. `mechanism.ts` is an elevator, arm or roller with one motion, from the subsystem's simulation card. These, `charge-station.ts` and `motors.ts` are calculated here and not by Rapier, because motors behind a gear ratio need small and exact steps.
+- `intake.ts` is the intake: a roller at one side of the robot. A cone or cube in front of it moves with the roller's surface along a fixed path into the robot. While it is on this path it is not a body of the physics engine, so it touches nothing. At the end it blocks the roller like a hard stop, so the motor stalls and its current rises by itself. Nothing in the link knows about this.
 - `robot-description.ts` turns the project into numbers in SI units, and names what is missing.
-- Without robot code, `built-in-driver.ts` drives with the gamepad.
+- Without robot code, `built-in-driver.ts` drives and runs the intake with the gamepad.
 
 ### The link to the robot code
 
@@ -466,6 +467,8 @@ The robot code runs in WPILib's simulation, whose extension `halsim_ws_server` i
 - The robot code gives the time: after all voltages of a round, it sends `<time`. The world then makes a step that long and answers. So both stay together, also at a breakpoint.
 - Values are named after the subsystem, such as `ELEVATOR/voltage`, and the modules `DRIVE/0/...` in the order front left, front right, back left, back right. Motors are in turns of the rotor, the gyro in degrees. Positions of the robot are measured from the red corner, as in Phoenix.
 - The driver station, gamepad, DIO, CANrange and battery voltage use the messages that WPILib and Phoenix already have.
+- The sensor at the intake is the other way around while a piece is held. The worker adds that to what the page sends.
+- While the editor is connected, triggers with `tunableInSim()` also fire by their own condition, so exported beam breaks and current spikes see the simulated pieces.
 - The exported `SwerveDrive.java` stops its own simulation while the editor is connected.
 
 ## Extending

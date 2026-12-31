@@ -13,7 +13,7 @@ press = lambda name: page.click(f"#simulationSide button:text-is('{name}')")
 
 
 def open_robot():
-    """A robot with a swerve drive D, an elevator E and a sensor."""
+    """A robot with a swerve drive D, an elevator E, a roller INTAKE and a sensor."""
     start()
     tab("subsystems")
     page.select_option("#subsystemTypeSelect", label="Swerve drive")
@@ -26,6 +26,8 @@ def open_robot():
         const motorId = store.add('motor', { name: 'LIFT', port: 20, canBus: 'CV', model: 'X60', color: 'blue',
             config: { 'Feedback.SensorToMechanismRatio': 5 } }).id;
         store.add('subsystem', { name: 'E', unitBasis: 'rot', motorId, followers: [], substates: [], simulation: { mechanism: 'elevator', params: { sprocketRadius: 1, carriageMass: 10, minHeight: 0, maxHeight: 60 } } });
+        const rollerId = store.add('motor', { name: 'ROLLER', port: 21, canBus: 'CV', model: 'X44', color: 'blue', config: {} }).id;
+        store.add('subsystem', { name: 'INTAKE', unitBasis: 'rot', motorId: rollerId, followers: [], substates: [], simulation: { mechanism: 'roller', params: { momentOfInertia: 1.45 } } });
         store.add('sensor', { name: 'BEAM', deviceType: 'DIO_DIGITAL_INPUT', port: 3 });
     }""")
     tab("simulation")
@@ -54,6 +56,30 @@ def driving():
     wait_until(lambda: abs(state()["pose"]["x"] - before["x"]) < 0.05, "the robot is not back at its start")
     press("Stop")
     assert state() is None and "Press Start" in readings()
+
+
+def intake():
+    """The chosen intake pulls in the cone in front of the robot, holds it, and pushes it out."""
+    open_robot()
+    side = page.locator("#simulationSide")
+    assert "BEAM sees the piece that the intake holds." in side.inner_text(), side.inner_text()
+    choose = lambda label, option: side.get_by_label(label).select_option(label=option)
+    choose("Sensor that sees the piece", "None")
+    assert side.get_by_label("BEAM (DIO 3) is on").count() == 1, "a sensor that is not at the intake has no switch"
+    choose("Side of the robot", "Back")
+    for label, value in (("Start X (m)", 6.45), ("Start Y (m)", 2.135), ("Start heading (°)", 180)):
+        side.get_by_label(label).fill(str(value))
+        side.get_by_label(label).press("Tab")
+    begin()
+    press("Enable")
+    page.keyboard.down("7")
+    wait_until(lambda: "The intake holds a cone" in readings(), "the intake holds nothing")
+    roller = next(mechanism for mechanism in state()["mechanisms"] if mechanism["travel"] is None)
+    assert roller["current"] > 100, "the motor does not stall"
+    page.keyboard.up("7")
+    page.keyboard.down("8")
+    wait_until(lambda: "The intake" not in readings(), "the cone is not pushed out")
+    press("Stop")
 
 
 def leaving_the_tab():
@@ -89,6 +115,7 @@ def missing_field():
 
 run([
     ("driving", driving),
+    ("intake", intake),
     ("leaving the tab", leaving_the_tab),
     ("not simulated", not_simulated),
     ("missing field", missing_field),

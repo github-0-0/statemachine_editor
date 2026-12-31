@@ -11,13 +11,14 @@ export function createMechanism({ type, gearbox, range: [min, max], inertia, rad
     let current = 0;
 
     return {
-        // Returns the current that it takes from the battery.
-        step(voltage: number, batteryVoltage: number, seconds: number) {
+        // Returns the current that it takes from the battery. `blocked` is the direction in which something holds it, or 0.
+        step(voltage: number, batteryVoltage: number, seconds: number, blocked: number) {
             const load = type === "arm" ? -gravity * Math.cos(position) : -gravity;
             const shaftSpeed = speedAfter(gearbox, voltage, speed / radius, load, inertia, seconds);
             const next = position + ((speed / radius + shaftSpeed) / 2) * radius * seconds;
-            position = Math.min(max, Math.max(min, next));
-            speed = position === next ? shaftSpeed * radius : 0; // it stops at a hardstop
+            const isBlocked = shaftSpeed * blocked > 0;
+            if (!isBlocked) position = Math.min(max, Math.max(min, next));
+            speed = isBlocked || position !== next ? 0 : shaftSpeed * radius; // it stops at a hardstop
             current = torqueOf(gearbox, voltage, speed / radius).current;
             return supplyCurrent(voltage, current, batteryVoltage);
         },

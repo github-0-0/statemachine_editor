@@ -429,10 +429,11 @@ Still open:
 
 ## Phase 9: field simulation
 
-First version: the robot drives on the 2023 field, by itself or with its real code. See [how it works](ARCHITECTURE.md#field-simulation). Missing:
+First version: the robot drives on the 2023 field and picks up cones and cubes, by itself or with its real code. See [how it works](ARCHITECTURE.md#field-simulation). Missing:
 
-- **Picking up and scoring** cones and cubes. For this, the editor needs to know where the intake is.
-- **Sensors that see** the cones and cubes. Now they are switched by hand.
+- **Scoring** cones and cubes on the grid.
+- **The place of the intake.** It is at one side of the robot at floor height, whatever the arm does. For more, the editor needs to know which part of the 3D model it is.
+- **More sensors that see** the cones and cubes. Only the one at the intake does, the others are switched by hand.
 - **The shape of the robot.** It is a box with bumpers for the physics, whatever the 3D model looks like.
 - **Mass from the CAD.** It is entered by hand.
 - **Vision**, which would need the AprilTags of the field.
