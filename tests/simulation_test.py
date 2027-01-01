@@ -9,10 +9,21 @@ sys.dont_write_bytecode = True
 from glb import make_glb
 from pages import *
 
-state = lambda: page.evaluate("async () => (await import('./src/simulation/session.ts')).currentSession()?.state ?? null")
+report = lambda: page.evaluate("async () => (await import('./src/simulation/session.ts')).currentSession()?.report ?? null")
+state = lambda: (report() or {"state": None})["state"]
 camera = lambda: page.evaluate("async () => (await import('./src/views/preview-view.ts')).previewCamera().position.toArray()")
 readings = lambda: page.inner_text(".simulation-readings")
 press = lambda name: page.click(f"#simulationSide button:text-is('{name}')")
+setting = lambda label: page.locator("#simulationSide").get_by_label(label, exact=True)
+
+
+# The name of a select field contains its options, so this one may only be a part of it.
+set_to = lambda label, option: page.locator("#simulationSide").get_by_label(label).select_option(label=option)
+
+
+def type_in(label, value):
+    setting(label).fill(str(value))
+    setting(label).press("Tab")
 
 
 def open_robot():
@@ -29,7 +40,8 @@ def open_robot():
         const motorId = store.add('motor', { name: 'LIFT', port: 20, canBus: 'CV', model: 'X60', color: 'blue',
             config: { 'Feedback.SensorToMechanismRatio': 5 } }).id;
         store.add('subsystem', { name: 'E', unitBasis: 'rot', motorId, followers: [], substates: [], simulation: { mechanism: 'elevator', params: { sprocketRadius: 1, carriageMass: 10, minHeight: 0, maxHeight: 60 } } });
-        const rollerId = store.add('motor', { name: 'ROLLER', port: 21, canBus: 'CV', model: 'X44', color: 'blue', config: {} }).id;
+        const rollerId = store.add('motor', { name: 'ROLLER', port: 21, canBus: 'CV', model: 'X44', color: 'blue',
+            config: { 'Feedback.SensorToMechanismRatio': 5 } }).id;
         store.add('subsystem', { name: 'INTAKE', unitBasis: 'rot', motorId: rollerId, followers: [], substates: [], simulation: { mechanism: 'roller', params: { momentOfInertia: 1.45 } } });
         store.add('sensor', { name: 'BEAM', deviceType: 'DIO_DIGITAL_INPUT', port: 3 });
     }""")
@@ -39,6 +51,11 @@ def open_robot():
 def begin():
     press("Start")
     wait_until(state, "the simulation did not start")
+
+
+def start_at(x, y, heading):
+    for label, value in (("Start X (m)", x), ("Start Y (m)", y), ("Start heading (°)", heading)):
+        type_in(label, value)
 
 
 def driving():
@@ -52,7 +69,11 @@ def driving():
     page.wait_for_timeout(300)
     assert abs(state()["pose"]["x"] - before["x"]) < 0.01, "the robot drives while it is disabled"
     press("Enable")
-    wait_until(lambda: state()["pose"]["x"] > before["x"] + 0.5, "the robot does not drive")
+    page.keyboard.down("Shift")
+    page.wait_for_timeout(700)
+    assert 0.3 < state()["speed"] < 2, f"Shift does not make it slow: {state()['speed']}"
+    page.keyboard.up("Shift")
+    wait_until(lambda: state()["pose"]["x"] > before["x"] + 0.8, "the robot does not drive")
     page.keyboard.up("w")
     assert state()["battery"]["lowest"] < 12, "the battery does not feel the motors"
     press("Put back")
@@ -62,102 +83,165 @@ def driving():
 
 
 def intake():
-    """The chosen intake pulls in the cone in front of the robot, holds it, and pushes it out."""
+    """The rollers pull in the cube that the robot drives to, hold it, and push it out. Their sensor sees it."""
     open_robot()
     side = page.locator("#simulationSide")
-    assert "BEAM sees the piece that the intake holds." in side.inner_text(), side.inner_text()
-    choose = lambda label, option: side.get_by_label(label).select_option(label=option)
-    choose("Sensor that sees the piece", "None")
-    assert side.get_by_label("BEAM (DIO 3) is on").count() == 1, "a sensor that is not at the intake has no switch"
-    side.get_by_label("X, forward (m)", exact=True).fill("-0.55")
-    side.get_by_label("X, forward (m)", exact=True).press("Tab")
-    assert side.get_by_label("Hold at X, forward (m)").input_value() == "-0.43", "the holding point does not follow"
-    for label, value in (("Start X (m)", 6.45), ("Start Y (m)", 2.135), ("Start heading (°)", 180)):
-        side.get_by_label(label).fill(str(value))
-        side.get_by_label(label).press("Tab")
+    assert "BEAM sees a piece between the rollers of the intake." in side.inner_text(), side.inner_text()
+    set_to("Sensor that sees the piece", "None")
+    assert setting("BEAM (DIO 3) is on").count() == 1, "a sensor that is not at the intake has no switch"
+    set_to("Sensor that sees the piece", "BEAM")
+    start_at(6, 2.138, 0)  # in front of a cube, with the two upright rollers that an intake has at first
     begin()
     press("Enable")
     page.keyboard.down("7")
-    wait_until(lambda: "The intake holds a cone" in readings(), "the intake holds nothing")
+    page.keyboard.down("Shift")
+    page.keyboard.down("w")
+    wait_until(lambda: "There is a cube between the rollers" in readings(), "the rollers do not take the cube")
+    for key in ("w", "Shift"):
+        page.keyboard.up(key)
+    wait_until(lambda: state()["speed"] < 0.05, "the robot does not stop")
     roller = next(mechanism for mechanism in state()["mechanisms"] if mechanism["travel"] is None)
-    assert roller["current"] > 100, "the motor does not stall"
+    assert roller["current"] > 30, f"the motor does not feel the cube: {roller}"
     page.keyboard.up("7")
     page.keyboard.down("8")
-    wait_until(lambda: "The intake is empty" in readings(), "the cone is not pushed out")
+    wait_until(lambda: "The intake is empty" in readings(), "the cube is not pushed out")
     press("Stop")
+    set_to("Starts with", "A cone")
+    begin()
+    wait_until(lambda: "There is a cone between the rollers" in readings(), "the robot does not start with a cone")
 
 
-def place_of_the_intake():
-    """A click on the 3D robot says on which part the intake is, and where. It is saved with the project."""
+def open_model():
+    """The robot of open_robot with a 3D model: a frame, and a lift with a block and two rollers."""
     open_robot()
     page.evaluate("""async () => {
         const store = await import('./src/core/store.ts');
         const lift = store.list('subsystem').find(({ name }) => name === 'E');
         store.edit(lift.id, () => ({ visualization: { jointName: 'lift', offset: 0.5 } })); }""")
     tab("preview3d")
-    boxes = [((0.8, 0.2, 0.8), (0, 0.1, 0)), ((0.2, 0.2, 0.2), (0.3, 0.4, 0.1))]
-    nodes = [{"name": "Frame", "mesh": 0, "children": [1]}, {"name": "Carriage", "mesh": 1}]
+    shapes = [((0.8, 0.2, 0.8), (0, 0.1, 0)), ((0.2, 0.2, 0.2), (0.3, 0.4, 0.1)), (0.05, 0.4, (0.5, 0.4, 0)), (0.05, 0.4, (0.5, 0.55, 0))]
+    nodes = [{"name": "Frame", "mesh": 0, "children": [1]}, {"name": "Carriage", "mesh": 1, "children": [2, 3]},
+             {"name": "Lower", "mesh": 2}, {"name": "Upper", "mesh": 3}]
     joints = [{"name": "lift", "node": "Carriage", "motion": "linear", "axis": [0, 1, 0], "limits": [0, 1]}]
     page.set_input_files("#robotModelFiles", files=[
-        {"name": "bot.glb", "mimeType": "model/gltf-binary", "buffer": make_glb(nodes, boxes)},
+        {"name": "bot.glb", "mimeType": "model/gltf-binary", "buffer": make_glb(nodes, shapes)},
         {"name": "robot-model.json", "mimeType": "application/json",
          "buffer": json.dumps({"format": "monophonic-robot-model", "version": 1, "joints": joints}).encode()}])
     banner('Loaded "bot.glb"')
     tab("simulation")
-    intake_now = lambda: page.evaluate("""async () =>
-        (await import('./src/core/store.ts')).list('subsystem').find(({ name }) => name === 'INTAKE').intake ?? null""")
-    pick = page.locator("#simulationSide [data-key='intake pick position'] button")
+    page.wait_for_timeout(300)
+
+
+def place_on_screen(point):
+    """Where this point of the model's carriage is in the window."""
+    return page.evaluate("""async (point) => {
+        const { loadedRobot, previewCamera } = await import('./src/views/preview-view.ts');
+        const camera = previewCamera();
+        const place = camera.position.clone().fromArray(point).applyMatrix4(loadedRobot().parts.get('lift').node.matrixWorld).project(camera);
+        const { left, top, width, height } = document.querySelector('.preview-host canvas').getBoundingClientRect();
+        return [left + ((place.x + 1) / 2) * width, top + ((1 - place.y) / 2) * height]; }""", point)
+
+
+def rollers_of_the_intake():
+    """A click on a roller of the 3D robot adds it and its twin. They are saved with the project and can be changed."""
+    open_model()
+    rollers = lambda: (page.evaluate("""async () =>
+        (await import('./src/core/store.ts')).list('subsystem').find(({ name }) => name === 'INTAKE').intake ?? null""") or {}).get("rollers", [])
+    pick = page.locator("#simulationSide [data-key='pick']")
     pick.click()
     page.keyboard.press("Escape")
-    assert pick.inner_text() == "Click where it takes pieces" and intake_now() is None, "Escape does not give up"
+    assert pick.inner_text() == "Add rollers from the 3D view", "Escape does not give up"
     pick.click()
     tab("hardware")
     tab("simulation")
-    assert pick.inner_text() == "Click where it takes pieces", "another tab does not give up"
+    assert pick.inner_text() == "Add rollers from the 3D view", "another tab does not give up"
+
     pick.click()
     page.wait_for_timeout(300)
-    middle_of_lift = lambda: page.evaluate("""async () => {
-        const { loadedRobot, previewCamera } = await import('./src/views/preview-view.ts');
-        const { boxOf } = await import('./src/preview/model-loader.ts');
-        const { min, max } = boxOf(loadedRobot().parts.get('lift').node);
-        const point = min.add(max).multiplyScalar(0.5).project(previewCamera());
-        const { left, top, width, height } = document.querySelector('.preview-host canvas').getBoundingClientRect();
-        return [left + ((point.x + 1) / 2) * width, top + ((1 - point.y) / 2) * height]; }""")
-    page.mouse.click(*middle_of_lift())
-    wait_until(intake_now, "the click says nothing")
-    assert intake_now()["part"] == "lift", intake_now()
-    # On the surface of the box where it is without the offset. Y is to the left, which is -Z in the file.
-    for value, middle in zip(intake_now()["position"], (0.3, -0.1, 0.4)):
-        assert abs(value - middle) <= 0.11, intake_now()
-
-    assert "hold" not in intake_now(), intake_now()
-    page.click("#simulationSide [data-key='intake pick hold'] button")
+    page.mouse.click(*place_on_screen([0.3, 0.4, 0.1]))
+    banner("This part is not round.")
+    assert rollers() == []
+    pick.click()
     page.wait_for_timeout(300)
-    page.mouse.click(*middle_of_lift())
-    wait_until(lambda: "hold" in intake_now(), "the click sets no holding point")
-    for value, middle in zip(intake_now()["hold"], (0.3, -0.1, 0.4)):
-        assert abs(value - middle) <= 0.11, intake_now()
+    page.mouse.click(*place_on_screen([0.5, 0.55, 0]))
+    wait_until(rollers, "the click adds nothing")
+    assert len(rollers()) == 2, rollers()
+    for roller, height in zip(rollers(), (0.55, 0.4)):  # the clicked one is the first. Y is to the left, which is -Z in the file
+        assert roller["part"] == "lift", roller
+        for value, wanted in zip([*roller["position"], roller["radius"], roller["width"], abs(roller["axis"][1])], (0.5, 0, height, 0.05, 0.4, 1)):
+            assert abs(value - wanted) < 0.002, roller
 
-    page.get_by_label("Height (m)").fill("0.3")
-    page.get_by_label("Height (m)").press("Tab")
-    page.get_by_label("Depth, front to back (m)").fill("0.4")
-    page.get_by_label("Depth, front to back (m)").press("Tab")
-    assert intake_now()["height"] == 0.3 and intake_now()["depth"] == 0.4
-    page.get_by_label("Z, up (m)", exact=True).fill("0.25")
-    page.get_by_label("Z, up (m)", exact=True).press("Tab")
-    assert intake_now()["position"][2] == 0.25
+    page.get_by_text("Roller 2: 100 mm thick, 400 mm wide, on lift").click()
+    second = page.locator("#simulationSide [data-key='roller 1']")
+    second.get_by_label("Z, up (m)").fill("0.35")
+    second.get_by_label("Z, up (m)").press("Tab")
+    second.get_by_label("Turns the other way").check()
+    assert rollers()[1]["position"][2] == 0.35 and rollers()[1]["isReversed"] is True, rollers()
     page.click("#undoBtn")
-    wait_until(lambda: intake_now()["position"][2] != 0.25, "undo does not bring the place back")
-    assert '"part": "lift"' in json.dumps(json.loads(snapshot())), "the project does not have it"
+    assert "isReversed" not in rollers()[1], "undo does not turn the roller back"
+    assert '"part": "lift"' in json.dumps(json.loads(snapshot())), "the project does not have them"
+    second.get_by_text("Remove").click()
+    assert len(rollers()) == 1
+
+
+def robot_with_a_model():
+    """The robot of a 3D model has colliders, which can be shown, and its lift moves."""
+    open_model()
+    setting("Show colliders").check()
+    begin()
+    wait_until(lambda: report()["edges"], "there are no colliders to show")
+    count = len(report()["edges"])
+    setting("Show colliders").uncheck()
+    wait_until(lambda: report()["edges"] is None, "the colliders do not go away")
+    assert count > 1000, f"only {count} numbers for the colliders"
+    assert "E 0.00 m" in readings(), readings()
+
+
+def match():
+    """A match has a clock and a score, and the human players have a number of pieces."""
+    open_robot()
+    board = page.locator(".simulation-board")
+    assert not board.is_visible(), "there is a score before the simulation"
+    begin()
+    wait_until(board.is_visible, "there is no score")
+    assert "Practice" in board.inner_text(), board.inner_text()
+    wait_until(lambda: "The human players have 21 cones and 18 cubes" in readings(), readings())
+    page.locator("button[data-station*=chute]:text-is('Cone')").click()
+    wait_until(lambda: "20 cones and 18 cubes" in readings(), "the human player gives no cone")
+    press("Put back")
+    wait_until(lambda: "21 cones" in readings(), "the cone is not back")
+    page.keyboard.press("h")
+    wait_until(lambda: "20 cones" in readings(), "the key gives no cone")
+
+    press("Start match")
+    wait_until(lambda: "0:15" in board.inner_text() or "0:14" in board.inner_text(), "the clock does not start")
+    assert "Autonomous" in board.inner_text() and "21 cones" in readings(), board.inner_text()
+    assert page.locator("#simulationSide button:text-is('Enable')").is_disabled(), "the match does not enable the robot itself"
+    press("Put back")
+    wait_until(lambda: "Practice" in board.inner_text(), "the match does not end")
+    set_to("Alliance", "Red")
+    wait_until(lambda: state()["pose"]["x"] > 10, "the red robot does not start on its side")
+
+
+def state_machines():
+    """Without robot code, the editor runs the state machines of the project, if the user wants that."""
+    open_robot()
+    begin()
+    wait_until(lambda: "The state machines start when the robot is enabled" in readings(), "the readings do not say when they start")
+    press("Enable")
+    wait_until(lambda: "MAIN: DEFAULT" in readings(), "the state machine does not run")
+    press("Stop")
+    set_to("Without robot code", "Only drive with the gamepad")
+    begin()
+    press("Enable")
+    page.wait_for_timeout(300)
+    assert "MAIN" not in readings() and "the gamepad drives the robot directly" in readings(), readings()
 
 
 def view_stays():
-    """The view that the user turned to stays while the intake takes a piece, and when the window changes."""
+    """The view that the user turned to stays while a piece moves, and when the window changes."""
     open_robot()
-    side = page.locator("#simulationSide")
-    for label, value in (("Start X (m)", 6.45), ("Start Y (m)", 2.135)):
-        side.get_by_label(label).fill(str(value))
-        side.get_by_label(label).press("Tab")
+    set_to("Starts with", "A cube")
     begin()
     press("Enable")
     box = page.locator(".preview-host canvas").bounding_box()
@@ -169,9 +253,9 @@ def view_stays():
     page.mouse.up()
     turned = camera()
     assert turned != first, "the view did not turn"
-    page.keyboard.down("7")
-    wait_until(lambda: "The intake holds a cone" in readings(), "the intake holds nothing")
-    page.keyboard.up("7")
+    page.keyboard.down("8")
+    wait_until(lambda: "The intake is empty" in readings(), "the cube stays")
+    page.keyboard.up("8")
     page.wait_for_timeout(300)
     assert page.locator(".preview-host canvas").bounding_box() == box, "the 3D view has another size"
     assert camera() == turned, "the view was reset by the cone"
@@ -254,7 +338,10 @@ def missing_field():
 run([
     ("driving", driving),
     ("intake", intake),
-    ("place of the intake", place_of_the_intake),
+    ("rollers of the intake", rollers_of_the_intake),
+    ("robot with a model", robot_with_a_model),
+    ("match", match),
+    ("state machines", state_machines),
     ("view stays", view_stays),
     ("changing keys", changing_keys),
     ("leaving the tab", leaving_the_tab),
