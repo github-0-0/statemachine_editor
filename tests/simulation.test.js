@@ -148,9 +148,9 @@ const ROLLER = { id: "i", name: "INTAKE", type: "roller", gearbox: { model: "X44
 // An intake in the middle of one side of the bumpers.
 function intakeRobot({ side, inward }) {
     const outward = { front: { x: 1, y: 0, z: 0 }, back: { x: -1, y: 0, z: 0 }, left: { x: 0, y: 0, z: -1 }, right: { x: 0, y: 0, z: 1 } }[side];
-    const across = { x: Math.abs(outward.z), y: 0, z: Math.abs(outward.x) };
-    const position = { x: outward.x * 0.425, y: 0.37, z: outward.z * 0.425 };
-    return { ...ROBOT, mechanisms: [ROLLER], intake: { mechanism: "INTAKE", inward, position, outward, across, width: 0.75, height: 0.6, depth: 0.25 } };
+    const size = { x: outward.x ? 0.25 : 0.75, y: 0.6, z: outward.x ? 0.75 : 0.25 };
+    const [hold, position] = [0.425, 0.55].map((distance) => ({ x: outward.x * distance, y: 0.37, z: outward.z * distance }));
+    return { ...ROBOT, mechanisms: [ROLLER], intake: { mechanism: "INTAKE", inward, position, size, hold } };
 }
 // Runs the roller for some seconds, while the robot drives with a voltage at all wheels.
 function runIntake(world, seconds, roller, wheels = 0) {
@@ -200,15 +200,36 @@ test("the intake takes nothing unless its motor pulls inward", () => {
     world.free();
 });
 
-test("the intake takes only what its height and depth reach", () => {
+test("the intake takes only what is in its box", () => {
     const start = { x: 6.45, y: 8.01 / 2 - 1.87, heading: 0 };
-    const robot = intakeRobot({ side: "front", inward: 1 }); // the roller is 0.21 m above the middle of a cone
-    // The middle of the cone is 0.195 m in front of it.
-    for (const [height, depth, isTaken] of [[0.3, 0.25, false], [0.5, 0.25, true], [0.5, 0.15, false], [0.5, 0.22, true]]) {
-        const world = createWorld(RAPIER, null, { ...robot, intake: { ...robot.intake, height, depth } }, start);
-        assert.equal(runIntake(world, 1, 2).intake !== null, isTaken, `with a height of ${height} and a depth of ${depth}`);
+    const robot = intakeRobot({ side: "front", inward: 1 });
+    // The middle of the cone is 0.07 m in front of the middle of the box, and 0.21 m below it.
+    for (const [x, y, isTaken] of [[0.25, 0.3, false], [0.25, 0.5, true], [0.1, 0.5, false], [0.2, 0.5, true]]) {
+        const world = createWorld(RAPIER, null, { ...robot, intake: { ...robot.intake, size: { x, y, z: 0.75 } } }, start);
+        assert.equal(runIntake(world, 1, 2).intake !== null, isTaken, `with a depth of ${x} and a height of ${y}`);
         world.free();
     }
+});
+
+test("the intake pulls a piece to its holding point, and pushes it out from there through its box", () => {
+    const start = { x: 6.45, y: 8.01 / 2 - 1.87, heading: 0 };
+    const robot = intakeRobot({ side: "front", inward: 1 });
+    const hold = { x: 0, y: 0.8, z: 0.1 }; // above the middle of the robot
+    const world = createWorld(RAPIER, null, { ...robot, intake: { ...robot.intake, hold } }, start);
+    const held = runIntake(world, 2, 2);
+    assert.equal(held.intake?.isHeld, true);
+    for (const axis of ["x", "y", "z"]) near(held.pieces[1].position[axis] - held.robot.position[axis], hold[axis], 0.01);
+    const out = runIntake(world, 1.5, -2);
+    assert.equal(out.intake, null);
+    assert.ok(out.pieces[1].position.x - out.robot.position.x > 0.6, "it did not leave through the box");
+    world.free();
+
+    // Without a way from one to the other, it goes forward.
+    const same = createWorld(RAPIER, null, { ...robot, intake: { ...robot.intake, hold: robot.intake.position } }, start);
+    assert.equal(runIntake(same, 1, 2).intake?.isHeld, true);
+    const forward = runIntake(same, 1, -2);
+    assert.ok(forward.pieces[1].position.x - forward.robot.position.x > 0.8);
+    same.free();
 });
 
 test("the intake throws a piece out as fast as its roller turns", () => {
@@ -243,7 +264,7 @@ test("the intake works at every side, in both directions, and lets go at a reset
 test("an intake on an arm takes only what is in front of it there, and carries it along", () => {
     const start = { x: 6.25, y: 8.01 / 2 - 1.87, heading: 0 };
     const robot = intakeRobot({ side: "front", inward: 1 });
-    const world = createWorld(RAPIER, FIELD, { ...robot, intake: { ...robot.intake, position: { x: 0.6, y: 0.3, z: 0 } } }, start);
+    const world = createWorld(RAPIER, FIELD, { ...robot, intake: { ...robot.intake, position: { x: 0.725, y: 0.3, z: 0 }, hold: { x: 0.6, y: 0.3, z: 0 } } }, start);
     const up = { position: { x: 0, y: 0.6, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
     const down = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
     world.moveIntake(up);

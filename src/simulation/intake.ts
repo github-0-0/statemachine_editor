@@ -1,16 +1,13 @@
 // The intake: a roller that pulls in one cone or cube, holds it, and pushes it out again. It can be on a part that moves.
 // The piece moves with the surface of the roller. When it is all the way in, it blocks the roller, so its motor stalls.
 import type { RigidBody, Rotation, Vector } from "@dimforge/rapier3d-compat";
-import { add, cross, dot, inverse, length, product, scaled, turned } from "./vectors.ts";
+import { add, dot, inverse, length, product, scaled, turned } from "./vectors.ts";
 
 // In the coordinates of the robot while all its parts are at rest: X is forward, Y up and Z to the right.
 export interface IntakePlace {
-    readonly position: Vector; // the middle of the roller, and of a piece that it holds
-    readonly outward: Vector; // where the pieces come from, of length 1
-    readonly across: Vector; // along the roller, of length 1
-    readonly width: number;
-    readonly height: number; // of the space for the middle of a piece, half on each side of the roller
-    readonly depth: number; // of this space, from the roller outward
+    readonly position: Vector; // the middle of the box in which the middle of a piece has to be
+    readonly size: Vector; // of this box
+    readonly hold: Vector; // the middle of a piece that it holds
 }
 export interface IntakeDescription extends IntakePlace {
     readonly mechanism: string; // the name of the roller
@@ -24,7 +21,7 @@ export interface PartMotion {
 
 // Guesses in meters.
 const ROLLER_RADIUS = 0.025;
-const EXIT = 0.15; // from the roller to the middle of a piece that it lets go while it pushes it out
+const SHORTEST_EXIT = 0.1; // that a piece moves before the roller lets it go
 const SLOWEST = 0.3; // meters per second that the roller needs to move a piece
 const PUSH = 1; // meters per second that a pushed out piece gets besides the speed of the roller, because it was squeezed
 const FASTEST = 3; // meters per second of a piece. A faster roller slips on it
@@ -34,33 +31,37 @@ interface Piece {
 }
 interface Grip<P> {
     readonly piece: P;
-    start: Vector; // from the roller to where its path begins
+    start: Vector; // from the holding point to where its path begins
     readonly rotation: Rotation;
     path: number; // meters from there to the place where it is held
     moved: number; // meters of the path
 }
 
-export function createIntake<P extends Piece>({ position, outward, across, width, height, depth, inward }: IntakeDescription, frame: RigidBody, pieces: readonly P[]) {
+export function createIntake<P extends Piece>({ position, size, hold, inward }: IntakeDescription, frame: RigidBody, pieces: readonly P[]) {
     let motion: PartMotion = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
     let grip: Grip<P> | null = null;
+
+    // A piece is pushed out from the holding point through the middle of the box, or forward if both are the same.
+    const wayOut = add(position, scaled(hold, -1));
+    const outward = length(wayOut) > 0.001 ? scaled(wayOut, 1 / length(wayOut)) : { x: 1, y: 0, z: 0 };
+    const exit = Math.max(SHORTEST_EXIT, length(wayOut));
 
     const isHeld = () => grip !== null && grip.moved >= grip.path;
     const rotationNow = () => product(frame.rotation(), motion.rotation);
 
-    // Between the world and the intake, whose origin is the middle of the roller. Its axes are those of the robot at rest.
+    // Between the world and the intake, whose origin is the holding point. Its axes are those of the robot at rest.
     function toWorld(point: Vector) {
-        const onRobot = add(motion.position, turned(motion.rotation, add(position, point)));
+        const onRobot = add(motion.position, turned(motion.rotation, add(hold, point)));
         return add(frame.translation(), turned(frame.rotation(), onRobot));
     }
     function fromWorld(point: Vector) {
         const onRobot = turned(inverse(frame.rotation()), add(point, scaled(frame.translation(), -1)));
-        return add(turned(inverse(motion.rotation), add(onRobot, scaled(motion.position, -1))), scaled(position, -1));
+        return add(turned(inverse(motion.rotation), add(onRobot, scaled(motion.position, -1))), scaled(hold, -1));
     }
 
     function isInReach(place: Vector) {
-        const distance = dot(place, outward);
-        return distance > 0 && distance < depth && Math.abs(dot(place, across)) < width / 2
-            && Math.abs(dot(place, cross(outward, across))) < height / 2;
+        const { x, y, z } = add(place, scaled(wayOut, -1));
+        return Math.abs(x) < size.x / 2 && Math.abs(y) < size.y / 2 && Math.abs(z) < size.z / 2;
     }
 
     function grab() {
@@ -74,9 +75,8 @@ export function createIntake<P extends Piece>({ position, outward, across, width
     // First sideways and then in, so that a piece from the floor goes over the bumpers.
     function carry({ piece: { body }, start, rotation, path, moved }: Grip<P>) {
         const left = 1 - moved / path;
-        const sideways = cross(outward, across);
-        const toTheSide = scaled(sideways, dot(start, sideways));
-        const rest = add(start, scaled(toTheSide, -1));
+        const rest = scaled(outward, dot(start, outward));
+        const toTheSide = add(start, scaled(rest, -1));
         body.setTranslation(toWorld(add(scaled(rest, left), scaled(toTheSide, 1 - Math.sin(((1 - left) * Math.PI) / 2)))), true);
         body.setRotation(product(rotationNow(), rotation), true);
     }
@@ -102,7 +102,7 @@ export function createIntake<P extends Piece>({ position, outward, across, width
             if (!grip && isMoving && speed > 0 && voltage * inward > 0) grab();
             if (!grip) return;
             if (!isMoving) return isHeld() ? carry(grip) : release();
-            if (isHeld() && speed < 0) Object.assign(grip, { start: scaled(outward, EXIT), path: EXIT, moved: EXIT }); // straight out
+            if (isHeld() && speed < 0) Object.assign(grip, { start: scaled(outward, exit), path: exit, moved: exit }); // straight out
             grip.moved = Math.min(grip.path, grip.moved + speed * seconds);
             carry(grip);
             if (grip.moved < 0) release(PUSH - speed);

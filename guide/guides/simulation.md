@@ -25,16 +25,14 @@ To use other keys, open **Change keys**, click the key of an action and press th
 The intake is a subsystem whose simulation card says **Roller**. Under **Intake**, before you press **Start**, choose:
 
 - **Roller**: the subsystem. At first it is the one with "intake" in its name, or else the first roller.
-- **Click its place on the robot**: press it, then click the intake in the 3D view. That says on which part it is, and where. It needs a [3D robot](robot-model.md).
+- **Click where it takes pieces**: press it, then click the intake in the 3D view. That says on which part it is, and where. It needs a [3D robot](robot-model.md).
 - **On the part**: a part that moves, such as the end of an arm, carries the intake and the piece with it. **Frame** does not move.
-- **X**, **Y** and **Z** of the middle of the roller, in meters from the middle of the robot on the floor. They count with the 3D robot as it was exported, before its parts move.
-- **Takes pieces from**: the side on which the pieces are, also with the 3D robot as it was exported.
-- **Width** of the roller, and **Height** of the orange box. Half of it is above the roller and half below. If the intake takes pieces from above or below, this is its **Length** instead.
-- **Depth**: how far the orange box sticks out from the roller.
+- **X**, **Y** and **Z** of the middle of the orange box, in which the intake takes pieces, and the **Depth**, **Width** and **Height** of this box.
+- **Click where it holds them**, or **Hold at X**, **Y** and **Z**: the holding point. The intake pulls a piece there, and pushes it out from there through the box. Without a choice, it is a little nearer to the middle of the robot than the box.
 - **Voltage that pulls in**: positive or negative.
 - **Sensor that sees the piece**: a digital input or CANrange, if the robot has one.
 
-The orange box in the 3D view shows where the middle of a cone or cube has to be. All but the choice of the roller is saved with the project. Without a choice, the intake is at the front bumpers.
+In the 3D view, the orange box shows where the middle of a cone or cube has to be, and the orange dot is the holding point. All but the choice of the roller is saved with the project. Without a choice, the intake is at the front bumpers.
 
 Drive up to a cone or cube until it is in the orange box, and let the roller turn inward. Without robot code, the left trigger (at first key **7**) pulls in and the right one (at first key **8**) pushes out. The piece moves in as fast as the roller turns.
 

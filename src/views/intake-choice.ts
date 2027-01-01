@@ -1,5 +1,5 @@
 // Which roller is the intake, where it is, and which sensor sees its piece. All but the roller is kept in the project.
-import { FACINGS, fullIntake, type FullIntake } from "../core/intake.ts";
+import { fullIntake, type FullIntake } from "../core/intake.ts";
 import { robotSize } from "../core/robot-paths.ts";
 import * as store from "../core/store.ts";
 import type { Intake, Sensor, Subsystem, Vector } from "../core/types.ts";
@@ -43,13 +43,8 @@ export function intakeSensor(): SimulatedSensor | null {
 
 const pointOf = ([x, y, z]: Vector) => ({ x, y, z });
 
-export function placeOf({ position, facing, width, height, depth }: FullIntake): IntakePlace {
-    const isSideways = facing === "left" || facing === "right";
-    return {
-        position: pointOf(toView(position)), outward: pointOf(toView(FACINGS[facing].direction)), width, height, depth,
-        across: isSideways ? { x: 1, y: 0, z: 0 } : { x: 0, y: 0, z: 1 },
-    };
-}
+export const placeOf = ({ position, depth, width, height, hold }: FullIntake): IntakePlace =>
+    ({ position: pointOf(toView(position)), size: { x: depth, y: height, z: width }, hold: pointOf(toView(hold)) });
 
 export function describeIntake(): IntakeDescription | null {
     const roller = intakeRoller();

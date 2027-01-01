@@ -1589,17 +1589,19 @@ test("a simulation loads and saves, and a damaged one is refused", () => {
 
 test("the place of an intake is optional, and a damaged one is refused", () => {
     const load = (intake) => parseProject(current([MAIN, { ...simulated("roller"), intake }])).items.find(({ id }) => id === "m").intake;
-    const chosen = { part: "Arm", position: [0.5, 0, 0.3], facing: "back", width: 0.4, height: 0.3, depth: 0.2, inward: -1, sensorId: "" };
+    const chosen = { part: "Arm", position: [0.5, 0, 0.3], depth: 0.2, width: 0.4, height: 0.3, hold: [0.4, 0, 0.35], inward: -1, sensorId: "" };
     assert.deepEqual(load(chosen), chosen);
     assert.deepEqual(load({}), {});
     assert.equal(load(null), undefined);
-    for (const damaged of [5, [], { part: "" }, { position: [1, 2] }, { facing: "toString" }, { width: 0 }, { height: -1 }, { depth: 0 }, { inward: 2 }, { sensorId: 3 }]) {
+    for (const damaged of [5, [], { part: "" }, { position: [1, 2] }, { hold: [1, 2, "3"] }, { width: 0 }, { height: -1 }, { depth: 0 }, { inward: 2 }, { sensorId: 3 }]) {
         assert.throws(() => load(damaged), /intake of/);
     }
 
     const size = { length: 0.9, width: 0.8, offsetX: 0.1, offsetY: 0 };
-    assert.deepEqual(fullIntake({ facing: "back" }, size).position.slice(0, 2), [-0.35, 0]); // at the bumpers
-    assert.equal(fullIntake({ facing: "left" }, size).width, 0.8); // along the robot, without the corners
+    const holdOf = (position) => fullIntake({ position }, size).hold;
+    assert.ok(Math.abs(holdOf(undefined)[0] - 0.55) < 1e-9); // at the front bumpers
+    assert.deepEqual(holdOf([-0.5, 0, 0.3]), [-0.375, 0, 0.3]); // always nearer to the middle
+    assert.deepEqual(holdOf([0.1, 0.5, 0.3]), [0.1, 0.375, 0.3]);
     assert.deepEqual(fullIntake(chosen, size), chosen);
 });
 

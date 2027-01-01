@@ -1,13 +1,10 @@
 // The settings of the intake in the Simulation tab.
-import { FACINGS } from "../core/intake.ts";
-import type { Facing, Vector } from "../core/types.ts";
 import { button, buttonRow, element, field, numberInput, select, type SelectOption } from "../ui/controls.ts";
 import { keyed } from "../ui/redraw.ts";
 import { changeIntake, chooseRoller, currentIntake, intakeRoller, intakeSensor, NONE, rollers, simulatedSensors } from "./intake-choice.ts";
-import { isPicking, loadedRobot, pickOnRobot, refreshPreview } from "./preview-view.ts";
+import { isPicking, loadedRobot, pickOnRobot, refreshPreview, stopPicking } from "./preview-view.ts";
 
 const FRAME = ""; // instead of the name of a part
-const FACING_OPTIONS = Object.entries(FACINGS).map(([facing, { label }]): SelectOption => [facing, label]);
 const INWARD: readonly SelectOption[] = [["1", "Positive"], ["-1", "Negative"]];
 const AXES = ["X, forward (m)", "Y, to the left (m)", "Z, up (m)"];
 const LIMITS = { min: -3, max: 3 }; // meters
@@ -26,30 +23,53 @@ function partOptions(chosen: string | null): SelectOption[] {
     return [[FRAME, "Frame, does not move"], ...names.map((name): SelectOption => [name, name])];
 }
 
-function placeFields(render: () => void) {
-    const { part, position, width, height, depth, facing } = currentIntake()!;
-    const robot = loadedRobot();
-    const isLying = facing === "up" || facing === "down"; // the box then lies on its side
-    const pick = button(isPicking() ? "Click the intake on the robot…" : "Click its place on the robot", "Take the part and the place from the 3D view", () => {
+// What a click on the 3D robot sets.
+const POINTS = {
+    position: { start: "Click where it takes pieces", now: "Click the intake on the robot…", title: "Take the part and the place from the 3D view" },
+    hold: { start: "Click where it holds them", now: "Click the holding point…", title: "Take the holding point from the 3D view" },
+};
+type Point = keyof typeof POINTS;
+let picking: Point = "position"; // only matters while isPicking()
+
+function pickButton(point: Point, render: () => void) {
+    const { start, now, title } = POINTS[point];
+    const isActive = isPicking() && picking === point;
+    const pick = button(isActive ? now : start, title, () => {
+        const isOther = isPicking() && !isActive;
+        if (isOther) stopPicking();
+        picking = point;
         pickOnRobot((place) => {
-            if (place) changeIntake({ part: place.part, position: place.position.map(toCentimeters) as unknown as Vector });
+            if (place) changeIntake({ [point]: place.position.map(toCentimeters), ...(point === "position" && { part: place.part }) });
             render();
         });
         render();
     });
-    pick.setAttribute("aria-pressed", String(isPicking()));
-    const axisField = (label: string, axis: number) => keyed(`intake ${label}`, field(label, numberInput(toCentimeters(position[axis]), LIMITS, (value) =>
-        changeIntake({ position: currentIntake()!.position.map((old, i) => (i === axis ? value : old)) as unknown as Vector }))));
+    pick.setAttribute("aria-pressed", String(isActive));
+    return keyed(`intake pick ${point}`, buttonRow(pick));
+}
+
+const axisFields = (point: Point, labels: readonly string[]) => labels.map((label, axis) =>
+    keyed(`intake ${label}`, field(label, numberInput(toCentimeters(currentIntake()![point][axis]), LIMITS, (value) =>
+        changeIntake({ [point]: currentIntake()![point].map((old, i) => (i === axis ? value : old)) })))));
+
+const sizeField = (size: "depth" | "width" | "height", label: string) =>
+    keyed(`intake ${size}`, field(label, numberInput(toCentimeters(currentIntake()![size]), SIZES, (value) => changeIntake({ [size]: value }))));
+
+function placeFields(render: () => void) {
+    const { part } = currentIntake()!;
+    const robot = loadedRobot();
     return [
-        ...(robot ? [keyed("intake pick", buttonRow(pick))] : [hint("With a 3D robot from the 3D Preview tab, the intake can be on a part that moves.")]),
+        ...(robot ? [pickButton("position", render)] : [hint("With a 3D robot from the 3D Preview tab, the intake can be on a part that moves.")]),
         keyed("intake part", field("On the part", select(partOptions(part), part ?? FRAME, (name) => changeIntake({ part: name || null })))),
         ...(robot && part && !robot.parts.has(part) ? [hint(`The 3D robot has no part ${part}, so the intake is on the frame.`)] : []),
-        ...AXES.map(axisField),
-        keyed("intake facing", field("Takes pieces from", select(FACING_OPTIONS, facing, (next) => changeIntake({ facing: next as Facing })))),
-        keyed("intake width", field("Width (m)", numberInput(toCentimeters(width), SIZES, (next) => changeIntake({ width: next })))),
-        keyed("intake height", field(isLying ? "Length, forward (m)" : "Height (m)", numberInput(toCentimeters(height), SIZES, (next) => changeIntake({ height: next })))),
-        keyed("intake depth", field("Depth (m)", numberInput(toCentimeters(depth), SIZES, (next) => changeIntake({ depth: next })))),
-        hint("Measured from the middle of the robot on the floor, with the 3D robot as it was exported. The orange box in the 3D view shows where it takes pieces."),
+        ...axisFields("position", AXES),
+        sizeField("depth", "Depth, front to back (m)"),
+        sizeField("width", "Width, left to right (m)"),
+        sizeField("height", "Height (m)"),
+        hint("It takes a piece whose middle is in the orange box of the 3D view, and pulls it to the holding point, the orange dot."),
+        ...(robot ? [pickButton("hold", render)] : []),
+        ...axisFields("hold", AXES.map((label) => `Hold at ${label}`)),
+        hint("All measured from the middle of the robot on the floor, with the 3D robot as it was exported."),
     ];
 }
 

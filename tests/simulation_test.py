@@ -69,7 +69,9 @@ def intake():
     choose = lambda label, option: side.get_by_label(label).select_option(label=option)
     choose("Sensor that sees the piece", "None")
     assert side.get_by_label("BEAM (DIO 3) is on").count() == 1, "a sensor that is not at the intake has no switch"
-    choose("Takes pieces from", "Back")
+    side.get_by_label("X, forward (m)", exact=True).fill("-0.55")
+    side.get_by_label("X, forward (m)", exact=True).press("Tab")
+    assert side.get_by_label("Hold at X, forward (m)").input_value() == "-0.43", "the holding point does not follow"
     for label, value in (("Start X (m)", 6.45), ("Start Y (m)", 2.135), ("Start heading (°)", 180)):
         side.get_by_label(label).fill(str(value))
         side.get_by_label(label).press("Tab")
@@ -104,37 +106,45 @@ def place_of_the_intake():
     tab("simulation")
     intake_now = lambda: page.evaluate("""async () =>
         (await import('./src/core/store.ts')).list('subsystem').find(({ name }) => name === 'INTAKE').intake ?? null""")
-    pick = page.locator("#simulationSide [data-key='intake pick'] button")
+    pick = page.locator("#simulationSide [data-key='intake pick position'] button")
     pick.click()
     page.keyboard.press("Escape")
-    assert pick.inner_text() == "Click its place on the robot" and intake_now() is None, "Escape does not give up"
+    assert pick.inner_text() == "Click where it takes pieces" and intake_now() is None, "Escape does not give up"
     pick.click()
     tab("hardware")
     tab("simulation")
-    assert pick.inner_text() == "Click its place on the robot", "another tab does not give up"
+    assert pick.inner_text() == "Click where it takes pieces", "another tab does not give up"
     pick.click()
     page.wait_for_timeout(300)
-    x, y = page.evaluate("""async () => {
+    middle_of_lift = lambda: page.evaluate("""async () => {
         const { loadedRobot, previewCamera } = await import('./src/views/preview-view.ts');
         const { boxOf } = await import('./src/preview/model-loader.ts');
         const { min, max } = boxOf(loadedRobot().parts.get('lift').node);
         const point = min.add(max).multiplyScalar(0.5).project(previewCamera());
         const { left, top, width, height } = document.querySelector('.preview-host canvas').getBoundingClientRect();
         return [left + ((point.x + 1) / 2) * width, top + ((1 - point.y) / 2) * height]; }""")
-    page.mouse.click(x, y)
+    page.mouse.click(*middle_of_lift())
     wait_until(intake_now, "the click says nothing")
     assert intake_now()["part"] == "lift", intake_now()
     # On the surface of the box where it is without the offset. Y is to the left, which is -Z in the file.
     for value, middle in zip(intake_now()["position"], (0.3, -0.1, 0.4)):
         assert abs(value - middle) <= 0.11, intake_now()
 
+    assert "hold" not in intake_now(), intake_now()
+    page.click("#simulationSide [data-key='intake pick hold'] button")
+    page.wait_for_timeout(300)
+    page.mouse.click(*middle_of_lift())
+    wait_until(lambda: "hold" in intake_now(), "the click sets no holding point")
+    for value, middle in zip(intake_now()["hold"], (0.3, -0.1, 0.4)):
+        assert abs(value - middle) <= 0.11, intake_now()
+
     page.get_by_label("Height (m)").fill("0.3")
     page.get_by_label("Height (m)").press("Tab")
-    page.get_by_label("Depth (m)").fill("0.4")
-    page.get_by_label("Depth (m)").press("Tab")
+    page.get_by_label("Depth, front to back (m)").fill("0.4")
+    page.get_by_label("Depth, front to back (m)").press("Tab")
     assert intake_now()["height"] == 0.3 and intake_now()["depth"] == 0.4
-    page.get_by_label("Z, up (m)").fill("0.25")
-    page.get_by_label("Z, up (m)").press("Tab")
+    page.get_by_label("Z, up (m)", exact=True).fill("0.25")
+    page.get_by_label("Z, up (m)", exact=True).press("Tab")
     assert intake_now()["position"][2] == 0.25
     page.click("#undoBtn")
     wait_until(lambda: intake_now()["position"][2] != 0.25, "undo does not bring the place back")
