@@ -17,10 +17,12 @@ interface Session {
     readonly robot: RobotDescription;
     state: WorldState | null; // null while the field is loading
     link: LinkState;
+    edges: Float32Array | null; // of all colliders, while they are shown
 }
 
 let session: Session | null = null;
 let refill: string | null = null;
+let hasEdges = false;
 let station: DriverStation = { isEnabled: false, mode: "teleop", alliance: "blue", sensors: [] };
 const pressedActions = new Set<DriveAction>(); // whose keys are down
 const listeners: ((failure?: string) => void)[] = [];
@@ -38,7 +40,7 @@ const send = (message: ToWorker) => session?.worker.postMessage(message);
 export const connectedGamepad = () => navigator.getGamepads?.().find((pad) => pad?.connected) ?? null;
 
 function sendControls() {
-    send({ type: "controls", refill, controls: { ...station, gamepad: driverGamepad(connectedGamepad(), pressedActions) } });
+    send({ type: "controls", refill, hasEdges, controls: { ...station, gamepad: driverGamepad(connectedGamepad(), pressedActions) } });
 }
 
 export function setDriverStation(changes: Partial<DriverStation>) {
@@ -56,7 +58,7 @@ export function startSession(start: SimulationStart) {
     station = { ...station, isEnabled: false };
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     const { game, robot, meshes } = start;
-    const started: Session = { worker, game, robot, state: null, link: "waiting", timer: window.setInterval(sendControls, CONTROLS) };
+    const started: Session = { worker, game, robot, state: null, link: "waiting", edges: null, timer: window.setInterval(sendControls, CONTROLS) };
     session = started;
     const fail = (text: string) => {
         if (session !== started) return;
@@ -68,8 +70,8 @@ export function startSession(start: SimulationStart) {
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
         if (data.type === "failure") return fail(data.text);
         if (data.type !== "state" || session !== started) return;
-        started.state = data.state;
-        started.link = data.link;
+        const { state, link, edges } = data;
+        Object.assign(started, { state, link, edges });
         tellAll();
     };
     worker.postMessage({ type: "start", ...start } satisfies ToWorker, meshes.flatMap(({ vertices, indices }) => [vertices.buffer, indices.buffer]));
@@ -99,4 +101,5 @@ export const placeRobot = (pose: FieldPose) => send({ type: "place", pose, isMat
 export const startMatch = (pose: FieldPose) => send({ type: "place", pose, isMatch: true });
 // What the human players do: give one piece now, or put one of this kind on each empty shelf by themselves.
 export const givePiece = (stationId: string, kind: string) => send({ type: "give", station: stationId, kind });
+export const showEdges = (isShown: boolean) => { hasEdges = isShown; };
 export const refillShelves = (kind: string | null) => { refill = kind; };

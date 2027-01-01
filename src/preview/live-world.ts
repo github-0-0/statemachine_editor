@@ -18,6 +18,7 @@ export interface ShownWorld {
 }
 
 const FLOOR = 0x8b8f98;
+const COLLIDERS = 0x00b8d4;
 const EDGE = 1; // meters of floor around the field
 
 function buildFloor({ field: { length, width } }: Game) {
@@ -59,7 +60,7 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
             return part;
         });
         ownParts.add(buildFloor(next), groupOf(next.field.looks), ...moving);
-        group.add(ownParts);
+        group.add(ownParts, colliders);
         showStart(next);
         showModel(next);
     }
@@ -104,7 +105,20 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
     const placeMoving = (places: WorldState["moving"]) =>
         places.forEach((ofOne, i) => ofOne.forEach((place, part) => put(moving[i].children[part], place)));
 
-    function update(next: WorldState) {
+    // The edges of what the physics engine knows, over everything else.
+    const colliders = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: COLLIDERS, depthTest: false, transparent: true, opacity: 0.7 }));
+    colliders.frustumCulled = false;
+    colliders.renderOrder = 1;
+    function showEdges(edges: Float32Array | null) {
+        colliders.visible = edges !== null;
+        if (!edges) return;
+        colliders.geometry.dispose();
+        colliders.geometry = new THREE.BufferGeometry();
+        colliders.geometry.setAttribute("position", new THREE.BufferAttribute(edges, 3));
+    }
+
+    function update(next: WorldState, edges: Float32Array | null = null) {
+        showEdges(edges);
         state = next;
         placePieces(next.pieces);
         placeMoving(next.moving);
@@ -129,6 +143,7 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
     // Goes back to the field before the start.
     function forget() {
         state = null;
+        showEdges(null);
         if (game) showStart(game);
     }
 

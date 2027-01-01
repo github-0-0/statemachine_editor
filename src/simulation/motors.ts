@@ -27,6 +27,10 @@ export function torqueOf({ model, count, ratio }: Gearbox, voltage: number, spee
     return { current: current * count, torque: current * torquePerAmp * count * ratio };
 }
 
+// The voltage of a motor that turns freely at this speed of the shaft, and the one at which it also takes `current` amperes.
+export const backVoltage = ({ model, ratio }: Gearbox, speed: number) => (speed * ratio) / MOTORS[model].speedPerVolt;
+export const voltageFor = (gearbox: Gearbox, current: number, speed: number) => backVoltage(gearbox, speed) + current * MOTORS[gearbox.model].resistance;
+
 // The speed after a step. The motor slows itself down so strongly that a simple step would overshoot, so this is the
 // exact solution for a constant voltage and load. `load` is the torque of everything else, such as gravity.
 export function speedAfter(gearbox: Gearbox, voltage: number, speed: number, load: number, inertia: number, seconds: number) {

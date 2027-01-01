@@ -5,7 +5,7 @@ import { keyHelp } from "../simulation/gamepad.ts";
 import { describeRobot } from "../simulation/robot-description.ts";
 import type { TrippedSensor } from "../simulation/robot-link.ts";
 import {
-    connectedGamepad, currentSession, driverStation, onSession, placeRobot, refillShelves, setDriverStation, startSession, stopSession,
+    connectedGamepad, currentSession, driverStation, onSession, placeRobot, refillShelves, setDriverStation, showEdges, startSession, stopSession,
 } from "../simulation/session.ts";
 import type { LinkState } from "../simulation/worker.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
@@ -61,10 +61,11 @@ async function toggleSimulation() {
     if (currentSession()) return stopSession();
     clearError();
     stopPicking();
-    const { address, mass } = simulationSettings();
+    const { address, mass, hasColliders } = simulationSettings();
     if (!/^wss?:\/\/./.test(address)) return showBanner("The address of the robot code has to start with ws://, such as ws://localhost:3300/wpilibws.");
     setDriverStation({ sensors: sensorStates() });
     refillShelves(refillKind());
+    showEdges(hasColliders);
     const model = await physicalRobot(describeRobot(mass, null).robot.mechanisms);
     const { robot } = describeRobot(mass, describeIntake(loadedRobot()?.joints), model?.bodies);
     startSession({ game: simulatedGame().id, address, robot, meshes: model?.meshes ?? [], pose: startPose() });
@@ -133,7 +134,7 @@ function helpText() {
 // Called when the project or the simulation changes, not for each step.
 export function renderSimulation() {
     if (!isActive()) return;
-    const { camera, mass } = simulationSettings();
+    const { camera, mass, hasColliders } = simulationSettings();
     const isRunning = currentSession() !== null;
     const { problems } = describeRobot(mass, describeIntake());
     const sensors = simulatedSensors();
@@ -143,6 +144,10 @@ export function renderSimulation() {
         keyed("camera", field("Show", select(CAMERAS, camera, (next) => {
             changeSettings({ camera: next as typeof camera });
             refreshPreview();
+        }))),
+        keyed("colliders", field("Show colliders", checkbox(hasColliders, (next) => {
+            changeSettings({ hasColliders: next });
+            showEdges(next);
         }))),
         ...(isRunning ? [] : [...setupFields(), heading("Intake"), ...intakeFields(renderSimulation)]),
         heading("Human players"), ...humanPlayerFields(),

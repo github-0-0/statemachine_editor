@@ -13,6 +13,7 @@ const DEFAULTS = {
     address: DEFAULT_ADDRESS,
     mass: 65, // kg, with bumpers and battery
     camera: "field" as "field" | "robot" | "driver",
+    hasColliders: false, // whether the 3D view shows what the physics engine knows
     // Where the robot starts for the blue alliance. The red one starts at the mirrored place.
     x: 2, y: 4.6, heading: 0,
     intakeId: "", // the roller that is the intake, or "" as long as none is chosen

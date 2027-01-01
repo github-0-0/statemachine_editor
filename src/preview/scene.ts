@@ -418,10 +418,10 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     }
 
     // Draws the next state of the field simulation. `positions` has the joints that it moves, by the subsystem's ID.
-    function showWorld(state: WorldState, positions: ReadonlyMap<string, number>) {
+    function showWorld(state: WorldState, positions: ReadonlyMap<string, number>, edges: Float32Array | null) {
         if (!shown.world) return;
         const from = standing.position.clone();
-        live.update(state);
+        live.update(state, edges);
         followRobot(from);
         for (const [id, value] of positions) {
             const joint = joints.get(id);

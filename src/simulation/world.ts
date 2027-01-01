@@ -73,7 +73,7 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
     /* ---- Field ---- */
     const fixed = (shape: ColliderDesc | null) => shape && world.createCollider(shape.setCollisionGroups(GROUPS.field).setFriction(FIELD_FRICTION));
     fixed(Desc.cuboid(15, 0.5, 15).setTranslation(0, -0.5, 0));
-    if (mesh) fixed(Desc.trimesh(mesh.vertices, withoutReplaced(mesh, game), TriMeshFlags.FIX_INTERNAL_EDGES));
+    const fieldMesh = mesh && fixed(Desc.trimesh(mesh.vertices, withoutReplaced(mesh, game), TriMeshFlags.FIX_INTERNAL_EDGES));
     for (const solid of [...field.solids, ...field.walls]) fixed(colliderOf(RAPIER, solid));
     const moving = game.moving.map(({ create }) => create({ RAPIER, world }));
 
@@ -271,6 +271,9 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
                 ready: game.stations.filter((station) => station.kinds.some((kind) => canGive(station, kind))).map(({ id }) => id),
             };
         },
+        // The edges of everything that can touch something, but for the field, which is drawn anyway: x, y, z of both ends of
+        // each line. Slow, so this is only for looking at them.
+        edges: () => world.debugRender(undefined, (collider) => collider.handle !== fieldMesh?.handle && collider.collisionGroups() !== GROUPS.nothing).vertices,
         free: () => world.free(),
     };
 }

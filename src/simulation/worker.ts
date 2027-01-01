@@ -21,13 +21,13 @@ export interface SimulationStart {
 export type ToWorker =
     | (SimulationStart & { readonly type: "start" })
     // `refill` is the kind of piece that human players put on each empty shelf by themselves.
-    | { readonly type: "controls"; readonly controls: Controls; readonly refill: string | null }
+    | { readonly type: "controls"; readonly controls: Controls; readonly refill: string | null; readonly hasEdges: boolean }
     | { readonly type: "place"; readonly pose: FieldPose; readonly isMatch: boolean } // and starts a match, or ends one
     | { readonly type: "carry"; readonly motions: Readonly<Record<string, PartMotion>> } // of the parts that only the 3D view can move
     | { readonly type: "give"; readonly station: string; readonly kind: string } // what a human player does
     | { readonly type: "leave" }; // tells the robot code that the world ends. The page then ends the worker
 export type FromWorker =
-    | { readonly type: "state"; readonly state: WorldState; readonly link: LinkState }
+    | { readonly type: "state"; readonly state: WorldState; readonly link: LinkState; readonly edges: Float32Array | null } // of all colliders, if wanted
     | { readonly type: "left" }
     | { readonly type: "failure"; readonly text: string };
 
@@ -46,6 +46,7 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
     let socket: WebSocket | null = null; // only while it is open
     let openedAt = 0;
     let controls: Controls | null = null;
+    let hasEdges = false;
     let pose = start;
     let last = performance.now();
     let isLeaving = false;
@@ -95,7 +96,7 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
         if (socket) return; // the robot code gives the time
         world.step(driverVoltages(), passed);
     }, STEP);
-    setInterval(() => tell({ type: "state", state: world.state(), link: linkState() }), FRAME);
+    setInterval(() => tell({ type: "state", state: world.state(), link: linkState(), edges: hasEdges ? world.edges() : null }), FRAME);
     setInterval(() => {
         if (!controls) return;
         const station = world.control(controls);
@@ -104,7 +105,7 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
 
     return (message: ToWorker) => {
         if (message.type === "controls") {
-            controls = message.controls;
+            ({ controls, hasEdges } = message);
             world.setAlliance(controls.alliance);
             world.setRefill(message.refill);
         } else if (message.type === "carry") world.carry(message.motions);

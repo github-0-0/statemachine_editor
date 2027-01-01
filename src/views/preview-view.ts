@@ -255,6 +255,7 @@ let carried: readonly Carried[] = []; // the parts of the running simulation tha
 // The parts and meshes of the robot model for the physics engine. Null without a model.
 export async function physicalRobot(mechanisms: readonly MechanismDescription[]) {
     await loading;
+    await robotWork;
     const drivers = mechanisms.flatMap(({ id, name, type, range }): Driver[] => {
         const part = type === "roller" ? undefined : store.getAs("subsystem", id)?.visualization?.jointName;
         return part ? [{ name, part, range }] : [];
@@ -277,7 +278,7 @@ function showSimulation() {
     }
     const positions = placesOf(session.state.mechanisms);
     if (carried.length) carryParts(scene.motionsOf(carried, positions)); // also while another tab is shown
-    if (isShown) scene.showWorld(session.state, positions);
+    if (isShown) scene.showWorld(session.state, positions, session.edges);
 }
 onSession(showSimulation);
 
