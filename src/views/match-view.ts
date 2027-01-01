@@ -5,7 +5,7 @@ import { currentSession, driverStation, givePiece, placeRobot, refillShelves, st
 import type { WorldState } from "../simulation/world.ts";
 import { button, buttonRow, element, field, select, type SelectOption } from "../ui/controls.ts";
 import { keyed } from "../ui/redraw.ts";
-import { changeSettings, refillKind, simulatedGame, startPose } from "./field-simulation-settings.ts";
+import { changeSettings, preloadKind, refillKind, simulatedGame, startPose } from "./field-simulation-settings.ts";
 
 const PERIODS: Readonly<Record<Period, string>> = { practice: "Practice", auto: "Autonomous", pause: "Pause", teleop: "Teleop", over: "Match over" };
 const NAMES = { blue: "Blue", red: "Red" };
@@ -44,8 +44,8 @@ export function scoreboard(state: WorldState) {
 
 /* ---- The side panel ---- */
 export function matchButtons() {
-    const start = button("Start match", "Put everything back and play a whole match, with autonomous and teleop", () => startMatch(startPose()));
-    const reset = button("Put back", "Put the robot and all pieces back where they started, without a match", () => placeRobot(startPose()));
+    const start = button("Start match", "Put everything back and play a whole match, with autonomous and teleop", () => startMatch(startPose(), preloadKind()));
+    const reset = button("Put back", "Put the robot and all pieces back where they started, without a match", () => placeRobot(startPose(), preloadKind()));
     return [keyed("start match", start), keyed("reset", reset)];
 }
 

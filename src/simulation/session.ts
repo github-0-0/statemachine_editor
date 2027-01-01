@@ -93,8 +93,8 @@ export function stopSession() {
 // Says where the parts are now that only the 3D view can move.
 export const carryParts = (motions: Readonly<Record<string, PartMotion>>) => send({ type: "carry", motions });
 // Puts everything back to where it started, without a match.
-export const placeRobot = (pose: FieldPose) => send({ type: "place", pose, isMatch: false });
-export const startMatch = (pose: FieldPose) => send({ type: "place", pose, isMatch: true });
+export const placeRobot = (pose: FieldPose, held: string | null) => send({ type: "place", pose, held, isMatch: false });
+export const startMatch = (pose: FieldPose, held: string | null) => send({ type: "place", pose, held, isMatch: true });
 // What the human players do: give one piece now, or put one of this kind on each empty shelf by themselves.
 export const givePiece = (stationId: string, kind: string) => send({ type: "give", station: stationId, kind });
 export const showEdges = (isShown: boolean) => { hasEdges = isShown; };

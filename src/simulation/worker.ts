@@ -18,13 +18,14 @@ export interface SimulationStart {
     readonly robot: RobotDescription;
     readonly meshes: readonly PartMesh[]; // of the robot model, if there is one
     readonly pose: FieldPose;
+    readonly held: string | null; // the kind of piece that the robot starts with
     readonly code: ProjectCode | null; // what runs while no robot code is connected, or null for only the gamepad
 }
 export type ToWorker =
     | (SimulationStart & { readonly type: "start" })
     // `refill` is the kind of piece that human players put on each empty shelf by themselves.
     | { readonly type: "controls"; readonly controls: Controls; readonly refill: string | null; readonly hasEdges: boolean }
-    | { readonly type: "place"; readonly pose: FieldPose; readonly isMatch: boolean } // and starts a match, or ends one
+    | { readonly type: "place"; readonly pose: FieldPose; readonly held: string | null; readonly isMatch: boolean } // and starts a match, or ends one
     | { readonly type: "carry"; readonly motions: Readonly<Record<string, PartMotion>> } // of the parts that only the 3D view can move
     | { readonly type: "give"; readonly station: string; readonly kind: string } // what a human player does
     | { readonly type: "leave" }; // tells the robot code that the world ends. The page then ends the worker
@@ -124,8 +125,8 @@ function run(world: SimulatedWorld, robot: RobotDescription, { address, game, co
         else if (message.type === "place") {
             pose = message.pose;
             runner.restart();
-            if (message.isMatch) world.startMatch(pose);
-            else world.reset(pose);
+            if (message.isMatch) world.startMatch(pose, message.held);
+            else world.reset(pose, message.held);
             send(link.placeMessage(pose));
         } else if (message.type === "leave") {
             isLeaving = true;
@@ -146,12 +147,12 @@ async function loadMesh(address: string) {
 let handle: ((message: ToWorker) => void) | null = null;
 onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     if (data.type !== "start") return handle?.(data);
-    const { meshes, pose: start } = data;
+    const { meshes, pose: start, held } = data;
     const game = gameOf(data.game);
     try {
         const [mesh] = await Promise.all([game.field.model ? loadMesh(game.field.model) : null, RAPIER.init()]);
         const robot = withSolids(RAPIER, data.robot, meshes);
-        handle = run(createWorld(RAPIER, { game, mesh, robot, start }), robot, data);
+        handle = run(createWorld(RAPIER, { game, mesh, robot, start, held }), robot, data);
     } catch (error) {
         tell({ type: "failure", text: (error as Error).message });
     }

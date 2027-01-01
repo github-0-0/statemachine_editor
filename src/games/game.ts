@@ -46,6 +46,9 @@ export interface PieceKind {
     readonly solids: readonly (Solid & { readonly share: number })[]; // `share` is its part of the mass
     readonly outlines: readonly Outline[]; // without holes
     readonly stiffness: number; // N/m for each meter of a roller that squeezes it
+    // How a robot holds it at the start of a match: which way of the piece points into the intake, which way lies along the
+    // rollers, and which of its points is in the middle of them.
+    readonly held: { readonly into: Vector; readonly along: Vector; readonly at: Vector };
     readonly looks: readonly Look[];
 }
 export interface StagedPiece extends Placed {
@@ -59,7 +62,7 @@ export interface FieldDescription {
     readonly symmetry: "mirrored" | "rotated"; // how the red side follows from the blue one
     readonly model: string | null; // the address of a .glb from vendor/advantagescope/shrink-field.mjs, which is also what things hit
     readonly leftOut: readonly Box[]; // triangles of the model whose middle is in one of these hit nothing, because `solids` does it better
-    readonly solids: readonly Solid[]; // never move, and are not drawn
+    readonly solids: readonly (Solid & { readonly friction?: number })[]; // never move, and are not drawn
     readonly looks: readonly Look[]; // what the model lacks
     readonly walls: readonly Solid[]; // behind the real ones, so that nothing is lost
 }

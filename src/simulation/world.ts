@@ -13,7 +13,7 @@ import { createRobotBodies, placeOfBody, type DrivenBody } from "./robot-bodies.
 import type { PartMotion, RobotDescription } from "./robot-description.ts";
 import { createRollers, type RollerPiece } from "./rollers.ts";
 import { colliderOf } from "./solids.ts";
-import { add, length, scaled, turnAbout, turned } from "./vectors.ts";
+import { add, length, product, scaled, turnAbout, turnBetween, turned } from "./vectors.ts";
 
 const LONGEST_STEP = 0.004; // seconds
 const SOLVER_ROUNDS = 8; // of the engine for each step. An arm with a heavy end needs more than the usual 4
@@ -62,20 +62,23 @@ export interface WorldSetup {
     readonly robot: RobotDescription;
     readonly start: FieldPose;
     readonly alliance?: Alliance;
+    readonly held?: string | null; // the kind of piece that the robot starts with
 }
 
 // `RAPIER` has to be initialized.
-export function createWorld(RAPIER: Physics, { game, mesh, robot, start, alliance: firstAlliance = "blue" }: WorldSetup) {
+export function createWorld(RAPIER: Physics, { game, mesh, robot, start, alliance: firstAlliance = "blue", held = null }: WorldSetup) {
     const { ColliderDesc: Desc, RigidBodyDesc, TriMeshFlags } = RAPIER;
     const { field } = game;
     const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     world.numSolverIterations = SOLVER_ROUNDS;
 
     /* ---- Field ---- */
-    const fixed = (shape: ColliderDesc | null) => shape && world.createCollider(shape.setCollisionGroups(GROUPS.field).setFriction(FIELD_FRICTION));
+    const fixed = (shape: ColliderDesc | null, friction = FIELD_FRICTION) =>
+        shape && world.createCollider(shape.setCollisionGroups(GROUPS.field).setFriction(friction));
     fixed(Desc.cuboid(15, 0.5, 15).setTranslation(0, -0.5, 0));
     const fieldMesh = mesh && fixed(Desc.trimesh(mesh.vertices, withoutReplaced(mesh, game), TriMeshFlags.FIX_INTERNAL_EDGES));
-    for (const solid of [...field.solids, ...field.walls]) fixed(colliderOf(RAPIER, solid));
+    for (const solid of field.solids) fixed(colliderOf(RAPIER, solid), solid.friction);
+    for (const wall of field.walls) fixed(colliderOf(RAPIER, wall));
     const moving = game.moving.map(({ create }) => create({ RAPIER, world }));
 
     /* ---- Pieces ---- */
@@ -92,12 +95,6 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         if (velocity) body.setLinvel(velocity, true);
         pieces.push({ id: nextId++, name, kind, body, colliders });
     }
-    function layOut() {
-        for (const { body } of pieces) world.removeRigidBody(body);
-        pieces = [];
-        for (const { kind, ...place } of game.staged) addPiece(kind, place);
-    }
-    layOut();
 
     /* ---- Robot ---- */
     const bodies = createRobotBodies(RAPIER, world, robot);
@@ -113,6 +110,23 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         [mechanism.name, byBody.get(mechanism.name) ?? { id: mechanism.id, ...createMechanism(mechanism) }]));
     const rollers = robot.intake && createRollers(robot.intake.rollers, bodies.mountOf);
     const battery = createBattery();
+
+    // Puts a piece where the intake holds it, if it can hold one.
+    function preload(name: string) {
+        const mouth = rollers?.mouth();
+        if (!mouth) return;
+        const { into, along, at } = game.kinds[name].held;
+        const inward = turnBetween(into, scaled(mouth.out, -1));
+        const rotation = product(turnBetween(turned(inward, along), mouth.axis), inward);
+        addPiece(name, { position: add(mouth.middle, scaled(turned(rotation, at), -1)), rotation });
+    }
+    function layOut(held: string | null) {
+        for (const { body } of pieces) world.removeRigidBody(body);
+        pieces = [];
+        for (const { kind, ...place } of game.staged) addPiece(kind, place);
+        if (held) preload(held);
+    }
+    layOut(held);
     let yaw = start.heading; // degrees. It counts whole turns, as a gyro does
     let seconds = 0;
 
@@ -217,12 +231,12 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         return pieces.find((piece) => piece.body.handle === body?.handle) ?? null;
     }
 
-    function reset(next: FieldPose) {
+    function reset(next: FieldPose, held: string | null) {
         bodies.place(placeAt(next));
         yaw = next.heading;
         drive?.reset();
         for (const part of moving) part.reset();
-        layOut();
+        layOut(held);
         stock = fullStock();
         referee.reset();
         sinceWatch = WATCH; // the score changes at once
@@ -239,12 +253,12 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
             for (let i = 0; i < count; i++) stepOnce(voltages, passed / count);
         },
         // Puts everything back. The mechanisms and wheels stay as they are, because the robot code knows them.
-        reset(next: FieldPose) {
+        reset(next: FieldPose, held: string | null = null) {
             match.practice();
-            reset(next);
+            reset(next, held);
         },
-        startMatch(next: FieldPose) {
-            reset(next);
+        startMatch(next: FieldPose, held: string | null = null) {
+            reset(next, held);
             match.start();
         },
         control: match.control,

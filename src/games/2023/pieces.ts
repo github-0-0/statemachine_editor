@@ -43,6 +43,7 @@ const WALL_OUTLINE: Outline = {
 
 export const CONE_KIND: PieceKind = {
     label: "cone", mass: CONE.mass, friction: 0.7, bounce: 0.1, stiffness: 45000,
+    held: { into: { x: 0, y: 1, z: 0 }, along: { x: 1, y: 0, z: 0 }, at: { x: 0, y: 0.14, z: 0 } }, // by its tip
     solids: [...withShare(Array.from({ length: SEGMENTS }, (_, index) => wallSegment(index)), 1 - FOOT_SHARE), ...withShare(footBars(), FOOT_SHARE)],
     outlines: [WALL_OUTLINE, { shape: "box", size: { x: CONE.base, y: CONE.baseHeight, z: CONE.base }, at: { x: 0, y: (FLOOR + FOOT) / 2, z: 0 } }],
     looks: [
@@ -56,6 +57,7 @@ export const CONE_KIND: PieceKind = {
 const cubeSolid: SimpleSolid = { shape: "box", size: { x: CUBE.size, y: CUBE.size, z: CUBE.size }, rounding: CUBE.rounding };
 export const CUBE_KIND: PieceKind = {
     label: "cube", mass: CUBE.mass, friction: 0.8, bounce: 0.4, stiffness: 4000,
+    held: { into: { x: 0, y: 1, z: 0 }, along: { x: 1, y: 0, z: 0 }, at: { x: 0, y: 0.05, z: 0 } },
     solids: [{ ...cubeSolid, share: 1 }], outlines: [cubeSolid], looks: [{ ...cubeSolid, color: COLORS.cube }],
 };
 

@@ -17,6 +17,7 @@ const DEFAULTS = {
     hasColliders: false, // whether the 3D view shows what the physics engine knows
     // Where the robot starts for the blue alliance. The red one starts at the mirrored place.
     x: 2, y: 4.6, heading: 0,
+    preload: "", // the kind of piece that the robot starts with, or "" for none
     hasStateMachines: true, // whether the state machines of the project run while no robot code is connected
     machineIds: { autonomous: "", teleop: "" }, // what the user chose, or "" for the one with a fitting name
     intakeId: "", // the roller that is the intake, or "" as long as none is chosen
@@ -50,6 +51,9 @@ export function refillKind() {
     const wanted = settings.refill ?? kinds[0];
     return kinds.includes(wanted) ? wanted : null;
 }
+
+// What the robot starts with, or null for nothing.
+export const preloadKind = () => (Object.hasOwn(simulatedGame().kinds, settings.preload) ? settings.preload : null);
 
 export function startPose(): FieldPose {
     const { x, y, heading } = settings;

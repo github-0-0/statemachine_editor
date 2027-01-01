@@ -70,6 +70,13 @@ function squeeze(middle: Vector, axis: Vector, radius: number, outline: Outline,
 const stiffnessAt = (depth: number, stiffness: number) =>
     (depth <= SOFT.depth ? stiffness : (stiffness * (SOFT.depth + SOFT.hardening * (depth - SOFT.depth))) / depth);
 
+const middleOf = (points: readonly Vector[]) => scaled(points.reduce(add, STILL), 1 / points.length);
+interface Mouth {
+    readonly middle: Vector;
+    readonly out: Vector;
+    readonly axis: Vector;
+}
+
 export function createRollers(rollers: readonly RollerDescription[], mountOf: (part: string | null) => Mount) {
     let touched: ReadonlySet<RollerPiece> = new Set();
     let shears: ReadonlyMap<string, Shear> = new Map(); // of the wheels that touched a piece in the last step
@@ -158,12 +165,24 @@ export function createRollers(rollers: readonly RollerDescription[], mountOf: (p
         },
         // The pieces that touched a wheel in the last step.
         touched: () => touched,
+        // The gap where rollers that turn against each other hold a piece: its middle, which way is out, and along the rollers.
+        // Null if there is no such gap.
+        mouth(): Mouth | null {
+            const all = placed();
+            const [ahead, back] = [1, -1].map((side) => all.filter(({ spin, ratio }) => spin * ratio * side > 0).map(({ position }) => position));
+            if (!ahead.length || !back.length) return null;
+            const [{ axis, body }] = all;
+            const middle = middleOf(all.map(({ position }) => position));
+            const open = normalized(cross(axis, add(middleOf(ahead), scaled(middleOf(back), -1))));
+            const isOut = dot(open, add(middle, scaled(body.worldCom(), -1))) > 0; // the rest of the intake is behind the rollers
+            return { middle, out: isOut ? open : scaled(open, -1), axis };
+        },
         // A beam along the middle of all rollers, as a sensor between the two sides of an intake.
         beam() {
             const all = placed();
             if (!all.length) return null;
             const [{ axis, width }] = all;
-            const middle = scaled(all.reduce((sum, { position }) => add(sum, position), STILL), 1 / all.length);
+            const middle = middleOf(all.map(({ position }) => position));
             return { start: add(middle, scaled(axis, -width / 2)), direction: axis, length: width };
         },
     };

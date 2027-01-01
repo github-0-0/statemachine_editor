@@ -15,7 +15,7 @@ import { byId } from "../ui/by-id.ts";
 import { button, buttonRow, checkbox, element, field, numberInput, select, textInput, type SelectOption } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { driveKeys, keyList, setupDriveKeys } from "./drive-keys-view.ts";
-import { changeSettings, refillKind, simulatedGame, simulationSettings, startPose, type SimulationSettings } from "./field-simulation-settings.ts";
+import { changeSettings, preloadKind, refillKind, simulatedGame, simulationSettings, startPose, type SimulationSettings } from "./field-simulation-settings.ts";
 import { describeIntake, intakeSensor, simulatedSensors, type SimulatedSensor } from "./intake-choice.ts";
 import { intakeFields } from "./intake-view.ts";
 import { givePieceByKey, humanPlayerFields, matchButtons, scoreboard, updateStations } from "./match-view.ts";
@@ -71,7 +71,7 @@ async function toggleSimulation() {
     showEdges(hasColliders);
     const model = await physicalRobot(describeRobot(mass, null).robot.mechanisms);
     const { robot } = describeRobot(mass, describeIntake(loadedRobot()?.joints), model?.bodies);
-    startSession({ game: simulatedGame().id, address, robot, meshes: model?.meshes ?? [], pose: startPose(), code: hasStateMachines ? describeCode(boardOf, machineIds) : null });
+    startSession({ game: simulatedGame().id, address, robot, meshes: model?.meshes ?? [], pose: startPose(), held: preloadKind(), code: hasStateMachines ? describeCode(boardOf, machineIds) : null });
 }
 
 function setNumber(key: "mass" | "x" | "y" | "heading") {
@@ -101,7 +101,7 @@ function runCard() {
         ...(isInMatch ? [] : [keyed("mode", field("Mode", select(MODES, mode, (next) => setDriverStation({ mode: next as typeof mode }))))]),
         keyed("alliance", field("Alliance", select(ALLIANCES, alliance, (next) => {
             setDriverStation({ alliance: next as typeof alliance });
-            placeRobot(startPose());
+            placeRobot(startPose(), preloadKind());
         }))),
     ];
 }
@@ -124,7 +124,8 @@ function codeFields() {
 
 function setupFields() {
     const { address, mass, x, y, heading: turned } = simulationSettings();
-    const { id, field: { length, width } } = simulatedGame();
+    const { id, kinds, field: { length, width } } = simulatedGame();
+    const preloads: SelectOption[] = [["", "Nothing"], ...Object.entries(kinds).map(([kind, { label }]): SelectOption => [kind, `A ${label}`])];
     const game = keyed("game", field("Game", select(GAME_OPTIONS, id, (gameId) => {
         changeSettings({ gameId });
         renderSimulation();
@@ -137,6 +138,7 @@ function setupFields() {
         keyed("mass", field("Robot mass (kg)", numberInput(mass, { min: 5, max: 100 }, setNumber("mass")))),
         keyed("x", field("Start X (m)", numberInput(x, { min: 0, max: length }, setNumber("x")))),
         keyed("y", field("Start Y (m)", numberInput(y, { min: 0, max: width }, setNumber("y")))),
+        ...(describeIntake() ? [keyed("preload", field("Starts with", select(preloads, preloadKind() ?? "", (preload) => changeSettings({ preload }))))] : []),
         keyed("heading", field("Start heading (°)", numberInput(turned, { min: -360, max: 360 }, setNumber("heading")))),
     ];
 }

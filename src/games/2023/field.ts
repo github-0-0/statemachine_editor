@@ -2,6 +2,7 @@
 // are from section 5 of the game manual, and places were measured in the model. The field is mirrored for the red alliance.
 import type { Vector } from "@dimforge/rapier3d-compat";
 import { ALLIANCES, sideOf, type Alliance, type Box, type FieldDescription, type HumanStation, type Look, type SimpleSolid, type Solid } from "../game.ts";
+import { turnAbout } from "../../simulation/vectors.ts";
 import { HEIGHTS } from "./pieces.ts";
 
 export const LENGTH = 16.54;
@@ -48,7 +49,17 @@ const poleSkins = NODES.filter(({ kind }) => kind === "cone").map(({ place: { x,
 const SHELF = { front: 7.93, back: 8.27, top: 0.946, thickness: 0.02, width: 0.83, color: 0xb9bec7 };
 const PORTALS = [{ id: "near", label: "Shelf near the grid", z: -1.945 }, { id: "far", label: "Shelf near the wall", z: -3.535 }];
 const DROP = 0.01; // meters from the hand to the shelf
-const CHUTE = { x: 5.95, y: 1.45, z: -4.42, speed: 0.6, slope: 0.87 }; // slope in radians
+const CHUTE = { x: 5.95, y: 1.45, z: -4.35, speed: 0.6, slope: 0.605 }; // slope in radians
+
+// The sheet of the chute is smooth, or nothing would slide down.
+const SHEET = { length: 0.37, width: 0.58, thickness: 0.02, y: 1.325, z: -4.345, friction: 0.05 };
+const sheets = [-1, 1].map((side) => ({
+    shape: "box" as const, size: { x: SHEET.width, y: SHEET.thickness, z: SHEET.length }, friction: SHEET.friction,
+    at: { x: side * CHUTE.x, y: SHEET.y, z: SHEET.z }, turn: turnAbout({ x: 1, y: 0, z: 0 }, CHUTE.slope),
+}));
+
+// The model closes the opening in the wall, where the field has a soft curtain at most.
+const curtains = [-1, 1].map((side): Box => ({ middle: { x: side * CHUTE.x, y: 1.42, z: -4.09 }, size: { x: 0.5, y: 0.58, z: 0.04 } }));
 
 const shelfSolid = (side: number, z: number): SimpleSolid => ({
     shape: "box", size: { x: SHELF.back - SHELF.front, y: SHELF.thickness, z: SHELF.width },
@@ -67,9 +78,9 @@ function stationsOf(alliance: Alliance): HumanStation[] {
             give: (kind) => ({ position: { x, y: SHELF.top + DROP + HEIGHTS[kind] / 2, z }, rotation: { x: 0, y: 0, z: 0, w: 1 }, velocity: { x: 0, y: 0, z: 0 } }),
         };
     });
-    // It slides down with its foot first.
+    // It lies on its side and slides down with its foot first.
     const { x, y, z, speed, slope } = CHUTE;
-    const lean = { x: Math.sin(slope / 2), y: 0, z: 0, w: Math.cos(slope / 2) };
+    const lean = turnAbout({ x: 1, y: 0, z: 0 }, slope - Math.PI / 2);
     return [...shelfStations, {
         id: `${alliance}-chute`, label: "Chute", alliance, kinds, isShelf: false, space: { middle: { x: side * x, y: 0.9, z: -4.1 }, radius: 0.45 },
         give: () => ({ position: { x: side * x, y, z }, rotation: lean, velocity: { x: 0, y: -speed * Math.sin(slope), z: speed * Math.cos(slope) } }),
@@ -87,5 +98,5 @@ const walls = [-1, 1].flatMap((side): Solid[] => [
 
 export const FIELD: FieldDescription = {
     length: LENGTH, width: WIDTH, symmetry: "mirrored", model: new URL("../../../vendor/advantagescope/field23.glb", import.meta.url).href,
-    leftOut: poleSkins, solids: [...poles, ...shelves], walls, looks: SHELF_LOOKS,
+    leftOut: [...poleSkins, ...curtains], solids: [...poles, ...shelves, ...sheets], walls, looks: SHELF_LOOKS,
 };
