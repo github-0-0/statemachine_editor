@@ -8,7 +8,7 @@ import type { FieldMesh } from "./field-mesh.ts";
 import { createMatch } from "./match.ts";
 import { createMechanism, type Mechanism } from "./mechanism.ts";
 import { createBattery } from "./motors.ts";
-import { GRAVITY, GROUPS, type Physics } from "./physics.ts";
+import { GRAVITY, GROUPS, LOOK_AHEAD, type Physics } from "./physics.ts";
 import { createRobotBodies, placeOfBody, type DrivenBody } from "./robot-bodies.ts";
 import type { PartMotion, RobotDescription } from "./robot-description.ts";
 import { createRollers, type RollerPiece } from "./rollers.ts";
@@ -71,6 +71,7 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
     const { field } = game;
     const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     world.numSolverIterations = SOLVER_ROUNDS;
+    world.integrationParameters.maxCcdSubsteps = 0; // slower than everything else together. LOOK_AHEAD is enough
 
     /* ---- Field ---- */
     const fixed = (shape: ColliderDesc | null, friction = FIELD_FRICTION) =>
@@ -87,7 +88,7 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
 
     function addPiece(name: string, { position, rotation }: Placed, velocity?: Vector) {
         const kind = game.kinds[name];
-        const body = world.createRigidBody(RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation).setCcdEnabled(true).setAngularDamping(0.5).setGravityScale(0));
+        const body = world.createRigidBody(RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation).setSoftCcdPrediction(LOOK_AHEAD).setAngularDamping(0.5).setGravityScale(0));
         const colliders = kind.solids.flatMap((solid) => {
             const shape = colliderOf(RAPIER, solid);
             return shape ? [world.createCollider(shape.setMass(kind.mass * solid.share).setFriction(kind.friction).setRestitution(kind.bounce).setCollisionGroups(GROUPS.piece), body)] : [];
@@ -291,7 +292,7 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         },
         // The edges of everything that can touch something, but for the field, which is drawn anyway: x, y, z of both ends of
         // each line. Slow, so this is only for looking at them.
-        edges: () => world.debugRender(undefined, (collider) => collider.handle !== fieldMesh?.handle && collider.collisionGroups() !== GROUPS.nothing).vertices,
+        edges: () => world.debugRender(undefined, (collider) => collider.handle !== fieldMesh?.handle).vertices,
         free: () => world.free(),
     };
 }

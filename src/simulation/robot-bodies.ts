@@ -8,7 +8,7 @@ import type { Collider, RevoluteImpulseJoint, PrismaticImpulseJoint, RigidBody, 
 import { UPRIGHT, type Placed, type Solid } from "../games/game.ts";
 import { rotorInertia, supplyCurrent, torqueOf } from "./motors.ts";
 import { mechanismState, rotorOf, startOf, type SimulatedMechanism } from "./mechanism.ts";
-import { GROUPS, type Physics } from "./physics.ts";
+import { GROUPS, LOOK_AHEAD, type Physics } from "./physics.ts";
 import { boundsOf, massesOf } from "./robot-masses.ts";
 import type { BodyDescription, MechanismDescription, RobotDescription } from "./robot-description.ts";
 import { colliderOf } from "./solids.ts";
@@ -60,7 +60,7 @@ export function createRobotBodies(RAPIER: Physics, world: World, robot: RobotDes
     const inertiaOf = (a: number, b: number) => (masses.frame * (a ** 2 + b ** 2)) / 12;
     const height = bodies.some(({ joint }) => joint) ? CENTER_OF_MASS.low : CENTER_OF_MASS.whole;
     // The drive applies gravity itself, or the robot would creep down a slope while its wheels hold it.
-    const frame = world.createRigidBody((robot.drive ? RigidBodyDesc.dynamic() : RigidBodyDesc.fixed()).setCanSleep(false).setCcdEnabled(true).setGravityScale(0)
+    const frame = world.createRigidBody((robot.drive ? RigidBodyDesc.dynamic() : RigidBodyDesc.fixed()).setCanSleep(false).setSoftCcdPrediction(LOOK_AHEAD).setGravityScale(0)
         .setAdditionalMassProperties(masses.frame, { x: size.offsetX, y: height, z: -size.offsetY },
             { x: inertiaOf(size.width, FRAME_HEIGHT), y: inertiaOf(size.width, size.length), z: inertiaOf(size.length, FRAME_HEIGHT) }, UPRIGHT));
     world.createCollider(ColliderDesc.cuboid(size.length / 2, (BUMPERS.to - BUMPERS.from) / 2, size.width / 2).setDensity(0)
@@ -89,7 +89,7 @@ export function createRobotBodies(RAPIER: Physics, world: World, robot: RobotDes
         const { body: parent } = mountOf(description.parent);
         const start = within(placeOfBody(parent), displacement(joint, startOf(mechanism) * scale + offset));
         const { mass, middle, inertia, frame: axes } = masses.parts.get(description.name)!;
-        const body = world.createRigidBody(RigidBodyDesc.dynamic().setCanSleep(false).setCcdEnabled(true)
+        const body = world.createRigidBody(RigidBodyDesc.dynamic().setCanSleep(false).setSoftCcdPrediction(LOOK_AHEAD)
             .setTranslation(start.position.x, start.position.y, start.position.z).setRotation(start.rotation)
             .setAdditionalMassProperties(mass, middle, inertia, axes));
         addPart(body, description);

@@ -4,6 +4,8 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 export type Physics = typeof RAPIER;
 
 export const GRAVITY = 9.81;
+// Meters. The engine looks this far ahead for what a fast body will hit, so that it does not pass through thin things.
+export const LOOK_AHEAD = 0.04;
 
 const [FIELD, PIECE, FRAME, STATION, STATION_END, WHEEL, ARM, PROBE] = [1, 2, 4, 8, 16, 32, 64, 128];
 const group = (own: number, touches: number) => (own << 16) | touches;
@@ -19,5 +21,4 @@ export const GROUPS = {
     roller: group(ARM, FIELD | STATION), // pieces feel its soft surface instead, see rollers.ts
     wheel: group(WHEEL, FIELD | STATION),
     beam: group(PROBE, PIECE), // of a sensor that looks for pieces
-    nothing: group(0, 0), // only measured against, by rollers.ts
 };
