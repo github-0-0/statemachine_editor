@@ -189,9 +189,10 @@ const rounded = (value: number, digits = 1) => (Math.abs(value) < 0.5 / 10 ** di
 
 const nameOf = (id: string) => store.get(id)?.name ?? "Deleted";
 
-function mechanismText({ id, angle, travel, current }: SimulationReport["state"]["mechanisms"][number]) {
-    const place = travel !== null ? `${rounded(travel, 2)} m` : `${rounded((angle * 180) / Math.PI, 0)}°`;
-    return `${nameOf(id)} ${place}, ${rounded(current, 0)} A`;
+// A roller turns on and on, so its speed says more than its angle.
+function mechanismText({ id, angle, travel, speed, current }: SimulationReport["state"]["mechanisms"][number], isRoller: boolean) {
+    const turned = isRoller ? `${rounded(speed / (2 * Math.PI))} turns/s` : `${rounded((angle * 180) / Math.PI, 0)}°`;
+    return `${nameOf(id)} ${travel !== null ? `${rounded(travel, 2)} m` : turned}, ${rounded(current, 0)} A`;
 }
 
 // The state of each state machine that the editor itself runs.
@@ -205,6 +206,7 @@ function readings() {
     if (!session.report) return ["Loading the field…"];
     const { report, robot } = session;
     const { pose, speed, battery, mechanisms, seen, touched, seconds } = report.state;
+    const isRoller = (id: string) => robot.mechanisms.find((mechanism) => mechanism.id === id)?.type === "roller";
     const states = machineTexts(report);
     const without = simulationSettings().hasStateMachines ? "the editor runs the state machines" : "the gamepad drives the robot directly";
     // Always there, because another line would change the size of the 3D view.
@@ -213,7 +215,7 @@ function readings() {
         `${LINKS[report.link]}${report.link === "waiting" ? `, so ${without}` : ""}. ${connectedGamepad() ? "Gamepad connected" : "No gamepad, so use the keyboard"}.`,
         `${rounded(seconds)} s, robot at X ${rounded(pose.x, 2)} m, Y ${rounded(pose.y, 2)} m, ${rounded(speed, 2)} m/s`,
         `Battery ${rounded(battery.voltage)} V, ${rounded(battery.current, 0)} A, lowest ${rounded(battery.lowest)} V`,
-        ...(mechanisms.length ? [mechanisms.map(mechanismText).join(" · ")] : []),
+        ...(mechanisms.length ? [mechanisms.map((mechanism) => mechanismText(mechanism, isRoller(mechanism.id))).join(" · ")] : []),
         ...(simulationSettings().hasStateMachines ? [states.join(" · ") || "The state machines start when the robot is enabled"] : []),
         ...(robot.intake ? [held] : []),
     ];

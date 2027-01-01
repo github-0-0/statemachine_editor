@@ -22,6 +22,8 @@ let refill: string | null = null;
 let hasEdges = false;
 let station: DriverStation = { isEnabled: false, mode: "teleop", alliance: "blue", sensors: [] };
 const pressedActions = new Set<DriveAction>(); // whose keys are down
+const SHORTEST_PRESS = 60; // milliseconds. A page that is busy drawing can see both ends of a press at the same time
+const releases = new Map<DriveAction, number>(); // timers
 const listeners: ((failure?: string) => void)[] = [];
 
 export const currentSession = () => session;
@@ -45,8 +47,9 @@ export function setDriverStation(changes: Partial<DriverStation>) {
     sendControls();
 }
 export function pressAction(action: DriveAction, isDown: boolean) {
+    clearTimeout(releases.get(action));
     if (isDown) pressedActions.add(action);
-    else pressedActions.delete(action);
+    else releases.set(action, window.setTimeout(() => pressedActions.delete(action), SHORTEST_PRESS));
 }
 export const releaseActions = () => pressedActions.clear();
 
