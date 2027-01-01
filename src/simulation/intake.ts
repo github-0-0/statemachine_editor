@@ -9,6 +9,7 @@ export interface IntakePlace {
     readonly outward: Vector; // where the pieces come from, of length 1
     readonly across: Vector; // along the roller, of length 1
     readonly width: number;
+    readonly height: number; // of the space for the middle of a piece, half on each side of the roller
 }
 export interface IntakeDescription extends IntakePlace {
     readonly mechanism: string; // the name of the roller
@@ -22,7 +23,7 @@ export interface PartMotion {
 
 // Guesses in meters.
 const ROLLER_RADIUS = 0.025;
-export const REACH = { outward: 0.25, sideways: 0.3 }; // from the roller to the middle of a piece
+export const REACH = 0.25; // outward from the roller to the middle of a piece
 const EXIT = 0.15; // from the roller to the middle of a piece that it lets go while it pushes it out
 const SLOWEST = 0.3; // meters per second that the roller needs to move a piece
 const PUSH = 1; // meters per second that a pushed out piece gets besides the speed of the roller, because it was squeezed
@@ -39,7 +40,7 @@ interface Grip<P> {
     moved: number; // meters of the path
 }
 
-export function createIntake<P extends Piece>({ position, outward, across, width, inward }: IntakeDescription, frame: RigidBody, pieces: readonly P[]) {
+export function createIntake<P extends Piece>({ position, outward, across, width, height, inward }: IntakeDescription, frame: RigidBody, pieces: readonly P[]) {
     let motion: PartMotion = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
     let grip: Grip<P> | null = null;
 
@@ -58,8 +59,8 @@ export function createIntake<P extends Piece>({ position, outward, across, width
 
     function isInReach(place: Vector) {
         const distance = dot(place, outward);
-        return distance > 0 && distance < REACH.outward && Math.abs(dot(place, across)) < width / 2
-            && Math.abs(dot(place, cross(outward, across))) < REACH.sideways;
+        return distance > 0 && distance < REACH && Math.abs(dot(place, across)) < width / 2
+            && Math.abs(dot(place, cross(outward, across))) < height / 2;
     }
 
     function grab() {

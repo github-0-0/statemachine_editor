@@ -127,6 +127,9 @@ def place_of_the_intake():
     for value, middle in zip(intake_now()["position"], (0.3, -0.1, 0.4)):
         assert abs(value - middle) <= 0.11, intake_now()
 
+    page.get_by_label("Height (m)").fill("0.3")
+    page.get_by_label("Height (m)").press("Tab")
+    assert intake_now()["height"] == 0.3
     page.get_by_label("Z, up (m)").fill("0.25")
     page.get_by_label("Z, up (m)").press("Tab")
     assert intake_now()["position"][2] == 0.25

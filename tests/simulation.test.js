@@ -150,7 +150,7 @@ function intakeRobot({ side, inward }) {
     const outward = { front: { x: 1, y: 0, z: 0 }, back: { x: -1, y: 0, z: 0 }, left: { x: 0, y: 0, z: -1 }, right: { x: 0, y: 0, z: 1 } }[side];
     const across = { x: Math.abs(outward.z), y: 0, z: Math.abs(outward.x) };
     const position = { x: outward.x * 0.425, y: 0.37, z: outward.z * 0.425 };
-    return { ...ROBOT, mechanisms: [ROLLER], intake: { mechanism: "INTAKE", inward, position, outward, across, width: 0.75 } };
+    return { ...ROBOT, mechanisms: [ROLLER], intake: { mechanism: "INTAKE", inward, position, outward, across, width: 0.75, height: 0.6 } };
 }
 // Runs the roller for some seconds, while the robot drives with a voltage at all wheels.
 function runIntake(world, seconds, roller, wheels = 0) {
@@ -198,6 +198,16 @@ test("the intake takes nothing unless its motor pulls inward", () => {
     assert.equal(intake, null, "a cone hangs in the air");
     assert.ok(pieces[1].position.y < 0.25, `it is ${pieces[1].position.y} m up`);
     world.free();
+});
+
+test("the intake takes only what its height reaches", () => {
+    const start = { x: 6.45, y: 8.01 / 2 - 1.87, heading: 0 };
+    const robot = intakeRobot({ side: "front", inward: 1 }); // the roller is 0.21 m above the middle of a cone
+    for (const [height, isTaken] of [[0.3, false], [0.5, true]]) {
+        const world = createWorld(RAPIER, null, { ...robot, intake: { ...robot.intake, height } }, start);
+        assert.equal(runIntake(world, 1, 2).intake !== null, isTaken, `with a height of ${height}`);
+        world.free();
+    }
 });
 
 test("the intake throws a piece out as fast as its roller turns", () => {

@@ -138,7 +138,8 @@ export interface Intake {
     // In robot coordinates and meters, with every joint of the robot model at rest.
     readonly position?: Vector;
     readonly facing?: Facing;
-    readonly width?: number; // meters
+    readonly width?: number; // meters along the roller
+    readonly height?: number; // meters of the space in front of the roller, half above and half below it
     readonly inward?: 1 | -1; // the sign of the voltage that pulls a piece in
     readonly sensorId?: string; // the sensor that sees a piece, or "" for none
 }

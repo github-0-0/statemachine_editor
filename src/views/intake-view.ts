@@ -11,6 +11,7 @@ const FACING_OPTIONS = Object.entries(FACINGS).map(([facing, { label }]): Select
 const INWARD: readonly SelectOption[] = [["1", "Positive"], ["-1", "Negative"]];
 const AXES = ["X, forward (m)", "Y, to the left (m)", "Z, up (m)"];
 const LIMITS = { min: -3, max: 3 }; // meters
+const SIZES = { min: 0.05, max: 2 }; // meters
 
 const hint = (text: string) => keyed(text, element("p", text, "inspector-hint"));
 const toCentimeters = (meters: number) => Math.round(meters * 100) / 100;
@@ -26,8 +27,9 @@ function partOptions(chosen: string | null): SelectOption[] {
 }
 
 function placeFields(render: () => void) {
-    const { part, position, width, facing } = currentIntake()!;
+    const { part, position, width, height, facing } = currentIntake()!;
     const robot = loadedRobot();
+    const isLying = facing === "up" || facing === "down"; // the box then lies on its side
     const pick = button(isPicking() ? "Click the intake on the robot…" : "Click its place on the robot", "Take the part and the place from the 3D view", () => {
         pickOnRobot((place) => {
             if (place) changeIntake({ part: place.part, position: place.position.map(toCentimeters) as unknown as Vector });
@@ -44,7 +46,8 @@ function placeFields(render: () => void) {
         ...(robot && part && !robot.parts.has(part) ? [hint(`The 3D robot has no part ${part}, so the intake is on the frame.`)] : []),
         ...AXES.map(axisField),
         keyed("intake facing", field("Takes pieces from", select(FACING_OPTIONS, facing, (next) => changeIntake({ facing: next as Facing })))),
-        keyed("intake width", field("Width (m)", numberInput(toCentimeters(width), { min: 0.05, max: 2 }, (next) => changeIntake({ width: next })))),
+        keyed("intake width", field("Width (m)", numberInput(toCentimeters(width), SIZES, (next) => changeIntake({ width: next })))),
+        keyed("intake height", field(isLying ? "Length, forward (m)" : "Height (m)", numberInput(toCentimeters(height), SIZES, (next) => changeIntake({ height: next })))),
         hint("Measured from the middle of the robot on the floor, with the 3D robot as it was exported. The orange box in the 3D view shows where it takes pieces."),
     ];
 }
