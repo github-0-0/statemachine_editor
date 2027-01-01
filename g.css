@@ -1136,7 +1136,7 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .robot-part h3 { font-size: 14px; overflow-wrap: anywhere; }
 .preview-setup .leftright > .form-input-65 { flex: none; width: 170px; }
 
-.simulation-side { overflow-y: auto; }
+.simulation-side { overflow-y: auto; padding-right: 14px; } /* room for a scrollbar that lies on top, as in Firefox */
 .simulation-side > * { flex-shrink: 0; margin-block: 0; }
 .simulation-side .leftright > .form-input-65 { flex: none; width: 170px; }
 .preview-host canvas.picking { cursor: crosshair; }

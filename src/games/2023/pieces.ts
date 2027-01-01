@@ -9,7 +9,7 @@ export const CONE = {
     bottom: 0.083, top: 0.0235, wall: 0.007, // the outer radius at both ends, and the thickness
     soft: 0.01, // how far the edge of its tip gives way
 };
-export const CUBE = { size: 0.24, rounding: 0.04, mass: 0.071 };
+const CUBE = { size: 0.24, rounding: 0.04, mass: 0.071 };
 const COLORS = { cone: 0xf5b301, cube: 0x6d28d9 };
 const FOOT_SHARE = 0.45; // of the mass of a cone
 const SEGMENTS = 10; // of its wall

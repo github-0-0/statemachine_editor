@@ -82,6 +82,15 @@ interface Mouth {
     readonly axis: Vector;
 }
 
+// A roller where it is now.
+interface PlacedRoller extends RollerDescription {
+    readonly index: number;
+    readonly body: RigidBody; // that carries it
+    readonly wheels: readonly Vector[]; // their middles
+    readonly wheelWidth: number;
+    readonly reach: number; // the farthest point from its middle
+}
+
 export function createRollers(rollers: readonly RollerDescription[], mountOf: (part: string | null) => Mount) {
     let touched: ReadonlySet<RollerPiece> = new Set();
     // Of the last step:
@@ -91,50 +100,53 @@ export function createRollers(rollers: readonly RollerDescription[], mountOf: (p
     let shaft = 0; // how fast it turned
 
     // The rollers where they are now, each with the middles of its wheels.
-    const placed = () => rollers.map((roller) => {
+    const placed = () => rollers.map((roller, index): PlacedRoller => {
         const { body, moved } = mountOf(roller.part);
         const { position, rotation } = within(placeOfBody(body), within(moved, { position: roller.position, rotation: UPRIGHT }));
         const axis = turned(rotation, roller.axis);
         const count = Math.max(1, Math.round(roller.width / WHEEL));
         const wheels = Array.from({ length: count }, (_, index) => add(position, scaled(axis, ((index + 0.5) / count - 0.5) * roller.width)));
-        return { ...roller, body, position, axis, wheels, reach: roller.width / 2 + roller.radius, wheelWidth: roller.width / count };
+        return { ...roller, index, body, position, axis, wheels, reach: roller.width / 2 + roller.radius, wheelWidth: roller.width / count };
     });
+
+    // Where one wheel of a roller squeezes one outline of a piece, if it does. `onPiece` and `onPart` are asked only then.
+    function contactOf(roller: PlacedRoller, number: number, { kind, body }: RollerPiece, outline: Outline, onPiece: () => TouchedBody, onPart: () => TouchedBody, seconds: number, inertia: number): Contact | null {
+        const { index, axis, radius, spin, ratio, wheelWidth } = roller;
+        const hit = squeeze(roller.wheels[number], axis, radius, outline, placeOfBody(body));
+        if (!hit) return null;
+        const { point, normal, depth } = hit;
+        const along = normalized(cross(axis, normal));
+        const across = cross(normal, along);
+        const [piece, part] = [onPiece(), onPart()];
+        const lightnessOf = (way: Vector) => piece.mobility(point, way) + part.mobility(point, way);
+        const lever = radius * spin * ratio;
+        const wheel = `${index} ${number} ${body.handle} ${outline.shape}`;
+        const shear = shears.get(wheel) ?? NONE;
+        const stiffness = kind.stiffness * wheelWidth;
+        return {
+            wheel, piece, part, point, normal, along, across, lever, shear, hold: 1, force: [0, 0, 0], expected: piece.expectation.changeAt(point),
+            springs: [
+                springOf(depth, stiffnessAt(depth, stiffness), lightnessOf(normal), seconds),
+                springOf(-shear[0], stiffness * SHEAR, lightnessOf(along) + lever ** 2 / inertia, seconds),
+                springOf(-shear[1], stiffness * SHEAR, lightnessOf(across), seconds),
+            ],
+        };
+    }
 
     function findContacts(pieces: readonly RollerPiece[], seconds: number, inertia: number) {
         const found = { contacts: [] as Contact[], bodies: new Map<number, TouchedBody>(), pieces: new Set<RollerPiece>() };
-        const stateOf = (body: RigidBody, create: typeof pushed) => {
+        const stateOf = (body: RigidBody, create: typeof pushed) => () => {
             const { handle } = body;
             if (!found.bodies.has(handle)) found.bodies.set(handle, { ...create(body), expectation: bodies.get(handle)?.expectation ?? createExpectation(body) });
             return found.bodies.get(handle)!;
         };
-        for (const [index, { body, position, axis, radius, spin, ratio, wheels, wheelWidth, reach }] of placed().entries()) {
-            const near = pieces.filter((piece) => length(add(piece.body.worldCom(), scaled(position, -1))) < reach + pieceReach(piece));
-            for (const piece of near) for (const outline of piece.kind.outlines) {
-                const place = placeOfBody(piece.body);
-                for (const [number, middle] of wheels.entries()) {
-                    const hit = squeeze(middle, axis, radius, outline, place);
-                    if (!hit) continue;
-                    found.pieces.add(piece);
-                    const { point, normal, depth } = hit;
-                    const stiffness = stiffnessAt(depth, piece.kind.stiffness * wheelWidth);
-                    const along = normalized(cross(axis, normal));
-                    const across = cross(normal, along);
-                    const [held, mount] = [stateOf(piece.body, pushed), stateOf(body, firm)];
-                    const lever = radius * spin * ratio;
-                    const lightnessOf = (way: Vector) => held.mobility(point, way) + mount.mobility(point, way);
-                    const wheel = `${index} ${number} ${piece.body.handle} ${outline.shape}`;
-                    const shear = shears.get(wheel) ?? NONE;
-                    const shearStiffness = piece.kind.stiffness * wheelWidth * SHEAR;
-                    found.contacts.push({
-                        wheel, piece: held, part: mount, point, normal, along, across, lever, shear, hold: 1, force: [0, 0, 0],
-                        expected: held.expectation.changeAt(point),
-                        springs: [
-                            springOf(depth, stiffness, lightnessOf(normal), seconds),
-                            springOf(-shear[0], shearStiffness, lightnessOf(along) + lever ** 2 / inertia, seconds),
-                            springOf(-shear[1], shearStiffness, lightnessOf(across), seconds),
-                        ],
-                    });
-                }
+        for (const roller of placed()) {
+            const near = pieces.filter((piece) => length(add(piece.body.worldCom(), scaled(roller.position, -1))) < roller.reach + pieceReach(piece));
+            for (const piece of near) for (const outline of piece.kind.outlines) for (const number of roller.wheels.keys()) {
+                const contact = contactOf(roller, number, piece, outline, stateOf(piece.body, pushed), stateOf(roller.body, firm), seconds, inertia);
+                if (!contact) continue;
+                found.contacts.push(contact);
+                found.pieces.add(piece);
             }
         }
         touched = found.pieces;

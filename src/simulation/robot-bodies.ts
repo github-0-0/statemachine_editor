@@ -38,7 +38,7 @@ export const placeOfBody = (body: RigidBody): Placed => ({ position: body.transl
 // A place inside another one, and the other way around.
 export const within = (outer: Placed, inner: Placed): Placed =>
     ({ position: add(outer.position, turned(outer.rotation, inner.position)), rotation: product(outer.rotation, inner.rotation) });
-export function seenFrom(outer: Placed, { position, rotation }: Placed): Placed {
+function seenFrom(outer: Placed, { position, rotation }: Placed): Placed {
     const back = inverse(outer.rotation);
     return { position: turned(back, add(position, scaled(outer.position, -1))), rotation: product(back, rotation) };
 }

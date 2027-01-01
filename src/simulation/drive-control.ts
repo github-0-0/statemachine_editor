@@ -31,7 +31,7 @@ function fromRobot(x: number, y: number, turn: number, heading: number): RobotSp
     return { forward: x * cos + y * sin, left: y * cos - x * sin, turn };
 }
 
-export const topSpeed = ({ modules: [{ drive }], wheelRadius }: DriveDescription) => speedAt(drive, FULL) * wheelRadius;
+const topSpeed = ({ modules: [{ drive }], wheelRadius }: DriveDescription) => speedAt(drive, FULL) * wheelRadius;
 const reachOf = ({ modules }: DriveDescription) => Math.max(...modules.map(({ x, y }) => Math.hypot(x, y)));
 
 /* ---- Modules ---- */

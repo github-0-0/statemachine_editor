@@ -66,7 +66,7 @@ const shelfSolid = (side: number, z: number): SimpleSolid => ({
     at: { x: (side * (SHELF.front + SHELF.back)) / 2, y: SHELF.top - SHELF.thickness / 2, z },
 });
 const shelves = [-1, 1].flatMap((side) => PORTALS.map(({ z }) => shelfSolid(side, z)));
-export const SHELF_LOOKS: readonly Look[] = shelves.map((solid) => ({ ...solid, color: SHELF.color }));
+const SHELF_LOOKS: readonly Look[] = shelves.map((solid) => ({ ...solid, color: SHELF.color }));
 
 function stationsOf(alliance: Alliance): HumanStation[] {
     const side = -sideOf(alliance);
