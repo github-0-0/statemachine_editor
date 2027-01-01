@@ -23,7 +23,9 @@ export interface PartMotion {
 // Guesses in meters.
 const ROLLER_RADIUS = 0.025;
 export const REACH = { outward: 0.25, sideways: 0.3 }; // from the roller to the middle of a piece
-const SLOWEST = 0.1; // meters per second that the roller needs to grab a piece
+const EXIT = 0.15; // from the roller to the middle of a piece that it lets go while it pushes it out
+const SLOWEST = 0.3; // meters per second that the roller needs to move a piece
+const PUSH = 1; // meters per second that a pushed out piece gets besides the speed of the roller, because it was squeezed
 const FASTEST = 3; // meters per second of a piece. A faster roller slips on it
 
 interface Piece {
@@ -31,9 +33,9 @@ interface Piece {
 }
 interface Grip<P> {
     readonly piece: P;
-    readonly start: Vector; // from the roller to where it was grabbed
+    start: Vector; // from the roller to where its path begins
     readonly rotation: Rotation;
-    readonly path: number; // meters to the place where it is held
+    path: number; // meters from there to the place where it is held
     moved: number; // meters of the path
 }
 
@@ -91,14 +93,18 @@ export function createIntake<P extends Piece>({ position, outward, across, width
         // The direction in which the roller cannot turn, or 0.
         blocked: () => (isHeld() ? inward : 0),
         move(next: PartMotion) { motion = next; },
-        // Called after each step of the world. `rollerSpeed` is in radians per second.
-        step(rollerSpeed: number, seconds: number) {
+        // Called after each step of the world. `rollerSpeed` is in radians per second, `voltage` is that of its motor.
+        step(rollerSpeed: number, voltage: number, seconds: number) {
             const speed = Math.min(FASTEST, Math.max(-FASTEST, rollerSpeed * inward * ROLLER_RADIUS)); // positive is inward
-            if (!grip && speed > SLOWEST) grab();
+            const isMoving = Math.abs(speed) > SLOWEST;
+            // A roller that only runs down after it was switched off takes nothing new.
+            if (!grip && isMoving && speed > 0 && voltage * inward > 0) grab();
             if (!grip) return;
+            if (!isMoving) return isHeld() ? carry(grip) : release();
+            if (isHeld() && speed < 0) Object.assign(grip, { start: scaled(outward, EXIT), path: EXIT, moved: EXIT }); // straight out
             grip.moved = Math.min(grip.path, grip.moved + speed * seconds);
             carry(grip);
-            if (grip.moved < 0) release(-speed);
+            if (grip.moved < 0) release(PUSH - speed);
         },
         release: () => release(),
         state: () => (grip ? { piece: grip.piece, isHeld: isHeld() } : null),

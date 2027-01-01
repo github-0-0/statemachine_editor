@@ -16,7 +16,7 @@ const withDeadband = (value = 0) => (Math.abs(value) < DEADBAND ? 0 : value);
 
 // The left trigger pulls a piece in, the right one pushes it out.
 export const intakeWithGamepad = ({ axes }: Gamepad, { mechanism, inward }: IntakeDescription): Voltages["mechanisms"] =>
-    ({ [mechanism]: (axes[LEFT_TRIGGER] - axes[RIGHT_TRIGGER]) * INTAKE * inward });
+    ({ [mechanism]: (withDeadband(axes[LEFT_TRIGGER]) - withDeadband(axes[RIGHT_TRIGGER])) * INTAKE * inward });
 
 // Away from the driver is always forward, whichever way the robot faces.
 export function driveWithGamepad({ axes }: Gamepad, { modules }: DriveDescription, world: SimulatedWorld, alliance: "blue" | "red"): Voltages["modules"] {

@@ -184,6 +184,35 @@ test("the intake pulls a cone in, stalls while it holds it, and pushes it out", 
     world.free();
 });
 
+test("the intake takes nothing unless its motor pulls inward", () => {
+    const start = { x: 6.45, y: 8.01 / 2 - 1.87, heading: 0 };
+    const world = createWorld(RAPIER, null, intakeRobot({ side: "front", inward: 1 }), start);
+    const takenAt = (volts) => runIntake(world, 0.5, volts).intake;
+    assert.equal(takenAt(0), null);
+    assert.equal(takenAt(0.1), null, "a roller that only creeps takes a cone");
+    assert.equal(takenAt(-4), null, "it takes a cone while it pushes out");
+
+    // A piece that is not all the way in when the roller stops falls out again.
+    assert.deepEqual(runIntake(world, 0.1, 2).intake, { type: "cone", isHeld: false });
+    const { intake, pieces } = runIntake(world, 1, 0);
+    assert.equal(intake, null, "a cone hangs in the air");
+    assert.ok(pieces[1].position.y < 0.25, `it is ${pieces[1].position.y} m up`);
+    world.free();
+});
+
+test("the intake throws a piece out as fast as its roller turns", () => {
+    const start = { x: 6.45, y: 8.01 / 2 - 1.87, heading: 0 };
+    const distances = [-1, -3].map((volts) => {
+        const world = createWorld(RAPIER, null, intakeRobot({ side: "front", inward: 1 }), start);
+        assert.equal(runIntake(world, 1, 2).intake?.isHeld, true);
+        const { pieces, robot } = runIntake(world, 1.5, volts);
+        world.free();
+        return pieces[1].position.x - robot.position.x - 0.425;
+    });
+    assert.ok(distances[0] > 0.45, `it only got ${distances[0]} m from the bumpers`);
+    assert.ok(distances[1] > distances[0] + 0.2, `a faster roller only throws it ${distances[1]} m`);
+});
+
 test("the intake works at every side, in both directions, and lets go at a reset", () => {
     for (const [side, heading] of [["front", 0], ["left", -90], ["back", 180], ["right", 90]]) {
         const start = { x: 6.45, y: 8.01 / 2 - 1.87, heading };
@@ -224,4 +253,5 @@ test("without robot code, the triggers run the intake", () => {
     assert.equal(voltsOf(1, 0, 1), 6);
     assert.equal(voltsOf(1, 0, -1), -6);
     assert.equal(voltsOf(0, 0.5, 1), -3);
+    assert.equal(voltsOf(0.05, 0, 1), 0, "a trigger that does not rest at 0 runs it");
 });

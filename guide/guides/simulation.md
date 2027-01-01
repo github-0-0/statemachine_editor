@@ -35,6 +35,8 @@ The orange box in the 3D view shows where the middle of a cone or cube has to be
 
 Drive up to a cone or cube until it is in the orange box, and let the roller turn inward. Without robot code, the left trigger (at first key **7**) pulls in and the right one (at first key **8**) pushes out. The piece moves in as fast as the roller turns.
 
+The intake takes a piece only while its motor pulls inward. If the roller stops before the piece is all the way in, the piece falls out. To push a piece out, let the roller turn the other way: the faster it turns, the farther the piece flies.
+
 When it is all the way in, the intake holds it:
 
 - The roller cannot turn further, so its motor stalls and the **current rises**, as on the real robot.

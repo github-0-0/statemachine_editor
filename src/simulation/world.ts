@@ -110,9 +110,13 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
         const { voltage } = battery.state();
         const limited = (wanted = 0) => Math.min(voltage, Math.max(-voltage, wanted));
         let current = 0;
+        let intakeVoltage = 0;
         for (const [name, mechanism] of mechanisms) {
-            const blocked = name === robot.intake?.mechanism ? intake!.blocked() : 0;
-            current += mechanism.step(limited(voltages.mechanisms[name]), voltage, passed, blocked);
+            const applied = limited(voltages.mechanisms[name]);
+            const isIntake = name === robot.intake?.mechanism;
+            if (isIntake) intakeVoltage = applied;
+            const blocked = isIntake ? intake!.blocked() : 0;
+            current += mechanism.step(applied, voltage, passed, blocked);
         }
         frame.setLinvel({ ...frame.linvel(), y: frame.linvel().y - GRAVITY * passed }, true);
         if (drive) {
@@ -124,7 +128,7 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
         yaw += frame.angvel().y * DEGREES * passed;
         world.timestep = passed;
         world.step();
-        if (intake) intake.step(mechanisms.get(robot.intake!.mechanism)!.state().speed, passed);
+        if (intake) intake.step(mechanisms.get(robot.intake!.mechanism)!.state().speed, intakeVoltage, passed);
         seconds += passed;
     }
 
