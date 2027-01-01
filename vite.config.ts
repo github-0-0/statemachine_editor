@@ -19,19 +19,21 @@ function copyGuide(): Plugin {
     };
 }
 
-// The license of the 3D field has to be wherever the field is.
-function copyFieldLicense(): Plugin {
+// The licenses of the 3D fields and of the physics engine have to be wherever those are.
+function copyLicenses(): Plugin {
     let root = "";
     let outDir = "";
     return {
-        name: "copy-field-license",
+        name: "copy-licenses",
         apply: "build",
         configResolved(config) {
             root = config.root;
             outDir = config.build.outDir;
         },
         writeBundle() {
-            cpSync(resolve(root, "vendor/advantagescope/LICENSE"), resolve(root, outDir, "licenses/advantagescope.txt"));
+            const copy = (from: string, name: string) => cpSync(resolve(root, from), resolve(root, outDir, "licenses", name));
+            copy("vendor/advantagescope/LICENSE", "advantagescope.txt");
+            copy("node_modules/@dimforge/rapier3d-compat/LICENSE", "rapier.txt");
         },
     };
 }
@@ -58,6 +60,7 @@ export default defineConfig({
     // Browser saves belong to one address, so another port would show none of them.
     server: { port: 8000, strictPort: true, open: "/idx.html" },
     preview: { port: 8000, strictPort: true, open: "/idx.html" },
+    worker: { format: "es" }, // the field simulation loads its physics engine by itself
     build: { rolldownOptions: { input: "idx.html" } },
-    plugins: [copyGuide(), copyFieldLicense(), copyEditorToIndex()],
+    plugins: [copyGuide(), copyLicenses(), copyEditorToIndex()],
 });

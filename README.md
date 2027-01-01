@@ -123,6 +123,10 @@ Without FRCShaper, you can load one `.glb` together with a `robot-model.json` th
 
 The model is kept in this browser, not in the project file.
 
+## Field simulation
+
+The **Simulation** tab puts the robot on the 2023 field, with simulated motors, battery, wheels, cones, cubes and charge stations. The robot can pick up cones and cubes, which makes the motor current rise and trips a beam break. Drive it with a gamepad or the keyboard, or connect the robot code, which then runs in this world. See [the guide](guide/guides/simulation.md).
+
 ## Saving
 
 The project's name is at the top of every tab, with an **Unsaved** mark when there are changes. Saving under the name of another saved project asks before replacing it. An imported file is saved at once, and gets a number if its name is taken. **Saves & Export** marks the project that is open.
@@ -147,6 +151,7 @@ python3 tests/board_test.py     # dragging, selecting and connecting on the boar
 python3 tests/files_test.py     # odd and damaged project files (needs the same)
 python3 tests/access_test.py    # contrast, keyboard use and names for screen readers (needs the same)
 python3 tests/model_test.py     # robot models in the 3D preview (needs the same)
+python3 tests/simulation_test.py  # the Simulation tab (needs the same)
 python3 tests/build_test.py     # the types and the finished build (needs the same)
 ```
 
