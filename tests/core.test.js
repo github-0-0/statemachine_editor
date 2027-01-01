@@ -1589,11 +1589,11 @@ test("a simulation loads and saves, and a damaged one is refused", () => {
 
 test("the place of an intake is optional, and a damaged one is refused", () => {
     const load = (intake) => parseProject(current([MAIN, { ...simulated("roller"), intake }])).items.find(({ id }) => id === "m").intake;
-    const chosen = { part: "Arm", position: [0.5, 0, 0.3], facing: "back", width: 0.4, height: 0.3, inward: -1, sensorId: "" };
+    const chosen = { part: "Arm", position: [0.5, 0, 0.3], facing: "back", width: 0.4, height: 0.3, depth: 0.2, inward: -1, sensorId: "" };
     assert.deepEqual(load(chosen), chosen);
     assert.deepEqual(load({}), {});
     assert.equal(load(null), undefined);
-    for (const damaged of [5, [], { part: "" }, { position: [1, 2] }, { facing: "toString" }, { width: 0 }, { height: -1 }, { inward: 2 }, { sensorId: 3 }]) {
+    for (const damaged of [5, [], { part: "" }, { position: [1, 2] }, { facing: "toString" }, { width: 0 }, { height: -1 }, { depth: 0 }, { inward: 2 }, { sensorId: 3 }]) {
         assert.throws(() => load(damaged), /intake of/);
     }
 

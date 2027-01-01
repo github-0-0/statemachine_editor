@@ -30,6 +30,7 @@ The intake is a subsystem whose simulation card says **Roller**. Under **Intake*
 - **X**, **Y** and **Z** of the middle of the roller, in meters from the middle of the robot on the floor. They count with the 3D robot as it was exported, before its parts move.
 - **Takes pieces from**: the side on which the pieces are, also with the 3D robot as it was exported.
 - **Width** of the roller, and **Height** of the orange box. Half of it is above the roller and half below. If the intake takes pieces from above or below, this is its **Length** instead.
+- **Depth**: how far the orange box sticks out from the roller.
 - **Voltage that pulls in**: positive or negative.
 - **Sensor that sees the piece**: a digital input or CANrange, if the robot has one.
 

@@ -43,10 +43,10 @@ export function intakeSensor(): SimulatedSensor | null {
 
 const pointOf = ([x, y, z]: Vector) => ({ x, y, z });
 
-export function placeOf({ position, facing, width, height }: FullIntake): IntakePlace {
+export function placeOf({ position, facing, width, height, depth }: FullIntake): IntakePlace {
     const isSideways = facing === "left" || facing === "right";
     return {
-        position: pointOf(toView(position)), outward: pointOf(toView(FACINGS[facing].direction)), width, height,
+        position: pointOf(toView(position)), outward: pointOf(toView(FACINGS[facing].direction)), width, height, depth,
         across: isSideways ? { x: 1, y: 0, z: 0 } : { x: 0, y: 0, z: 1 },
     };
 }

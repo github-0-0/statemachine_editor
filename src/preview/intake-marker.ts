@@ -1,6 +1,6 @@
 // Shows in the field simulation where the intake takes pieces. Loaded together with scene.ts.
 import * as THREE from "../../vendor/three/three.module.js";
-import { REACH, type IntakePlace } from "../simulation/intake.ts";
+import type { IntakePlace } from "../simulation/intake.ts";
 
 export interface ShownIntake extends IntakePlace {
     readonly part: string | null; // the part of the robot model that it is on
@@ -9,13 +9,13 @@ export interface ShownIntake extends IntakePlace {
 const COLOR = 0xff7a00;
 
 // The box in which the middle of a piece has to be.
-function boxOf({ position, outward, across, width, height }: IntakePlace) {
+function boxOf({ position, outward, across, width, height, depth }: IntakePlace) {
     const [out, along] = [outward, across].map(({ x, y, z }) => new THREE.Vector3(x, y, z));
     const box = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(REACH, height, width)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(depth, height, width)),
         new THREE.LineBasicMaterial({ color: COLOR }));
     box.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(out, along.clone().cross(out), along));
-    box.position.copy(position as THREE.Vector3).addScaledVector(out, REACH / 2);
+    box.position.copy(position as THREE.Vector3).addScaledVector(out, depth / 2);
     return box;
 }
 

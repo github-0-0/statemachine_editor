@@ -140,6 +140,7 @@ export interface Intake {
     readonly facing?: Facing;
     readonly width?: number; // meters along the roller
     readonly height?: number; // meters of the space in front of the roller, half above and half below it
+    readonly depth?: number; // meters that this space sticks out from the roller
     readonly inward?: 1 | -1; // the sign of the voltage that pulls a piece in
     readonly sensorId?: string; // the sensor that sees a piece, or "" for none
 }

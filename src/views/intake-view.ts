@@ -27,7 +27,7 @@ function partOptions(chosen: string | null): SelectOption[] {
 }
 
 function placeFields(render: () => void) {
-    const { part, position, width, height, facing } = currentIntake()!;
+    const { part, position, width, height, depth, facing } = currentIntake()!;
     const robot = loadedRobot();
     const isLying = facing === "up" || facing === "down"; // the box then lies on its side
     const pick = button(isPicking() ? "Click the intake on the robot…" : "Click its place on the robot", "Take the part and the place from the 3D view", () => {
@@ -48,6 +48,7 @@ function placeFields(render: () => void) {
         keyed("intake facing", field("Takes pieces from", select(FACING_OPTIONS, facing, (next) => changeIntake({ facing: next as Facing })))),
         keyed("intake width", field("Width (m)", numberInput(toCentimeters(width), SIZES, (next) => changeIntake({ width: next })))),
         keyed("intake height", field(isLying ? "Length, forward (m)" : "Height (m)", numberInput(toCentimeters(height), SIZES, (next) => changeIntake({ height: next })))),
+        keyed("intake depth", field("Depth (m)", numberInput(toCentimeters(depth), SIZES, (next) => changeIntake({ depth: next })))),
         hint("Measured from the middle of the robot on the floor, with the 3D robot as it was exported. The orange box in the 3D view shows where it takes pieces."),
     ];
 }
