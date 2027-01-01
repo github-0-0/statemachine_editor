@@ -25,8 +25,12 @@ export type SimpleSolid = Somewhere & (
 );
 // A solid shape for the physics engine. A hull is the smallest shape without hollows around its points: x, y, z, x, …
 export type Solid = SimpleSolid | (Somewhere & { readonly shape: "hull"; readonly points: readonly number[] });
-// What is drawn. A lathe turns a line of [radius, height] about Y.
-export type Look = (SimpleSolid | (Somewhere & { readonly shape: "lathe"; readonly line: readonly (readonly [number, number])[] })) & { readonly color: number };
+// A line of [radius, height] that is turned about Y.
+type Lathe = Somewhere & { readonly shape: "lathe"; readonly line: readonly (readonly [number, number])[] };
+// What a soft roller of an intake squeezes. The line of a lathe goes from the axis around to the axis, without hollows.
+export type Outline = SimpleSolid | Lathe;
+// What is drawn.
+export type Look = (SimpleSolid | Lathe) & { readonly color: number };
 
 export interface Box {
     readonly middle: Vector;
@@ -40,7 +44,7 @@ export interface PieceKind {
     readonly friction: number;
     readonly bounce: number; // from 0 to 1
     readonly solids: readonly (Solid & { readonly share: number })[]; // `share` is its part of the mass
-    readonly outlines: readonly Solid[]; // without holes: what a soft roller of an intake squeezes
+    readonly outlines: readonly Outline[]; // without holes
     readonly stiffness: number; // N/m for each meter of a roller that squeezes it
     readonly looks: readonly Look[];
 }

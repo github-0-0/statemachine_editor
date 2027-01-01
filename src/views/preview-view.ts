@@ -271,14 +271,15 @@ function showSimulation() {
     const session = currentSession();
     if (!scene) return;
     const isShown = byId("simulationView").classList.contains("active");
-    if (!session?.state) {
+    if (!session?.report) {
         if (!isShown) return;
         scene.forgetWorld();
         return refreshPreview();
     }
-    const positions = placesOf(session.state.mechanisms);
+    const { state, edges } = session.report;
+    const positions = placesOf(state.mechanisms);
     if (carried.length) carryParts(scene.motionsOf(carried, positions)); // also while another tab is shown
-    if (isShown) scene.showWorld(session.state, positions, session.edges);
+    if (isShown) scene.showWorld(state, positions, edges);
 }
 onSession(showSimulation);
 

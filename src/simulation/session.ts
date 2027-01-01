@@ -3,8 +3,7 @@ import type { FieldPose } from "../core/path-drive.ts";
 import { driverGamepad, type DriveAction } from "./gamepad.ts";
 import type { PartMotion, RobotDescription } from "./robot-description.ts";
 import type { Controls } from "./robot-link.ts";
-import type { FromWorker, LinkState, SimulationStart, ToWorker } from "./worker.ts";
-import type { WorldState } from "./world.ts";
+import type { FromWorker, SimulationReport, SimulationStart, ToWorker } from "./worker.ts";
 
 const CONTROLS = 20; // milliseconds between two looks at the gamepad
 const LONGEST_GOODBYE = 500; // milliseconds that the worker has to tell the robot code that it ends
@@ -15,9 +14,7 @@ interface Session {
     readonly timer: number;
     readonly game: string;
     readonly robot: RobotDescription;
-    state: WorldState | null; // null while the field is loading
-    link: LinkState;
-    edges: Float32Array | null; // of all colliders, while they are shown
+    report: SimulationReport | null; // null while the field is loading
 }
 
 let session: Session | null = null;
@@ -58,7 +55,7 @@ export function startSession(start: SimulationStart) {
     station = { ...station, isEnabled: false };
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     const { game, robot, meshes } = start;
-    const started: Session = { worker, game, robot, state: null, link: "waiting", edges: null, timer: window.setInterval(sendControls, CONTROLS) };
+    const started: Session = { worker, game, robot, report: null, timer: window.setInterval(sendControls, CONTROLS) };
     session = started;
     const fail = (text: string) => {
         if (session !== started) return;
@@ -70,8 +67,7 @@ export function startSession(start: SimulationStart) {
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
         if (data.type === "failure") return fail(data.text);
         if (data.type !== "state" || session !== started) return;
-        const { state, link, edges } = data;
-        Object.assign(started, { state, link, edges });
+        started.report = data;
         tellAll();
     };
     worker.postMessage({ type: "start", ...start } satisfies ToWorker, meshes.flatMap(({ vertices, indices }) => [vertices.buffer, indices.buffer]));

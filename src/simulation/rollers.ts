@@ -1,11 +1,10 @@
 // The rollers of an intake. Each one is a row of soft wheels that turn together: where a wheel is squeezed by a piece, a
 // spring pushes the two apart, and friction pulls the piece along with the surface. Nothing else holds a piece, so it slips
 // if the grip is too small, and it holds the rollers back if it cannot move on, which stalls their motor.
-import type { Collider, RigidBody, Vector } from "@dimforge/rapier3d-compat";
-import { UPRIGHT, type PieceKind } from "../games/game.ts";
-import { GRAVITY } from "./physics.ts";
-import { pushed, type PushedBody } from "./impulses.ts";
-import { boundsOf } from "./robot-masses.ts";
+import type { RigidBody, Vector } from "@dimforge/rapier3d-compat";
+import { UPRIGHT, type Outline, type PieceKind, type Placed } from "../games/game.ts";
+import { firm, pushed, type PushedBody } from "./impulses.ts";
+import { nearestTo, reachOf } from "./outlines.ts";
 import { placeOfBody, within, type Mount } from "./robot-bodies.ts";
 import type { RollerDescription } from "./robot-description.ts";
 import { add, cross, dot, length, normalized, scaled, turned } from "./vectors.ts";
@@ -15,15 +14,16 @@ const GRIP = 1.1; // the friction of soft rubber
 const DAMPING = 0.7; // of the squeezed rubber. 1 would not swing at all
 const SOFT = { depth: 0.02, hardening: 20 }; // squeezed farther than this many meters, a wheel and a piece get that much stiffer
 const ROUNDS = 10; // the contacts share the load better with more of them
+const SHEAR = 3; // how much stiffer the rubber is along its surface
 const END_ON = 0.3; // a wheel that is touched from its flat end does not roll anything. This is how much of it may be sideways
 const STILL: Vector = { x: 0, y: 0, z: 0 };
 
 export interface RollerPiece {
     readonly kind: PieceKind;
     readonly body: RigidBody;
-    readonly outlines: readonly Collider[]; // what the wheels squeeze
 }
 interface Contact {
+    readonly wheel: string; // which wheel touches which piece
     readonly piece: PushedBody;
     readonly part: PushedBody;
     readonly point: Vector;
@@ -31,21 +31,39 @@ interface Contact {
     readonly along: Vector; // where the surface of the turning wheel goes
     readonly across: Vector;
     readonly lever: number; // meters per radian of the shaft that the surface moves along
-    // Of the squeezed rubber: how far it wants to go apart, and how it gives way.
-    readonly wanted: number;
-    readonly softness: number;
-    readonly masses: readonly [normal: number, along: number, across: number];
+    readonly springs: readonly [normal: Spring, along: Spring, across: Spring]; // of the rubber
     force: [normal: number, along: number, across: number]; // impulses so far
+    readonly shear: Shear;
+    hold: number; // from 0 to 1: how much of the wanted friction there is
 }
+// How far the rubber of a wheel is bent along its surface since it sticks to a piece, in meters. It wants to go back, so a
+// piece that is held for long does not slowly creep out.
+type Shear = readonly [along: number, across: number];
+const NONE: Shear = [0, 0];
+// How fast the piece moves past the axle of the wheel.
+const slipOf = ({ piece, part, point }: Contact) => add(piece.velocityAt(point), scaled(part.velocityAt(point), -1));
 
-// Where a wheel squeezes one outline of a piece, and how far. The normal points from the wheel to the piece, square to the axis.
-function squeeze(middle: Vector, axis: Vector, radius: number, outline: Collider) {
-    const { point, isInside } = outline.projectPoint(middle, false) ?? { point: middle, isInside: false };
-    const offset = scaled(add(point, scaled(middle, -1)), isInside ? -1 : 1);
-    const apart = isInside ? -length(offset) : length(offset);
-    const radial = add(offset, scaled(axis, -dot(offset, axis)));
-    if (apart >= radius || length(radial) <= END_ON * length(offset)) return null;
-    return { point, normal: normalized(radial), depth: radius - apart };
+// A soft constraint. It behaves like a spring with a damper, but does not overshoot however stiff it is.
+interface Spring {
+    readonly speed: number; // at which it wants to go back
+    readonly softness: number;
+    readonly mass: number; // what an impulse has to move
+}
+// `lightness` is how easily an impulse changes the speed there.
+function springOf(bent: number, stiffness: number, lightness: number, seconds: number): Spring {
+    const damping = 2 * DAMPING * Math.sqrt(stiffness / lightness);
+    const give = seconds * (damping + seconds * stiffness);
+    return { speed: (bent * seconds * stiffness) / give, softness: 1 / give, mass: 1 / (lightness + 1 / give) };
+}
+// The whole impulse of a spring that has given `force` so far, while the surfaces go apart at `speed`.
+const pulled = (spring: Spring, force: number, speed: number) => force + (spring.speed - speed - spring.softness * force) * spring.mass;
+
+// Where a wheel squeezes one outline of a piece, and how far. The normal points from the wheel to the piece.
+function squeeze(middle: Vector, axis: Vector, radius: number, outline: Outline, piece: Placed) {
+    const { point, normal, apart } = nearestTo(middle, outline, piece);
+    const radial = add(normal, scaled(axis, -dot(normal, axis)));
+    if (apart >= radius || length(radial) <= END_ON) return null;
+    return { point, normal: scaled(normal, -1), depth: radius - apart };
 }
 
 // The force of a squeezed wheel, divided by how far it is squeezed.
@@ -54,6 +72,7 @@ const stiffnessAt = (depth: number, stiffness: number) =>
 
 export function createRollers(rollers: readonly RollerDescription[], mountOf: (part: string | null) => Mount) {
     let touched: ReadonlySet<RollerPiece> = new Set();
+    let shears: ReadonlyMap<string, Shear> = new Map(); // of the wheels that touched a piece in the last step
 
     // The rollers where they are now, each with the middles of its wheels.
     const placed = () => rollers.map((roller) => {
@@ -67,33 +86,37 @@ export function createRollers(rollers: readonly RollerDescription[], mountOf: (p
 
     function findContacts(pieces: readonly RollerPiece[], seconds: number, inertia: number) {
         const bodies = new Map<number, PushedBody>();
-        const stateOf = (body: RigidBody, soon?: Vector) => {
-            if (!bodies.has(body.handle)) bodies.set(body.handle, pushed(body, soon));
+        const stateOf = (body: RigidBody, create: () => PushedBody) => {
+            if (!bodies.has(body.handle)) bodies.set(body.handle, create());
             return bodies.get(body.handle)!;
         };
-        const gravity = { x: 0, y: -GRAVITY * seconds, z: 0 }; // comes in the next step, and the rollers hold against it
         const contacts: Contact[] = [];
         const found = new Set<RollerPiece>();
-        for (const { body, position, axis, radius, spin, ratio, wheels, wheelWidth, reach } of placed()) {
+        for (const [index, { body, position, axis, radius, spin, ratio, wheels, wheelWidth, reach }] of placed().entries()) {
             const near = pieces.filter((piece) => length(add(piece.body.worldCom(), scaled(position, -1))) < reach + pieceReach(piece));
-            for (const piece of near) for (const outline of piece.outlines) {
-                for (const middle of wheels) {
-                    const hit = squeeze(middle, axis, radius, outline);
+            for (const piece of near) for (const outline of piece.kind.outlines) {
+                const place = placeOfBody(piece.body);
+                for (const [number, middle] of wheels.entries()) {
+                    const hit = squeeze(middle, axis, radius, outline, place);
                     if (!hit) continue;
                     found.add(piece);
                     const { point, normal, depth } = hit;
                     const stiffness = stiffnessAt(depth, piece.kind.stiffness * wheelWidth);
-                    const along = cross(axis, normal);
-                    const [held, mount] = [stateOf(piece.body, gravity), stateOf(body)];
+                    const along = normalized(cross(axis, normal));
+                    const across = cross(normal, along);
+                    const [held, mount] = [stateOf(piece.body, () => pushed(piece.body)), stateOf(body, () => firm(body))];
                     const lever = radius * spin * ratio;
-                    const lightness = [normal, along, axis].map((way) => held.mobility(point, way) + mount.mobility(point, way));
-                    // A soft constraint. It behaves like the spring, but does not overshoot however stiff it is.
-                    const damping = 2 * DAMPING * Math.sqrt(stiffness / lightness[0]);
-                    const give = seconds * (damping + seconds * stiffness);
+                    const lightnessOf = (way: Vector) => held.mobility(point, way) + mount.mobility(point, way);
+                    const wheel = `${index} ${number} ${piece.body.handle} ${outline.shape}`;
+                    const shear = shears.get(wheel) ?? NONE;
+                    const shearStiffness = piece.kind.stiffness * wheelWidth * SHEAR;
                     contacts.push({
-                        piece: held, part: mount, point, normal, along, across: axis, lever,
-                        wanted: (depth * seconds * stiffness) / give, softness: 1 / give,
-                        masses: [1 / (lightness[0] + 1 / give), 1 / (lightness[1] + lever ** 2 / inertia), 1 / lightness[2]], force: [0, 0, 0],
+                        wheel, piece: held, part: mount, point, normal, along, across, lever, shear, hold: 1, force: [0, 0, 0],
+                        springs: [
+                            springOf(depth, stiffness, lightnessOf(normal), seconds),
+                            springOf(-shear[0], shearStiffness, lightnessOf(along) + lever ** 2 / inertia, seconds),
+                            springOf(-shear[1], shearStiffness, lightnessOf(across), seconds),
+                        ],
                     });
                 }
             }
@@ -108,7 +131,8 @@ export function createRollers(rollers: readonly RollerDescription[], mountOf: (p
             const { contacts, bodies } = findContacts(pieces, seconds, inertia);
             let speed = shaftSpeed;
             for (let round = 0; round < ROUNDS; round++) {
-                for (const { piece, part, point, normal, along, across, lever, wanted, softness, masses, force } of contacts) {
+                for (const contact of contacts) {
+                    const { piece, part, point, normal, along, across, lever, springs, force } = contact;
                     const change = (parts: readonly [number, number, number]) => {
                         const impulse = add(add(scaled(normal, parts[0]), scaled(along, parts[1])), scaled(across, parts[2]));
                         piece.push(point, impulse);
@@ -116,17 +140,20 @@ export function createRollers(rollers: readonly RollerDescription[], mountOf: (p
                         speed -= (parts[1] * lever) / inertia;
                         parts.forEach((part, i) => { force[i] += part; });
                     };
-                    const slipOf = () => add(piece.velocityAt(point), scaled(part.velocityAt(point), -1));
-                    const apart = dot(slipOf(), normal);
-                    const press = Math.max(0, force[0] + (wanted - apart - softness * force[0]) * masses[0]);
+                    const press = Math.max(0, pulled(springs[0], force[0], dot(slipOf(contact), normal)));
                     change([press - force[0], 0, 0]);
-                    const slip = slipOf();
-                    const next = [force[1] - (dot(slip, along) - speed * lever) * masses[1], force[2] - dot(slip, across) * masses[2]];
-                    const share = Math.min(1, (GRIP * press) / (Math.hypot(next[0], next[1]) || 1));
-                    change([0, next[0] * share - force[1], next[1] * share - force[2]]);
+                    const slip = slipOf(contact);
+                    const wanted = [pulled(springs[1], force[1], dot(slip, along) - speed * lever), pulled(springs[2], force[2], dot(slip, across))];
+                    contact.hold = Math.min(1, (GRIP * press) / (Math.hypot(wanted[0], wanted[1]) || 1));
+                    change([0, wanted[0] * contact.hold - force[1], wanted[1] * contact.hold - force[2]]);
                 }
             }
             if (contacts.length) for (const body of bodies.values()) body.apply();
+            shears = new Map(contacts.map((contact) => {
+                const { wheel, along, across, lever, shear, hold } = contact;
+                const slip = slipOf(contact);
+                return [wheel, [(shear[0] + (dot(slip, along) - speed * lever) * seconds) * hold, (shear[1] + dot(slip, across) * seconds) * hold]];
+            }));
             return speed;
         },
         // The pieces that touched a wheel in the last step.
@@ -147,9 +174,6 @@ const reaches = new WeakMap<PieceKind, number>();
 
 // The farthest that a piece can reach from its middle.
 function pieceReach({ kind }: RollerPiece) {
-    if (!reaches.has(kind)) {
-        const { min, max } = boundsOf(kind.outlines)!;
-        reaches.set(kind, Math.max(length(min), length(max)));
-    }
+    if (!reaches.has(kind)) reaches.set(kind, Math.max(...kind.outlines.map(reachOf)));
     return reaches.get(kind)!;
 }

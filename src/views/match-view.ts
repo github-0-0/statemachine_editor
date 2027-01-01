@@ -81,8 +81,8 @@ export function updateStations(area: HTMLElement, { ready, stock }: WorldState) 
 // The key for the human player: the first station that is not a shelf, or the first one with room.
 export function givePieceByKey() {
     const session = currentSession();
-    if (!session?.state) return;
-    const { ready } = session.state;
+    if (!session?.report) return;
+    const { ready } = session.report.state;
     const stations = gameOf(session.game).stations.filter(({ id, alliance }) => alliance === driverStation().alliance && ready.includes(id));
     const station = stations.find(({ isShelf }) => !isShelf) ?? stations[0];
     if (station) givePiece(station.id, refillKind() ?? station.kinds[0]);

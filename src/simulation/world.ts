@@ -1,6 +1,6 @@
 // The simulated world: the field of a game with all that lies on it, and the robot. What is special about one game is in
 // src/games. The coordinates are those of the 3D view, see game.ts. A robot with the heading 0 faces along X.
-import type { Collider, ColliderDesc, Rotation, Vector } from "@dimforge/rapier3d-compat";
+import type { Collider, ColliderDesc, RigidBody, Rotation, Vector } from "@dimforge/rapier3d-compat";
 import type { FieldPose } from "../core/path-drive.ts";
 import { ALLIANCES, isInside, type Alliance, type AllianceScore, type Game, type HumanStation, type Placed } from "../games/game.ts";
 import { createDrive } from "./drive.ts";
@@ -39,6 +39,7 @@ interface Piece extends RollerPiece {
     readonly colliders: readonly Collider[];
 }
 
+const pull = (body: RigidBody, seconds: number) => body.setLinvel({ ...body.linvel(), y: body.linvel().y - GRAVITY * seconds }, false);
 const headingTurn = (heading: number): Rotation => turnAbout({ x: 0, y: 1, z: 0 }, heading / DEGREES);
 
 // The triangles of the field without those that `solids` of the game replaces.
@@ -83,17 +84,13 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
 
     function addPiece(name: string, { position, rotation }: Placed, velocity?: Vector) {
         const kind = game.kinds[name];
-        const body = world.createRigidBody(RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation).setCcdEnabled(true).setAngularDamping(0.5));
+        const body = world.createRigidBody(RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation).setCcdEnabled(true).setAngularDamping(0.5).setGravityScale(0));
         const colliders = kind.solids.flatMap((solid) => {
             const shape = colliderOf(RAPIER, solid);
             return shape ? [world.createCollider(shape.setMass(kind.mass * solid.share).setFriction(kind.friction).setRestitution(kind.bounce).setCollisionGroups(GROUPS.piece), body)] : [];
         });
-        const outlines = kind.outlines.flatMap((solid) => {
-            const shape = colliderOf(RAPIER, solid);
-            return shape ? [world.createCollider(shape.setDensity(0).setSensor(true).setCollisionGroups(GROUPS.nothing), body)] : [];
-        });
         if (velocity) body.setLinvel(velocity, true);
-        pieces.push({ id: nextId++, name, kind, body, colliders, outlines });
+        pieces.push({ id: nextId++, name, kind, body, colliders });
     }
     function layOut() {
         for (const { body } of pieces) world.removeRigidBody(body);
@@ -174,6 +171,8 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
     /* ---- Time ---- */
     function stepOnce(voltages: Voltages, passed: number) {
         const { voltage } = battery.state();
+        // Wheels and rollers hold up what they touch. So they have to know about gravity before the engine does.
+        for (const body of [frame, ...pieces.map((piece) => piece.body)]) if (!body.isSleeping()) pull(body, passed);
         const limited = (wanted = 0) => Math.min(voltage, Math.max(-voltage, wanted));
         let current = 0;
         for (const [name, mechanism] of mechanisms) {
@@ -182,7 +181,6 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
             else if (name === robot.intake?.mechanism) current += mechanism.step(applied, voltage, passed, (speed, inertia) => rollers!.step(speed, inertia, pieces, passed));
             else current += mechanism.step(applied, voltage, passed);
         }
-        frame.setLinvel({ ...frame.linvel(), y: frame.linvel().y - GRAVITY * passed }, true);
         if (drive) {
             const modules = drive.modules().map((_, i) => ({ drive: limited(voltages.modules[i]?.drive), steer: limited(voltages.modules[i]?.steer) }));
             current += drive.step(modules, voltage, passed, (collider, point, impulse) => { moving.some((part) => part.push(collider, point, impulse)); });
@@ -230,6 +228,11 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         sinceWatch = WATCH; // the score changes at once
     }
 
+    const poseNow = (): FieldPose => {
+        const { x, z } = frame.translation();
+        return { x: x + field.length / 2, y: field.width / 2 - z, heading: yaw };
+    };
+
     return {
         step(voltages: Voltages, passed: number) {
             const count = Math.ceil(passed / LONGEST_STEP - 1e-6);
@@ -252,6 +255,8 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
             battery: battery.state().voltage, gyro: gyro(), modules: drive?.rotors() ?? [],
             mechanisms: Object.fromEntries([...mechanisms].map(([name, mechanism]) => [name, mechanism.rotor()])),
         }),
+        currentOf: (mechanism: string) => mechanisms.get(mechanism)?.state().current ?? 0, // in all its motors
+        pose: poseNow,
         // Says where the parts are that the physics engine does not move by itself.
         carry(motions: Readonly<Record<string, PartMotion>>) {
             for (const [part, motion] of Object.entries(motions)) bodies.carry(part, motion);
@@ -259,10 +264,9 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         // Whether the sensor of the intake sees a piece.
         isPieceHeld: () => seenPiece() !== null,
         state() {
-            const { x, z } = frame.translation();
             return {
                 seconds, robot: placeOfBody(frame), battery: battery.state(), speed: Math.hypot(frame.linvel().x, frame.linvel().z),
-                pose: { x: x + field.length / 2, y: field.width / 2 - z, heading: yaw } satisfies FieldPose,
+                pose: poseNow(),
                 modules: drive?.modules() ?? [], moving: moving.map((part) => part.places()),
                 seen: seenPiece()?.name ?? null, touched: rollers?.touched().size ?? 0,
                 pieces: pieces.map(({ id, name, body }): ShownPiece => ({ id, kind: name, ...placeOfBody(body) })),

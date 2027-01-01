@@ -17,6 +17,7 @@ export interface Gamepad {
     readonly buttons: readonly boolean[]; // in the order of Gamepad.Button
 }
 export interface TrippedSensor {
+    readonly id: string;
     readonly type: "DIO" | "CANRANGE";
     readonly port: number;
     readonly bus: string;

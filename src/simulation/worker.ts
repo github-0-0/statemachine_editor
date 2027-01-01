@@ -2,12 +2,13 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { FieldPose } from "../core/path-drive.ts";
 import { gameOf } from "../games/registry.ts";
-import { driveWithGamepad, intakeWithGamepad } from "./built-in-driver.ts";
 import { readFieldMesh } from "./field-mesh.ts";
 import { withSolids } from "./mesh-solids.ts";
+import type { ProjectCode } from "./project-code.ts";
+import { createProjectRunner } from "./project-runner.ts";
 import type { PartMesh, PartMotion, RobotDescription } from "./robot-description.ts";
 import { controlMessages, createRobotLink, withPieceHeld, type Controls } from "./robot-link.ts";
-import { createWorld, type SimulatedWorld, type Voltages, type WorldState } from "./world.ts";
+import { createWorld, type SimulatedWorld, type WorldState } from "./world.ts";
 
 // "waiting" for robot code to start, "old library" if it has no OutsideWorld.
 export type LinkState = "waiting" | "connected" | "old library";
@@ -17,6 +18,7 @@ export interface SimulationStart {
     readonly robot: RobotDescription;
     readonly meshes: readonly PartMesh[]; // of the robot model, if there is one
     readonly pose: FieldPose;
+    readonly code: ProjectCode | null; // what runs while no robot code is connected, or null for only the gamepad
 }
 export type ToWorker =
     | (SimulationStart & { readonly type: "start" })
@@ -26,8 +28,14 @@ export type ToWorker =
     | { readonly type: "carry"; readonly motions: Readonly<Record<string, PartMotion>> } // of the parts that only the 3D view can move
     | { readonly type: "give"; readonly station: string; readonly kind: string } // what a human player does
     | { readonly type: "leave" }; // tells the robot code that the world ends. The page then ends the worker
+export interface SimulationReport {
+    readonly state: WorldState;
+    readonly link: LinkState;
+    readonly edges: Float32Array | null; // of all colliders, if wanted
+    readonly machines: Readonly<Record<string, string | null>>; // the state of each state machine, by the ids, unless robot code runs them
+}
 export type FromWorker =
-    | { readonly type: "state"; readonly state: WorldState; readonly link: LinkState; readonly edges: Float32Array | null } // of all colliders, if wanted
+    | ({ readonly type: "state" } & SimulationReport)
     | { readonly type: "left" }
     | { readonly type: "failure"; readonly text: string };
 
@@ -40,7 +48,8 @@ const PATIENCE = 3000; // milliseconds until robot code that says nothing about 
 
 const tell = (message: FromWorker) => postMessage(message);
 
-function run(world: SimulatedWorld, robot: RobotDescription, address: string, start: FieldPose) {
+function run(world: SimulatedWorld, robot: RobotDescription, { address, game, code, pose: start }: SimulationStart) {
+    const runner = createProjectRunner(code, robot, gameOf(game).field, world);
     const names = robot.mechanisms.map(({ name }) => name);
     let link = createRobotLink(robot.drive?.name ?? null);
     let socket: WebSocket | null = null; // only while it is open
@@ -78,29 +87,31 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
     }
     connect();
 
-    // Without robot code, the gamepad moves the robot directly.
-    function driverVoltages(): Voltages {
+    // What the driver station says now.
+    function stationNow() {
         const station = controls && world.control(controls);
-        if (!station?.isEnabled) return { mechanisms: {}, modules: [] };
-        const { gamepad, alliance } = station;
-        return {
-            mechanisms: robot.intake ? intakeWithGamepad(gamepad, robot.intake) : {},
-            modules: robot.drive ? driveWithGamepad(gamepad, robot.drive, world, alliance) : [],
-        };
+        return station && world.isPieceHeld() ? withPieceHeld(station) : station;
+    }
+
+    // Without robot code, the editor itself does its work, as often as a motor controller does.
+    function stepAlone(passed: number) {
+        const station = stationNow();
+        const count = Math.ceil((passed * 1000) / STEP);
+        for (let i = 0; i < count; i++) world.step(runner.voltages(station, passed / count), passed / count);
     }
 
     setInterval(() => {
         const now = performance.now();
         const passed = Math.min((now - last) / 1000, LONGEST_GAP);
         last = now;
-        if (socket) return; // the robot code gives the time
-        world.step(driverVoltages(), passed);
+        if (!socket) stepAlone(passed); // otherwise, the robot code gives the time
     }, STEP);
-    setInterval(() => tell({ type: "state", state: world.state(), link: linkState(), edges: hasEdges ? world.edges() : null }), FRAME);
+    setInterval(() => tell({
+        type: "state", state: world.state(), link: linkState(), edges: hasEdges ? world.edges() : null, machines: socket ? {} : runner.states(),
+    }), FRAME);
     setInterval(() => {
-        if (!controls) return;
-        const station = world.control(controls);
-        send(controlMessages(world.isPieceHeld() ? withPieceHeld(station) : station));
+        const station = socket && stationNow();
+        if (station) send(controlMessages(station));
     }, CONTROLS);
 
     return (message: ToWorker) => {
@@ -112,6 +123,7 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
         else if (message.type === "give") world.give(message.station, message.kind);
         else if (message.type === "place") {
             pose = message.pose;
+            runner.restart();
             if (message.isMatch) world.startMatch(pose);
             else world.reset(pose);
             send(link.placeMessage(pose));
@@ -134,12 +146,12 @@ async function loadMesh(address: string) {
 let handle: ((message: ToWorker) => void) | null = null;
 onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     if (data.type !== "start") return handle?.(data);
-    const { address, meshes, pose: start } = data;
+    const { meshes, pose: start } = data;
     const game = gameOf(data.game);
     try {
         const [mesh] = await Promise.all([game.field.model ? loadMesh(game.field.model) : null, RAPIER.init()]);
         const robot = withSolids(RAPIER, data.robot, meshes);
-        handle = run(createWorld(RAPIER, { game, mesh, robot, start }), robot, address, start);
+        handle = run(createWorld(RAPIER, { game, mesh, robot, start }), robot, data);
     } catch (error) {
         tell({ type: "failure", text: (error as Error).message });
     }

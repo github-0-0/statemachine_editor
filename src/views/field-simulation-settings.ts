@@ -2,6 +2,7 @@
 import type { FieldPose } from "../core/path-drive.ts";
 import { readSetting, writeSetting } from "../core/storage.ts";
 import { gameOf } from "../games/registry.ts";
+import { poseFor } from "../games/sides.ts";
 import type { DriveKeys } from "../simulation/gamepad.ts";
 import { DEFAULT_ADDRESS } from "../simulation/robot-link.ts";
 import { driverStation } from "../simulation/session.ts";
@@ -16,6 +17,8 @@ const DEFAULTS = {
     hasColliders: false, // whether the 3D view shows what the physics engine knows
     // Where the robot starts for the blue alliance. The red one starts at the mirrored place.
     x: 2, y: 4.6, heading: 0,
+    hasStateMachines: true, // whether the state machines of the project run while no robot code is connected
+    machineIds: { autonomous: "", teleop: "" }, // what the user chose, or "" for the one with a fitting name
     intakeId: "", // the roller that is the intake, or "" as long as none is chosen
     refill: null as string | null, // the kind of piece that human players put on the shelves. "" is none, and null the first kind
     keys: {} as Partial<DriveKeys>, // empty until the user changes one
@@ -48,10 +51,7 @@ export function refillKind() {
     return kinds.includes(wanted) ? wanted : null;
 }
 
-// Fields are mirrored for the red alliance or turned around, as the game says.
 export function startPose(): FieldPose {
     const { x, y, heading } = settings;
-    if (driverStation().alliance === "blue") return { x, y, heading };
-    const { length, width, symmetry } = simulatedGame().field;
-    return symmetry === "mirrored" ? { x: length - x, y, heading: 180 - heading } : { x: length - x, y: width - y, heading: heading + 180 };
+    return poseFor(driverStation().alliance, { x, y, heading }, simulatedGame().field);
 }

@@ -1,13 +1,15 @@
 // The Simulation tab: the robot of the project on the field of a game, moved by its own code or by a gamepad.
+import { boardOf } from "../core/boards.ts";
 import * as store from "../core/store.ts";
 import { GAMES } from "../games/registry.ts";
 import { keyHelp } from "../simulation/gamepad.ts";
+import { describeCode, topMachines } from "../simulation/project-code.ts";
 import { describeRobot } from "../simulation/robot-description.ts";
 import type { TrippedSensor } from "../simulation/robot-link.ts";
 import {
     connectedGamepad, currentSession, driverStation, onSession, placeRobot, refillShelves, setDriverStation, showEdges, startSession, stopSession,
 } from "../simulation/session.ts";
-import type { LinkState } from "../simulation/worker.ts";
+import type { LinkState, SimulationReport } from "../simulation/worker.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import { button, buttonRow, checkbox, element, field, numberInput, select, textInput, type SelectOption } from "../ui/controls.ts";
@@ -25,10 +27,11 @@ const GAME_OPTIONS = GAMES.map(({ id, name, year }): SelectOption => [id, `${yea
 const MODES: readonly SelectOption[] = [["teleop", "Teleop"], ["autonomous", "Autonomous"]];
 const ALLIANCES: readonly SelectOption[] = [["blue", "Blue"], ["red", "Red"]];
 const LINKS: Readonly<Record<LinkState, string>> = {
-    waiting: "No robot code found, so the gamepad drives the robot directly",
+    waiting: "No robot code found",
     connected: "Connected to the robot code",
     "old library": "The robot code runs, but its library does not know this simulation. Update the library",
 };
+const WITHOUT_CODE: readonly SelectOption[] = [["machines", "Run the state machines of this project"], ["gamepad", "Only drive with the gamepad"]];
 const SENSOR_TYPES = { DIO_DIGITAL_INPUT: "DIO", CANRANGE: "CANRANGE" } as const;
 
 const isActive = () => byId("simulationView").classList.contains("active");
@@ -42,7 +45,7 @@ const trippedIds = new Set<string>();
 function sensorState({ id, deviceType, port, canBus = "", inverted = false }: SimulatedSensor): TrippedSensor {
     const isAtIntake = id === intakeSensor()?.id;
     const isTripped = isAtIntake ? inverted && deviceType === "DIO_DIGITAL_INPUT" : trippedIds.has(id);
-    return { type: SENSOR_TYPES[deviceType], port, bus: canBus, isTripped, isAtIntake };
+    return { id, type: SENSOR_TYPES[deviceType], port, bus: canBus, isTripped, isAtIntake };
 }
 const sensorStates = () => simulatedSensors().map(sensorState);
 
@@ -61,14 +64,14 @@ async function toggleSimulation() {
     if (currentSession()) return stopSession();
     clearError();
     stopPicking();
-    const { address, mass, hasColliders } = simulationSettings();
+    const { address, mass, hasColliders, hasStateMachines, machineIds } = simulationSettings();
     if (!/^wss?:\/\/./.test(address)) return showBanner("The address of the robot code has to start with ws://, such as ws://localhost:3300/wpilibws.");
     setDriverStation({ sensors: sensorStates() });
     refillShelves(refillKind());
     showEdges(hasColliders);
     const model = await physicalRobot(describeRobot(mass, null).robot.mechanisms);
     const { robot } = describeRobot(mass, describeIntake(loadedRobot()?.joints), model?.bodies);
-    startSession({ game: simulatedGame().id, address, robot, meshes: model?.meshes ?? [], pose: startPose() });
+    startSession({ game: simulatedGame().id, address, robot, meshes: model?.meshes ?? [], pose: startPose(), code: hasStateMachines ? describeCode(boardOf, machineIds) : null });
 }
 
 function setNumber(key: "mass" | "x" | "y" | "heading") {
@@ -79,9 +82,12 @@ function setNumber(key: "mass" | "x" | "y" | "heading") {
 }
 
 /* ---- The side panel ---- */
+const hasMatch = () => (currentSession()?.report?.state.match.period ?? "practice") !== "practice";
+
 function runCard() {
     const isRunning = currentSession() !== null;
     const { isEnabled, mode, alliance } = driverStation();
+    const isInMatch = hasMatch();
     const start = keyed("start", button(isRunning ? "Stop" : "Start", isRunning ? "End the simulation" : "Simulate this project's robot", toggleSimulation));
     if (!isRunning) return [buttonRow(start)];
     const enable = keyed("enable", button(isEnabled ? "Disable" : "Enable", "Like the driver station", () => {
@@ -89,14 +95,31 @@ function runCard() {
         renderSimulation();
     }));
     enable.setAttribute("aria-pressed", String(isEnabled));
+    enable.disabled = isInMatch; // the clock of the match does it then
     return [
         buttonRow(start, enable), keyed("match", buttonRow(...matchButtons())),
-        keyed("mode", field("Mode", select(MODES, mode, (next) => setDriverStation({ mode: next as typeof mode })))),
+        ...(isInMatch ? [] : [keyed("mode", field("Mode", select(MODES, mode, (next) => setDriverStation({ mode: next as typeof mode }))))]),
         keyed("alliance", field("Alliance", select(ALLIANCES, alliance, (next) => {
             setDriverStation({ alliance: next as typeof alliance });
             placeRobot(startPose());
         }))),
     ];
+}
+
+// What runs while no robot code is connected. Only a choice where there is more than one.
+function codeFields() {
+    const { hasStateMachines, machineIds } = simulationSettings();
+    const machines = topMachines();
+    const choice = keyed("without code", field("Without robot code", select(WITHOUT_CODE, hasStateMachines ? "machines" : "gamepad", (next) => {
+        changeSettings({ hasStateMachines: next === "machines" });
+        renderSimulation();
+    })));
+    if (!hasStateMachines || machines.length < 2) return [choice];
+    const { topIds } = describeCode(boardOf, machineIds);
+    const options = machines.map(({ id, name }): SelectOption => [id, name]);
+    const machineOf = (mode: keyof typeof machineIds, label: string) => keyed(mode, field(label, select(options, topIds[mode] ?? "", (id) =>
+        changeSettings({ machineIds: { ...simulationSettings().machineIds, [mode]: id } }))));
+    return [choice, machineOf("autonomous", "In autonomous"), machineOf("teleop", "In teleop")];
 }
 
 function setupFields() {
@@ -110,6 +133,7 @@ function setupFields() {
     return [
         ...(GAMES.length > 1 ? [game] : []),
         keyed("address", field("Robot code", textInput(address, (next) => changeSettings({ address: next })))),
+        ...codeFields(),
         keyed("mass", field("Robot mass (kg)", numberInput(mass, { min: 5, max: 100 }, setNumber("mass")))),
         keyed("x", field("Start X (m)", numberInput(x, { min: 0, max: length }, setNumber("x")))),
         keyed("y", field("Start Y (m)", numberInput(y, { min: 0, max: width }, setNumber("y")))),
@@ -161,31 +185,42 @@ export function renderSimulation() {
 /* ---- The numbers under the view ---- */
 const rounded = (value: number, digits = 1) => (Math.abs(value) < 0.5 / 10 ** digits ? 0 : value).toFixed(digits);
 
-function mechanismLine({ id, angle, travel, current }: { readonly id: string; readonly angle: number; readonly travel: number | null; readonly current: number }) {
+const nameOf = (id: string) => store.get(id)?.name ?? "Deleted";
+
+function mechanismText({ id, angle, travel, current }: SimulationReport["state"]["mechanisms"][number]) {
     const place = travel !== null ? `${rounded(travel, 2)} m` : `${rounded((angle * 180) / Math.PI, 0)}°`;
-    return `${store.getAs("subsystem", id)?.name ?? "Deleted subsystem"}: ${place}, ${rounded(current, 0)} A`;
+    return `${nameOf(id)} ${place}, ${rounded(current, 0)} A`;
+}
+
+// The state of each state machine that the editor itself runs.
+function machineTexts({ machines }: SimulationReport) {
+    return Object.entries(machines).flatMap(([id, stateId]) => (stateId ? [`${nameOf(id)}: ${nameOf(stateId)}`] : []));
 }
 
 function readings() {
     const session = currentSession();
     if (!session) return ["Press Start to simulate the robot on the field."];
-    if (!session.state) return ["Loading the field…"];
-    const { pose, speed, battery, mechanisms, seen, touched, seconds } = session.state;
+    if (!session.report) return ["Loading the field…"];
+    const { report, robot } = session;
+    const { pose, speed, battery, mechanisms, seen, touched, seconds } = report.state;
+    const states = machineTexts(report);
+    const without = simulationSettings().hasStateMachines ? "the editor runs the state machines" : "the gamepad drives the robot directly";
     // Always there, because another line would change the size of the 3D view.
     const held = seen ? `There is a ${simulatedGame().kinds[seen].label} between the rollers` : touched ? "The rollers touch a piece" : "The intake is empty";
     return [
-        `${LINKS[session.link]}. ${connectedGamepad() ? "Gamepad connected" : "No gamepad, so use the keyboard"}.`,
+        `${LINKS[report.link]}${report.link === "waiting" ? `, so ${without}` : ""}. ${connectedGamepad() ? "Gamepad connected" : "No gamepad, so use the keyboard"}.`,
         `${rounded(seconds)} s, robot at X ${rounded(pose.x, 2)} m, Y ${rounded(pose.y, 2)} m, ${rounded(speed, 2)} m/s`,
         `Battery ${rounded(battery.voltage)} V, ${rounded(battery.current, 0)} A, lowest ${rounded(battery.lowest)} V`,
-        ...mechanisms.map(mechanismLine),
-        ...(session.robot.intake ? [held] : []),
+        ...(mechanisms.length ? [mechanisms.map(mechanismText).join(" · ")] : []),
+        ...(simulationSettings().hasStateMachines ? [states.join(" · ") || "The state machines start when the robot is enabled"] : []),
+        ...(robot.intake ? [held] : []),
     ];
 }
 
 function showReadings() {
     const view = byId("simulationView");
     const list = view.querySelector<HTMLElement>(".simulation-readings");
-    const state = currentSession()?.state;
+    const state = currentSession()?.report?.state;
     const stock = state ? [`The human players have ${updateStations(byId("simulationSide"), state)}`] : [];
     if (list) redraw(list, "", () => [...readings(), ...stock].map((text) => element("li", text)));
     const board = view.querySelector<HTMLElement>(".simulation-board")!;
@@ -202,11 +237,11 @@ export function setupSimulation() {
     panel.append(element("ul", "", "simulation-readings"));
     byId("simulationMain").append(panel);
 
-    let wasRunning = false;
+    let shown = "";
     onSession((failure) => {
-        const isRunning = currentSession() !== null;
-        if (isRunning !== wasRunning) {
-            wasRunning = isRunning;
+        const now = `${currentSession() !== null} ${hasMatch()}`;
+        if (now !== shown) {
+            shown = now;
             renderSimulation();
         }
         if (failure) showBanner(`The field simulation ended. ${failure}`);

@@ -29,6 +29,7 @@ export function torqueOf({ model, count, ratio }: Gearbox, voltage: number, spee
 
 // The voltage of a motor that turns freely at this speed of the shaft, and the one at which it also takes `current` amperes.
 export const backVoltage = ({ model, ratio }: Gearbox, speed: number) => (speed * ratio) / MOTORS[model].speedPerVolt;
+export const speedAt = ({ model, ratio }: Gearbox, voltage: number) => (voltage * MOTORS[model].speedPerVolt) / ratio; // and the other way around
 export const voltageFor = (gearbox: Gearbox, current: number, speed: number) => backVoltage(gearbox, speed) + current * MOTORS[gearbox.model].resistance;
 
 // The speed after a step. The motor slows itself down so strongly that a simple step would overshoot, so this is the

@@ -1,6 +1,6 @@
 // The cones and cubes of 2023. Sizes and weights are from section 5 of the game manual, and the thickness of a cone is a
 // guess. A cone is hollow, so that it can stand on a node.
-import type { PieceKind, SimpleSolid, Solid, StagedPiece } from "../game.ts";
+import type { Outline, PieceKind, SimpleSolid, Solid, StagedPiece } from "../game.ts";
 import { UPRIGHT } from "../game.ts";
 
 export const CONE = {
@@ -37,18 +37,14 @@ function footBars(): SimpleSolid[] {
 const withShare = (solids: readonly Solid[], share: number) => solids.map((solid) => ({ ...solid, share: share / solids.length }));
 
 // The wall as if it were solid. Its soft tip gives way, as if it were round.
-function wallOutline(): Solid {
-    const points = [[FOOT, CONE.bottom], [TOP - CONE.soft, CONE.top + CONE.soft * SLOPE], [TOP, CONE.top - CONE.soft]].flatMap(([y, radius]) => Array.from({ length: 16 }, (_, step) => {
-        const angle = (step * Math.PI) / 8;
-        return [radius * Math.cos(angle), y, radius * Math.sin(angle)];
-    }).flat());
-    return { shape: "hull", points };
-}
+const WALL_OUTLINE: Outline = {
+    shape: "lathe", line: [[0, FOOT], [CONE.bottom, FOOT], [CONE.top + CONE.soft * SLOPE, TOP - CONE.soft], [CONE.top - CONE.soft, TOP], [0, TOP]],
+};
 
 export const CONE_KIND: PieceKind = {
     label: "cone", mass: CONE.mass, friction: 0.7, bounce: 0.1, stiffness: 45000,
     solids: [...withShare(Array.from({ length: SEGMENTS }, (_, index) => wallSegment(index)), 1 - FOOT_SHARE), ...withShare(footBars(), FOOT_SHARE)],
-    outlines: [wallOutline(), { shape: "box", size: { x: CONE.base, y: CONE.baseHeight, z: CONE.base }, at: { x: 0, y: (FLOOR + FOOT) / 2, z: 0 } }],
+    outlines: [WALL_OUTLINE, { shape: "box", size: { x: CONE.base, y: CONE.baseHeight, z: CONE.base }, at: { x: 0, y: (FLOOR + FOOT) / 2, z: 0 } }],
     looks: [
         { shape: "lathe", color: COLORS.cone, line: [
             [CONE.hole / 2, FLOOR], [CONE.bottom - CONE.wall, FOOT], [CONE.top - CONE.wall, TOP], [CONE.top, TOP], [CONE.bottom, FOOT],
