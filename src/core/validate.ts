@@ -6,6 +6,7 @@ import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
 import {
     SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, templatesFor, type Param, type Template,
 } from "./registry.ts";
+import { isIntake } from "./intake.ts";
 import { MECHANISMS, isMechanism } from "./simulation.ts";
 import { CORNERS, MODULE_SETTINGS, MOTION_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, upgradeConfig } from "./talonfx-config.ts";
@@ -70,7 +71,7 @@ function upgradeSubstate(substate: Unchecked): Unchecked {
 const OWNERS: Record<string, string> = {
     assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
     followers: "subsystem", config: "motor", model: "motor", color: "motor", unitBasis: "subsystem", positionTolerance: "subsystem", velocityTolerance: "subsystem", visualization: "subsystem",
-    swerve: "subsystem", simulation: "subsystem", camera: "sensor",
+    swerve: "subsystem", simulation: "subsystem", intake: "subsystem", camera: "sensor",
 };
 
 // "Vision aligned" compared the distance and angle of a camera's target. Now the drive has to be at a point, which is still to be chosen.
@@ -140,6 +141,10 @@ function checkSimulation({ name, simulation, swerve }: Unchecked) {
     checkParams(`the simulation of ${name}`, simulation.params, MECHANISMS[simulation.mechanism].params);
 }
 
+function checkIntake({ name, intake }: Unchecked) {
+    check(intake === undefined || isIntake(intake), `intake of ${name}`);
+}
+
 function checkVisualization({ name, visualization }: Unchecked) {
     if (visualization === undefined) return;
     const { motion, axis, scale, offset, jointName } = visualization;
@@ -175,6 +180,7 @@ function checkSubsystem(subsystem: Unchecked) {
     checkVisualization(subsystem);
     checkSwerve(subsystem);
     checkSimulation(subsystem);
+    checkIntake(subsystem);
     const { name, motorId = "", followers = [], substates = [], positionTolerance = 0, velocityTolerance = 0 } = subsystem;
     check([positionTolerance, velocityTolerance].every((tolerance) => inRange(tolerance, { min: 0 })), `tolerance of ${name}`);
     check(typeof motorId === "string", `motor of ${name}`);

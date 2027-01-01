@@ -131,6 +131,19 @@ export interface Simulation {
     readonly params: Params; // see MECHANISMS in simulation.ts
 }
 
+// A roller that takes in game pieces. What is missing is not chosen yet, see fullIntake().
+export interface Intake {
+    readonly part?: string | null; // the part of the robot model that it is on, or null for the frame
+    // In robot coordinates and meters, with every joint of the robot model at rest.
+    readonly position?: Vector; // the middle of the box in which it takes a piece
+    readonly depth?: number; // of this box, front to back
+    readonly width?: number; // left to right
+    readonly height?: number;
+    readonly hold?: Vector; // where the middle of a piece is while it holds it
+    readonly inward?: 1 | -1; // the sign of the voltage that pulls a piece in
+    readonly sensorId?: string; // the sensor that sees a piece, or "" for none
+}
+
 export interface Subsystem {
     readonly id: string;
     readonly kind: "subsystem";
@@ -145,6 +158,7 @@ export interface Subsystem {
     readonly substates?: readonly Substate[];
     readonly visualization?: Visualization;
     readonly simulation?: Simulation;
+    readonly intake?: Intake;
     readonly swerve?: Swerve; // only a swerve drive has it, instead of a leader and followers
 }
 

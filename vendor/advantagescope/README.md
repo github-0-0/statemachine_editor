@@ -4,3 +4,6 @@ in the [releases of AdvantageScopeAssets](https://github.com/Mechanical-Advantag
 
 It is in meters, with Y up and the origin in the middle of the field. The blue alliance is at positive X.
 To make it again, or for the field of another season, run the script in a folder outside this repository. It says how.
+
+`field23.glb` is the 2023 field, for the Simulation tab. It is the model of `Field3d_2023FRCFieldV5` from the same releases. The script left out
+the parts that the simulation moves by itself: `node shrink-field.mjs model.glb field23.glb "Traffic Cone" "Cube v3" "Charging Station"`.

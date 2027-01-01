@@ -82,7 +82,9 @@ Your robot library needs `TalonFxSubsystem.visualize()` and `logComponents()` fo
 
 ## Game pieces and targets in the simulation
 
-The simulation has no game pieces and no camera pictures. So there, a switch replaces each **Beam break**, **Object near**, **Current spike** and **Target seen**. Turn it on in the dashboard to act as if the sensor saw something. It is called `SimTriggers/`, then the state machine and the trigger, such as `Tunables/SimTriggers/MAIN/PIECE DETECTED` for juan, and is off at the start. The real robot still uses its sensors.
+The simulation of WPILib has no game pieces and no camera pictures. So there, a switch replaces each **Beam break**, **Object near**, **Current spike** and **Target seen**. Turn it on in the dashboard to act as if the sensor saw something. It is called `SimTriggers/`, then the state machine and the trigger, such as `Tunables/SimTriggers/MAIN/PIECE DETECTED` for juan, and is off at the start. The real robot still uses its sensors.
+
+While the [Simulation tab](simulation.md) is connected, there are cones and cubes. Then the triggers for them fire by themselves too. **Target seen** still needs its switch.
 
 Your robot library needs `SmTrigger.tunableInSim()` for this.
 

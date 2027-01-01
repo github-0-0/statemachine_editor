@@ -21,6 +21,7 @@ import { allAssignments, isUnlinked, machineTree, offeredTo, pathToOpen, setOpen
 import { findProblems } from "../src/core/problems.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { presetFields } from "../src/core/new-items.ts";
+import { fullIntake } from "../src/core/intake.ts";
 import { MECHANISMS, simulationOf } from "../src/core/simulation.ts";
 import { MOTION_SETTINGS, missingSettings, newSwerve, slotsOf } from "../src/core/swerve.ts";
 import { addMissingDevices, applyTunerConstants } from "../src/core/swerve-devices.ts";
@@ -1625,6 +1626,24 @@ test("a simulation loads and saves, and a damaged one is refused", () => {
         assert.throws(() => load({ simulation }), /simulation of ARM/);
     }
     assert.throws(() => parseProject(current([MAIN, { ...driveWith({ source: "custom" }), simulation: simulationOf("arm") }])), /simulation of DRIVE/);
+});
+
+test("the place of an intake is optional, and a damaged one is refused", () => {
+    const load = (intake) => parseProject(current([MAIN, { ...simulated("roller"), intake }])).items.find(({ id }) => id === "m").intake;
+    const chosen = { part: "Arm", position: [0.5, 0, 0.3], depth: 0.2, width: 0.4, height: 0.3, hold: [0.4, 0, 0.35], inward: -1, sensorId: "" };
+    assert.deepEqual(load(chosen), chosen);
+    assert.deepEqual(load({}), {});
+    assert.equal(load(null), undefined);
+    for (const damaged of [5, [], { part: "" }, { position: [1, 2] }, { hold: [1, 2, "3"] }, { width: 0 }, { height: -1 }, { depth: 0 }, { inward: 2 }, { sensorId: 3 }]) {
+        assert.throws(() => load(damaged), /intake of/);
+    }
+
+    const size = { length: 0.9, width: 0.8, offsetX: 0.1, offsetY: 0 };
+    const holdOf = (position) => fullIntake({ position }, size).hold;
+    assert.ok(Math.abs(holdOf(undefined)[0] - 0.55) < 1e-9); // at the front bumpers
+    assert.deepEqual(holdOf([-0.5, 0, 0.3]), [-0.375, 0, 0.3]); // always nearer to the middle
+    assert.deepEqual(holdOf([0.1, 0.5, 0.3]), [0.1, 0.375, 0.3]);
+    assert.deepEqual(fullIntake(chosen, size), chosen);
 });
 
 test("another mechanism keeps only what both have", () => {
