@@ -77,23 +77,32 @@ def moving_the_view():
     for shown in ("Robot on the field", "Robot only"):
         page.select_option(SHOW, label=shown)
         page.select_option(STATE, label="NEAR")
-        page.wait_for_timeout(1500)
-        before = camera()
+        before = camera_at_rest()
         drag_view("right")
-        raised = camera()[1] - before[1]
+        raised = camera_at_rest()[1] - before[1]
         assert raised > 0.05, f"{shown}: dragging moved the camera by {raised}"
         page.keyboard.down("Shift")
         drag_view("left")
         page.keyboard.up("Shift")
-        assert camera()[1] - before[1] > raised * 1.5, f"{shown}: Shift does not move the view"
-        raised = camera()[1] - before[1]
+        assert camera_at_rest()[1] - before[1] > raised * 1.5, f"{shown}: Shift does not move the view"
+        raised = camera_at_rest()[1] - before[1]
         page.select_option(STATE, label="FAR")
-        page.wait_for_timeout(1500)
+        camera_at_rest()
         page.select_option(STATE, label="NEAR")
-        page.wait_for_timeout(1500)
-        assert abs(camera()[1] - before[1] - raised) < 0.01, f"{shown}: another state moved the view"
+        assert abs(camera_at_rest()[1] - before[1] - raised) < 0.01, f"{shown}: another state moved the view"
         page.mouse.dblclick(*middle_of_view())
         wait_until(lambda: abs(camera()[1] - before[1]) < 0.01, f"{shown}: a double-click does not put it back")
+
+
+def camera_at_rest():
+    """Where the camera is when some frames in a row did not move it. Without a graphics card, one can take a second."""
+    frames = "async () => { for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame); }"
+    page.evaluate(frames)
+    while True:
+        before = camera()
+        page.evaluate(frames)
+        if camera() == before:
+            return before
 
 
 def middle_of_view():
