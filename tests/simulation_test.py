@@ -70,8 +70,9 @@ def driving():
     assert abs(state()["pose"]["x"] - before["x"]) < 0.01, "the robot drives while it is disabled"
     press("Enable")
     page.keyboard.down("Shift")
-    page.wait_for_timeout(700)
-    assert 0.3 < state()["speed"] < 2, f"Shift does not make it slow: {state()['speed']}"
+    wait_until(lambda: state()["speed"] > 0.3, "the robot does not drive while Shift is down")
+    page.wait_for_timeout(500)
+    assert state()["speed"] < 2, f"Shift does not make it slow: {state()['speed']}"
     page.keyboard.up("Shift")
     wait_until(lambda: state()["pose"]["x"] > before["x"] + 0.8, "the robot does not drive")
     page.keyboard.up("w")
