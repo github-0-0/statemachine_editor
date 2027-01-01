@@ -16,7 +16,7 @@ const PARK = 2;
 const STATION = { docked: { auto: 8, teleop: 6 }, engaged: { auto: 12, teleop: 10 } };
 const LEVEL = (2.5 * Math.PI) / 180;
 
-const SLOW = 0.25; // m/s. A faster piece is still falling
+const SLOW = 0.25; // m/s. A faster piece is still falling, unless it was there before: then somebody shakes the grid
 const SHELF_REACH = { side: 0.24, above: 0.35 }; // where the middle of a cube is that lies on a cube node
 const HALF_COLUMN = 0.28;
 const WIDER = 0.1; // that the outermost floor nodes are
@@ -35,7 +35,7 @@ function isOnPole({ position, rotation }: Placed, top: Vector) {
 }
 
 function isInNode({ kind, place, column }: GridNode, piece: SeenPiece) {
-    if (piece.isOnRobot || piece.speed > SLOW) return false;
+    if (piece.isOnRobot) return false;
     if (kind === "cone") return piece.kind === "cone" && isOnPole(piece, place);
     const { x, y, z } = piece.position;
     const [aside, along, above] = [Math.abs(z - place.z), Math.abs(x - place.x), y - place.y];
@@ -106,7 +106,7 @@ export function createReferee(): Referee {
             robotOf = robot.alliance;
             if (period === "over") return; // what counts is where everything was at the end
             const isAuto = period === "auto" || period === "pause";
-            filled = new Map(NODES.filter((node) => pieces.some((piece) => isInNode(node, piece)))
+            filled = new Map(NODES.filter((node) => pieces.some((piece) => (piece.speed <= SLOW || filled.has(node)) && isInNode(node, piece)))
                 .map((node) => [node, filled.get(node) ?? (isAuto ? "auto" : "teleop")]));
             const isPartlyInside = robot.corners.some((corner) => isInCommunity(robot.alliance, corner));
             if (period === "auto") {

@@ -61,6 +61,11 @@ test("a piece counts only on the right node, at rest, and without the robot", ()
     assert.equal(referee.score("blue").total, 0);
 });
 
+test("a piece that is shaken on its node keeps its points, and those of autonomous", () => {
+    const pieces = [pieceAt(nodeOf("top", 0))];
+    assert.deepEqual(scored({ period: "auto", pieces }, { pieces: [{ ...pieces[0], speed: 1 }] }, { pieces }), { "Top row": 6 });
+});
+
 test("three in a row are a link, and no piece counts twice", () => {
     const row = (...columns) => ({ pieces: columns.map((column) => pieceAt(nodeOf("top", column))) });
     assert.equal(scored(row(0, 1)).Links, undefined);
