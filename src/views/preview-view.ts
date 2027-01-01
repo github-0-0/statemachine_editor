@@ -304,6 +304,7 @@ function loadScene() {
     setupPicking();
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", "3D preview of the robot");
+    canvas.title = "Drag to turn the view. Drag with the right button, or with Shift, to move it. Double-click to put it back.";
     // Waiting for the stored model avoids showing the placeholder first.
     loading = Promise.all([import("../preview/scene.ts"), restoreRobot()]).then(([{ createScene }]) => {
         scene = createScene(canvas, showBanner);

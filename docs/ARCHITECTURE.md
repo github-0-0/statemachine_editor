@@ -444,6 +444,7 @@ The field is shown if the open state machine, or one below it, runs a swerve dri
 
 - `field-place.ts` turns a substate of the drive into a place: a point, the drive along a path, or "unknown" with a text. A robot without a known place stands in front of the blue wall.
 - `scene.ts` has a group `standing` that holds the robot. `field.ts` moves this group, so nothing about the parts of a robot changes. `arrangeParts()` takes the robot out of it for a moment, because it measures in the view's coordinates.
+- The camera looks at a point that `scene.ts` works out (`aimedAt`). How far the user moved the view from there is kept for each kind of view, until the page closes or a double-click.
 - The view's origin is the middle of the field. Places are measured from the blue corner, as in PathPlanner. Only the blue alliance is shown.
 - `path-drive.ts` works out the speed from the limits of the path, its bends and how fast the robot has to turn. It leaves out constraint zones and "point towards" zones, and knows nothing about the motors.
 - The 3D preview only has the field of 2026. A user's own field is its picture, on the floor.

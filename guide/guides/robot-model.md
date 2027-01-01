@@ -30,6 +30,13 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 
 A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose any of them as the **Part**, and the others follow. The setpoint is how far the chosen stage gets in total. So choose the last stage if your setpoint is the height of the carriage. In a continuous elevator, always choose the last one.
 
+## Move the view
+
+- **Drag** to turn it.
+- **Drag with the right mouse button**, or with **Shift**, to move it. On a touch screen, use two fingers. It stays there when you choose another state.
+- **Scroll** to zoom in the tabs **3D Preview** and **Simulation**.
+- **Double-click** to put the view back.
+
 ## See it on the field
 
 If a state machine runs a [swerve drive](swerve-drive.md), its states show the robot on the field:

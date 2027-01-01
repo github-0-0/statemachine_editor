@@ -12,6 +12,8 @@ This is a first version. The robot can pick up cones and cubes, but not score th
 2. Open **Simulation** and press **Start**, then **Enable**.
 3. Drive with a gamepad, or with **W A S D** and turn with **Q** and **E**.
 
+The 3D view can be [turned and moved](robot-model.md#move-the-view), also while the robot drives.
+
 To use other keys, open **Change keys**, click the key of an action and press the new one. If another action already has that key, the two swap. **Escape** cancels, and **Reset keys** brings the first ones back. The keys are kept in this browser and are named as on a US keyboard.
 
 **Put back** puts the robot, cones and cubes back. A subsystem moves only if its simulation card on the **Subsystems** tab is filled in. Without robot code, only the drive and the intake move. What cannot be simulated is listed under **Not simulated**.

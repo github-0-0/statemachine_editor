@@ -68,6 +68,43 @@ def states():
     assert page.eval_on_selector(SHOW, "(select) => select.selectedOptions[0].text") == "Robot only", "the choice was forgotten"
 
 
+def moving_the_view():
+    """Dragging with the right button or Shift moves the view. It stays moved in other states, until a double-click."""
+    open_robot()
+    tab("preview3d")
+    wait_until(lambda: info()["values"] is not None, "the 3D view did not start")
+    for shown in ("Robot on the field", "Robot only"):
+        page.select_option(SHOW, label=shown)
+        page.select_option(STATE, label="NEAR")
+        page.wait_for_timeout(1500)
+        before = camera()
+        drag_view("right")
+        raised = camera()[1] - before[1]
+        assert raised > 0.05, f"{shown}: dragging moved the camera by {raised}"
+        page.keyboard.down("Shift")
+        drag_view("left")
+        page.keyboard.up("Shift")
+        assert camera()[1] - before[1] > raised * 1.5, f"{shown}: Shift does not move the view"
+        raised = camera()[1] - before[1]
+        page.select_option(STATE, label="FAR")
+        page.wait_for_timeout(1500)
+        page.select_option(STATE, label="NEAR")
+        page.wait_for_timeout(1500)
+        assert abs(camera()[1] - before[1] - raised) < 0.01, f"{shown}: another state moved the view"
+        page.dblclick(".preview-host canvas")
+        wait_until(lambda: abs(camera()[1] - before[1]) < 0.01, f"{shown}: a double-click does not put it back")
+
+
+def drag_view(button):
+    """Down, which raises the camera, so that the robot is lower afterwards."""
+    box = page.locator(".preview-host canvas").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down(button=button)
+    page.mouse.move(x, y + 60, steps=4)
+    page.mouse.up(button=button)
+
+
 def without_a_drive():
     """A machine that does not run the drive shows no field."""
     open_robot()
@@ -104,6 +141,7 @@ def missing_model():
 
 run([
     ("states", states),
+    ("moving the view", moving_the_view),
     ("without a drive", without_a_drive),
     ("drive substates", drive_substates),
     ("missing model", missing_model),

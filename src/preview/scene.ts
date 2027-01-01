@@ -77,6 +77,14 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     const controls = new OrbitControls(camera, canvas);
     const stillness = matchMedia("(prefers-reduced-motion: reduce)");
     controls.addEventListener("change", () => start());
+    const aimedAt = new THREE.Vector3(); // what the camera looks at if the user did not move the view
+    const panned = new Map<string, THREE.Vector3>(); // how far the user moved each kind of view from there
+    controls.addEventListener("end", () => { panned.set(kindOfView(), controls.target.clone().sub(aimedAt)); });
+    canvas.addEventListener("dblclick", () => {
+        panned.delete(kindOfView());
+        cameraKey = "";
+        show({ ...shown, zoom: controls.enableZoom });
+    });
 
     const sky = new THREE.HemisphereLight(0xffffff, 0x555566, 2.2);
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -312,8 +320,9 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     }
 
     function look(target: THREE.Vector3, distance: number, direction = VIEW_DIRECTION) {
-        controls.target.copy(target);
-        camera.position.copy(target).add(direction.clone().setLength(distance));
+        aimedAt.copy(target);
+        controls.target.copy(target).add(panned.get(kindOfView()) ?? new THREE.Vector3());
+        camera.position.copy(controls.target).add(direction.clone().setLength(distance));
         controls.update();
     }
 
@@ -343,10 +352,13 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     }
 
     function aimAtRobotOnField({ robot }: Shown) {
-        const { center, size, distance } = framing(robot?.box ?? new THREE.Box3().setFromObject(model));
+        const { size, distance } = framing(robot?.box ?? new THREE.Box3().setFromObject(model));
+        // The box has room for all that an elevator can reach, so its middle would be above a robot at rest.
+        const atRest = robot ? new THREE.Box3().setFromPoints(posedCorners(robot, new Map())) : new THREE.Box3().setFromObject(model);
+        const middle = framing(atRest).center.y;
         aimed = { aspect: camera.aspect, widest: 1 };
         setDepth(size / 20, size * 100, size / 2, size * 30);
-        look(standing.position.clone().setY(center.y), distance * (cameraOnField() === "close" ? 1 : SURROUNDINGS), ROBOT_ON_FIELD_DIRECTION);
+        look(standing.position.clone().setY(middle), distance * (cameraOnField() === "close" ? 1 : SURROUNDINGS), ROBOT_ON_FIELD_DIRECTION);
     }
 
     // Keeps names readable in a small view, on alternating rows if the whole robot is shown.
@@ -376,6 +388,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     }
 
     const cameraOnField = () => (shown.world ?? shown.field)?.camera;
+    const kindOfView = () => cameraOnField() ?? (shown.robot ? "model" : "shapes");
 
     // Moves the camera as far as the robot moved, if it looks at it.
     function followRobot(from: THREE.Vector3) {
@@ -383,6 +396,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         const moved = standing.position.clone().sub(from);
         camera.position.add(moved);
         controls.target.add(moved);
+        aimedAt.add(moved);
     }
 
     // Draws the next state of the field simulation. `positions` has the joints that it moves, by the subsystem's ID.
@@ -500,7 +514,6 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         if (shown.world) live.show(shown.world);
         marker.show(shown.intake);
         controls.enableZoom = zoom; // elsewhere the wheel scrolls the page
-        controls.enablePan = cameraOnField() === "field"; // elsewhere the robot stays in the middle
         const nextModel = JSON.stringify([robot?.version, robot ? null : (shown.world ?? shown.field)?.size, focusId, list.map(({ id, name, shape, joint, part, pose }) => [id, name, shape, joint, part, pose.motion, pose.axis])]);
         if (robot !== oldRobot || nextModel !== modelKey) build(shown, oldRobot);
         modelKey = nextModel;
