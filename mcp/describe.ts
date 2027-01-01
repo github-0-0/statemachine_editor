@@ -6,7 +6,7 @@ import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, type Template } from "../src/cor
 import { MECHANISMS } from "../src/core/simulation.ts";
 import * as store from "../src/core/store.ts";
 import { MODULE_SETTINGS, SWERVE_SETTINGS, slotsOf } from "../src/core/swerve.ts";
-import type { CustomCode, Finding, FromTemplate, Machine, Motor, Sensor, State, Subsystem, Swerve } from "../src/core/types.ts";
+import type { CustomCode, Finding, FromTemplate, Intake, Machine, Motor, Sensor, State, Subsystem, Swerve } from "../src/core/types.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { findWarnings } from "../src/views/motor-warnings.ts";
 import { describePaths } from "./board.ts";
@@ -29,7 +29,10 @@ const describeSwerve = (swerve: Swerve) => ({
     modules: Object.fromEntries(Object.entries(swerve.modules).map(([corner, { params }]) => [corner, showParams({ label: "", params: MODULE_SETTINGS }, params)])),
 });
 
-function describeSubsystem({ name, motorId, followers = [], unitBasis = "rot", positionTolerance, velocityTolerance, simulation, swerve, substates = [] }: Subsystem) {
+// Only shown: where it is depends on the 3D robot, so the user places it in the editor.
+const describeIntake = ({ sensorId, ...others }: Intake) => ({ ...others, ...(sensorId && { sensor: nameOf(sensorId) }) });
+
+function describeSubsystem({ name, motorId, followers = [], unitBasis = "rot", positionTolerance, velocityTolerance, simulation, intake, swerve, substates = [] }: Subsystem) {
     return {
         name,
         ...(swerve ? { swerveDrive: describeSwerve(swerve) } : {
@@ -38,6 +41,7 @@ function describeSubsystem({ name, motorId, followers = [], unitBasis = "rot", p
             unitBasis, positionTolerance, velocityTolerance,
             simulation: simulation && { mechanism: simulation.mechanism, settings: showParams(MECHANISMS[simulation.mechanism], simulation.params) },
         }),
+        ...(intake && { intake: describeIntake(intake) }),
         substates: substates.map((substate) => describeSource(substate, SUBSTATE_TEMPLATES)),
     };
 }

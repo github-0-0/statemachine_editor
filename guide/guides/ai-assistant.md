@@ -58,5 +58,5 @@ In the steps below, replace `/path/to/statemachine_editor` and `/path/to/robot` 
 - If you change the project in the editor and the assistant changes it too, one of the two gets lost. The editor asks before it replaces the file.
 - There is no undo for what the assistant did. Commit your robot project with git before you begin, so you can go back.
 - Check the CAN IDs, gains and setpoints before you run the robot. The assistant is told not to make them up, but it can be wrong.
-- Of a swerve drive, it can change only the substates. Add the drive and change its settings in the editor. The same goes for the 3D robot and PathPlanner's paths.
+- Of a swerve drive, it can change only the substates. Add the drive and change its settings in the editor. The same goes for the 3D robot, where its intake is, and PathPlanner's paths.
 - It cannot be used with claude.ai in a browser, because that cannot start a program on your computer.

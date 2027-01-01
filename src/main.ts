@@ -1,5 +1,6 @@
 import { renderAssignments } from "./views/assignments-view.ts";
 import { renderInspector } from "./views/inspector.ts";
+import { renderSimulation, setupSimulation } from "./views/field-simulation-view.ts";
 import { renderHardware, setupHardwareAdders } from "./views/hardware-view.ts";
 import { renderSubsystem, setupSubsystemAdder } from "./views/subsystems-view.ts";
 import { refreshPreview, renderPreviewTab, setupRobotModel } from "./views/preview-view.ts";
@@ -30,6 +31,7 @@ import { refreshDirty, saveProject, setupSavesView } from "./views/saves-view.ts
 import { Node } from "./graph/node.ts";
 import { organizeBoard } from "./graph/organize.ts";
 import { clientToBoard, fitToScreen, frameIfWaiting, viewport } from "./graph/viewport.ts";
+import { releaseActions } from "./simulation/session.ts";
 import { closeError, hideBanner } from "./ui/banner.ts";
 import { isModalOpen } from "./ui/modal.ts";
 import { afterPress } from "./ui/press.ts";
@@ -46,6 +48,8 @@ setupViewTabs((view) => {
     if (view === "assign") renderAssignments();
     if (view === "paths") renderPaths();
     if (view === "preview3d") renderPreviewTab(); // the selected state may have changed
+    if (view === "simulation") renderSimulation();
+    else releaseActions(); // or the robot would drive on
     refreshPreview();
 });
 const leftSide = setupSidebar({
@@ -88,6 +92,7 @@ function renderDetails() {
     renderPaths();
     renderAssignments();
     renderPreviewTab();
+    renderSimulation();
     refreshPreview();
 }
 function redrawViews() {
@@ -125,6 +130,7 @@ setupSavesView(history, (name, json) => saveToFolder(name, json, history));
 setupJavaExport({ leftSide, rightSide });
 setupRobotProject(history);
 setupRobotModel();
+setupSimulation();
 openLinkedTab();
 window.addEventListener("hashchange", openLinkedTab);
 byId("loadingScreen").remove(); // the project and its tab are drawn

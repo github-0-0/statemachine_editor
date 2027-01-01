@@ -1,23 +1,32 @@
 // Decides what the 3D preview shows, and moves the one 3D view to where it is needed:
-// the inspector (selected state), the Substates tab, the Subsystems tab, or the 3D Preview tab.
+// the inspector (selected state), the Substates tab, the Subsystems tab, the 3D Preview tab, or the Simulation tab.
 import * as store from "../core/store.ts";
-import { allAssignments, openMachine, statesOf } from "../core/machines.ts";
+import { allAssignments, isBelow, openMachine, statesOf, usersOf } from "../core/machines.ts";
 import { inRange } from "../core/registry.ts";
+import { robotSize } from "../core/robot-paths.ts";
+import { readSetting, writeSetting } from "../core/storage.ts";
 import { isSwerve } from "../core/swerve.ts";
 import type { ModelId } from "../core/saved-projects.ts";
 import type { AxisName, State, Subsystem, Substate, Visualization } from "../core/types.ts";
 import { attachParts, leadOf } from "../preview/attachments.ts";
-import { jointOf, poseOf, statePoses } from "../preview/pose.ts";
+import type { ShownField } from "../preview/field.ts";
+import { fieldPlaceOf, type FieldPlace } from "../preview/field-place.ts";
+import type { ShownWorld } from "../preview/live-world.ts";
+import { jointOf, poseOf, simulatedValue, statePoses } from "../preview/pose.ts";
 import { changeModel, cleanUpModels, idOf, modelId, onModelChange, openedProject, readModel } from "../preview/project-model.ts";
 import { readRobotFiles, type FilesByName, type PairFiles, type RobotFiles } from "../preview/robot-files.ts";
 import { CONFIG, NOTES, parseRobotFolder } from "../preview/robot-folder.ts";
 import { MATES } from "../preview/mates.ts";
 import type { FolderRobot } from "../preview/model-loader.ts";
 import { parseRobotModel } from "../preview/robot-model.ts";
-import type { PreviewScene } from "../preview/scene.ts";
+import type { PickedPlace, PreviewScene } from "../preview/scene.ts";
 import type { PartChanges, Robot, RobotJoint, ShownJoint } from "../preview/types.ts";
+import { currentSession, FIELD_2023_MODEL, moveIntake, onSession } from "../simulation/session.ts";
 import { connectionCard, readChanges, writeChanges } from "./robot-parts.ts";
 import { selectedEntity } from "../graph/selection.ts";
+import { chosenFieldFor3d } from "./field-choice.ts";
+import { simulationCamera, startPose } from "./field-simulation-settings.ts";
+import { currentIntake, placeOf } from "./intake-choice.ts";
 import { goToPart } from "./go-to.ts";
 import { selectedSubsystem } from "./selected-subsystem.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
@@ -56,8 +65,26 @@ let robotWork = Promise.resolve();
 // The project's model that was last shown, also if it could not be read. Null until a preview needs one.
 let shownModel: { readonly id: ModelId; readonly files: RobotFiles | null } | null = null;
 
-// A swerve drive moves the whole robot, not a part of it, so it is not in the preview.
-export const movingSubsystems = () => store.list("subsystem").filter((subsystem) => !isSwerve(subsystem));
+// What the 3D tab looks at. The first is the default.
+const CAMERAS = [["field", "Whole field"], ["robot", "Robot on the field"], ["none", "Robot only"]] as const;
+type Camera = typeof CAMERAS[number][0];
+const CAMERA = "monophonic_preview_camera"; // kept in this browser, not in the project
+let camera: Camera = CAMERAS.find(([name]) => name === readSetting(CAMERA))?.[0] ?? "field";
+
+// In a small or narrow view, the whole field would be too small.
+const smallCamera = () => (camera === "none" ? "none" : "robot");
+
+// A swerve drive moves the whole robot, not a part of it, so it has a place on the field instead.
+const movingSubsystems = () => store.list("subsystem").filter((subsystem) => !isSwerve(subsystem));
+
+// The drive that the open state machine runs, or one below it. Without one, the preview shows no field.
+function driveOfMachine() {
+    const { id: openId } = openMachine();
+    const isRun = ({ id }: Subsystem) => usersOf(id).some((machine) => machine.id === openId || isBelow(machine.id, openId));
+    return store.list("subsystem").filter(isSwerve).find(isRun);
+}
+
+export const hasStatePreview = () => movingSubsystems().length > 0 || driveOfMachine() !== undefined;
 
 export function previewPanel() {
     const panel = keyed("preview", element("div", "", "preview-panel"));
@@ -66,8 +93,10 @@ export function previewPanel() {
     return panel;
 }
 
-export const previewInfo = () => ({ joints: shown, values: scene?.values() ?? null, failure });
-export const loadedRobot = () => robot; // for tests
+export const previewInfo = () => ({ joints: shown, values: scene?.values() ?? null, failure, field: scene?.fieldPose() ?? null });
+export const loadedRobot = () => robot;
+const robotListeners: (() => void)[] = [];
+export const onRobotChange = (listener: () => void) => robotListeners.push(listener);
 export const previewCamera = () => scene?.camera ?? null; // for tests
 
 // The substate that a subsystem has in the subsystem editor's preview: chosen for it there, or last used while it was edited.
@@ -84,6 +113,7 @@ export function chooseSubstate(subsystemId: string, substateId: string) {
 export function previewedSubstate(subsystem: Subsystem): Substate | undefined {
     const { substates = [] } = subsystem;
     return chosenSubstate(subsystem)
+        ?? (isSwerve(subsystem) ? substates.find((s) => fieldPlaceOf(s).isKnown) : undefined)
         ?? substates.find((s) => s.templateId?.startsWith("talonfx.position")) ?? substates[0];
 }
 
@@ -134,26 +164,57 @@ interface View {
     readonly others?: readonly ShownJoint[]; // those that were put in a substate beside `focus`
     readonly zoom?: boolean;
     readonly highlighted?: string | null;
+    readonly drive?: ShownDrive | null;
+    readonly camera?: Camera; // only matters with a drive
+    readonly world?: ShownWorld; // only in the Simulation tab
+}
+interface ShownDrive {
+    readonly id: string;
+    readonly name: string;
+    readonly substate: string | undefined;
+    readonly place: FieldPlace;
+}
+
+function shownDrive({ id, name }: Subsystem, substate: Substate | undefined, missing?: string): ShownDrive {
+    return { id, name, substate: substate?.name, place: fieldPlaceOf(substate, missing) };
+}
+
+// How the robot stands in a state, and where on the field.
+function stateView(state: State | undefined) {
+    const assignments = allAssignments(state);
+    const drive = driveOfMachine();
+    const substateId = drive && assignments[drive.id];
+    return {
+        joints: statePoses(movingSubsystems(), assignments, robot),
+        drive: drive && shownDrive(drive, drive.substates?.find(({ id }) => id === substateId), substateId ? "Deleted substate" : undefined),
+    };
+}
+
+function fieldOf({ drive, camera: looksAt = "field" }: View): ShownField | null {
+    if (!drive || looksAt === "none") return null;
+    return { ...chosenFieldFor3d(), camera: looksAt, place: drive.place, size: robotSize() };
 }
 
 function currentView(setpoint?: number): View | null {
     const subsystems = movingSubsystems();
     const view = document.querySelector<HTMLElement>(".view-panel.active")!.dataset.viewPanel;
-    if (!subsystems.length && !(robot && view === "preview3d")) return null;
     if (view === "fsm") {
         const state = selectedEntity()?.entity;
-        if (state?.kind !== "state") return null;
-        return { parent: byId("inspectorContent"), joints: statePoses(subsystems, allAssignments(state), robot) };
+        if (state?.kind !== "state" || !hasStatePreview()) return null;
+        return { parent: byId("inspectorContent"), ...stateView(state), camera: smallCamera() };
     }
     if (view === "assign") {
+        if (!hasStatePreview()) return null;
         const state = previewedState();
-        return { parent: byId("assignPreview"), title: `Preview of ${state.name}`, zoom: true,
-            joints: statePoses(subsystems, allAssignments(state), robot) };
+        return { parent: byId("assignPreview"), title: `Preview of ${state.name}`, zoom: true, ...stateView(state), camera: smallCamera() };
     }
     if (view === "subsystems") {
         const subsystem = selectedSubsystem();
-        if (!subsystem || isSwerve(subsystem)) return null;
+        if (!subsystem) return null;
         const substate = previewedSubstate(subsystem);
+        if (isSwerve(subsystem)) {
+            return { parent: byId("subsystemPane"), joints: statePoses(subsystems, {}, robot), drive: shownDrive(subsystem, substate, "No substates yet"), others: [] };
+        }
         const chosen = subsystems.flatMap((other) => {
             const choice = other === subsystem ? undefined : chosenSubstate(other);
             return choice ? [[other.id, choice.id] as const] : [];
@@ -165,18 +226,88 @@ function currentView(setpoint?: number): View | null {
         if (focus.pose.type !== "unlinked") focus.pose = poseOf(subsystem, substate, setpoint, robot, "No substates yet");
         return { parent: byId("subsystemPane"), joints, focus, others: joints.filter(({ id }) => assignments[id]) };
     }
-    if (view === "preview3d") return { parent: byId("preview3dView"), joints: statePoses(subsystems, allAssignments(chosenState()), robot), zoom: true,
-        highlighted: robot && highlighted };
+    if (view === "preview3d") {
+        if (!hasStatePreview() && !robot) return null;
+        // A part that is being set up would be too small on the field.
+        return { parent: byId("preview3dView"), ...stateView(chosenState()), zoom: true, highlighted: robot && highlighted, camera: highlighted ? "none" : camera };
+    }
+    if (view === "simulation") {
+        const world: ShownWorld = { model: FIELD_2023_MODEL, camera: onPick ? "close" : simulationCamera(), size: robotSize(), start: startPose() };
+        return { parent: byId("simulationView"), joints: statePoses(subsystems, {}, robot), others: [], zoom: true, world };
+    }
     return null;
+}
+
+const shownIntake = () => {
+    const intake = currentIntake();
+    return intake && { part: intake.part, ...placeOf(intake) };
+};
+
+// Draws where the field simulation has moved everything, and tells it where that puts the intake.
+function showSimulation() {
+    const session = currentSession();
+    if (!scene) return;
+    const isShown = byId("simulationView").classList.contains("active");
+    if (!session?.state) {
+        if (!isShown) return;
+        scene.forgetWorld();
+        return refreshPreview();
+    }
+    const positions = new Map(session.state.mechanisms.flatMap(({ id, angle, travel }) => {
+        const subsystem = store.getAs("subsystem", id);
+        return subsystem ? [[id, simulatedValue(subsystem, { angle, travel }, robot)] as const] : [];
+    }));
+    const part = currentIntake()?.part;
+    if (part) moveIntake(scene.partMotion(part, positions)); // also while another tab is shown
+    if (isShown) scene.showWorld(session.state, positions);
+}
+onSession(showSimulation);
+
+/* ---- Clicking a place on the robot ---- */
+type PickHandler = (place: PickedPlace | null) => void; // null if the user gave up
+let onPick: PickHandler | null = null;
+const STILL = 5; // pixels that the mouse may move in a click. More turns the view
+
+export const isPicking = () => onPick !== null;
+
+// The next click on the robot says where something is. A second call gives up.
+export function pickOnRobot(handler: PickHandler) {
+    if (onPick) return stopPicking();
+    onPick = handler;
+    canvas.classList.add("picking");
+    refreshPreview();
+}
+
+function finishPicking(place: PickedPlace | null) {
+    const handler = onPick;
+    onPick = null;
+    canvas.classList.remove("picking");
+    if (handler) refreshPreview(); // looks from where it did before
+    handler?.(place);
+}
+
+export const stopPicking = () => finishPicking(null);
+
+function setupPicking() {
+    let start = { x: 0, y: 0 };
+    canvas.addEventListener("pointerdown", ({ clientX: x, clientY: y }) => { start = { x, y }; });
+    canvas.addEventListener("click", ({ clientX: x, clientY: y }) => {
+        if (!onPick || Math.hypot(x - start.x, y - start.y) > STILL) return;
+        const place = scene!.pick(x, y);
+        if (place) finishPicking(place);
+    });
+    window.addEventListener("keydown", ({ key }) => { if (key === "Escape") stopPicking(); });
 }
 
 function loadScene() {
     canvas = element("canvas");
+    setupPicking();
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", "3D preview of the subsystems");
+    canvas.setAttribute("aria-label", "3D preview of the robot");
+    canvas.title = "Drag to turn the view. Drag with the right button, or with Shift, to move it. Double-click to put it back.";
     // Waiting for the stored model avoids showing the placeholder first.
     loading = Promise.all([import("../preview/scene.ts"), restoreRobot()]).then(([{ createScene }]) => {
-        scene = createScene(canvas);
+        scene = createScene(canvas, showBanner);
     }).catch((error) => {
         console.warn("3D preview:", error);
         failure = "The 3D view could not start in this browser. WebGL may be turned off.";
@@ -208,7 +339,21 @@ function statusLine({ id, name, substate, pose }: ShownJoint) {
     return line;
 }
 
+// Where the robot is on the field.
+function driveLine({ id, name, substate, place }: ShownDrive) {
+    const line = keyed(`drive ${id}`, element("li", `${name}: ${substate ? `${substate}, ` : ""}${place.text}`));
+    line.classList.toggle("is-uncertain", !place.isKnown);
+    return line;
+}
+
+// The subsystems that the lines under the view are about.
+function namedJoints({ joints, focus, others }: View) {
+    if (focus) return [focus, ...others ?? []];
+    return others ?? joints;
+}
+
 export function refreshPreview(setpoint?: number) {
+    if (onPick && !byId("simulationView").classList.contains("active")) stopPicking(); // another tab was opened
     const view = currentView(setpoint);
     const panel = view?.parent.querySelector(".preview-panel");
     if (!view || !panel) {
@@ -218,7 +363,8 @@ export function refreshPreview(setpoint?: number) {
     }
     shown = view.joints;
     if (view.title) view.parent.querySelector(".preview-title")!.textContent = view.title;
-    redraw(panel.querySelector<HTMLElement>(".preview-status")!, "", () => (view.focus ? [view.focus, ...view.others ?? []] : view.joints).map(statusLine));
+    redraw(panel.querySelector<HTMLElement>(".preview-status")!, "", () =>
+        [...(view.drive ? [driveLine(view.drive)] : []), ...namedJoints(view).map(statusLine)]);
 
     const host = panel.querySelector(".preview-host")!;
     if (!loading) loadScene();
@@ -226,7 +372,10 @@ export function refreshPreview(setpoint?: number) {
     if (!scene) return host.replaceChildren(loadingMessage());
     if (canvas.parentElement !== host) host.replaceChildren(canvas);
     scene.resize();
-    scene.show(view.joints, view.focus?.id ?? view.highlighted ?? null, Boolean(view.zoom), robot, Boolean(view.others?.length));
+    scene.show({
+        list: view.joints, focusId: view.focus?.id ?? view.highlighted ?? null, zoom: Boolean(view.zoom), robot,
+        isWide: Boolean(view.others?.length), field: fieldOf(view), world: view.world ?? null, intake: view.world ? shownIntake() : null,
+    });
 }
 
 // Loading and removing run one at a time, so the last one wins, on screen and in storage.
@@ -286,6 +435,7 @@ function showRobot() {
     afterPress(() => {
         renderPreviewTab();
         refreshPreview();
+        for (const listener of robotListeners) listener();
     });
 }
 
@@ -460,21 +610,30 @@ function connections() {
     return [keyed("connections", element("h2", "What each part sits on", "hw-section-title")), ...gaps, ...cards];
 }
 
+function cameraSelect() {
+    return keyed("camera", field("Show", select(CAMERAS, camera, (name) => {
+        camera = name as Camera;
+        writeSetting(CAMERA, name);
+        refreshPreview();
+    })));
+}
+
 export function renderPreviewTab() {
     const subsystems = movingSubsystems();
+    const isShowing = hasStatePreview();
     if (byId("preview3dView").classList.contains("active")) restoreRobot();
     byId("robotModelName").textContent = robot || !robotName ? robotName || "None, using the placeholder" : `⚠ ${robotName} could not be read`;
     byId("removeRobotBtn").hidden = !robotName;
-    byId("previewEmpty").hidden = subsystems.length > 0;
-    byId("previewJoints").hidden = !subsystems.length;
+    byId("previewEmpty").hidden = isShowing;
+    byId("previewJoints").hidden = !isShowing;
     const states = statesOf(openMachine().id).map((state) => [state.id, state.name] as const);
     redraw(byId("previewStatePicker"), "", () => [field("State", select([["", "None (at rest)"], ...states], chosenState()?.id ?? "", (id) => {
         stateId = id;
         refreshPreview();
-    }))]);
+    })), ...(driveOfMachine() ? [cameraSelect()] : [])]);
     redraw(byId("previewSetup"), "", () => [...subsystems.map(setupCard), ...connections()]);
     const main = byId("previewMain");
     const panel = main.querySelector(".preview-panel");
-    if (!subsystems.length && !robot) panel?.remove();
+    if (!isShowing && !robot) panel?.remove();
     else if (!panel) main.append(previewPanel());
 }

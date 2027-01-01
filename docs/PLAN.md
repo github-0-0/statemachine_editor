@@ -118,6 +118,8 @@ The preview appears where you work, using one shared Three.js view that moves be
 - [x] **Subsystems:** the subsystem editor shows a preview above the substates, with that subsystem highlighted. Clicking a substate moves it to that setpoint, and editing the setpoint updates it live.
 - [x] The 3D Preview tab becomes the full-size view and the place to set up the model.
 
+- [x] **The field:** if a state machine runs a swerve drive, the robot is on the 3D field, at its point or driving along its path. Not shown: the red alliance, constraint zones, and where a robot is that a person drives.
+
 Model and data:
 
 - [x] Placeholder model from basic shapes, so the preview works without CAD
@@ -394,9 +396,9 @@ In the editor:
 - [x] Choose a path from those in the robot project (`src/main/deploy/pathplanner/paths`).
 - [x] A Paths tab with the field: change the waypoints and headings of a path, add a path, place the point of "Go to point".
 - [x] Each path gets a substate by itself, such as PATH LEFT TO REEF, and a point can have a name.
-- [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming paths, autos, and playing a path.
+- [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming paths and autos. The 3D preview plays a path, but not at the exact speed.
 - [x] Own fields from a picture.
-- [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`).
+- [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`) and a 3D model (`vendor/advantagescope/`).
 
 - [x] Export it as Java. It builds on `SwerveDriveSubsystem` of the robot library. The class `SwerveDrive` extends it with what the editor needs besides, and each project has a file with its own wheels and substates.
 
@@ -425,6 +427,16 @@ Still open:
 - `SwerveDrive` can shrink once the library has locked wheels, idle, "is at the point" and simulation.
 - **What the editor does not read** from `TunerConstants.java`: settings of the Pigeon and simulation.
 
+## Phase 9: field simulation
+
+First version: the robot drives on the 2023 field and picks up cones and cubes, by itself or with its real code. See [how it works](ARCHITECTURE.md#field-simulation). Missing:
+
+- **Scoring** cones and cubes on the grid.
+- **More sensors that see** the cones and cubes. Only the one at the intake does, the others are switched by hand.
+- **The shape of the robot.** It is a box with bumpers for the physics, whatever the 3D model looks like.
+- **Mass from the CAD.** It is entered by hand.
+- **Vision**, which would need the AprilTags of the field.
+
 ## Work order
 
 1. Phase 0 hardening and tests
@@ -439,3 +451,4 @@ Still open:
 10. Phase 6 (robot project and code export)
 11. Phase 7 (nested state machines)
 12. Phase 8 (swerve drive and PathPlanner)
+13. Phase 9 (field simulation)

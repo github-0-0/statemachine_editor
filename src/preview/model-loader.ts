@@ -164,9 +164,12 @@ function attachNodes(root: Object3D, joints: readonly RobotJoint[], nodes: reado
 
 // Changes which part of a robot folder sits on which. `joints` has the same parts, in the same order.
 export function arrangeParts(robot: FolderRobot, joints: readonly RobotJoint[]) {
+    const { parent } = robot.root;
+    robot.root.removeFromParent(); // it can stand anywhere on the field, but its parts are measured from its own origin
     for (const part of robot.parts.values()) placePart(part, 0);
     robot.root.updateMatrixWorld();
     setParts(robot, attachNodes(robot.root, joints, robot.nodes, robot.middles), robot.nodes);
+    parent?.add(robot.root);
 }
 
 function middleOf(node: Object3D): Vector {
@@ -329,6 +332,11 @@ export function posedCorners({ sections, linkages }: Robot, driven: ReadonlyMap<
         const matrix = moved(section);
         return section.corners.map((corner) => corner.clone().applyMatrix4(matrix));
     });
+}
+
+// How far a part is from its rest position while the joints are at `values`, or the frame if the model has no such part.
+export function motionOf({ parts, linkages }: Robot, name: string | null, values: ReadonlyMap<string, number>): Matrix4 {
+    return displacementOf(name, withLinkages(linkages, values), parts);
 }
 
 const motion = new Matrix4();

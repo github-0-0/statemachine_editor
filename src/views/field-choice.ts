@@ -36,6 +36,13 @@ function addressOf({ id, picture }: CustomField) {
     return addresses.get(id)!;
 }
 
+// The chosen field for the 3D preview. `picture` is null for the one of 2026, of which there is a 3D model.
+export function chosenFieldFor3d() {
+    const custom = chosenField();
+    const { length, margin, pixelsWide, pixelsHigh }: FieldScale = custom ?? FIELD_2026;
+    return { scale: { length, margin, pixelsWide, pixelsHigh }, picture: custom ? addressOf(custom) : null };
+}
+
 function show() {
     const custom = chosenField();
     if (custom) showFieldPicture(addressOf(custom), custom);
