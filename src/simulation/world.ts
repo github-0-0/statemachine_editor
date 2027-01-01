@@ -72,7 +72,7 @@ export interface WorldSetup {
 
 // `RAPIER` has to be initialized.
 export function createWorld(RAPIER: Physics, { game, mesh, robot, start, alliance: firstAlliance = "blue", held = null }: WorldSetup) {
-    const { ColliderDesc: Desc, RigidBodyDesc, TriMeshFlags } = RAPIER;
+    const { ColliderDesc: Desc, RigidBodyDesc } = RAPIER;
     const { field } = game;
     const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     world.numSolverIterations = SOLVER_ROUNDS;
@@ -82,7 +82,9 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
     const fixed = (shape: ColliderDesc | null, friction = FIELD_FRICTION) =>
         shape && world.createCollider(shape.setCollisionGroups(GROUPS.field).setFriction(friction));
     fixed(Desc.cuboid(15, 0.5, 15).setTranslation(0, -0.5, 0));
-    const fieldMesh = mesh && fixed(Desc.trimesh(mesh.vertices, withoutReplaced(mesh, game), TriMeshFlags.FIX_INTERNAL_EDGES));
+    // Without FIX_INTERNAL_EDGES, which needs triangles that all face outward. Those of the model do not, and then the engine
+    // sometimes pushed a robot that only touched the grid right through it.
+    const fieldMesh = mesh && fixed(Desc.trimesh(mesh.vertices, withoutReplaced(mesh, game)));
     for (const solid of field.solids) fixed(colliderOf(RAPIER, solid), solid.friction);
     for (const wall of field.walls) fixed(colliderOf(RAPIER, wall));
     const moving = game.moving.map(({ create }) => create({ RAPIER, world }));

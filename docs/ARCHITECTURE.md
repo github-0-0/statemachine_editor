@@ -468,7 +468,7 @@ Everything moves by forces only. Nothing is ever put into the intake or onto a n
 - The wheels and rollers push before Rapier makes its step, so they cannot know what it will do. `expectation.ts` learns that from the steps before. Without it, a robot with a raised arm creeps while it stands.
 - `match.ts` is the clock. A few times a second, the referee of the game looks at where the pieces and the robot are, and counts.
 - `robot-description.ts` turns the project into numbers in SI units, and names what is missing. `mechanism.ts` has the rollers, and elevators and arms whose part of the model is not known. `motors.ts` has the motors and the battery.
-- Without robot code, `project-runner.ts` runs the state machines of the project, as the robot library does (`state-machines.ts`), with the gains of each motor (`motor-control.ts`). `project-code.ts` makes plain data of them for the worker. What no state machine uses, and everything if the user wants that, is moved by the gamepad.
+- Without robot code, `project-runner.ts` runs the state machines of the project, as the robot library does (`state-machines.ts`), with the gains and current limits of each motor (`motor-control.ts`). `project-code.ts` makes plain data of them for the worker. What no state machine uses, and everything if the user wants that, is moved by the gamepad.
 
 The sensor of the intake is a beam along the middle between the rollers. Which rollers there are is in the project. A click on one in the 3D view finds its axis, radius and width (`round-part.ts`), and those with the same shape on the same part come along.
 
@@ -478,7 +478,7 @@ Everything in `src/simulation` but `session.ts` and `worker.ts` runs in Node, an
 
 A game is a folder in `src/games` that exports a `Game`, and an entry in `registry.ts`. Nothing else knows the year. `game.ts` explains all of it, and `2023/` is an example. The last test in `tests/games.test.js` makes up a small game.
 
-1. **The field.** Run `vendor/advantagescope/shrink-field.mjs` on AdvantageScope's model of the field, and put the result into `vendor/advantagescope/`. It is drawn, and is what things hit. Measure your places in it. If the model is too rough somewhere, such as the poles of 2023, name the box in `leftOut` and add exact `solids` there. `symmetry` says how the red side follows from the blue one.
+1. **The field.** Run `vendor/advantagescope/shrink-field.mjs` on AdvantageScope's model of the field, and put the result into `vendor/advantagescope/`. It is drawn, and is what things hit, from both sides of each triangle, since the models do not say which side is outside. Measure your places in it. If the model is too rough somewhere, such as the poles of 2023, name the box in `leftOut` and add exact `solids` there. `symmetry` says how the red side follows from the blue one.
 2. **The pieces.** Each kind has `solids` for the physics, which may be hollow together, `outlines` for the rollers, and `looks` for the eye. `staged` says where they are at the start, and `stock` how many the human players have.
 3. **Moving parts**, if the field has any. `charge-station.ts` is a seesaw.
 4. **Human stations.** Each says where a piece starts, and how fast. A shelf can be filled beforehand.

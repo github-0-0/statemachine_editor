@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { DEFAULT_KEYS, driverGamepad, isPressed, isUsableKey, keyName, withKey } from "../src/simulation/gamepad.ts";
 import { controlMessages, createRobotLink, withPieceHeld } from "../src/simulation/robot-link.ts";
 import { tiltOf } from "../src/games/2023/charge-station.ts";
-import { DRIVER, EMPTY, LIFTER, liftTo, run, worldOf } from "./simulated-robot.js";
+import { DRIVER, EMPTY, LIFTER, STEP, liftTo, run, worldOf } from "./simulated-robot.js";
 
 const near = (actual, expected, tolerance) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not about ${expected}`);
 
@@ -68,6 +68,7 @@ test("a step begins when the robot code sent its time, with all voltages before 
     assert.notEqual(JSON.parse(link.placeMessage({ x: 2, y: 1, heading: 0 })[0]).data[">DRIVE/placed"], data[">DRIVE/placed"]);
 });
 
+const BROWNOUT = 6.75; // volts. Below that, a roboRIO turns the motors off
 test("the robot rests, drives, turns, and the battery feels it", () => {
     const world = worldOf(DRIVER, { x: 6.5, y: 6, heading: 0 }, { game: EMPTY });
     const rest = run(world, DRIVER, 0.5);
@@ -76,11 +77,22 @@ test("the robot rests, drives, turns, and the battery feels it", () => {
     assert.ok(driven.pose.x > 7, `it only got to ${driven.pose.x}`);
     near(driven.pose.y, 6, 0.1);
     assert.ok(driven.battery.lowest < 12);
+    assert.ok(driven.battery.lowest > BROWNOUT, `the slip current does not save the battery: ${driven.battery.lowest} V`);
     const turned = run(world, DRIVER, 0.8, { stick: [0, 0, 0.5] });
     assert.ok(turned.pose.heading < -30, `it only turned to ${turned.pose.heading}`);
     // The gyro tells the same as the world.
     const { w, y } = turned.robot.rotation;
     near(world.sensors().gyro.yaw, 2 * Math.atan2(y, w) * (180 / Math.PI), 0.1);
+    world.free();
+});
+
+test("wheels turn to where the robot drives, and stop there without swinging", () => {
+    const world = worldOf(DRIVER, { x: 6.5, y: 5, heading: 0 }, { game: EMPTY });
+    const { pose, battery, modules } = run(world, DRIVER, 0.7, { stick: [-0.7, -0.7, 0] }); // ahead and to the left
+    for (const { angle } of modules) near(angle, Math.PI / 4, 0.03);
+    for (const { steerVelocity } of world.sensors().modules) near(steerVelocity, 0, 0.5);
+    assert.ok(pose.x > 7 && pose.y > 5.5, `it only got to ${pose.x}, ${pose.y}`);
+    assert.ok(battery.lowest > BROWNOUT, `the battery fell to ${battery.lowest} V`);
     world.free();
 });
 
@@ -154,7 +166,7 @@ test("the arm of a robot does not go through the field", () => {
     const world = worldOf(LIFTER, { x: 3.2, y: 4.005 - 2.937, heading: 180 }, { game: EMPTY }); // in front of a column for cubes
     const volts = () => ({ LIFT: liftTo(world, 0.7) });
     run(world, LIFTER, 1, { volts });
-    const { pose } = run(world, LIFTER, 1.2, { volts, stick: [0, 0.5, 0] });
+    const { pose } = run(world, LIFTER, 2, { volts, stick: [0, 0.5, 0] });
     near(pose.x, 1.79, 0.03); // the bumpers touch the grid
     const down = run(world, LIFTER, 1.5, { volts: { LIFT: -3 } });
     near(liftOf(down).travel, 0.14, 0.05); // the claw lies on the middle shelf
@@ -169,4 +181,21 @@ test("a robot with a heavy arm in front of it stands still", () => {
     near(after.x, before.x, 0.0005);
     near(after.heading, before.heading, 0.01);
     world.free();
+});
+
+// Rounded, as the engine makes it from CAD. A box would not show the problem.
+const ROUND_BUMPER = {
+    shape: "hull",
+    points: [0.19, -0.19].flatMap((z) => [[0.4, 0.02], [0.4, 0.145], [0.443, 0.145], [0.443, 0.02], [0.465, 0.032], [0.465, 0.133], [0.47, 0.06], [0.47, 0.12]].flatMap(([x, y]) => [x, y, z])),
+};
+test("a robot that touches the grid stays there", () => {
+    const robot = { ...DRIVER, size: { ...DRIVER.size, length: 0.8 }, frameSolids: [ROUND_BUMPER] };
+    const world = worldOf(robot, { x: 1.845, y: 0.7, heading: 180 }, { game: EMPTY });
+    let fastest = 0;
+    for (let i = 0; i < 400; i++) {
+        world.reset({ x: 1.845 + (i % 7) * 0.002, y: 0.7 + i * 0.01, heading: 178 + (i % 5) });
+        world.step({ mechanisms: {}, modules: [] }, STEP);
+        fastest = Math.max(fastest, world.state().speed);
+    }
+    near(fastest, 0, 0.3);
 });
