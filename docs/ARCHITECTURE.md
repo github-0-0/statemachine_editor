@@ -478,7 +478,7 @@ Everything in `src/simulation` but `session.ts` and `worker.ts` runs in Node, an
 
 A game is a folder in `src/games` that exports a `Game`, and an entry in `registry.ts`. Nothing else knows the year. `game.ts` explains all of it, and `2023/` is an example. The last test in `tests/games.test.js` makes up a small game.
 
-1. **The field.** Run `vendor/advantagescope/shrink-field.mjs` on AdvantageScope's model of the field, and put the result into `vendor/advantagescope/`. It is drawn, and is what things hit, from both sides of each triangle, since the models do not say which side is outside. Measure your places in it. If the model is too rough somewhere, such as the poles of 2023, name the box in `leftOut` and add exact `solids` there. `symmetry` says how the red side follows from the blue one.
+1. **The field.** Run `vendor/advantagescope/shrink-field.mjs` on AdvantageScope's model of the field, and put the result into `vendor/advantagescope/`. It is drawn, and is what things hit, from both sides of each triangle, since the models do not say which side is outside. Tape on the carpet is only drawn. Measure your places in it. If the model is too rough somewhere, such as the poles of 2023, name the box in `leftOut` and add exact `solids` there. `symmetry` says how the red side follows from the blue one.
 2. **The pieces.** Each kind has `solids` for the physics, which may be hollow together, `outlines` for the rollers, and `looks` for the eye. `staged` says where they are at the start, and `stock` how many the human players have.
 3. **Moving parts**, if the field has any. `charge-station.ts` is a seesaw.
 4. **Human stations.** Each says where a piece starts, and how fast. A shelf can be filled beforehand.

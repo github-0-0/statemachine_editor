@@ -19,6 +19,7 @@ import { add, length, product, scaled, turnAbout, turnBetween, turned } from "./
 const LONGEST_STEP = 0.004; // seconds
 const SOLVER_ROUNDS = 8; // of the engine for each step. An arm with a heavy end needs more than the usual 4
 const FIELD_FRICTION = 0.7;
+const TAPE = 0.01; // meters above the floor. What is lower is only drawn
 const DEGREES = 180 / Math.PI;
 const WATCH = 0.1; // seconds between two looks of the referee and the human players
 const NEAR_ROBOT = 2.5; // meters. A piece farther away cannot touch the robot
@@ -47,11 +48,12 @@ function headingOf(rotation: Rotation) {
     return Math.atan2(-ahead.z, ahead.x) * DEGREES;
 }
 
-// The triangles of the field without those that `solids` of the game replaces.
+// The triangles of the field without those that `solids` of the game replaces, and without the tape on the carpet. The floor
+// is flat, or bumpers would catch on the edge of a tape when the robot brakes and its nose goes down.
 function withoutReplaced({ vertices, indices }: FieldMesh, { field: { leftOut } }: Game) {
-    if (!leftOut.length) return indices;
     const isLeftOut = (first: number) => {
         const corners = [0, 1, 2].map((corner) => indices[first + corner] * 3);
+        if (corners.every((at) => vertices[at + 1] < TAPE)) return true;
         const middleOf = (axis: number) => corners.reduce((sum, at) => sum + vertices[at + axis], 0) / 3;
         const middle = { x: middleOf(0), y: middleOf(1), z: middleOf(2) };
         return leftOut.some((box) => isInside(box, middle));

@@ -183,13 +183,13 @@ test("a robot with a heavy arm in front of it stands still", () => {
     world.free();
 });
 
-// Rounded, as the engine makes it from CAD. A box would not show the problem.
-const ROUND_BUMPER = {
+// Rounded, as in CAD. A box would not show the problem.
+const roundBumper = (halfWidth, low = 0.02) => ({
     shape: "hull",
-    points: [0.19, -0.19].flatMap((z) => [[0.4, 0.02], [0.4, 0.145], [0.443, 0.145], [0.443, 0.02], [0.465, 0.032], [0.465, 0.133], [0.47, 0.06], [0.47, 0.12]].flatMap(([x, y]) => [x, y, z])),
-};
+    points: [halfWidth, -halfWidth].flatMap((z) => [[0.4, low], [0.4, 0.145], [0.443, 0.145], [0.443, low], [0.465, low + 0.012], [0.465, 0.133], [0.47, 0.06], [0.47, 0.12]].flatMap(([x, y]) => [x, y, z])),
+});
 test("a robot that touches the grid stays there", () => {
-    const robot = { ...DRIVER, size: { ...DRIVER.size, length: 0.8 }, frameSolids: [ROUND_BUMPER] };
+    const robot = { ...DRIVER, size: { ...DRIVER.size, length: 0.8 }, frameSolids: [roundBumper(0.19)] };
     const world = worldOf(robot, { x: 1.845, y: 0.7, heading: 180 }, { game: EMPTY });
     let fastest = 0;
     for (let i = 0; i < 400; i++) {
@@ -198,4 +198,15 @@ test("a robot that touches the grid stays there", () => {
         fastest = Math.max(fastest, world.state().speed);
     }
     near(fastest, 0, 0.3);
+});
+
+test("the tape on the carpet does not stop a robot with low bumpers", () => {
+    const robot = { ...DRIVER, size: { ...DRIVER.size, length: 0.8 }, frameSolids: [roundBumper(0.4, 0.006)] };
+    for (const x of [5.2, 5.4]) {
+        const world = worldOf(robot, { x, y: 4.73, heading: 182 }, { game: EMPTY });
+        run(world, robot, 0.6, { stick: [0, 1, 0] });
+        const { pose } = run(world, robot, 0.8); // it brakes hard on the tape, and its nose goes down
+        near(pose.heading, 182, 1);
+        world.free();
+    }
 });
