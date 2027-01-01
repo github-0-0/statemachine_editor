@@ -87,7 +87,7 @@ A simulated robot moves without real hardware. For that, the **simulation** card
 - The gear ratio, and the model and number of motors, come from the motors. The card shows them.
 - An arm is horizontal at 0 degrees. Its moment of inertia is the one about its pivot. CAD programs can calculate it.
 
-The editor stores these constants. It does not run a simulation itself.
+The [Simulation tab](../guides/simulation.md) and the exported robot code use these constants.
 
 ## Substate templates
 

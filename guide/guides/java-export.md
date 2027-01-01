@@ -60,7 +60,7 @@ public void teleopPeriodic() {
 
 Only the machine for the current mode runs. It also runs the machines below it, here MAIN.
 
-Without a machine on top, robot code chooses the target, such as `juan.main.setTarget(juan.mainL2)`.
+Without a machine on top, robot code chooses the target, such as `juan.main.setTarget(juan.mainHigh)`.
 
 ## See it in AdvantageScope
 

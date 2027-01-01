@@ -145,14 +145,21 @@ async function loadMesh(address: string) {
 }
 
 let handle: ((message: ToWorker) => void) | null = null;
+const early: ToWorker[] = []; // what the user does while the field is loading
+
 onmessage = async ({ data }: MessageEvent<ToWorker>) => {
-    if (data.type !== "start") return handle?.(data);
+    if (data.type !== "start") {
+        if (handle) handle(data);
+        else if (data.type !== "controls") early.push(data); // the next controls come soon
+        return;
+    }
     const { meshes, pose: start, held } = data;
     const game = gameOf(data.game);
     try {
         const [mesh] = await Promise.all([game.field.model ? loadMesh(game.field.model) : null, RAPIER.init()]);
         const robot = withSolids(RAPIER, data.robot, meshes);
         handle = run(createWorld(RAPIER, { game, mesh, robot, start, held }), robot, data);
+        for (const message of early) handle(message);
     } catch (error) {
         tell({ type: "failure", text: (error as Error).message });
     }

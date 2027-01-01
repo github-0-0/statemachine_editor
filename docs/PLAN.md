@@ -429,12 +429,13 @@ Still open:
 
 ## Phase 9: field simulation
 
-First version: the robot drives on the 2023 field and picks up cones and cubes, by itself or with its real code. See [how it works](ARCHITECTURE.md#field-simulation). Missing:
+The robot drives on the 2023 field, picks up cones and cubes by friction, and scores. Its state machines run in the editor, or its real code is connected. There is a score, a match clock and human players. See [how it works](ARCHITECTURE.md#field-simulation), and [how to add a game](ARCHITECTURE.md#add-a-game). Missing:
 
-- **Scoring** cones and cubes on the grid.
-- **More sensors that see** the cones and cubes. Only the one at the intake does, the others are switched by hand.
-- **The shape of the robot.** It is a box with bumpers for the physics, whatever the 3D model looks like.
-- **Mass from the CAD.** It is entered by hand.
+- **More sensors that see** the pieces. Only the one at the intake does, the others are switched by hand.
+- **Mass from the CAD.** The mass of the robot is entered by hand.
+- **Other robots**, fouls and ranking points.
+- **Parts of the robot that hit each other**, and cables that stop a wrist.
+- **Linkages that weigh something.** Their parts push, but nothing pushes them back.
 - **Vision**, which would need the AprilTags of the field.
 
 ## Work order

@@ -222,6 +222,15 @@ def match():
     set_to("Alliance", "Red")
     wait_until(lambda: state()["pose"]["x"] > 10, "the red robot does not start on its side")
 
+    press("Stop")
+    page.evaluate("""async () => {
+        const find = (name) => [...document.querySelectorAll('#simulationSide button')].find(({ textContent }) => textContent === name);
+        find('Start').click();
+        while (!find('Start match')) await new Promise((next) => setTimeout(next));
+        find('Start match').click(); }""")
+    assert report() is None, "this was not before the field is loaded"
+    wait_until(lambda: board.is_visible() and "Autonomous" in board.inner_text(), "the match does not wait until the field is loaded")
+
 
 def state_machines():
     """Without robot code, the editor runs the state machines of the project, if the user wants that."""

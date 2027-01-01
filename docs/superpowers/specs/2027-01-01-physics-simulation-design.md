@@ -29,7 +29,9 @@ Not goals: another year's game now, opponents, fouls, ranking points, soft parts
 - `src/simulation/robot-bodies.ts`: the frame and one body for each moving part, with joints, limits and motors. Masses come from the simulation cards.
 - `src/simulation/rollers.ts`: the soft wheels of the intake.
 - `src/simulation/match.ts`: the clock of a match.
-- `src/preview/colliders.ts`: one convex hull for each CAD part that is larger than 4 cm.
+- `src/preview/physical-robot.ts` and `src/simulation/mesh-solids.ts`: one convex hull for each CAD part, or several for a large one with a hollow. The worker makes them, because that takes a second.
+- `src/simulation/project-runner.ts`, `state-machines.ts`, `motor-control.ts`: the state machines and gains of the project, for a simulation without robot code.
+- `src/simulation/expectation.ts`: what the wheels and rollers have to know about the engine's next step.
 - `src/core/intake.ts`: the intake is a list of rollers on a part, chosen by clicks on the 3D robot.
 
 ## Choices
@@ -41,3 +43,14 @@ Not goals: another year's game now, opponents, fouls, ranking points, soft parts
 - A piece that is half visible to the intake's sensor trips it: the sensor is a beam along the middle of the rollers.
 - Practice has no clock and counts teleop points. A match has 15 s, a 3 s pause and 135 s.
 - Human players give a piece when asked by a button or key, or by themselves as soon as a shelf is empty.
+
+## Decided while building
+
+- **Rollers.** A plain friction force let a held cone creep out within seconds. So the rubber of a wheel bends along its surface like a spring, until it slips. The outlines of pieces are exactly round for the rollers, because a cone with ten sides rolled in the claw.
+- **Expectation.** The wheels and rollers push before the engine makes its step. What the engine then did, such as an arm that pulls at the frame, came too late, so the robot crept by some millimeters each second. They now learn it from the steps before. It is measured as real movement, because the speed that Rapier reports is not the one that it moved with.
+- **Thin things.** Rapier's own protection against tunneling (CCD) halved the speed. Colliders look ahead by a few centimeters instead.
+- **Rotors.** The inertia of the motors is part of each mechanism. Without it, an arm jerked.
+- **Standard rollers** grip a cone at its foot, because they stand low in front of the bumpers.
+- **Mass** is 65 kg at first, with bumpers and battery.
+- **Without robot code**, the editor runs the project's state machines. Otherwise nobody could try an arm without building the Java.
+- **Also new:** the robot can start with a piece, a key moves it slowly, and the colliders can be shown.
