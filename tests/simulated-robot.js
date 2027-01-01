@@ -18,7 +18,8 @@ export const EMPTY = { ...CHARGED_UP, staged: [] }; // without pieces on the fie
 
 const box = (x, y, z, at) => ({ shape: "box", size: { x, y, z }, at });
 const gearbox = (ratio, count = 1, model = "X60") => ({ model, count, ratio });
-const moduleAt = (x, y) => ({ x, y, drive: gearbox(6.75), steer: gearbox(21.4) });
+const limits = { drive: { stator: 120, supply: 70 }, steer: { stator: 60, supply: 70 } };
+const moduleAt = (x, y) => ({ x, y, drive: gearbox(6.75), steer: gearbox(21.4), limits });
 
 export const DRIVER = {
     size: { length: 0.85, width: 0.85, offsetX: 0, offsetY: 0 }, mass: 60, mechanisms: [], bodies: [], frameSolids: [], intake: null,
@@ -67,8 +68,8 @@ export const worldOf = (robot, start, others) => createWorld(RAPIER, { game: CHA
 // mechanisms, or a function that says them for each step.
 export function run(world, robot, seconds, { stick = [0, 0, 0], volts = {}, onStep = () => {} } = {}) {
     for (let time = 0; time < seconds; time += STEP) {
-        const { gyro, modules } = world.sensors();
-        const wheels = robot.drive ? moduleVoltages(gamepadSpeeds({ axes: stick, buttons: [] }, robot.drive, gyro.yaw, "blue"), robot.drive, modules) : [];
+        const sensors = world.sensors();
+        const wheels = robot.drive ? moduleVoltages(gamepadSpeeds({ axes: stick, buttons: [] }, robot.drive, sensors.gyro.yaw, "blue"), robot.drive, sensors) : [];
         world.step({ mechanisms: typeof volts === "function" ? volts() : volts, modules: wheels }, STEP);
         onStep(world.state());
     }

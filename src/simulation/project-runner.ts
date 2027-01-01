@@ -42,13 +42,13 @@ function createDriveRunner(code: DriveCode, robot: RobotDescription, field: Fiel
             const poses = next.type === "along" ? next.poses.map((pose) => (next.isMirrored ? poseFor(alliance, pose, field) : pose)) : null;
             follower = poses && createFollower(poses, code);
         },
-        voltages({ gamepad, alliance }: Controls, { gyro, modules }: Sensors, seconds: number): Voltages["modules"] {
+        voltages({ gamepad, alliance }: Controls, sensors: Sensors, seconds: number): Voltages["modules"] {
             const { drive } = robot;
             if (!drive) return [];
-            if (request.type === "locked") return lockedVoltages(drive, modules);
+            if (request.type === "locked") return lockedVoltages(drive, sensors);
             const speeds = follower ? follower.speeds(world.pose(), seconds)
-                : request.type === "gamepad" ? gamepadSpeeds(gamepad, drive, gyro.yaw, alliance, request) : STILL;
-            return moduleVoltages(speeds, drive, modules);
+                : request.type === "gamepad" ? gamepadSpeeds(gamepad, drive, sensors.gyro.yaw, alliance, request) : STILL;
+            return moduleVoltages(speeds, drive, sensors);
         },
     };
 }
@@ -104,8 +104,8 @@ export function createProjectRunner(code: ProjectCode | null, robot: RobotDescri
         }));
     }
 
-    function voltagesByHand({ gamepad, alliance }: Controls, { gyro, modules }: Sensors) {
-        return robot.drive ? moduleVoltages(gamepadSpeeds(gamepad, robot.drive, gyro.yaw, alliance), robot.drive, modules) : [];
+    function voltagesByHand({ gamepad, alliance }: Controls, sensors: Sensors) {
+        return robot.drive ? moduleVoltages(gamepadSpeeds(gamepad, robot.drive, sensors.gyro.yaw, alliance), robot.drive, sensors) : [];
     }
 
     return {

@@ -32,7 +32,7 @@ test("a project becomes plain data with the units of a TalonFX", () => {
     near(setpoint, 55.5 / (2 * Math.PI), 1e-9); // its sprocket has a radius of 1 in
     assert.deepEqual(score, { type: "position", unit: "volts", isProfiled: true, feedforward: -0.25 });
     assert.equal(elevator.gains.kP, 10);
-    assert.equal(elevator.currentLimit, 40);
+    assert.deepEqual(elevator.limits, { stator: 40, supply: Infinity });
     assert.equal(elevator.isBraking, true);
     assert.equal(arm.gains.isArm, true);
     near(arm.requests.aScore.setpoint, 60 / 360, 1e-9);
@@ -125,7 +125,7 @@ test("a machine goes the shortest way to what the one above wants, and only then
 const ARM = { model: "X60", count: 1, ratio: 50 };
 const motorCode = (gains, others) => ({
     id: "arm", name: "ARM", gains: { kP: 0, kI: 0, kD: 0, kS: 0, kV: 0, kA: 0, kG: 0, isArm: false, ...gains },
-    cruiseVelocity: 0.5, acceleration: 2, currentLimit: Infinity, isBraking: true, tolerance: { position: 0.01, velocity: 0.1 }, requests: {}, ...others,
+    cruiseVelocity: 0.5, acceleration: 2, limits: { stator: Infinity, supply: Infinity }, isBraking: true, tolerance: { position: 0.01, velocity: 0.1 }, requests: {}, ...others,
 });
 // Turns a flywheel with these gains. Returns where it was after each step, in turns.
 function control(code, request, seconds) {
@@ -161,8 +161,9 @@ test("a move with a profile keeps to its speed and acceleration", () => {
 });
 
 test("the limit of the current is a limit of the force", () => {
-    const [free, limited] = [Infinity, 20].map((currentLimit) => control(motorCode({ kP: 1000 }, { currentLimit }), toward(1), 0.1).path.at(-1).position);
-    assert.ok(limited < free / 3, `${limited} instead of ${free}`);
+    const reached = (changes) => control(motorCode({ kP: 1000 }, { limits: { stator: Infinity, supply: Infinity, ...changes } }), toward(1), 0.1).path.at(-1).position;
+    const free = reached({});
+    for (const limit of ["stator", "supply"]) assert.ok(reached({ [limit]: 20 }) < free / 2, `${limit}: ${reached({ [limit]: 20 })} instead of ${free}`);
     const torque = control(motorCode({}), { type: "output", unit: "amps", value: 10 }, 0.2).path;
     near(torque.at(-1).turns / torque[24].turns, 2, 0.1); // a steady torque speeds it up evenly
 });

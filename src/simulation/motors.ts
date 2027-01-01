@@ -31,6 +31,21 @@ export function torqueOf({ model, count, ratio }: Gearbox, voltage: number, spee
 export const backVoltage = ({ model, ratio }: Gearbox, speed: number) => (speed * ratio) / MOTORS[model].speedPerVolt;
 export const speedAt = ({ model, ratio }: Gearbox, voltage: number) => (voltage * MOTORS[model].speedPerVolt) / ratio; // and the other way around
 export const voltageFor = (gearbox: Gearbox, current: number, speed: number) => backVoltage(gearbox, speed) + current * MOTORS[gearbox.model].resistance;
+// Of a motor controller, for one motor: what goes through the motor, and what comes from the battery. In amperes.
+export interface CurrentLimits {
+    readonly stator: number;
+    readonly supply: number;
+}
+// What a motor controller makes of the voltage that it should give, to stay within its limits.
+export function limitedVoltage(gearbox: Gearbox, voltage: number, speed: number, { stator, supply }: CurrentLimits, batteryVoltage: number) {
+    const { resistance } = MOTORS[gearbox.model];
+    const direction = Math.sign(voltage) || 1;
+    const back = backVoltage(gearbox, speed) * direction; // positive if the motor already turns that way
+    // There, the power into the motor is as large as the power from the battery.
+    const bySupply = (back + Math.sqrt(back ** 2 + 4 * resistance * supply * batteryVoltage)) / 2;
+    const highest = Math.min(batteryVoltage, bySupply, back + stator * resistance);
+    return direction * Math.max(back - stator * resistance, Math.min(highest, Math.abs(voltage)));
+}
 
 // The speed after a step. The motor slows itself down so strongly that a simple step would overshoot, so this is the
 // exact solution for a constant voltage and load. `load` is the torque of everything else, such as gravity.

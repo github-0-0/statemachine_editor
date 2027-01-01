@@ -8,7 +8,7 @@ import type { MechanismType, Motor, Subsystem } from "../core/types.ts";
 import type { Rotation, Vector } from "@dimforge/rapier3d-compat";
 import type { Solid } from "../games/game.ts";
 import { GRAVITY } from "./physics.ts";
-import type { Gearbox } from "./motors.ts";
+import type { CurrentLimits, Gearbox } from "./motors.ts";
 
 export interface MechanismDescription {
     readonly id: string;
@@ -69,6 +69,7 @@ export interface ModuleDescription {
     readonly y: number; // meters to the left
     readonly drive: Gearbox;
     readonly steer: Gearbox;
+    readonly limits: { readonly drive: CurrentLimits; readonly steer: CurrentLimits };
 }
 export interface DriveDescription {
     readonly name: string;
@@ -111,6 +112,12 @@ function mechanismOf(subsystem: Subsystem): MechanismDescription | string {
     return { ...common, range: [value("minAngle", DEGREE), value("maxAngle", DEGREE)], inertia, radius: 1, gravity: mass * GRAVITY * reach, mass, reach };
 }
 
+// The defaults are those of Phoenix.
+export function currentLimitsOf(config: Motor["config"] = {}): CurrentLimits {
+    const limit = (name: string, fallback: number) => ((config[`CurrentLimits.${name}Enable`] ?? true) ? Number(config[`CurrentLimits.${name}`] ?? fallback) : Infinity);
+    return { stator: limit("StatorCurrentLimit", 120), supply: limit("SupplyCurrentLimit", 70) };
+}
+
 function driveOf({ name, swerve }: SwerveSubsystem): DriveDescription | string {
     const { params, modules } = swerve;
     const missing = missingSettings(swerve);
@@ -120,9 +127,12 @@ function driveOf({ name, swerve }: SwerveSubsystem): DriveDescription | string {
         name, wheelRadius: Number(params.wheelRadius) * INCH, coupleRatio: Number(params.coupleRatio),
         modules: CORNERS.map(({ corner }) => {
             const { driveMotorId, steerMotorId, params: place } = modules[corner];
+            const [driveMotor, steerMotor] = [driveMotorId, steerMotorId].map((id) => store.getAs("motor", id));
             return {
                 x: Number(place.x) * INCH, y: Number(place.y) * INCH,
-                drive: gearbox(store.getAs("motor", driveMotorId), "driveGearRatio"), steer: gearbox(store.getAs("motor", steerMotorId), "steerGearRatio"),
+                drive: gearbox(driveMotor, "driveGearRatio"), steer: gearbox(steerMotor, "steerGearRatio"),
+                // Phoenix keeps the drive motors below the slip current, so that the wheels do not spin.
+                limits: { drive: { ...currentLimitsOf(driveMotor?.config), stator: Number(params.slipCurrent ?? 120) }, steer: currentLimitsOf(steerMotor?.config) },
             };
         }),
     };

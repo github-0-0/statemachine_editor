@@ -1,6 +1,6 @@
 // What a TalonFX does with its gains, for a simulation without robot code. Pure. Positions are in turns of the mechanism.
 import type { Measured, MotorCode, MotorRequest } from "./project-code.ts";
-import { backVoltage, voltageFor, type Gearbox } from "./motors.ts";
+import { backVoltage, limitedVoltage, voltageFor, type Gearbox } from "./motors.ts";
 
 const TURN = 2 * Math.PI;
 
@@ -55,8 +55,7 @@ export function createMotorControl(code: MotorCode, gearbox: Gearbox) {
             if (request.type === "neutral") return code.isBraking ? 0 : backVoltage(gearbox, speed);
             const wanted = output(seconds);
             const volts = request.unit === "amps" ? voltageFor(gearbox, wanted, speed) : wanted;
-            const [lowest, highest] = [-1, 1].map((sign) => voltageFor(gearbox, sign * code.currentLimit, speed));
-            return Math.max(-batteryVoltage, Math.min(batteryVoltage, Math.max(lowest, Math.min(highest, volts))));
+            return limitedVoltage(gearbox, volts, speed, code.limits, batteryVoltage);
         },
         // Whether it is where it was told to be.
         isNear: (within: number | null = null) => (request.type !== "position" && request.type !== "velocity")

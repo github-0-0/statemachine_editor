@@ -10,6 +10,8 @@ import { isSwerve } from "../core/swerve.ts";
 import type { Boards, Machine, Params, State, Substate, Subsystem, Trigger, UnitBasis } from "../core/types.ts";
 import { fieldPlaceOf } from "../preview/field-place.ts";
 import type { FieldPose } from "../core/path-drive.ts";
+import type { CurrentLimits } from "./motors.ts";
+import { currentLimitsOf } from "./robot-description.ts";
 
 /* ---- Subsystems ---- */
 export type Measured = "position" | "velocity";
@@ -34,7 +36,7 @@ export interface MotorCode {
     readonly gains: Gains;
     readonly cruiseVelocity: number;
     readonly acceleration: number;
-    readonly currentLimit: number; // amperes in the stator of each motor
+    readonly limits: CurrentLimits;
     readonly isBraking: boolean; // while it is neutral
     readonly tolerance: Readonly<Record<Measured, number>>;
     readonly requests: Readonly<Record<string, MotorRequest>>; // by the ID of the substate
@@ -135,7 +137,7 @@ function motorCode(subsystem: Subsystem): MotorCode {
             isArm: config["Slot0.GravityType"] === "Arm_Cosine",
         },
         cruiseVelocity: number("MotionMagic.MotionMagicCruiseVelocity"), acceleration: number("MotionMagic.MotionMagicAcceleration"),
-        currentLimit: (config["CurrentLimits.StatorCurrentLimitEnable"] ?? true) ? number("CurrentLimits.StatorCurrentLimit", 120) : Infinity,
+        limits: currentLimitsOf(config),
         isBraking: config["MotorOutput.NeutralMode"] === "Brake",
         tolerance: { position: positionTolerance * turnsPerUnit(subsystem, "position"), velocity: velocityTolerance * turnsPerUnit(subsystem, "velocity") },
         requests: Object.fromEntries(substates.map((substate) => [substate.id, motorRequest(subsystem, substate)])),
