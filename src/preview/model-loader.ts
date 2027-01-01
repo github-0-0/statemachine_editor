@@ -334,6 +334,11 @@ export function posedCorners({ sections, linkages }: Robot, driven: ReadonlyMap<
     });
 }
 
+// How far a part is from its rest position while the joints are at `values`, or the frame if the model has no such part.
+export function motionOf({ parts, linkages }: Robot, name: string | null, values: ReadonlyMap<string, number>): Matrix4 {
+    return displacementOf(name, withLinkages(linkages, values), parts);
+}
+
 const motion = new Matrix4();
 const vector = new Vector3();
 

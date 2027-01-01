@@ -19,13 +19,14 @@ import { CONFIG, NOTES, parseRobotFolder } from "../preview/robot-folder.ts";
 import { MATES } from "../preview/mates.ts";
 import type { FolderRobot } from "../preview/model-loader.ts";
 import { parseRobotModel } from "../preview/robot-model.ts";
-import type { PreviewScene } from "../preview/scene.ts";
+import type { PickedPlace, PreviewScene } from "../preview/scene.ts";
 import type { PartChanges, Robot, RobotJoint, ShownJoint } from "../preview/types.ts";
-import { currentSession, FIELD_2023_MODEL, onSession } from "../simulation/session.ts";
+import { currentSession, FIELD_2023_MODEL, moveIntake, onSession } from "../simulation/session.ts";
 import { connectionCard, readChanges, writeChanges } from "./robot-parts.ts";
 import { selectedEntity } from "../graph/selection.ts";
 import { chosenFieldFor3d } from "./field-choice.ts";
 import { simulationCamera, startPose } from "./field-simulation-settings.ts";
+import { currentIntake, placeOf } from "./intake-choice.ts";
 import { goToPart } from "./go-to.ts";
 import { selectedSubsystem } from "./selected-subsystem.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
@@ -93,7 +94,9 @@ export function previewPanel() {
 }
 
 export const previewInfo = () => ({ joints: shown, values: scene?.values() ?? null, failure, field: scene?.fieldPose() ?? null });
-export const loadedRobot = () => robot; // for tests
+export const loadedRobot = () => robot;
+const robotListeners: (() => void)[] = [];
+export const onRobotChange = (listener: () => void) => robotListeners.push(listener);
 export const previewCamera = () => scene?.camera ?? null; // for tests
 
 // The substate that a subsystem has in the subsystem editor's preview: chosen for it there, or last used while it was edited.
@@ -229,17 +232,24 @@ function currentView(setpoint?: number): View | null {
         return { parent: byId("preview3dView"), ...stateView(chosenState()), zoom: true, highlighted: robot && highlighted, camera: highlighted ? "none" : camera };
     }
     if (view === "simulation") {
-        const world: ShownWorld = { model: FIELD_2023_MODEL, camera: simulationCamera(), size: robotSize(), start: startPose() };
+        const world: ShownWorld = { model: FIELD_2023_MODEL, camera: onPick ? "close" : simulationCamera(), size: robotSize(), start: startPose() };
         return { parent: byId("simulationView"), joints: statePoses(subsystems, {}, robot), others: [], zoom: true, world };
     }
     return null;
 }
 
-// Draws where the field simulation has moved everything.
+const shownIntake = () => {
+    const intake = currentIntake();
+    return intake && { part: intake.part, ...placeOf(intake) };
+};
+
+// Draws where the field simulation has moved everything, and tells it where that puts the intake.
 function showSimulation() {
     const session = currentSession();
-    if (!scene || !byId("simulationView").classList.contains("active")) return;
+    if (!scene) return;
+    const isShown = byId("simulationView").classList.contains("active");
     if (!session?.state) {
+        if (!isShown) return;
         scene.forgetWorld();
         return refreshPreview();
     }
@@ -247,12 +257,51 @@ function showSimulation() {
         const subsystem = store.getAs("subsystem", id);
         return subsystem ? [[id, simulatedValue(subsystem, { angle, travel }, robot)] as const] : [];
     }));
-    scene.showWorld(session.state, positions);
+    const part = currentIntake()?.part;
+    if (part) moveIntake(scene.partMotion(part, positions)); // also while another tab is shown
+    if (isShown) scene.showWorld(session.state, positions);
 }
 onSession(showSimulation);
 
+/* ---- Clicking a place on the robot ---- */
+type PickHandler = (place: PickedPlace | null) => void; // null if the user gave up
+let onPick: PickHandler | null = null;
+const STILL = 5; // pixels that the mouse may move in a click. More turns the view
+
+export const isPicking = () => onPick !== null;
+
+// The next click on the robot says where something is. A second call gives up.
+export function pickOnRobot(handler: PickHandler) {
+    if (onPick) return stopPicking();
+    onPick = handler;
+    canvas.classList.add("picking");
+    refreshPreview();
+}
+
+function finishPicking(place: PickedPlace | null) {
+    const handler = onPick;
+    onPick = null;
+    canvas.classList.remove("picking");
+    if (handler) refreshPreview(); // looks from where it did before
+    handler?.(place);
+}
+
+export const stopPicking = () => finishPicking(null);
+
+function setupPicking() {
+    let start = { x: 0, y: 0 };
+    canvas.addEventListener("pointerdown", ({ clientX: x, clientY: y }) => { start = { x, y }; });
+    canvas.addEventListener("click", ({ clientX: x, clientY: y }) => {
+        if (!onPick || Math.hypot(x - start.x, y - start.y) > STILL) return;
+        const place = scene!.pick(x, y);
+        if (place) finishPicking(place);
+    });
+    window.addEventListener("keydown", ({ key }) => { if (key === "Escape") stopPicking(); });
+}
+
 function loadScene() {
     canvas = element("canvas");
+    setupPicking();
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", "3D preview of the robot");
     // Waiting for the stored model avoids showing the placeholder first.
@@ -303,6 +352,7 @@ function namedJoints({ joints, focus, others }: View) {
 }
 
 export function refreshPreview(setpoint?: number) {
+    if (onPick && !byId("simulationView").classList.contains("active")) stopPicking(); // another tab was opened
     const view = currentView(setpoint);
     const panel = view?.parent.querySelector(".preview-panel");
     if (!view || !panel) {
@@ -323,7 +373,7 @@ export function refreshPreview(setpoint?: number) {
     scene.resize();
     scene.show({
         list: view.joints, focusId: view.focus?.id ?? view.highlighted ?? null, zoom: Boolean(view.zoom), robot,
-        isWide: Boolean(view.others?.length), field: fieldOf(view), world: view.world ?? null,
+        isWide: Boolean(view.others?.length), field: fieldOf(view), world: view.world ?? null, intake: view.world ? shownIntake() : null,
     });
 }
 
@@ -384,6 +434,7 @@ function showRobot() {
     afterPress(() => {
         renderPreviewTab();
         refreshPreview();
+        for (const listener of robotListeners) listener();
     });
 }
 

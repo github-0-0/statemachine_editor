@@ -3,10 +3,12 @@ import * as THREE from "../../vendor/three/three.module.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import type { RobotSize } from "../core/robot-paths.ts";
 import type { AxisName, Motion, Vector } from "../core/types.ts";
+import type { PartMotion } from "../simulation/intake.ts";
 import { FIELD_2023, type WorldState } from "../simulation/world.ts";
 import { cornersOf, createField, type ShownField } from "./field.ts";
+import { createIntakeMarker, type ShownIntake } from "./intake-marker.ts";
 import { createLiveWorld, type ShownWorld } from "./live-world.ts";
-import { placePart, posedCorners, setMotion } from "./model-loader.ts";
+import { motionOf, placePart, posedCorners, setMotion } from "./model-loader.ts";
 import { MAX_SPIN } from "./pose.ts";
 import type { Part, Robot, ShownJoint } from "./types.ts";
 
@@ -37,6 +39,12 @@ interface Shown {
     readonly isWide: boolean; // shows all of the placeholder, also if one subsystem is in focus
     readonly field: ShownField | null; // null shows only the robot
     readonly world: ShownWorld | null; // the field simulation, instead of `field`
+    readonly intake: ShownIntake | null;
+}
+// In robot coordinates and meters.
+export interface PickedPlace {
+    readonly part: string | null;
+    readonly position: Vector;
 }
 export type PreviewScene = ReturnType<typeof createScene>;
 
@@ -81,6 +89,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     const standing = new THREE.Group(); // holds the robot or the placeholder, and puts it on the field
     scene.add(standing);
     const field = createField(scene, standing, () => start(), report);
+    const marker = createIntakeMarker(standing);
     const live = createLiveWorld(scene, standing, () => start(), report);
 
     let model = new THREE.Group();
@@ -337,7 +346,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         const { center, size, distance } = framing(robot?.box ?? new THREE.Box3().setFromObject(model));
         aimed = { aspect: camera.aspect, widest: 1 };
         setDepth(size / 20, size * 100, size / 2, size * 30);
-        look(standing.position.clone().setY(center.y), distance * SURROUNDINGS, ROBOT_ON_FIELD_DIRECTION);
+        look(standing.position.clone().setY(center.y), distance * (cameraOnField() === "close" ? 1 : SURROUNDINGS), ROBOT_ON_FIELD_DIRECTION);
     }
 
     // Keeps names readable in a small view, on alternating rows if the whole robot is shown.
@@ -370,7 +379,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
 
     // Moves the camera as far as the robot moved, if it looks at it.
     function followRobot(from: THREE.Vector3) {
-        if (cameraOnField() !== "robot") return;
+        if (cameraOnField() === "field") return;
         const moved = standing.position.clone().sub(from);
         camera.position.add(moved);
         controls.target.add(moved);
@@ -387,6 +396,40 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
             if (joint) Object.assign(joint, { value, target: value, speed: 0 });
         }
         start();
+    }
+
+    // How far a part of the robot is from its rest. `positions` says where subsystems are, by ID. The others are where the
+    // view shows them.
+    function matrixOf(part: string | null, positions: ReadonlyMap<string, number> = new Map()) {
+        if (!shown.robot) return new THREE.Matrix4();
+        const values = [...joints].map(([id, joint]) => [joint.part!.joint.name, positions.get(id) ?? joint.value ?? 0] as const);
+        return motionOf(shown.robot, part, new Map(values));
+    }
+
+    // The same for the simulation, as plain data.
+    function partMotion(part: string | null, positions: ReadonlyMap<string, number>): PartMotion {
+        const [position, rotation, scale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+        matrixOf(part, positions).decompose(position, rotation, scale);
+        const { x, y, z, w } = rotation;
+        return { position: { x: position.x, y: position.y, z: position.z }, rotation: { x, y, z, w } };
+    }
+
+    // What is at this place of the window: a part of the robot, or null for its frame, and the point on it, as seen from the
+    // robot with every joint at rest. Null if the robot is not there.
+    function pick(x: number, y: number): PickedPlace | null {
+        const { robot } = shown;
+        if (!robot) return null;
+        const { left, top, width, height } = canvas.getBoundingClientRect();
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(((x - left) / width) * 2 - 1, 1 - ((y - top) / height) * 2), camera);
+        const [hit] = ray.intersectObjects(robot.meshes.map(({ mesh: object }) => object), false);
+        if (!hit) return null;
+        const names = new Map<THREE.Object3D, string>([...robot.parts].map(([name, { node }]) => [node, name]));
+        let object: THREE.Object3D | null = hit.object;
+        while (object && !names.has(object)) object = object.parent;
+        const part = object && names.get(object)!;
+        const point = standing.worldToLocal(hit.point.clone()).applyMatrix4(matrixOf(part).invert());
+        return { part, position: [point.x, -point.z, point.y] };
     }
 
     function tick(now: number) {
@@ -412,6 +455,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
             }
             place(joint, joint.value ?? 0);
         }
+        if (shown.intake) marker.move(matrixOf(shown.intake.part));
         sizeLabels();
         renderer.render(scene, camera);
         if (hasFocus) drawFocus();
@@ -441,7 +485,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     // Three.js recovers by itself, but does not draw.
     canvas.addEventListener("webglcontextrestored", () => start());
 
-    let shown: Shown = { list: [], focusId: null, robot: null, isWide: false, field: null, world: null };
+    let shown: Shown = { list: [], focusId: null, robot: null, isWide: false, field: null, world: null, intake: null };
     new ResizeObserver(() => {
         resize();
         show({ ...shown, zoom: controls.enableZoom });
@@ -454,6 +498,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         if (!shown.world) live.show(null);
         field.show(shown.field);
         if (shown.world) live.show(shown.world);
+        marker.show(shown.intake);
         controls.enableZoom = zoom; // elsewhere the wheel scrolls the page
         controls.enablePan = cameraOnField() === "field"; // elsewhere the robot stays in the middle
         const nextModel = JSON.stringify([robot?.version, robot ? null : (shown.world ?? shown.field)?.size, focusId, list.map(({ id, name, shape, joint, part, pose }) => [id, name, shape, joint, part, pose.motion, pose.axis])]);
@@ -491,5 +536,5 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         start();
     }
 
-    return { show, showWorld, forgetWorld: live.forget, resize, camera, fieldPose: field.pose, values: () => Object.fromEntries([...joints].map(([id, joint]) => [id, joint.value])) };
+    return { show, showWorld, pick, partMotion, forgetWorld: live.forget, resize, camera, fieldPose: field.pose, values: () => Object.fromEntries([...joints].map(([id, joint]) => [id, joint.value])) };
 }

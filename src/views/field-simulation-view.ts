@@ -1,6 +1,5 @@
 // The Simulation tab: the robot of the project on the 2023 field, moved by its own code or by a gamepad.
 import * as store from "../core/store.ts";
-import type { IntakeSide } from "../simulation/intake.ts";
 import { keyHelp } from "../simulation/gamepad.ts";
 import { describeRobot } from "../simulation/robot-description.ts";
 import type { TrippedSensor } from "../simulation/robot-link.ts";
@@ -14,18 +13,15 @@ import { byId } from "../ui/by-id.ts";
 import { button, buttonRow, checkbox, element, field, numberInput, select, textInput, type SelectOption } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { driveKeys, keyList, setupDriveKeys } from "./drive-keys-view.ts";
-import {
-    changeSettings, chosenIntake, intakeRoller, intakeSensor, NONE, rollers, simulatedSensors, simulationSettings, startPose,
-    type SimulatedSensor, type SimulationSettings,
-} from "./field-simulation-settings.ts";
-import { previewPanel, refreshPreview } from "./preview-view.ts";
+import { changeSettings, simulationSettings, startPose, type SimulationSettings } from "./field-simulation-settings.ts";
+import { describeIntake, intakeSensor, simulatedSensors, type SimulatedSensor } from "./intake-choice.ts";
+import { intakeFields } from "./intake-view.ts";
+import { onRobotChange, previewPanel, refreshPreview, stopPicking } from "./preview-view.ts";
 
 const READINGS = 100; // milliseconds between two updates of the numbers
 const CAMERAS: readonly SelectOption[] = [["field", "Whole field"], ["robot", "Robot on the field"]];
 const MODES: readonly SelectOption[] = [["teleop", "Teleop"], ["autonomous", "Autonomous"]];
 const ALLIANCES: readonly SelectOption[] = [["blue", "Blue"], ["red", "Red"]];
-const SIDES: readonly SelectOption[] = [["front", "Front"], ["back", "Back"], ["left", "Left"], ["right", "Right"]];
-const INWARD: readonly SelectOption[] = [["1", "Positive"], ["-1", "Negative"]];
 const LINKS: Readonly<Record<LinkState, string>> = {
     waiting: "No robot code found, so the gamepad drives the robot directly",
     connected: "Connected to the robot code",
@@ -62,10 +58,11 @@ function sensorField({ id, name, deviceType, port }: SimulatedSensor) {
 function toggleSimulation() {
     if (currentSession()) return stopSession();
     clearError();
+    stopPicking();
     const { address, mass } = simulationSettings();
     if (!/^wss?:\/\/./.test(address)) return showBanner("The address of the robot code has to start with ws://, such as ws://localhost:3300/wpilibws.");
     setDriverStation({ sensors: sensorStates() });
-    startSession({ address, robot: describeRobot(mass, chosenIntake()).robot, pose: startPose() });
+    startSession({ address, robot: describeRobot(mass, describeIntake()).robot, pose: startPose() });
 }
 
 function setNumber(key: "mass" | "x" | "y" | "heading") {
@@ -108,27 +105,6 @@ function setupFields() {
     ];
 }
 
-type Named = { readonly id: string; readonly name: string };
-const namedOptions = (all: readonly Named[]): SelectOption[] => [...all.map(({ id, name }): SelectOption => [id, name]), [NONE, "None"]];
-
-function intakeFields() {
-    if (!rollers().length) return [keyed("no roller", hint("An intake needs a subsystem whose simulation card says Roller."))];
-    const { intakeSide, intakeInward } = simulationSettings();
-    const change = (changes: Partial<SimulationSettings>) => {
-        changeSettings(changes);
-        renderSimulation();
-    };
-    const roller = keyed("intake", field("Roller", select(namedOptions(rollers()), intakeRoller()?.id ?? NONE, (intakeId) => change({ intakeId }))));
-    if (!intakeRoller()) return [roller];
-    return [
-        roller,
-        keyed("intake side", field("Side of the robot", select(SIDES, intakeSide, (side) => change({ intakeSide: side as IntakeSide })))),
-        keyed("intake inward", field("Voltage that pulls in", select(INWARD, String(intakeInward), (sign) => change({ intakeInward: sign === "1" ? 1 : -1 })))),
-        keyed("intake sensor", field("Sensor that sees the piece",
-            select(namedOptions(simulatedSensors()), intakeSensor()?.id ?? NONE, (intakeSensorId) => change({ intakeSensorId })))),
-    ];
-}
-
 function helpText() {
     const help = keyed("help", element("details", "", "simulation-help"));
     const steps = element("ol");
@@ -148,7 +124,7 @@ export function renderSimulation() {
     if (!isActive()) return;
     const { camera, mass } = simulationSettings();
     const isRunning = currentSession() !== null;
-    const { problems } = describeRobot(mass, chosenIntake());
+    const { problems } = describeRobot(mass, describeIntake());
     const sensors = simulatedSensors();
     redraw(byId("simulationSide"), "", () => [
         heading("Field simulation"), ...runCard(),
@@ -156,7 +132,7 @@ export function renderSimulation() {
             changeSettings({ camera: next as typeof camera });
             refreshPreview();
         }))),
-        ...(isRunning ? [] : [...setupFields(), heading("Intake"), ...intakeFields()]),
+        ...(isRunning ? [] : [...setupFields(), heading("Intake"), ...intakeFields(renderSimulation)]),
         ...(sensors.length ? [heading("Sensors"), ...sensors.map(sensorField)] : []),
         ...(problems.length ? [heading("Not simulated"), ...problems.map((problem) => keyed(problem, hint(`${problem}.`)))] : []),
         heading("Driving"), keyed("keys", hint(keyHelp(driveKeys()))), keyList(renderSimulation), helpText(),
@@ -208,5 +184,6 @@ export function setupSimulation() {
     });
     setInterval(() => { if (currentSession() && isActive()) showReadings(); }, READINGS);
 
+    onRobotChange(renderSimulation);
     setupDriveKeys(isActive, renderSimulation);
 }

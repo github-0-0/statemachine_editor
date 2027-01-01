@@ -23,11 +23,17 @@ To use other keys, open **Change keys**, click the key of an action and press th
 The intake is a subsystem whose simulation card says **Roller**. Under **Intake**, before you press **Start**, choose:
 
 - **Roller**: the subsystem. At first it is the one with "intake" in its name, or else the first roller.
-- **Side of the robot** where the intake is.
+- **Click its place on the robot**: press it, then click the intake in the 3D view. That says on which part it is, and where. It needs a [3D robot](robot-model.md).
+- **On the part**: a part that moves, such as the end of an arm, carries the intake and the piece with it. **Frame** does not move.
+- **X**, **Y** and **Z** of the middle of the roller, in meters from the middle of the robot on the floor. They count with the 3D robot as it was exported, before its parts move.
+- **Takes pieces from**: the side on which the pieces are, also with the 3D robot as it was exported.
+- **Width** of the roller.
 - **Voltage that pulls in**: positive or negative.
 - **Sensor that sees the piece**: a digital input or CANrange, if the robot has one.
 
-Drive up to a cone or cube until it is in front of the bumpers, and let the roller turn inward. Without robot code, the left trigger (at first key **7**) pulls in and the right one (at first key **8**) pushes out. The piece moves in as fast as the roller turns.
+The orange box in the 3D view shows where the middle of a cone or cube has to be. All but the choice of the roller is saved with the project. Without a choice, the intake is at the front bumpers.
+
+Drive up to a cone or cube until it is in the orange box, and let the roller turn inward. Without robot code, the left trigger (at first key **7**) pulls in and the right one (at first key **8**) pushes out. The piece moves in as fast as the roller turns.
 
 When it is all the way in, the intake holds it:
 
@@ -63,5 +69,5 @@ Under **Sensors** you switch the other digital inputs and CANranges by hand, bec
 
 - The weight and damping of the charge stations are guesses, as is the height of the robot's center of mass.
 - Only the wheels touch the ramps of a charge station, not the frame.
-- The intake works at floor height, in whatever position the arm is. It holds one piece, and a held piece weighs nothing and touches nothing.
+- The intake holds one piece. A held piece weighs nothing and touches nothing, and so do the arm and the other moving parts.
 - Paths and points use the size of the 2026 field, which is 6 cm wider.

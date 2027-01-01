@@ -9,7 +9,7 @@ import { loadFieldModel } from "./field-model.ts";
 
 export interface ShownWorld {
     readonly model: string; // the address of the field
-    readonly camera: "field" | "robot"; // what it looks at
+    readonly camera: "field" | "robot" | "close"; // what it looks at. "close" is the robot without much around it
     readonly size: RobotSize;
     readonly start: FieldPose; // where the robot is before the simulation starts
 }

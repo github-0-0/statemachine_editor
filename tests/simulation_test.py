@@ -2,9 +2,11 @@
 
 Run from the project root: python3 tests/simulation_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
 """
+import json
 import sys
 
 sys.dont_write_bytecode = True
+from glb import make_glb
 from pages import *
 
 state = lambda: page.evaluate("async () => (await import('./src/simulation/session.ts')).currentSession()?.state ?? null")
@@ -66,7 +68,7 @@ def intake():
     choose = lambda label, option: side.get_by_label(label).select_option(label=option)
     choose("Sensor that sees the piece", "None")
     assert side.get_by_label("BEAM (DIO 3) is on").count() == 1, "a sensor that is not at the intake has no switch"
-    choose("Side of the robot", "Back")
+    choose("Takes pieces from", "Back")
     for label, value in (("Start X (m)", 6.45), ("Start Y (m)", 2.135), ("Start heading (°)", 180)):
         side.get_by_label(label).fill(str(value))
         side.get_by_label(label).press("Tab")
@@ -80,6 +82,57 @@ def intake():
     page.keyboard.down("8")
     wait_until(lambda: "The intake" not in readings(), "the cone is not pushed out")
     press("Stop")
+
+
+def place_of_the_intake():
+    """A click on the 3D robot says on which part the intake is, and where. It is saved with the project."""
+    open_robot()
+    page.evaluate("""async () => {
+        const store = await import('./src/core/store.ts');
+        const lift = store.list('subsystem').find(({ name }) => name === 'E');
+        store.edit(lift.id, () => ({ visualization: { jointName: 'lift', offset: 0.5 } })); }""")
+    tab("preview3d")
+    boxes = [((0.8, 0.2, 0.8), (0, 0.1, 0)), ((0.2, 0.2, 0.2), (0.3, 0.4, 0.1))]
+    nodes = [{"name": "Frame", "mesh": 0, "children": [1]}, {"name": "Carriage", "mesh": 1}]
+    joints = [{"name": "lift", "node": "Carriage", "motion": "linear", "axis": [0, 1, 0], "limits": [0, 1]}]
+    page.set_input_files("#robotModelFiles", files=[
+        {"name": "bot.glb", "mimeType": "model/gltf-binary", "buffer": make_glb(nodes, boxes)},
+        {"name": "robot-model.json", "mimeType": "application/json",
+         "buffer": json.dumps({"format": "monophonic-robot-model", "version": 1, "joints": joints}).encode()}])
+    banner('Loaded "bot.glb"')
+    tab("simulation")
+    intake_now = lambda: page.evaluate("""async () =>
+        (await import('./src/core/store.ts')).list('subsystem').find(({ name }) => name === 'INTAKE').intake ?? null""")
+    pick = page.locator("#simulationSide [data-key='intake pick'] button")
+    pick.click()
+    page.keyboard.press("Escape")
+    assert pick.inner_text() == "Click its place on the robot" and intake_now() is None, "Escape does not give up"
+    pick.click()
+    tab("hardware")
+    tab("simulation")
+    assert pick.inner_text() == "Click its place on the robot", "another tab does not give up"
+    pick.click()
+    page.wait_for_timeout(300)
+    x, y = page.evaluate("""async () => {
+        const { loadedRobot, previewCamera } = await import('./src/views/preview-view.ts');
+        const { boxOf } = await import('./src/preview/model-loader.ts');
+        const { min, max } = boxOf(loadedRobot().parts.get('lift').node);
+        const point = min.add(max).multiplyScalar(0.5).project(previewCamera());
+        const { left, top, width, height } = document.querySelector('.preview-host canvas').getBoundingClientRect();
+        return [left + ((point.x + 1) / 2) * width, top + ((1 - point.y) / 2) * height]; }""")
+    page.mouse.click(x, y)
+    wait_until(intake_now, "the click says nothing")
+    assert intake_now()["part"] == "lift", intake_now()
+    # On the surface of the box where it is without the offset. Y is to the left, which is -Z in the file.
+    for value, middle in zip(intake_now()["position"], (0.3, -0.1, 0.4)):
+        assert abs(value - middle) <= 0.11, intake_now()
+
+    page.get_by_label("Z, up (m)").fill("0.25")
+    page.get_by_label("Z, up (m)").press("Tab")
+    assert intake_now()["position"][2] == 0.25
+    page.click("#undoBtn")
+    wait_until(lambda: intake_now()["position"][2] != 0.25, "undo does not bring the place back")
+    assert '"part": "lift"' in json.dumps(json.loads(snapshot())), "the project does not have it"
 
 
 def changing_keys():
@@ -156,6 +209,7 @@ def missing_field():
 run([
     ("driving", driving),
     ("intake", intake),
+    ("place of the intake", place_of_the_intake),
     ("changing keys", changing_keys),
     ("leaving the tab", leaving_the_tab),
     ("not simulated", not_simulated),

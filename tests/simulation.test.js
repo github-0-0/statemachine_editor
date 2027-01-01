@@ -145,7 +145,13 @@ test("an elevator moves with its voltage and stops at its end", () => {
 });
 
 const ROLLER = { id: "i", name: "INTAKE", type: "roller", gearbox: { model: "X44", count: 1, ratio: 1 }, range: [-Infinity, Infinity], inertia: 0.0004, radius: 1, gravity: 0 };
-const intakeRobot = (intake) => ({ ...ROBOT, mechanisms: [ROLLER], intake: { mechanism: "INTAKE", ...intake } });
+// An intake in the middle of one side of the bumpers.
+function intakeRobot({ side, inward }) {
+    const outward = { front: { x: 1, y: 0, z: 0 }, back: { x: -1, y: 0, z: 0 }, left: { x: 0, y: 0, z: -1 }, right: { x: 0, y: 0, z: 1 } }[side];
+    const across = { x: Math.abs(outward.z), y: 0, z: Math.abs(outward.x) };
+    const position = { x: outward.x * 0.425, y: 0.37, z: outward.z * 0.425 };
+    return { ...ROBOT, mechanisms: [ROLLER], intake: { mechanism: "INTAKE", inward, position, outward, across, width: 0.75 } };
+}
 // Runs the roller for some seconds, while the robot drives with a voltage at all wheels.
 function runIntake(world, seconds, roller, wheels = 0) {
     const modules = ROBOT.drive.modules.map(() => ({ drive: wheels, steer: 0 }));
@@ -194,8 +200,27 @@ test("the intake works at every side, in both directions, and lets go at a reset
     }
 });
 
+test("an intake on an arm takes only what is in front of it there, and carries it along", () => {
+    const start = { x: 6.25, y: 8.01 / 2 - 1.87, heading: 0 };
+    const robot = intakeRobot({ side: "front", inward: 1 });
+    const world = createWorld(RAPIER, FIELD, { ...robot, intake: { ...robot.intake, position: { x: 0.6, y: 0.3, z: 0 } } }, start);
+    const up = { position: { x: 0, y: 0.6, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
+    const down = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
+    world.moveIntake(up);
+    assert.equal(runIntake(world, 0.5, 2).intake, null, "it takes a cone that is far below it");
+    world.moveIntake(down);
+    assert.equal(runIntake(world, 1, 2).intake?.isHeld, true, "it takes nothing");
+    // A quarter turn about the robot's middle, up and over.
+    world.moveIntake({ position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } });
+    const { pieces, robot: { position } } = runIntake(world, 0.1, 2);
+    near(pieces[1].position.x - position.x, -0.3, 0.02);
+    near(pieces[1].position.y - position.y, 0.6, 0.02);
+    near(Math.abs(pieces[1].rotation.z), Math.SQRT1_2, 0.02); // it lies on its side now
+    world.free();
+});
+
 test("without robot code, the triggers run the intake", () => {
-    const voltsOf = (left, right, inward) => intakeWithGamepad({ axes: [0, 0, 0, 0, left, right], buttons: [] }, { mechanism: "INTAKE", side: "front", inward }).INTAKE;
+    const voltsOf = (left, right, inward) => intakeWithGamepad({ axes: [0, 0, 0, 0, left, right], buttons: [] }, { mechanism: "INTAKE", inward }).INTAKE;
     assert.equal(voltsOf(1, 0, 1), 6);
     assert.equal(voltsOf(1, 0, -1), -6);
     assert.equal(voltsOf(0, 0.5, 1), -3);

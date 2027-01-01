@@ -6,7 +6,7 @@ import type { FieldPose } from "../core/path-drive.ts";
 import { createChargeStation, STATIONS } from "./charge-station.ts";
 import { createDrive } from "./drive.ts";
 import type { FieldMesh } from "./field-mesh.ts";
-import { createIntake } from "./intake.ts";
+import { createIntake, type PartMotion } from "./intake.ts";
 import { createMechanism } from "./mechanism.ts";
 import { createBattery } from "./motors.ts";
 import { GROUPS, type Physics } from "./physics.ts";
@@ -101,7 +101,7 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
 
     const drive = robot.drive && createDrive(RAPIER, world, frame, robot.drive, GRAVITY);
     const mechanisms = new Map(robot.mechanisms.map((mechanism) => [mechanism.name, { id: mechanism.id, ...createMechanism(mechanism) }]));
-    const intake = robot.intake && createIntake(robot.intake, size, frame, pieces);
+    const intake = robot.intake && createIntake(robot.intake, frame, pieces);
     const battery = createBattery();
     let yaw = start.heading; // degrees. It counts whole turns, as a gyro does
     let seconds = 0;
@@ -159,6 +159,8 @@ export function createWorld(RAPIER: Physics, mesh: FieldMesh | null, robot: Robo
             battery: battery.state().voltage, gyro: gyro(), modules: drive?.rotors() ?? [],
             mechanisms: Object.fromEntries([...mechanisms].map(([name, mechanism]) => [name, mechanism.rotor()])),
         }),
+        // Says where the part with the intake is now.
+        moveIntake: (motion: PartMotion) => intake?.move(motion),
         // Whether the intake has a piece all the way in, where its sensor sees it.
         isPieceHeld: () => intake?.state()?.isHeld ?? false,
         state() {

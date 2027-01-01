@@ -20,6 +20,7 @@ import { allAssignments, isUnlinked, machineTree, offeredTo, pathToOpen, setOpen
 import { findProblems } from "../src/core/problems.ts";
 import { findUnfinished } from "../src/core/unfinished.ts";
 import { presetFields } from "../src/core/new-items.ts";
+import { fullIntake } from "../src/core/intake.ts";
 import { MECHANISMS, simulationOf } from "../src/core/simulation.ts";
 import { MOTION_SETTINGS, missingSettings, newSwerve, slotsOf } from "../src/core/swerve.ts";
 import { addMissingDevices, applyTunerConstants } from "../src/core/swerve-devices.ts";
@@ -1584,6 +1585,22 @@ test("a simulation loads and saves, and a damaged one is refused", () => {
         assert.throws(() => load({ simulation }), /simulation of ARM/);
     }
     assert.throws(() => parseProject(current([MAIN, { ...driveWith({ source: "custom" }), simulation: simulationOf("arm") }])), /simulation of DRIVE/);
+});
+
+test("the place of an intake is optional, and a damaged one is refused", () => {
+    const load = (intake) => parseProject(current([MAIN, { ...simulated("roller"), intake }])).items.find(({ id }) => id === "m").intake;
+    const chosen = { part: "Arm", position: [0.5, 0, 0.3], facing: "back", width: 0.4, inward: -1, sensorId: "" };
+    assert.deepEqual(load(chosen), chosen);
+    assert.deepEqual(load({}), {});
+    assert.equal(load(null), undefined);
+    for (const damaged of [5, [], { part: "" }, { position: [1, 2] }, { facing: "toString" }, { width: 0 }, { inward: 2 }, { sensorId: 3 }]) {
+        assert.throws(() => load(damaged), /intake of/);
+    }
+
+    const size = { length: 0.9, width: 0.8, offsetX: 0.1, offsetY: 0 };
+    assert.deepEqual(fullIntake({ facing: "back" }, size).position.slice(0, 2), [-0.35, 0]); // at the bumpers
+    assert.equal(fullIntake({ facing: "left" }, size).width, 0.8); // along the robot, without the corners
+    assert.deepEqual(fullIntake(chosen, size), chosen);
 });
 
 test("another mechanism keeps only what both have", () => {

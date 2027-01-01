@@ -202,7 +202,7 @@ On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsys
 | `state` | `machineId`, `assignments`: subsystem ID to substate ID, or machine ID to state ID. `notAwaited`: IDs of those that need not be finished |
 | `trigger` | `machineId`, `source`, then `templateId` and `params`, or `symbol` and `description` |
 | `motor` | `model`, `color`, `port`, `canBus`, `config` |
-| `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization`, `simulation`. A swerve drive has `swerve` instead of a leader and followers, see below |
+| `subsystem` | `motorId` (the leader), `followers`: each has an `id`, `motorId` and `motorAlignment`. `unitBasis`, `substates`, `visualization`, `simulation`, `intake`. A swerve drive has `swerve` instead of a leader and followers, see below |
 | `sensor` | `deviceType`, `port`, `canBus`, `inverted` |
 
 `color` is one of the names in `src/core/motors.ts`. A motor keeps it, so it looks the same on both tabs and after others are deleted. Loading gives motors of older projects a model and a color.
@@ -211,6 +211,7 @@ A `motorId` that is `""` is still to be chosen. A motor that only follows keeps 
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`). The card shows plainer names, from `src/views/config-names.ts`. Substate templates are called like the `ControlMode` values of the robot library. Their IDs in project files keep the names of Phoenix.
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
 `simulation` has a `mechanism` (`elevator`, `arm` or `roller`) and its `params`, from `MECHANISMS` in `src/core/simulation.ts`. It is missing if the subsystem is not simulated. Its units are fixed and do not follow `unitBasis`. The gear ratio and the motors are not repeated there. `VERSION` was not raised for it, because nothing needs converting.
+`intake` says where a roller takes in pieces in the field simulation: `part`, `position`, `facing`, `width`, `inward`, `sensorId`. All are optional, and `fullIntake()` in `src/core/intake.ts` fills in the rest. Lengths are in meters, in robot coordinates.
 `jointName` links the subsystem to a robot model joint. The model is saved beside the project's JSON, not in it, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
 Raise `VERSION` in `validate.ts` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.ts` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board. Up to version 5, motors were part of their subsystem: each leader and follower becomes a motor of its own, with the name of its subsystem or follower.
@@ -455,7 +456,8 @@ The Simulation tab runs the robot on the 2023 field. `session.ts` starts a Web W
 
 - `world.ts` has the field, cones, cubes and the robot as bodies of [Rapier](https://rapier.rs). It uses the coordinates of the 3D view. The field's shape is that of `field23.glb`, which is also what is drawn.
 - `drive.ts` has the swerve wheels. Each one is a ray to the ground with a spring, and pushes with as much grip as its load gives. `mechanism.ts` is an elevator, arm or roller with one motion, from the subsystem's simulation card. These, `charge-station.ts` and `motors.ts` are calculated here and not by Rapier, because motors behind a gear ratio need small and exact steps.
-- `intake.ts` is the intake: a roller at one side of the robot. A cone or cube in front of it moves with the roller's surface along a fixed path into the robot. While it is on this path it is not a body of the physics engine, so it touches nothing. At the end it blocks the roller like a hard stop, so the motor stalls and its current rises by itself. Nothing in the link knows about this.
+- `intake.ts` is the intake: a roller on the frame or on a part that moves. A cone or cube in front of it moves with the roller's surface along a short path to the roller. While it is on this path it is not a body of the physics engine, so it touches nothing. At the end it blocks the roller like a hard stop, so the motor stalls and its current rises by itself. Nothing in the link knows about this.
+- Where the intake is, is in the project, as `intake` of the roller. Its place counts with every joint of the robot model at rest. Only the 3D view knows how the parts move, with linkages and stages, so after each state `preview-view.ts` tells the worker how far the intake's part is from its rest (`partMotion()`). That is one frame late at most.
 - `robot-description.ts` turns the project into numbers in SI units, and names what is missing.
 - Without robot code, `built-in-driver.ts` drives and runs the intake with the gamepad.
 

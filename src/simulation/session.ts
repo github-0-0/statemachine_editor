@@ -1,6 +1,7 @@
 // The field simulation that is running, if any: starts and ends its worker, and passes on what the driver does.
 import type { FieldPose } from "../core/path-drive.ts";
 import { driverGamepad, type DriveAction } from "./gamepad.ts";
+import type { PartMotion } from "./intake.ts";
 import type { RobotDescription } from "./robot-description.ts";
 import type { Controls } from "./robot-link.ts";
 import type { FromWorker, LinkState, ToWorker } from "./worker.ts";
@@ -95,4 +96,6 @@ export function stopSession() {
     tellAll();
 }
 
+// Says where the part with the intake is now. Only the 3D view knows that.
+export const moveIntake = (motion: PartMotion) => send({ type: "intake", motion });
 export const placeRobot = (pose: FieldPose) => send({ type: "place", pose });

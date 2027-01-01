@@ -3,6 +3,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import type { FieldPose } from "../core/path-drive.ts";
 import { driveWithGamepad, intakeWithGamepad } from "./built-in-driver.ts";
 import { readFieldMesh } from "./field-mesh.ts";
+import type { PartMotion } from "./intake.ts";
 import { controlMessages, createRobotLink, withPieceHeld, type Controls } from "./robot-link.ts";
 import type { RobotDescription } from "./robot-description.ts";
 import { createWorld, type SimulatedWorld, type Voltages, type WorldState } from "./world.ts";
@@ -13,6 +14,7 @@ export type ToWorker =
     | { readonly type: "start"; readonly field: string; readonly address: string; readonly robot: RobotDescription; readonly pose: FieldPose }
     | { readonly type: "controls"; readonly controls: Controls }
     | { readonly type: "place"; readonly pose: FieldPose }
+    | { readonly type: "intake"; readonly motion: PartMotion }
     | { readonly type: "leave" }; // tells the robot code that the world ends. The page then ends the worker
 export type FromWorker =
     | { readonly type: "state"; readonly state: WorldState; readonly link: LinkState }
@@ -87,6 +89,7 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
 
     return (message: ToWorker) => {
         if (message.type === "controls") controls = message.controls;
+        else if (message.type === "intake") world.moveIntake(message.motion);
         else if (message.type === "place") {
             pose = message.pose;
             world.reset(pose);
