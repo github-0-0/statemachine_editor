@@ -3,15 +3,21 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 
 export type Physics = typeof RAPIER;
 
-const [FIELD, PIECE, FRAME, STATION, STATION_END, WHEEL] = [1, 2, 4, 8, 16, 32];
+export const GRAVITY = 9.81;
+
+const [FIELD, PIECE, FRAME, STATION, STATION_END, WHEEL, ARM, PROBE] = [1, 2, 4, 8, 16, 32, 64, 128];
 const group = (own: number, touches: number) => (own << 16) | touches;
 
-// Which things touch each other. The wheels are rays, see drive.ts.
+// Which things touch each other. Parts of the robot do not touch each other, and its wheels are rays, see drive.ts.
 export const GROUPS = {
-    field: group(FIELD, PIECE | FRAME | WHEEL),
-    station: group(STATION, PIECE | WHEEL),
+    field: group(FIELD, PIECE | FRAME | WHEEL | ARM),
+    station: group(STATION, PIECE | WHEEL | ARM),
     stationEnd: group(STATION_END, FRAME),
-    piece: group(PIECE, FIELD | PIECE | FRAME | STATION),
+    piece: group(PIECE, FIELD | PIECE | FRAME | STATION | ARM | PROBE),
     frame: group(FRAME, FIELD | PIECE | STATION_END),
+    arm: group(ARM, FIELD | PIECE | STATION),
+    roller: group(ARM, FIELD | STATION), // pieces feel its soft surface instead, see rollers.ts
     wheel: group(WHEEL, FIELD | STATION),
+    beam: group(PROBE, PIECE), // of a sensor that looks for pieces
+    nothing: group(0, 0), // only measured against, by rollers.ts
 };

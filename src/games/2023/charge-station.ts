@@ -1,8 +1,8 @@
 // A charge station of the 2023 field: a platform that tilts to both sides, with a ramp on each. Its sizes are from the
 // game manual. How heavy it is and how much it brakes itself is a guess, because the manual does not say.
-import type { Collider, RigidBody, Vector, World } from "@dimforge/rapier3d-compat";
-import type { Physics } from "./physics.ts";
-import { GROUPS } from "./physics.ts";
+import type { RigidBody, Vector } from "@dimforge/rapier3d-compat";
+import { GROUPS } from "../../simulation/physics.ts";
+import type { MovingPart, MovingPartKind } from "../game.ts";
 
 export const PLATFORM = { height: 0.232, depth: 1.22, width: 2.44, thickness: 0.04 }; // meters, while it is level
 export const RAMP = { length: 0.384, thickness: 0.02 };
@@ -22,7 +22,9 @@ function rampPlace(side: -1 | 1, tilt: number) {
     return { x: edge.x + (side * RAMP.length * Math.cos(slope)) / 2, y: edge.y / 2, angle: -side * slope };
 }
 
-export function createChargeStation({ RAPIER, world }: { RAPIER: Physics; world: World }, middle: Vector) {
+const COLORS = { platform: 0xb9bec7, ramp: 0x9ca3af };
+
+function createChargeStation({ RAPIER, world }: Parameters<MovingPartKind["create"]>[0], middle: Vector): MovingPart {
     const { RigidBodyDesc, ColliderDesc } = RAPIER;
     const slab = (depth: number, thickness: number) =>
         ColliderDesc.cuboid(depth / 2, thickness / 2, PLATFORM.width / 2).setCollisionGroups(GROUPS.station).setFriction(0.8);
@@ -62,9 +64,8 @@ export function createChargeStation({ RAPIER, world }: { RAPIER: Physics; world:
     placeAll(true);
 
     return {
-        tilt: () => tilt,
         // A wheel pushes on this collider. Returns whether it belongs to the station.
-        push(collider: Collider, { x }: Vector, { x: impulseX, y: impulseY }: Vector) {
+        push(collider, { x }, { x: impulseX, y: impulseY }) {
             const offset = x - middle.x;
             if (collider.handle === top.handle) {
                 speed += (offset * impulseY - offset * Math.tan(tilt) * impulseX) / INERTIA;
@@ -78,7 +79,7 @@ export function createChargeStation({ RAPIER, world }: { RAPIER: Physics; world:
             speed += (edge * impulseY * share) / INERTIA;
             return true;
         },
-        step(seconds: number) {
+        step(seconds) {
             speed *= Math.exp((-DAMPING / INERTIA) * seconds);
             const next = tilt + speed * seconds;
             tilt = Math.min(MAX_TILT, Math.max(-MAX_TILT, next));
@@ -89,11 +90,20 @@ export function createChargeStation({ RAPIER, world }: { RAPIER: Physics; world:
             [tilt, speed] = [0, 0];
             placeAll(true);
         },
+        places: () => [
+            { x: 0, y: PLATFORM.height, angle: tilt }, ...SIDES.map((side) => rampPlace(side, tilt)),
+        ].map(({ x, y, angle }) => ({ position: { x: middle.x + x, y, z: middle.z }, rotation: turnAboutZ(angle) })),
     };
 }
-export type ChargeStation = ReturnType<typeof createChargeStation>;
 
-// Where the parts of a station are drawn, from its middle on the floor.
-export const stationParts = (tilt: number) => [
-    { x: 0, y: PLATFORM.height, angle: tilt }, ...SIDES.map((side) => rampPlace(side, tilt)),
+// The platform and its two ramps.
+const slabLook = (depth: number, thickness: number, color: number, below = 0) =>
+    ({ shape: "box", size: { x: depth, y: thickness, z: PLATFORM.width }, at: { x: 0, y: -below, z: 0 }, color }) as const;
+const LOOKS = [
+    slabLook(PLATFORM.depth, PLATFORM.thickness, COLORS.platform, PLATFORM.thickness / 2),
+    slabLook(RAMP.length, RAMP.thickness, COLORS.ramp), slabLook(RAMP.length, RAMP.thickness, COLORS.ramp),
 ];
+export const CHARGE_STATIONS: readonly MovingPartKind[] = STATIONS.map((middle) => ({ looks: LOOKS, create: (engine) => createChargeStation(engine, middle) }));
+
+// How far a platform is from level, from the place of its first look.
+export const tiltOf = ({ z, w }: { readonly z: number; readonly w: number }) => 2 * Math.atan2(z, w);

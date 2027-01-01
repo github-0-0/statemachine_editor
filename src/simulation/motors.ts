@@ -11,6 +11,8 @@ const MOTORS: Readonly<Record<MotorModel, MotorConstants>> = {
     X60: { torquePerAmp: 0.019116, speedPerVolt: 53.211, resistance: 0.032051 },
     X44: { torquePerAmp: 0.014737, speedPerVolt: 68.19, resistance: 0.042995 },
 };
+// kg·m². Guesses from the size of the rotors, because their makers do not give them.
+const ROTOR_INERTIA: Readonly<Record<MotorModel, number>> = { X60: 6e-5, X44: 2.5e-5 };
 
 // Equal motors that turn one shaft together.
 export interface Gearbox {
@@ -33,6 +35,9 @@ export function speedAfter(gearbox: Gearbox, voltage: number, speed: number, loa
     const finalSpeed = (standing + load) / inertia / braking;
     return finalSpeed + (speed - finalSpeed) * Math.exp(-braking * seconds);
 }
+
+// Of the rotors in the motors, as the shaft of the gearbox feels it. With a high gear ratio this is a large part of the whole.
+export const rotorInertia = ({ model, count, ratio }: Gearbox) => ROTOR_INERTIA[model] * count * ratio ** 2;
 
 // What a motor controller takes from the battery. It can also give some back while it brakes.
 export const supplyCurrent = (voltage: number, current: number, batteryVoltage: number) => (voltage * current) / batteryVoltage;
