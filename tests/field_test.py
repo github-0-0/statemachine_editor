@@ -71,6 +71,7 @@ def states():
 def moving_the_view():
     """Dragging with the right button or Shift moves the view. It stays moved in other states, until a double-click."""
     open_robot()
+    page.set_viewport_size({"width": 800, "height": 400})  # drawing the field is slow without a graphics card
     tab("preview3d")
     wait_until(lambda: info()["values"] is not None, "the 3D view did not start")
     for shown in ("Robot on the field", "Robot only"):
@@ -91,14 +92,18 @@ def moving_the_view():
         page.select_option(STATE, label="NEAR")
         page.wait_for_timeout(1500)
         assert abs(camera()[1] - before[1] - raised) < 0.01, f"{shown}: another state moved the view"
-        page.dblclick(".preview-host canvas")
+        page.mouse.dblclick(*middle_of_view())
         wait_until(lambda: abs(camera()[1] - before[1]) < 0.01, f"{shown}: a double-click does not put it back")
+
+
+def middle_of_view():
+    box = page.locator(".preview-host canvas").bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
 def drag_view(button):
     """Down, which raises the camera, so that the robot is lower afterwards."""
-    box = page.locator(".preview-host canvas").bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    x, y = middle_of_view()
     page.mouse.move(x, y)
     page.mouse.down(button=button)
     page.mouse.move(x, y + 60, steps=4)
