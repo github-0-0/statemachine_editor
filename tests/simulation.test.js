@@ -108,6 +108,18 @@ test("the walls hold the robot, and the charge station tilts below it", () => {
     world.free();
 });
 
+test("a robot can drive across a corner of the charge station, but not in from its end", () => {
+    const across = worldOf(DRIVER, { x: 1.85, y: 2.74, heading: 0 }, { game: EMPTY });
+    const { pose } = run(across, DRIVER, 3.5, { stick: [-0.8, -0.8, 0] });
+    assert.ok(pose.x > 4 && pose.y > 5, `it is stuck at ${pose.x}, ${pose.y}`);
+    across.free();
+
+    const beside = worldOf(DRIVER, { x: 3.9, y: 5, heading: 0 }, { game: EMPTY });
+    const { robot, pose: after } = run(beside, DRIVER, 1.5, { stick: [0.6, 0, 0] });
+    assert.ok(after.y > 4.3 && robot.position.y < 0.05, `it is inside, at ${after.y}`);
+    beside.free();
+});
+
 test("a robot pushes a cone, and everything is back after a reset", () => {
     const start = { x: 6, y: 8.01 / 2 - 1.87, heading: 0 };
     const world = worldOf(DRIVER, { ...start, y: 8.01 / 2 - 3.09 }); // a cone is in front of it

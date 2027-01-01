@@ -6,6 +6,7 @@ import type { MovingPart, MovingPartKind } from "../game.ts";
 
 export const PLATFORM = { height: 0.232, depth: 1.22, width: 2.44, thickness: 0.04 }; // meters, while it is level
 export const RAMP = { length: 0.384, thickness: 0.02 };
+const END = { below: 0.09, height: 0.3, thickness: 0.04 }; // meters. It is this far below the top, so a robot that drives up is above it
 const HINGE_BELOW_TOP = 0.02;
 const MAX_TILT = (15 * Math.PI) / 180;
 const INERTIA = 8; // kg·m²
@@ -37,8 +38,8 @@ function createChargeStation({ RAPIER, world }: Parameters<MovingPartKind["creat
     });
     // The wheels climb the ramps, so the robot's frame does not touch them. These keep it from driving in from the ends.
     for (const end of SIDES) {
-        world.createCollider(ColliderDesc.cuboid(PLATFORM.depth / 2, PLATFORM.height / 2, 0.02).setCollisionGroups(GROUPS.stationEnd)
-            .setTranslation(middle.x, PLATFORM.height / 2, middle.z + (end * PLATFORM.width) / 2));
+        world.createCollider(ColliderDesc.cuboid(PLATFORM.depth / 2, END.height / 2, END.thickness / 2).setCollisionGroups(GROUPS.stationEnd)
+            .setTranslation(0, -END.below - END.height / 2, (end * PLATFORM.width) / 2), platform);
     }
 
     let tilt = 0; // positive lifts the side away from the blue alliance
