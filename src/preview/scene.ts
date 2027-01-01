@@ -79,7 +79,11 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     controls.addEventListener("change", () => start());
     const aimedAt = new THREE.Vector3(); // what the camera looks at if the user did not move the view
     const panned = new Map<string, THREE.Vector3>(); // how far the user moved each kind of view from there
-    controls.addEventListener("end", () => { panned.set(kindOfView(), controls.target.clone().sub(aimedAt)); });
+    let isChangedByUser = false; // whether the user turned, moved or zoomed this view
+    controls.addEventListener("end", () => {
+        isChangedByUser = true;
+        panned.set(kindOfView(), controls.target.clone().sub(aimedAt));
+    });
     canvas.addEventListener("dblclick", () => {
         panned.delete(kindOfView());
         cameraKey = "";
@@ -492,7 +496,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
         // Compared with the last aim, not the last size, so many small steps count too.
-        if (Math.abs(Math.min(aimed.widest, aspect) / Math.min(aimed.widest, aimed.aspect) - 1) > SPARE) cameraKey = "";
+        if (!isChangedByUser && Math.abs(Math.min(aimed.widest, aspect) / Math.min(aimed.widest, aimed.aspect) - 1) > SPARE) cameraKey = "";
         start();
     }
 
@@ -543,6 +547,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
                 if (isNewView || box !== widened) aimAtRobot(box ?? robot.box, direction);
                 widened = box;
             } else if (isNewView) aimAtPlaceholder(shown);
+            if (isNewView) isChangedByUser = false;
             cameraKey = nextCamera;
             poseKey = nextPose;
         }

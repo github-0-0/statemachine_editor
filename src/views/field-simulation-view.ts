@@ -153,12 +153,14 @@ function readings() {
     if (!session) return ["Press Start to simulate the robot on the field of 2023 (Charged Up)."];
     if (!session.state) return ["Loading the field…"];
     const { pose, speed, battery, mechanisms, intake, seconds } = session.state;
+    // Always there, because another line would change the size of the 3D view.
+    const held = intake ? `The intake ${intake.isHeld ? "holds" : "moves"} a ${intake.type}` : "The intake is empty";
     return [
         `${LINKS[session.link]}. ${connectedGamepad() ? "Gamepad connected" : "No gamepad, so use the keyboard"}.`,
         `${rounded(seconds)} s, robot at X ${rounded(pose.x, 2)} m, Y ${rounded(pose.y, 2)} m, ${rounded(speed, 2)} m/s`,
         `Battery ${rounded(battery.voltage)} V, ${rounded(battery.current, 0)} A, lowest ${rounded(battery.lowest)} V`,
         ...mechanisms.map(mechanismLine),
-        ...(intake ? [`The intake ${intake.isHeld ? "holds" : "moves"} a ${intake.type}`] : []),
+        ...(session.robot.intake ? [held] : []),
     ];
 }
 

@@ -10,6 +10,7 @@ from glb import make_glb
 from pages import *
 
 state = lambda: page.evaluate("async () => (await import('./src/simulation/session.ts')).currentSession()?.state ?? null")
+camera = lambda: page.evaluate("async () => (await import('./src/views/preview-view.ts')).previewCamera().position.toArray()")
 readings = lambda: page.inner_text(".simulation-readings")
 press = lambda name: page.click(f"#simulationSide button:text-is('{name}')")
 
@@ -80,7 +81,7 @@ def intake():
     assert roller["current"] > 100, "the motor does not stall"
     page.keyboard.up("7")
     page.keyboard.down("8")
-    wait_until(lambda: "The intake" not in readings(), "the cone is not pushed out")
+    wait_until(lambda: "The intake is empty" in readings(), "the cone is not pushed out")
     press("Stop")
 
 
@@ -138,6 +139,35 @@ def place_of_the_intake():
     page.click("#undoBtn")
     wait_until(lambda: intake_now()["position"][2] != 0.25, "undo does not bring the place back")
     assert '"part": "lift"' in json.dumps(json.loads(snapshot())), "the project does not have it"
+
+
+def view_stays():
+    """The view that the user turned to stays while the intake takes a piece, and when the window changes."""
+    open_robot()
+    side = page.locator("#simulationSide")
+    for label, value in (("Start X (m)", 6.45), ("Start Y (m)", 2.135)):
+        side.get_by_label(label).fill(str(value))
+        side.get_by_label(label).press("Tab")
+    begin()
+    press("Enable")
+    box = page.locator(".preview-host canvas").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    first = camera()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 80, y + 20, steps=4)
+    page.mouse.up()
+    turned = camera()
+    assert turned != first, "the view did not turn"
+    page.keyboard.down("7")
+    wait_until(lambda: "The intake holds a cone" in readings(), "the intake holds nothing")
+    page.keyboard.up("7")
+    page.wait_for_timeout(300)
+    assert page.locator(".preview-host canvas").bounding_box() == box, "the 3D view has another size"
+    assert camera() == turned, "the view was reset by the cone"
+    page.set_viewport_size({"width": 1100, "height": 600})
+    page.wait_for_timeout(500)
+    assert camera() == turned, "the view was reset by the size of the window"
 
 
 def changing_keys():
@@ -215,6 +245,7 @@ run([
     ("driving", driving),
     ("intake", intake),
     ("place of the intake", place_of_the_intake),
+    ("view stays", view_stays),
     ("changing keys", changing_keys),
     ("leaving the tab", leaving_the_tab),
     ("not simulated", not_simulated),
