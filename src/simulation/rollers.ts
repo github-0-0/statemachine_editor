@@ -5,6 +5,7 @@ import type { Collider, RigidBody, Vector } from "@dimforge/rapier3d-compat";
 import { UPRIGHT, type PieceKind } from "../games/game.ts";
 import { GRAVITY } from "./physics.ts";
 import { pushed, type PushedBody } from "./impulses.ts";
+import { boundsOf } from "./robot-masses.ts";
 import { placeOfBody, within, type Mount } from "./robot-bodies.ts";
 import type { RollerDescription } from "./robot-description.ts";
 import { add, cross, dot, length, normalized, scaled, turned } from "./vectors.ts";
@@ -20,7 +21,7 @@ const STILL: Vector = { x: 0, y: 0, z: 0 };
 export interface RollerPiece {
     readonly kind: PieceKind;
     readonly body: RigidBody;
-    readonly outline: Collider; // what the wheels squeeze
+    readonly outlines: readonly Collider[]; // what the wheels squeeze
 }
 interface Contact {
     readonly piece: PushedBody;
@@ -37,7 +38,7 @@ interface Contact {
     force: [normal: number, along: number, across: number]; // impulses so far
 }
 
-// Where a wheel squeezes a piece, and how far. The normal points from the wheel to the piece, square to the axis.
+// Where a wheel squeezes one outline of a piece, and how far. The normal points from the wheel to the piece, square to the axis.
 function squeeze(middle: Vector, axis: Vector, radius: number, outline: Collider) {
     const { point, isInside } = outline.projectPoint(middle, false) ?? { point: middle, isInside: false };
     const offset = scaled(add(point, scaled(middle, -1)), isInside ? -1 : 1);
@@ -52,7 +53,7 @@ const stiffnessAt = (depth: number, stiffness: number) =>
     (depth <= SOFT.depth ? stiffness : (stiffness * (SOFT.depth + SOFT.hardening * (depth - SOFT.depth))) / depth);
 
 export function createRollers(rollers: readonly RollerDescription[], mountOf: (part: string | null) => Mount) {
-    let touched: readonly RollerPiece[] = [];
+    let touched: ReadonlySet<RollerPiece> = new Set();
 
     // The rollers where they are now, each with the middles of its wheels.
     const placed = () => rollers.map((roller) => {
@@ -75,9 +76,9 @@ export function createRollers(rollers: readonly RollerDescription[], mountOf: (p
         const found = new Set<RollerPiece>();
         for (const { body, position, axis, radius, spin, ratio, wheels, wheelWidth, reach } of placed()) {
             const near = pieces.filter((piece) => length(add(piece.body.worldCom(), scaled(position, -1))) < reach + pieceReach(piece));
-            for (const piece of near) {
+            for (const piece of near) for (const outline of piece.outlines) {
                 for (const middle of wheels) {
-                    const hit = squeeze(middle, axis, radius, piece.outline);
+                    const hit = squeeze(middle, axis, radius, outline);
                     if (!hit) continue;
                     found.add(piece);
                     const { point, normal, depth } = hit;
@@ -97,7 +98,7 @@ export function createRollers(rollers: readonly RollerDescription[], mountOf: (p
                 }
             }
         }
-        touched = [...found];
+        touched = found;
         return { contacts, bodies };
     }
 
@@ -144,14 +145,11 @@ export type Rollers = ReturnType<typeof createRollers>;
 
 const reaches = new WeakMap<PieceKind, number>();
 
-// The farthest point of a piece from its middle.
-function pieceReach({ kind, outline }: RollerPiece) {
+// The farthest that a piece can reach from its middle.
+function pieceReach({ kind }: RollerPiece) {
     if (!reaches.has(kind)) {
-        const { vertices } = outline.shape as Partial<{ vertices: Float32Array }>;
-        const { halfExtents } = outline.shape as Partial<{ halfExtents: Vector }>;
-        let farthest = halfExtents ? length(halfExtents) * 1.5 : 0.5;
-        if (vertices) for (let i = farthest = 0; i < vertices.length; i += 3) farthest = Math.max(farthest, Math.hypot(vertices[i], vertices[i + 1], vertices[i + 2]));
-        reaches.set(kind, farthest);
+        const { min, max } = boundsOf(kind.outlines)!;
+        reaches.set(kind, Math.max(length(min), length(max)));
     }
     return reaches.get(kind)!;
 }

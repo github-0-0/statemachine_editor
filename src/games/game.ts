@@ -16,16 +16,17 @@ export interface Placed {
 }
 
 /* ---- Shapes ---- */
-// A solid shape for the physics engine. Cylinders stand along Y. `at` and `turn` move it in what it belongs to.
-export type Solid = { readonly at?: Vector; readonly turn?: Rotation } & (
+// `at` and `turn` move a shape in what it belongs to. Cylinders stand along Y.
+interface Somewhere { readonly at?: Vector; readonly turn?: Rotation }
+export type SimpleSolid = Somewhere & (
     | { readonly shape: "box"; readonly size: Vector; readonly rounding?: number }
     | { readonly shape: "cylinder"; readonly radius: number; readonly height: number }
     | { readonly shape: "ball"; readonly radius: number }
-    | { readonly shape: "hull"; readonly points: readonly number[] } // the convex hull of these: x, y, z, x, …
 );
+// A solid shape for the physics engine. A hull is the smallest shape without hollows around its points: x, y, z, x, …
+export type Solid = SimpleSolid | (Somewhere & { readonly shape: "hull"; readonly points: readonly number[] });
 // What is drawn. A lathe turns a line of [radius, height] about Y.
-export type Look = (Solid | { readonly at?: Vector; readonly turn?: Rotation; readonly shape: "lathe"; readonly line: readonly (readonly [number, number])[] })
-    & { readonly color: number };
+export type Look = (SimpleSolid | (Somewhere & { readonly shape: "lathe"; readonly line: readonly (readonly [number, number])[] })) & { readonly color: number };
 
 export interface Box {
     readonly middle: Vector;
@@ -39,8 +40,8 @@ export interface PieceKind {
     readonly friction: number;
     readonly bounce: number; // from 0 to 1
     readonly solids: readonly (Solid & { readonly share: number })[]; // `share` is its part of the mass
-    readonly outline: Solid; // what a soft roller of an intake squeezes
-    readonly stiffness: number; // N/m, of a roller and the piece together
+    readonly outlines: readonly Solid[]; // without holes: what a soft roller of an intake squeezes
+    readonly stiffness: number; // N/m for each meter of a roller that squeezes it
     readonly looks: readonly Look[];
 }
 export interface StagedPiece extends Placed {
@@ -51,6 +52,7 @@ export interface StagedPiece extends Placed {
 export interface FieldDescription {
     readonly length: number;
     readonly width: number;
+    readonly symmetry: "mirrored" | "rotated"; // how the red side follows from the blue one
     readonly model: string | null; // the address of a .glb from vendor/advantagescope/shrink-field.mjs, which is also what things hit
     readonly leftOut: readonly Box[]; // triangles of the model whose middle is in one of these hit nothing, because `solids` does it better
     readonly solids: readonly Solid[]; // never move, and are not drawn
@@ -68,6 +70,7 @@ export interface MovingPart {
 }
 export interface MovingPartKind {
     readonly looks: readonly Look[];
+    readonly rest: readonly Placed[]; // where these are at the start
     readonly create: (engine: { readonly RAPIER: Physics; readonly world: World }) => MovingPart;
 }
 

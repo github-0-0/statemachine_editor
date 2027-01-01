@@ -12,6 +12,7 @@ import { attachParts, leadOf } from "../preview/attachments.ts";
 import type { ShownField } from "../preview/field.ts";
 import { fieldPlaceOf, type FieldPlace } from "../preview/field-place.ts";
 import type { ShownWorld } from "../preview/live-world.ts";
+import type { Carried, Driver } from "../preview/physical-robot.ts";
 import { jointOf, poseOf, simulatedValue, statePoses } from "../preview/pose.ts";
 import { changeModel, cleanUpModels, idOf, modelId, onModelChange, openedProject, readModel } from "../preview/project-model.ts";
 import { readRobotFiles, type FilesByName, type PairFiles, type RobotFiles } from "../preview/robot-files.ts";
@@ -19,14 +20,16 @@ import { CONFIG, NOTES, parseRobotFolder } from "../preview/robot-folder.ts";
 import { MATES } from "../preview/mates.ts";
 import type { FolderRobot } from "../preview/model-loader.ts";
 import { parseRobotModel } from "../preview/robot-model.ts";
-import type { PickedPlace, PreviewScene } from "../preview/scene.ts";
+import type { PickedRoller, PreviewScene } from "../preview/scene.ts";
 import type { PartChanges, Robot, RobotJoint, ShownJoint } from "../preview/types.ts";
-import { currentSession, FIELD_2023_MODEL, moveIntake, onSession } from "../simulation/session.ts";
+import { carryParts, currentSession, driverStation, onSession } from "../simulation/session.ts";
+import type { MechanismDescription } from "../simulation/robot-description.ts";
+import { mechanismState } from "../simulation/mechanism.ts";
 import { connectionCard, readChanges, writeChanges } from "./robot-parts.ts";
 import { selectedEntity } from "../graph/selection.ts";
 import { chosenFieldFor3d } from "./field-choice.ts";
-import { simulationCamera, startPose } from "./field-simulation-settings.ts";
-import { currentIntake, placeOf } from "./intake-choice.ts";
+import { simulatedGame, simulationCamera, startPose } from "./field-simulation-settings.ts";
+import { describeIntake } from "./intake-choice.ts";
 import { goToPart } from "./go-to.ts";
 import { selectedSubsystem } from "./selected-subsystem.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
@@ -232,18 +235,37 @@ function currentView(setpoint?: number): View | null {
         return { parent: byId("preview3dView"), ...stateView(chosenState()), zoom: true, highlighted: robot && highlighted, camera: highlighted ? "none" : camera };
     }
     if (view === "simulation") {
-        const world: ShownWorld = { model: FIELD_2023_MODEL, camera: onPick ? "close" : simulationCamera(), size: robotSize(), start: startPose() };
+        const camera = onPick ? "close" : simulationCamera();
+        const world: ShownWorld = { game: simulatedGame(), camera, alliance: driverStation().alliance, size: robotSize(), start: startPose() };
         return { parent: byId("simulationView"), joints: statePoses(subsystems, {}, robot), others: [], zoom: true, world };
     }
     return null;
 }
 
-const shownIntake = () => {
-    const intake = currentIntake();
-    return intake && { part: intake.part, ...placeOf(intake) };
-};
+/* ---- The field simulation ---- */
+// Where mechanisms of the simulation put their joints, by the subsystem's ID.
+const placesOf = (mechanisms: readonly { readonly id: string; readonly angle: number; readonly travel: number | null }[]) =>
+    new Map(mechanisms.flatMap(({ id, angle, travel }) => {
+        const subsystem = store.getAs("subsystem", id);
+        return subsystem ? [[id, simulatedValue(subsystem, { angle, travel }, robot)] as const] : [];
+    }));
 
-// Draws where the field simulation has moved everything, and tells it where that puts the intake.
+let carried: readonly Carried[] = []; // the parts of the running simulation that only the 3D view can move
+
+// The parts and meshes of the robot model for the physics engine. Null without a model.
+export async function physicalRobot(mechanisms: readonly MechanismDescription[]) {
+    await loading;
+    const drivers = mechanisms.flatMap(({ id, name, type, range }): Driver[] => {
+        const part = type === "roller" ? undefined : store.getAs("subsystem", id)?.visualization?.jointName;
+        return part ? [{ name, part, range }] : [];
+    });
+    const model = scene?.physicalRobot(robotSize(), drivers, (positions) => placesOf(mechanisms.flatMap(({ id, name, type, radius }) =>
+        (name in positions ? [mechanismState({ type, radius }, positions[name], 0, 0)].map((state) => ({ id, ...state })) : [])))) ?? null;
+    carried = model?.carried ?? [];
+    return model;
+}
+
+// Draws where the field simulation has moved everything, and tells it where that puts the parts that it cannot move itself.
 function showSimulation() {
     const session = currentSession();
     if (!scene) return;
@@ -253,37 +275,32 @@ function showSimulation() {
         scene.forgetWorld();
         return refreshPreview();
     }
-    const positions = new Map(session.state.mechanisms.flatMap(({ id, angle, travel }) => {
-        const subsystem = store.getAs("subsystem", id);
-        return subsystem ? [[id, simulatedValue(subsystem, { angle, travel }, robot)] as const] : [];
-    }));
-    const part = currentIntake()?.part;
-    if (part) moveIntake(scene.partMotion(part, positions)); // also while another tab is shown
+    const positions = placesOf(session.state.mechanisms);
+    if (carried.length) carryParts(scene.motionsOf(carried, positions)); // also while another tab is shown
     if (isShown) scene.showWorld(session.state, positions);
 }
 onSession(showSimulation);
 
-/* ---- Clicking a place on the robot ---- */
-type PickHandler = (place: PickedPlace | null) => void; // null if the user gave up
+/* ---- Clicking a roller of the robot ---- */
+type PickHandler = (rollers: readonly PickedRoller[] | null) => void; // empty if nothing round was clicked, and null if the user gave up
 let onPick: PickHandler | null = null;
 const STILL = 5; // pixels that the mouse may move in a click. More turns the view
 
 export const isPicking = () => onPick !== null;
 
-// The next click on the robot says where something is. A second call gives up.
-export function pickOnRobot(handler: PickHandler) {
-    if (onPick) return stopPicking();
+// The next click on the robot chooses a roller.
+export function pickRoller(handler: PickHandler) {
     onPick = handler;
     canvas.classList.add("picking");
     refreshPreview();
 }
 
-function finishPicking(place: PickedPlace | null) {
+function finishPicking(rollers: readonly PickedRoller[] | null) {
     const handler = onPick;
     onPick = null;
     canvas.classList.remove("picking");
     if (handler) refreshPreview(); // looks from where it did before
-    handler?.(place);
+    handler?.(rollers);
 }
 
 export const stopPicking = () => finishPicking(null);
@@ -293,8 +310,8 @@ function setupPicking() {
     canvas.addEventListener("pointerdown", ({ clientX: x, clientY: y }) => { start = { x, y }; });
     canvas.addEventListener("click", ({ clientX: x, clientY: y }) => {
         if (!onPick || Math.hypot(x - start.x, y - start.y) > STILL) return;
-        const place = scene!.pick(x, y);
-        if (place) finishPicking(place);
+        const rollers = scene!.pickRollers(x, y);
+        if (rollers) finishPicking(rollers);
     });
     window.addEventListener("keydown", ({ key }) => { if (key === "Escape") stopPicking(); });
 }
@@ -374,7 +391,7 @@ export function refreshPreview(setpoint?: number) {
     scene.resize();
     scene.show({
         list: view.joints, focusId: view.focus?.id ?? view.highlighted ?? null, zoom: Boolean(view.zoom), robot,
-        isWide: Boolean(view.others?.length), field: fieldOf(view), world: view.world ?? null, intake: view.world ? shownIntake() : null,
+        isWide: Boolean(view.others?.length), field: fieldOf(view), world: view.world ?? null, intake: view.world ? describeIntake(robot?.joints) : null,
     });
 }
 

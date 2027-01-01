@@ -1,13 +1,11 @@
 // The field simulation that is running, if any: starts and ends its worker, and passes on what the driver does.
 import type { FieldPose } from "../core/path-drive.ts";
 import { driverGamepad, type DriveAction } from "./gamepad.ts";
-import type { PartMotion } from "./intake.ts";
-import type { RobotDescription } from "./robot-description.ts";
+import type { PartMotion, RobotDescription } from "./robot-description.ts";
 import type { Controls } from "./robot-link.ts";
-import type { FromWorker, LinkState, ToWorker } from "./worker.ts";
+import type { FromWorker, LinkState, SimulationStart, ToWorker } from "./worker.ts";
 import type { WorldState } from "./world.ts";
 
-export const FIELD_2023_MODEL = new URL("../../vendor/advantagescope/field23.glb", import.meta.url).href;
 const CONTROLS = 20; // milliseconds between two looks at the gamepad
 const LONGEST_GOODBYE = 500; // milliseconds that the worker has to tell the robot code that it ends
 
@@ -15,17 +13,14 @@ type DriverStation = Omit<Controls, "gamepad">;
 interface Session {
     readonly worker: Worker;
     readonly timer: number;
+    readonly game: string;
     readonly robot: RobotDescription;
     state: WorldState | null; // null while the field is loading
     link: LinkState;
 }
-export interface SessionStart {
-    readonly address: string;
-    readonly robot: RobotDescription;
-    readonly pose: FieldPose;
-}
 
 let session: Session | null = null;
+let refill: string | null = null;
 let station: DriverStation = { isEnabled: false, mode: "teleop", alliance: "blue", sensors: [] };
 const pressedActions = new Set<DriveAction>(); // whose keys are down
 const listeners: ((failure?: string) => void)[] = [];
@@ -43,7 +38,7 @@ const send = (message: ToWorker) => session?.worker.postMessage(message);
 export const connectedGamepad = () => navigator.getGamepads?.().find((pad) => pad?.connected) ?? null;
 
 function sendControls() {
-    send({ type: "controls", controls: { ...station, gamepad: driverGamepad(connectedGamepad(), pressedActions) } });
+    send({ type: "controls", refill, controls: { ...station, gamepad: driverGamepad(connectedGamepad(), pressedActions) } });
 }
 
 export function setDriverStation(changes: Partial<DriverStation>) {
@@ -56,11 +51,12 @@ export function pressAction(action: DriveAction, isDown: boolean) {
 }
 export const releaseActions = () => pressedActions.clear();
 
-export function startSession({ address, robot, pose }: SessionStart) {
+export function startSession(start: SimulationStart) {
     stopSession();
     station = { ...station, isEnabled: false };
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    const started: Session = { worker, robot, state: null, link: "waiting", timer: window.setInterval(sendControls, CONTROLS) };
+    const { game, robot, meshes } = start;
+    const started: Session = { worker, game, robot, state: null, link: "waiting", timer: window.setInterval(sendControls, CONTROLS) };
     session = started;
     const fail = (text: string) => {
         if (session !== started) return;
@@ -76,7 +72,7 @@ export function startSession({ address, robot, pose }: SessionStart) {
         started.link = data.link;
         tellAll();
     };
-    send({ type: "start", field: FIELD_2023_MODEL, address, robot, pose });
+    worker.postMessage({ type: "start", ...start } satisfies ToWorker, meshes.flatMap(({ vertices, indices }) => [vertices.buffer, indices.buffer]));
     tellAll();
 }
 
@@ -96,6 +92,11 @@ export function stopSession() {
     tellAll();
 }
 
-// Says where the part with the intake is now. Only the 3D view knows that.
-export const moveIntake = (motion: PartMotion) => send({ type: "intake", motion });
-export const placeRobot = (pose: FieldPose) => send({ type: "place", pose });
+// Says where the parts are now that only the 3D view can move.
+export const carryParts = (motions: Readonly<Record<string, PartMotion>>) => send({ type: "carry", motions });
+// Puts everything back to where it started, without a match.
+export const placeRobot = (pose: FieldPose) => send({ type: "place", pose, isMatch: false });
+export const startMatch = (pose: FieldPose) => send({ type: "place", pose, isMatch: true });
+// What the human players do: give one piece now, or put one of this kind on each empty shelf by themselves.
+export const givePiece = (stationId: string, kind: string) => send({ type: "give", station: stationId, kind });
+export const refillShelves = (kind: string | null) => { refill = kind; };

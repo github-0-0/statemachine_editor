@@ -17,7 +17,7 @@ export interface SimulatedMechanism {
 }
 
 // From where a mechanism is, in meters or radians, and how fast it moves.
-export const mechanismState = ({ type, radius }: MechanismDescription, position: number, speed: number, current: number): MechanismState =>
+export const mechanismState = ({ type, radius }: Pick<MechanismDescription, "type" | "radius">, position: number, speed: number, current: number): MechanismState =>
     ({ angle: position / radius, travel: type === "elevator" ? position : null, speed, current });
 export const rotorOf = ({ gearbox, radius }: MechanismDescription, position: number, speed: number) =>
     ({ position: ((position / radius) * gearbox.ratio) / TURN, velocity: ((speed / radius) * gearbox.ratio) / TURN });

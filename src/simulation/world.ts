@@ -80,7 +80,6 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
     /* ---- Pieces ---- */
     let pieces: Piece[] = [];
     let nextId = 0;
-    const outlineOf = new Map(Object.entries(game.kinds).map(([name, { outline }]) => [name, outline]));
 
     function addPiece(name: string, { position, rotation }: Placed, velocity?: Vector) {
         const kind = game.kinds[name];
@@ -89,9 +88,12 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
             const shape = colliderOf(RAPIER, solid);
             return shape ? [world.createCollider(shape.setMass(kind.mass * solid.share).setFriction(kind.friction).setRestitution(kind.bounce).setCollisionGroups(GROUPS.piece), body)] : [];
         });
-        const outline = world.createCollider(colliderOf(RAPIER, outlineOf.get(name)!)!.setDensity(0).setSensor(true).setCollisionGroups(GROUPS.nothing), body);
+        const outlines = kind.outlines.flatMap((solid) => {
+            const shape = colliderOf(RAPIER, solid);
+            return shape ? [world.createCollider(shape.setDensity(0).setSensor(true).setCollisionGroups(GROUPS.nothing), body)] : [];
+        });
         if (velocity) body.setLinvel(velocity, true);
-        pieces.push({ id: nextId++, name, kind, body, colliders, outline });
+        pieces.push({ id: nextId++, name, kind, body, colliders, outlines });
     }
     function layOut() {
         for (const { body } of pieces) world.removeRigidBody(body);
@@ -138,9 +140,10 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         addPiece(kind, place, velocity);
     }
 
-    function isOnRobot({ body, colliders, ...piece }: Piece) {
+    function isOnRobot(piece: Piece) {
+        const { body, colliders } = piece;
         if (length(add(body.translation(), scaled(frame.translation(), -1))) > NEAR_ROBOT) return false;
-        if (rollers?.touched().some(({ outline }) => outline.handle === piece.outline.handle)) return true;
+        if (rollers?.touched().has(piece)) return true;
         return colliders.some((own) => {
             let isTouching = false;
             world.contactPairsWith(own, (other) => {
@@ -261,7 +264,7 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
                 seconds, robot: placeOfBody(frame), battery: battery.state(), speed: Math.hypot(frame.linvel().x, frame.linvel().z),
                 pose: { x: x + field.length / 2, y: field.width / 2 - z, heading: yaw } satisfies FieldPose,
                 modules: drive?.modules() ?? [], moving: moving.map((part) => part.places()),
-                seen: seenPiece()?.name ?? null, touched: rollers?.touched().length ?? 0,
+                seen: seenPiece()?.name ?? null, touched: rollers?.touched().size ?? 0,
                 pieces: pieces.map(({ id, name, body }): ShownPiece => ({ id, kind: name, ...placeOfBody(body) })),
                 mechanisms: [...mechanisms.values()].map(({ id, state }) => ({ id, ...state() })),
                 match: match.state(), score, stock: stock[alliance],

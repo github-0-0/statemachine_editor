@@ -1,20 +1,30 @@
 // Runs the simulated world beside the page, so that drawing and editing do not slow it down.
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { FieldPose } from "../core/path-drive.ts";
+import { gameOf } from "../games/registry.ts";
 import { driveWithGamepad, intakeWithGamepad } from "./built-in-driver.ts";
 import { readFieldMesh } from "./field-mesh.ts";
-import type { PartMotion } from "./intake.ts";
+import { withSolids } from "./mesh-solids.ts";
+import type { PartMesh, PartMotion, RobotDescription } from "./robot-description.ts";
 import { controlMessages, createRobotLink, withPieceHeld, type Controls } from "./robot-link.ts";
-import type { RobotDescription } from "./robot-description.ts";
 import { createWorld, type SimulatedWorld, type Voltages, type WorldState } from "./world.ts";
 
 // "waiting" for robot code to start, "old library" if it has no OutsideWorld.
 export type LinkState = "waiting" | "connected" | "old library";
+export interface SimulationStart {
+    readonly game: string; // its id
+    readonly address: string; // of the robot code
+    readonly robot: RobotDescription;
+    readonly meshes: readonly PartMesh[]; // of the robot model, if there is one
+    readonly pose: FieldPose;
+}
 export type ToWorker =
-    | { readonly type: "start"; readonly field: string; readonly address: string; readonly robot: RobotDescription; readonly pose: FieldPose }
-    | { readonly type: "controls"; readonly controls: Controls }
-    | { readonly type: "place"; readonly pose: FieldPose }
-    | { readonly type: "intake"; readonly motion: PartMotion }
+    | (SimulationStart & { readonly type: "start" })
+    // `refill` is the kind of piece that human players put on each empty shelf by themselves.
+    | { readonly type: "controls"; readonly controls: Controls; readonly refill: string | null }
+    | { readonly type: "place"; readonly pose: FieldPose; readonly isMatch: boolean } // and starts a match, or ends one
+    | { readonly type: "carry"; readonly motions: Readonly<Record<string, PartMotion>> } // of the parts that only the 3D view can move
+    | { readonly type: "give"; readonly station: string; readonly kind: string } // what a human player does
     | { readonly type: "leave" }; // tells the robot code that the world ends. The page then ends the worker
 export type FromWorker =
     | { readonly type: "state"; readonly state: WorldState; readonly link: LinkState }
@@ -69,8 +79,9 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
 
     // Without robot code, the gamepad moves the robot directly.
     function driverVoltages(): Voltages {
-        if (!controls?.isEnabled) return { mechanisms: {}, modules: [] };
-        const { gamepad, alliance } = controls;
+        const station = controls && world.control(controls);
+        if (!station?.isEnabled) return { mechanisms: {}, modules: [] };
+        const { gamepad, alliance } = station;
         return {
             mechanisms: robot.intake ? intakeWithGamepad(gamepad, robot.intake) : {},
             modules: robot.drive ? driveWithGamepad(gamepad, robot.drive, world, alliance) : [],
@@ -85,14 +96,23 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
         world.step(driverVoltages(), passed);
     }, STEP);
     setInterval(() => tell({ type: "state", state: world.state(), link: linkState() }), FRAME);
-    setInterval(() => { if (controls) send(controlMessages(world.isPieceHeld() ? withPieceHeld(controls) : controls)); }, CONTROLS);
+    setInterval(() => {
+        if (!controls) return;
+        const station = world.control(controls);
+        send(controlMessages(world.isPieceHeld() ? withPieceHeld(station) : station));
+    }, CONTROLS);
 
     return (message: ToWorker) => {
-        if (message.type === "controls") controls = message.controls;
-        else if (message.type === "intake") world.moveIntake(message.motion);
+        if (message.type === "controls") {
+            controls = message.controls;
+            world.setAlliance(controls.alliance);
+            world.setRefill(message.refill);
+        } else if (message.type === "carry") world.carry(message.motions);
+        else if (message.type === "give") world.give(message.station, message.kind);
         else if (message.type === "place") {
             pose = message.pose;
-            world.reset(pose);
+            if (message.isMatch) world.startMatch(pose);
+            else world.reset(pose);
             send(link.placeMessage(pose));
         } else if (message.type === "leave") {
             isLeaving = true;
@@ -104,14 +124,21 @@ function run(world: SimulatedWorld, robot: RobotDescription, address: string, st
     };
 }
 
+async function loadMesh(address: string) {
+    const response = await fetch(address);
+    if (!response.ok) throw new Error(`The field could not be loaded (${response.status}).`);
+    return readFieldMesh(await response.arrayBuffer());
+}
+
 let handle: ((message: ToWorker) => void) | null = null;
 onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     if (data.type !== "start") return handle?.(data);
+    const { address, meshes, pose: start } = data;
+    const game = gameOf(data.game);
     try {
-        const [response] = await Promise.all([fetch(data.field), RAPIER.init()]);
-        if (!response.ok) throw new Error(`The field could not be loaded (${response.status}).`);
-        const world = createWorld(RAPIER, readFieldMesh(await response.arrayBuffer()), data.robot, data.pose);
-        handle = run(world, data.robot, data.address, data.pose);
+        const [mesh] = await Promise.all([game.field.model ? loadMesh(game.field.model) : null, RAPIER.init()]);
+        const robot = withSolids(RAPIER, data.robot, meshes);
+        handle = run(createWorld(RAPIER, { game, mesh, robot, start }), robot, address, start);
     } catch (error) {
         tell({ type: "failure", text: (error as Error).message });
     }

@@ -1,10 +1,12 @@
-// Which roller is the intake, where it is, and which sensor sees its piece. All but the roller is kept in the project.
-import { fullIntake, type FullIntake } from "../core/intake.ts";
+// Which subsystem turns the intake, where its rollers are, and which sensor sees its piece. All but the subsystem is kept in
+// the project.
+import { fullIntake, spinsOf, type FullIntake } from "../core/intake.ts";
 import { robotSize } from "../core/robot-paths.ts";
 import * as store from "../core/store.ts";
-import type { Intake, Sensor, Subsystem, Vector } from "../core/types.ts";
-import { toView } from "../preview/robot-folder.ts";
-import type { IntakeDescription, IntakePlace } from "../simulation/intake.ts";
+import type { Intake, IntakeRoller, Sensor, Subsystem, Vector } from "../core/types.ts";
+import { fromView, toView } from "../preview/robot-folder.ts";
+import type { RobotJoint } from "../preview/types.ts";
+import type { IntakeDescription, RollerDescription } from "../simulation/robot-description.ts";
 import { changeSettings, simulationSettings } from "./field-simulation-settings.ts";
 
 export const NONE = "none"; // instead of an id, if the user wants no intake
@@ -35,6 +37,8 @@ export function currentIntake(): FullIntake | null {
     return roller && fullIntake(roller.intake ?? {}, robotSize());
 }
 
+export const hasOwnRollers = () => Boolean(intakeRoller()?.intake?.rollers?.length);
+
 export function intakeSensor(): SimulatedSensor | null {
     const intake = currentIntake();
     if (!intake || intake.sensorId === "") return null;
@@ -42,12 +46,23 @@ export function intakeSensor(): SimulatedSensor | null {
 }
 
 const pointOf = ([x, y, z]: Vector) => ({ x, y, z });
+const directionOf = (axis: Vector) => pointOf(axis.map((value) => value / Math.hypot(...axis)) as unknown as Vector);
 
-export const placeOf = ({ position, depth, width, height, hold }: FullIntake): IntakePlace =>
-    ({ position: pointOf(toView(position)), size: { x: depth, y: height, z: width }, hold: pointOf(toView(hold)) });
+// Where pieces go between the rollers: toward the joint of the part that the first roller is on, or the middle of the robot.
+function insideOf([{ part, position }]: readonly IntakeRoller[], joints: readonly RobotJoint[]): Vector {
+    const joint = joints.find(({ name }) => name === part);
+    if (joint?.motion === "rotational" && joint.pivot) return fromView(joint.pivot);
+    const { offsetX, offsetY } = robotSize();
+    return [offsetX, offsetY, position[2]];
+}
 
-export function describeIntake(): IntakeDescription | null {
-    const roller = intakeRoller();
+// `joints` are those of the robot model, if there is one.
+export function describeIntake(joints: readonly RobotJoint[] = []): IntakeDescription | null {
+    const subsystem = intakeRoller();
     const intake = currentIntake();
-    return roller && intake && { mechanism: roller.name, inward: intake.inward, ...placeOf(intake) };
+    if (!subsystem || !intake) return null;
+    const spins = spinsOf(intake.rollers, insideOf(intake.rollers, joints));
+    const rollers = intake.rollers.map(({ part = null, position, axis, radius, width }, i): RollerDescription =>
+        ({ part, position: pointOf(toView(position)), axis: directionOf(toView(axis)), radius, width, spin: (spins[i] * intake.inward) as 1 | -1, ratio: 1 }));
+    return { mechanism: subsystem.name, inward: intake.inward, rollers };
 }

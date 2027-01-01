@@ -30,6 +30,7 @@ export const DRIVE_ACTIONS = [
     { id: "rightBumper", label: "Right bumper", key: "Digit6", button: 10 },
     { id: "leftTrigger", label: "Left trigger", key: "Digit7", axis: [LEFT_TRIGGER, 1] },
     { id: "rightTrigger", label: "Right trigger", key: "Digit8", axis: [RIGHT_TRIGGER, 1] },
+    { id: "humanPlayer", label: "Human player gives a piece", key: "KeyH" }, // not part of the gamepad
 ] as const satisfies readonly ActionDescription[];
 export type DriveAction = (typeof DRIVE_ACTIONS)[number]["id"];
 export type DriveKeys = Readonly<Record<DriveAction, string>>;

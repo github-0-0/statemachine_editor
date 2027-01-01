@@ -90,11 +90,12 @@ function createChargeStation({ RAPIER, world }: Parameters<MovingPartKind["creat
             [tilt, speed] = [0, 0];
             placeAll(true);
         },
-        places: () => [
-            { x: 0, y: PLATFORM.height, angle: tilt }, ...SIDES.map((side) => rampPlace(side, tilt)),
-        ].map(({ x, y, angle }) => ({ position: { x: middle.x + x, y, z: middle.z }, rotation: turnAboutZ(angle) })),
+        places: () => placesOf(middle, tilt),
     };
 }
+
+const placesOf = (middle: Vector, tilt: number) => [{ x: 0, y: PLATFORM.height, angle: tilt }, ...SIDES.map((side) => rampPlace(side, tilt))]
+    .map(({ x, y, angle }) => ({ position: { x: middle.x + x, y, z: middle.z }, rotation: turnAboutZ(angle) }));
 
 // The platform and its two ramps.
 const slabLook = (depth: number, thickness: number, color: number, below = 0) =>
@@ -103,7 +104,7 @@ const LOOKS = [
     slabLook(PLATFORM.depth, PLATFORM.thickness, COLORS.platform, PLATFORM.thickness / 2),
     slabLook(RAMP.length, RAMP.thickness, COLORS.ramp), slabLook(RAMP.length, RAMP.thickness, COLORS.ramp),
 ];
-export const CHARGE_STATIONS: readonly MovingPartKind[] = STATIONS.map((middle) => ({ looks: LOOKS, create: (engine) => createChargeStation(engine, middle) }));
+export const CHARGE_STATIONS: readonly MovingPartKind[] = STATIONS.map((middle) => ({ looks: LOOKS, rest: placesOf(middle, 0), create: (engine) => createChargeStation(engine, middle) }));
 
 // How far a platform is from level, from the place of its first look.
 export const tiltOf = ({ z, w }: { readonly z: number; readonly w: number }) => 2 * Math.atan2(z, w);

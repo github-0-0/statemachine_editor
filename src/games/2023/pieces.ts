@@ -1,6 +1,6 @@
 // The cones and cubes of 2023. Sizes and weights are from section 5 of the game manual, and the thickness of a cone is a
 // guess. A cone is hollow, so that it can stand on a node.
-import type { PieceKind, Solid, StagedPiece } from "../game.ts";
+import type { PieceKind, SimpleSolid, Solid, StagedPiece } from "../game.ts";
 import { UPRIGHT } from "../game.ts";
 
 export const CONE = {
@@ -25,19 +25,19 @@ function wallSegment(index: number): Solid {
     return { shape: "hull", points };
 }
 // The foot is a square with a hole, made of four bars.
-function footBars(): Solid[] {
+function footBars(): SimpleSolid[] {
     const bar = (CONE.base - CONE.hole) / 2;
     const offset = (CONE.hole + bar) / 2;
     const y = (FLOOR + FOOT) / 2;
-    return [-1, 1].flatMap((side): Solid[] => [
+    return [-1, 1].flatMap((side): SimpleSolid[] => [
         { shape: "box", size: { x: bar, y: CONE.baseHeight, z: CONE.base }, at: { x: side * offset, y, z: 0 } },
         { shape: "box", size: { x: CONE.hole, y: CONE.baseHeight, z: bar }, at: { x: 0, y, z: side * offset } },
     ]);
 }
 const withShare = (solids: readonly Solid[], share: number) => solids.map((solid) => ({ ...solid, share: share / solids.length }));
 
-// What rollers squeeze: the wall as if it were solid. Its soft tip gives way, as if it were round.
-function outlineOf(): Solid {
+// The wall as if it were solid. Its soft tip gives way, as if it were round.
+function wallOutline(): Solid {
     const points = [[FOOT, CONE.bottom], [TOP - CONE.soft, CONE.top + CONE.soft * SLOPE], [TOP, CONE.top - CONE.soft]].flatMap(([y, radius]) => Array.from({ length: 16 }, (_, step) => {
         const angle = (step * Math.PI) / 8;
         return [radius * Math.cos(angle), y, radius * Math.sin(angle)];
@@ -48,7 +48,7 @@ function outlineOf(): Solid {
 export const CONE_KIND: PieceKind = {
     label: "cone", mass: CONE.mass, friction: 0.7, bounce: 0.1, stiffness: 45000,
     solids: [...withShare(Array.from({ length: SEGMENTS }, (_, index) => wallSegment(index)), 1 - FOOT_SHARE), ...withShare(footBars(), FOOT_SHARE)],
-    outline: outlineOf(),
+    outlines: [wallOutline(), { shape: "box", size: { x: CONE.base, y: CONE.baseHeight, z: CONE.base }, at: { x: 0, y: (FLOOR + FOOT) / 2, z: 0 } }],
     looks: [
         { shape: "lathe", color: COLORS.cone, line: [
             [CONE.hole / 2, FLOOR], [CONE.bottom - CONE.wall, FOOT], [CONE.top - CONE.wall, TOP], [CONE.top, TOP], [CONE.bottom, FOOT],
@@ -57,10 +57,10 @@ export const CONE_KIND: PieceKind = {
     ],
 };
 
-const cubeSolid: Solid = { shape: "box", size: { x: CUBE.size, y: CUBE.size, z: CUBE.size }, rounding: CUBE.rounding };
+const cubeSolid: SimpleSolid = { shape: "box", size: { x: CUBE.size, y: CUBE.size, z: CUBE.size }, rounding: CUBE.rounding };
 export const CUBE_KIND: PieceKind = {
     label: "cube", mass: CUBE.mass, friction: 0.8, bounce: 0.4, stiffness: 4000,
-    solids: [{ ...cubeSolid, share: 1 }], outline: cubeSolid, looks: [{ ...cubeSolid, color: COLORS.cube }],
+    solids: [{ ...cubeSolid, share: 1 }], outlines: [cubeSolid], looks: [{ ...cubeSolid, color: COLORS.cube }],
 };
 
 export const HEIGHTS: Readonly<Record<string, number>> = { cone: CONE.height, cube: CUBE.size }; // of a standing piece

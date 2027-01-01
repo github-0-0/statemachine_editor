@@ -38,6 +38,12 @@ export interface BodyDescription {
     } | null;
     readonly solids: readonly Solid[];
 }
+// A piece of the robot model, in the same coordinates. mesh-solids.ts makes solids of it.
+export interface PartMesh {
+    readonly part: string | null; // or null for the frame
+    readonly vertices: Float32Array; // x, y, z, x, …
+    readonly indices: Uint32Array; // three for each triangle
+}
 // One roller of the intake, in the same coordinates.
 export interface RollerDescription {
     readonly part: string | null;
@@ -122,12 +128,9 @@ function driveOf({ name, swerve }: SwerveSubsystem): DriveDescription | string {
     };
 }
 
-// What the 3D model of the robot adds, see robot-solids.ts.
-export type RobotParts = Pick<RobotDescription, "bodies" | "frameSolids">;
-const NO_PARTS: RobotParts = { bodies: [], frameSolids: [] };
 
 // `problems` names what cannot be simulated. The rest of the robot works without it.
-export function describeRobot(mass: number, intake: IntakeDescription | null, parts: RobotParts = NO_PARTS): { readonly robot: RobotDescription; readonly problems: readonly string[] } {
+export function describeRobot(mass: number, intake: IntakeDescription | null, bodies: readonly BodyDescription[] = []): { readonly robot: RobotDescription; readonly problems: readonly string[] } {
     const subsystems = store.list("subsystem");
     const described = subsystems.filter((subsystem) => !isSwerve(subsystem)).map(mechanismOf);
     const mechanisms = described.filter((mechanism) => typeof mechanism !== "string");
@@ -135,7 +138,7 @@ export function describeRobot(mass: number, intake: IntakeDescription | null, pa
     const problems = [...described, ...(drive === undefined ? ["The project has no swerve drive, so the robot stands still"] : [drive])];
     return {
         robot: {
-            size: robotSize(), mass, mechanisms, ...parts,
+            size: robotSize(), mass, mechanisms, bodies, frameSolids: [],
             drive: typeof drive === "object" ? drive : null,
             intake: mechanisms.some(({ name }) => name === intake?.mechanism) ? intake : null,
         },

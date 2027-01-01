@@ -1,7 +1,7 @@
 // The field of 2023 (Charged Up): what the model of AdvantageScope lacks, and where the nodes and human players are. Sizes
 // are from section 5 of the game manual, and places were measured in the model. The field is mirrored for the red alliance.
 import type { Vector } from "@dimforge/rapier3d-compat";
-import { ALLIANCES, sideOf, type Alliance, type Box, type FieldDescription, type HumanStation, type Look, type Solid } from "../game.ts";
+import { ALLIANCES, sideOf, type Alliance, type Box, type FieldDescription, type HumanStation, type Look, type SimpleSolid, type Solid } from "../game.ts";
 import { HEIGHTS } from "./pieces.ts";
 
 export const LENGTH = 16.54;
@@ -50,7 +50,7 @@ const PORTALS = [{ id: "near", label: "Shelf near the grid", z: -1.945 }, { id: 
 const DROP = 0.01; // meters from the hand to the shelf
 const CHUTE = { x: 5.95, y: 1.45, z: -4.42, speed: 0.6, slope: 0.87 }; // slope in radians
 
-const shelfSolid = (side: number, z: number): Solid => ({
+const shelfSolid = (side: number, z: number): SimpleSolid => ({
     shape: "box", size: { x: SHELF.back - SHELF.front, y: SHELF.thickness, z: SHELF.width },
     at: { x: (side * (SHELF.front + SHELF.back)) / 2, y: SHELF.top - SHELF.thickness / 2, z },
 });
@@ -86,6 +86,6 @@ const walls = [-1, 1].flatMap((side): Solid[] => [
 ]);
 
 export const FIELD: FieldDescription = {
-    length: LENGTH, width: WIDTH, model: new URL("../../../vendor/advantagescope/field23.glb", import.meta.url).href,
+    length: LENGTH, width: WIDTH, symmetry: "mirrored", model: new URL("../../../vendor/advantagescope/field23.glb", import.meta.url).href,
     leftOut: poleSkins, solids: [...poles, ...shelves], walls, looks: SHELF_LOOKS,
 };

@@ -1,7 +1,6 @@
 // Drives the simulated robot with the gamepad while no robot code is connected, to try the field, the drive and the intake.
-import type { IntakeDescription } from "./intake.ts";
+import type { DriveDescription, IntakeDescription } from "./robot-description.ts";
 import type { Gamepad } from "./robot-link.ts";
-import type { DriveDescription } from "./robot-description.ts";
 import type { SimulatedWorld, Voltages } from "./world.ts";
 
 const DEADBAND = 0.08;
