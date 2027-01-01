@@ -2,6 +2,7 @@
 // src/games. The coordinates are those of the 3D view, see game.ts. A robot with the heading 0 faces along X.
 import type { Collider, ColliderDesc, RigidBody, Rotation, Vector } from "@dimforge/rapier3d-compat";
 import type { FieldPose } from "../core/path-drive.ts";
+import { wrapAngle } from "../core/path-file.ts";
 import { ALLIANCES, isInside, type Alliance, type AllianceScore, type Game, type HumanStation, type Placed } from "../games/game.ts";
 import { createDrive } from "./drive.ts";
 import type { FieldMesh } from "./field-mesh.ts";
@@ -41,6 +42,10 @@ interface Piece extends RollerPiece {
 
 const pull = (body: RigidBody, seconds: number) => body.setLinvel({ ...body.linvel(), y: body.linvel().y - GRAVITY * seconds }, false);
 const headingTurn = (heading: number): Rotation => turnAbout({ x: 0, y: 1, z: 0 }, heading / DEGREES);
+function headingOf(rotation: Rotation) {
+    const ahead = turned(rotation, { x: 1, y: 0, z: 0 });
+    return Math.atan2(-ahead.z, ahead.x) * DEGREES;
+}
 
 // The triangles of the field without those that `solids` of the game replaces.
 function withoutReplaced({ vertices, indices }: FieldMesh, { field: { leftOut } }: Game) {
@@ -201,9 +206,11 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
             current += drive.step(modules, voltage, passed, (collider, point, impulse) => { moving.some((part) => part.push(collider, point, impulse)); });
         }
         for (const part of moving) part.step(passed);
-        yaw += frame.angvel().y * DEGREES * passed;
         world.timestep = passed;
         world.step();
+        yaw += wrapAngle(headingOf(frame.rotation()) - yaw);
+        drive?.learn(passed);
+        rollers?.learn(passed);
         for (const driven of bodies.driven) current += driven.current(limited(voltages.mechanisms[driven.name]), voltage);
         battery.step(current, passed);
         seconds += passed;

@@ -1,6 +1,7 @@
 // The swerve drive: four wheels that carry the robot, steer, push and slip.
 import type { Collider, RigidBody, Vector, World } from "@dimforge/rapier3d-compat";
 import { frictionTorque, speedAfter, supplyCurrent, torqueOf } from "./motors.ts";
+import { createExpectation } from "./expectation.ts";
 import { mobility } from "./impulses.ts";
 import { GROUPS, type Physics } from "./physics.ts";
 import type { DriveDescription, ModuleDescription } from "./robot-description.ts";
@@ -50,6 +51,8 @@ export function createDrive(RAPIER: Physics, world: World, body: RigidBody, { wh
     const stiffness = (mass * gravity) / wheels.length / SAG;
     const damping = 2 * DAMPING * Math.sqrt((stiffness * mass) / wheels.length);
 
+    const expectation = createExpectation(body);
+
     function push(point: Vector, impulse: Vector, collider: Collider, pushGround: PushGround) {
         body.applyImpulseAtPoint(impulse, point, true);
         pushGround(collider, point, scaled(impulse, -1));
@@ -83,7 +86,7 @@ export function createDrive(RAPIER: Physics, world: World, body: RigidBody, { wh
     // The tread sticks to the ground until it would need more than its grip.
     function hold(contact: Contact, pushGround: PushGround) {
         const { wheel, point, collider, grip, along, across, alongMass, acrossMass, pushed } = contact;
-        const velocity = body.velocityAtPoint(point);
+        const velocity = add(body.velocityAtPoint(point), expectation.changeAt(point));
         const [rolling, sliding] = [dot(velocity, along) - wheel.speed * wheelRadius, dot(velocity, across)];
         const wanted = [pushed[0] - rolling * alongMass, pushed[1] - sliding * acrossMass] as const;
         const share = Math.min(1, grip / (Math.hypot(...wanted) || 1));
@@ -128,9 +131,12 @@ export function createDrive(RAPIER: Physics, world: World, body: RigidBody, { wh
                 current += supplyCurrent(drive, torqueOf(wheel.drive, drive, wheel.speed).current, batteryVoltage)
                     + supplyCurrent(steer, torqueOf(wheel.steer, steer, wheel.steerSpeed).current, batteryVoltage);
             });
+            expectation.watch();
             return current;
         },
+        learn: expectation.learn, // called after each step of the engine
         reset() {
+            expectation.forget();
             for (const wheel of wheels) Object.assign(wheel, { steerSpeed: 0, speed: 0, slip: 0 }); // the robot code knows where they point
         },
         modules: () => wheels.map(({ angle, speed, slip }) => ({ angle, speed: speed * wheelRadius, slip })),

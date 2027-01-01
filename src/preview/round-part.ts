@@ -11,6 +11,7 @@ export interface RoundPart {
 
 const SECTORS = 12; // in which the outline is compared
 const ROUNDNESS = 0.9; // of a sector's radius to the largest one. A hexagon has 0.87, but its corners are in every second sector
+const ROUNDS = 6; // of turning the axes
 const TURNS = 24; // directions that are tried in each round of the search
 
 const pointsOf = (vertices: ArrayLike<number>) => Array.from({ length: vertices.length / 3 }, (_, i): Vector => ({ x: vertices[3 * i], y: vertices[3 * i + 1], z: vertices[3 * i + 2] }));
@@ -48,12 +49,29 @@ function about(points: readonly Vector[], axis: Vector) {
     return { part: { position, axis, radius, width: along.size }, roundness: Math.min(...radii) / radius };
 }
 
+// The directions in which the points are spread the most, the least and in between. One of them is the axis of a tube or a
+// wheel. This is the method of Jacobi: it turns the axes, two at a time, until no two spreads depend on each other.
+function mainDirections(points: readonly Vector[]): Vector[] {
+    const middle = scaled(points.reduce(add), 1 / points.length);
+    const offsets = points.map((point) => add(point, scaled(middle, -1)));
+    const axes: Vector[] = [{ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }];
+    const together = (a: Vector, b: Vector) => offsets.reduce((sum, offset) => sum + dot(offset, a) * dot(offset, b), 0);
+    for (let round = 0; round < ROUNDS; round++) for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+        const [a, b] = [axes[i], axes[j]];
+        const angle = Math.atan2(2 * together(a, b), together(a, a) - together(b, b)) / 2;
+        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+        axes[i] = normalized(add(scaled(a, cos), scaled(b, sin)));
+        axes[j] = normalized(add(scaled(b, cos), scaled(a, -sin)));
+    }
+    return axes;
+}
+
 // The direction in which a mesh of a tube or a wheel is round. Starts at the axes of the robot, because most parts have the
-// direction of one, and then looks around the best one.
+// direction of one, and at the directions of the mesh itself. Then it looks around the best one.
 export function roundPartOf(vertices: ArrayLike<number>): RoundPart | null {
     const points = pointsOf(vertices);
     if (!points.length) return null;
-    let best = [{ x: 0, y: 0, z: 1 }, { x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }].map((axis) => about(points, axis)).reduce((a, b) => (b.roundness > a.roundness ? b : a));
+    let best = [{ x: 0, y: 0, z: 1 }, { x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, ...mainDirections(points)].map((axis) => about(points, axis)).reduce((a, b) => (b.roundness > a.roundness ? b : a));
     for (let spread = 0.5; spread > 0.01; spread /= 2) {
         const { axis } = best.part;
         const [first, second] = acrossOf(axis);
