@@ -127,7 +127,7 @@ export function renderSimulation() {
     const { problems } = describeRobot(mass, describeIntake());
     const sensors = simulatedSensors();
     redraw(byId("simulationSide"), "", () => [
-        heading("Field simulation"), ...runCard(),
+        heading("2023 field simulation (Charged Up)"), ...runCard(),
         keyed("camera", field("Show", select(CAMERAS, camera, (next) => {
             changeSettings({ camera: next as typeof camera });
             refreshPreview();
@@ -150,7 +150,7 @@ function mechanismLine({ id, angle, travel, current }: { readonly id: string; re
 
 function readings() {
     const session = currentSession();
-    if (!session) return ["Press Start to simulate the robot on the field of 2023 (Charged Up)."];
+    if (!session) return ["Press Start to simulate the robot on the 2023 field."];
     if (!session.state) return ["Loading the field…"];
     const { pose, speed, battery, mechanisms, intake, seconds } = session.state;
     // Always there, because another line would change the size of the 3D view.
