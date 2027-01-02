@@ -91,6 +91,26 @@ def points():
     assert page.is_visible(FIELD)
 
 
+def drive_aligned():
+    """The trigger Drive aligned offers the points of the drive. Without one, or after its point is deleted, that is a problem."""
+    robot = json.loads(project(("AT REEF", "trigger", 100, 100)))
+    robot["items"][0].update(source="template", templateId="vision_aligned", params={"sensorId": "", "maxDistM": 3, "yawTolDeg": 2})  # its old name
+    start(json.dumps(robot))
+    add_drive()
+    tab("paths")
+    enter(setting("New point name"), "reef")
+    tab("fsm")
+    node("AT REEF").click()
+    point = page.locator("#inspectorContent [data-key=pointId] select")
+    assert point.locator("option").all_inner_texts() == ["Choose…", "POINT REEF"], point.locator("option").all_inner_texts()
+    assert "AT REEF: choose a point" in page.text_content("#problemsList")
+    point.select_option("POINT REEF")
+    assert "AT REEF" not in page.text_content("#problemsList").replace("AT REEF is not connected", ""), page.text_content("#problemsList")
+    tab("paths")
+    page.get_by_role("button", name="Delete point POINT REEF").click()
+    assert "AT REEF uses a deleted point" in page.text_content("#problemsList"), page.text_content("#problemsList")
+
+
 def edit_path():
     """A path is changed on the field and in the fields, and saved into PathPlanner's file with everything else in it."""
     open_paths({"Score": SCORE})
@@ -309,8 +329,9 @@ def changed_in_path_planner():
     assert not page.locator(f"{FIELD} .anchor").count()
 
 
-run([("points", points), ("own field", own_field), ("background", background)] if BROWSER == "firefox" else [
+run([("points", points), ("drive aligned", drive_aligned), ("own field", own_field), ("background", background)] if BROWSER == "firefox" else [
     ("points", points),
+    ("drive aligned", drive_aligned),
     ("own field", own_field),
     ("background", background),
     ("edit path", edit_path),

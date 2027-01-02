@@ -43,7 +43,7 @@ When it is all the way in, the intake holds it:
 - The roller cannot turn further, so its motor stalls and the **current rises**, as on the real robot.
 - The **sensor** sees the piece. A digital input turns on, or off if it is set to inverted. A CANrange measures 2 cm.
 
-So the triggers **Current spike**, **Beam break** and **Object near** of your robot code fire by themselves. For exported triggers, the robot library needs a version whose `tunableInSim()` knows this simulation. With an older one, use the [switches on the dashboard](java-export.md#game-pieces-in-the-simulation).
+So the triggers **Current spike**, **Beam break** and **Object near** of your robot code fire by themselves. For exported triggers, the robot library needs a version whose `tunableInSim()` knows this simulation. With an older one, use the [switches on the dashboard](java-export.md#game-pieces-and-targets-in-the-simulation).
 
 {% hint style="info" %}
 How high the current gets depends on your gains. If a **Current spike** never fires, look at the amperes below the view while the intake holds a piece.

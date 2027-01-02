@@ -14,6 +14,13 @@ export const WHY_PATHS_WAIT = "PathPlannerLib is not out for WPILib 2027 beta ye
 
 export const drives = () => store.list("subsystem").filter(isSwerve);
 
+// The substates of all drives that are made from a template.
+export const drivesWith = (templateId: string) => drives().flatMap((drive) =>
+    (drive.substates ?? []).filter((substate) => substate.templateId === templateId).map((substate) => ({ drive, substate: substate as Substate & FromTemplate })));
+
+// The point with this ID of its substate, and the drive that goes there.
+export const pointWithId = (id: string) => drivesWith(GO_TO_POINT).find(({ substate }) => substate.id === id);
+
 function newSubstate(name: string, templateId: string, params: Params, others: readonly Substate[]): Substate & FromTemplate {
     return {
         id: crypto.randomUUID(), name: store.nameOrNext(name, others.map((other) => other.name)), source: "template", templateId,

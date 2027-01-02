@@ -83,6 +83,7 @@ export interface Sensor {
     readonly port: number;
     readonly canBus?: string;
     readonly inverted?: boolean;
+    readonly camera?: Params; // only a camera has it, see CAMERA_SETTINGS in cameras.ts
 }
 
 export interface Follower {

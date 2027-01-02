@@ -1,10 +1,11 @@
 // The Hardware tab: a card for each motor and sensor.
+import { CAMERA_SETTINGS, WHY_PHOTON_WAITS, cameraSettings, changeCamera, isPhotonVision, newCameraSettings } from "../core/cameras.ts";
 import { isOnlyFollower, maxPort, nextPort, usesOf, type DeviceUse } from "../core/devices.ts";
 import { MOTOR_MODELS, newMotorLook } from "../core/motors.ts";
 import { removeEntity } from "../core/project.ts";
 import * as store from "../core/store.ts";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig, isChoice, type ConfigChanges, type ConfigField } from "../core/talonfx-config.ts";
-import type { ConfigValue, DeviceType, Motor, MotorConfig, MotorModel, Sensor } from "../core/types.ts";
+import type { ConfigValue, DeviceType, Motor, MotorConfig, MotorModel, ParamValue, Sensor } from "../core/types.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import {
@@ -15,6 +16,7 @@ import { GROUP_NAMES, isShown, optionLabel, settingLabel } from "./config-names.
 import { goToSubsystem } from "./go-to.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
 import { issueMark } from "./issues.ts";
+import { paramControl } from "./param-fields.ts";
 
 const openGroups = new Set<string>(); // stays open across re-renders
 let copiedConfig: MotorConfig | null = null;
@@ -114,13 +116,28 @@ function motorCard(motor: Motor) {
     ]));
 }
 
+const hint = (text: string) => element("p", text, "inspector-hint");
+
+function cameraFields(sensor: Sensor) {
+    const settings = cameraSettings(sensor);
+    const rows = CAMERA_SETTINGS.map((param) => {
+        const [key, label] = param;
+        const save = (value: ParamValue) => store.edit(sensor.id, (current: Sensor) => ({ camera: changeCamera(current, key, value) }));
+        return keyed(key, field(label, paramControl(param, settings, save)));
+    });
+    const [about, place] = isPhotonVision(sensor)
+        ? [`Its name is on PhotonVision's web page. The robot cannot use it yet, because ${WHY_PHOTON_WAITS}.`, "PhotonVision does not know this place."]
+        : ["A Limelight, or a USB camera on Systemcore. Those are called limelightsc0 to limelightsc3.", "If all are 0, the position on the camera's own web page counts."];
+    return [hint(about), ...rows, hint(`Measure from the middle of the robot on the floor. ${place}`)];
+}
+
 function sensorCard(sensor: Sensor) {
     const { deviceType } = sensor;
     const type = element("p", deviceType, "device-type");
-    if (deviceType === "VISION") return deviceCard(sensor, "sensor-block", [type, element("p", "Cameras have no settings yet.", "inspector-hint")]);
+    if (deviceType === "VISION") return deviceCard(sensor, "sensor-block", [type, ...cameraFields(sensor)]);
     if (deviceType === "CANANDCOLOR") {
         // Its library, ReduxLib, takes only an ID.
-        return deviceCard(sensor, "sensor-block", [type, portField("CAN ID", sensor), element("p", "Connect it to the roboRIO's own CAN bus.", "inspector-hint")]);
+        return deviceCard(sensor, "sensor-block", [type, portField("CAN ID", sensor), hint("Connect it to the roboRIO's own CAN bus.")]);
     }
     const uses = usesOf(sensor.id);
     const isDio = deviceType === "DIO_DIGITAL_INPUT";
@@ -156,7 +173,10 @@ export function setupHardwareAdders() {
     byId("addSensorBtn").addEventListener("click", () => {
         const deviceType = byId<HTMLSelectElement>("sensorTypeSelect").value as DeviceType;
         addDevice("sensor", byId("sensorName"), (name) =>
-            store.add("sensor", { deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT"), name }));
+            store.add("sensor", {
+                deviceType, port: nextPort("rio", deviceType === "DIO_DIGITAL_INPUT"), name,
+                ...(deviceType === "VISION" && { camera: newCameraSettings() }),
+            }));
     });
     addOnEnter(byId("addMotorBtn"), byId("motorName"));
     addOnEnter(byId("addSensorBtn"), byId("sensorName"));
