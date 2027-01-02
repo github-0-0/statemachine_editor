@@ -20,6 +20,7 @@
 | `src/core/registry.ts`, `talonfx-config.ts` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.ts`, `storage.ts` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/swerve.ts`, `swerve-devices.ts` | The settings and device slots of a swerve drive, creating and updating its devices |
+| `src/core/cameras.ts` | The settings of vision cameras, and what is wrong or missing in them |
 | `src/core/simulation.ts` | The constants to simulate a subsystem, and what is wrong or missing in them |
 | `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
 | `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
@@ -54,14 +55,19 @@
 | `src/preview/model-storage.ts` | Keeps robot models in IndexedDB |
 | `src/preview/field-place.ts` | Where a substate of the swerve drive puts the robot on the field, no graphics |
 | `src/preview/field.ts` | Draws the field and the path, and moves the robot on it, see [below](#the-field-in-3d) |
-| `src/preview/live-world.ts`, `field-model.ts` | Draws the field simulation, and loads the 3D fields |
+| `src/preview/live-world.ts`, `intake-marker.ts`, `field-model.ts` | Draws the field simulation and the rollers of the intake, and loads the 3D fields |
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
-| `src/simulation/` | The simulated 2023 field and the link to the robot code, see [below](#field-simulation) |
+| `src/preview/physical-robot.ts`, `round-part.ts`, `solid-mesh.ts` | The robot model as the physics needs it, the roller in a mesh that was clicked, and the solids of a game as meshes |
+| `src/games/` | The games of the field simulation, one folder for each year, see [below](#add-a-game) |
+| `src/simulation/` | The simulated world and the link to the robot code, see [below](#field-simulation) |
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
 | `src/pictures/` | Pictures of motors and sensors. The SVG drawings were made for this editor, so they are free to publish. The Kraken PNGs are renders of the real motors. The makers do not allow copies of their photos. `tab-icon.svg` is the logo for the browser's tab; the one in the header is in `idx.html`, because it follows the theme switch |
 | `src/core/fields.ts` | The size of a playing field, from its picture |
+| `src/core/season-fields.ts` | The fields of past games, and their default points |
+| `src/core/point-offset.ts` | Moves and turns several points together |
 | `src/core/path-substates.ts` | Gives each path a substate of the swerve drive |
-| `src/views/field-simulation-view.ts`, `field-simulation-settings.ts` | The Simulation tab |
+| `src/views/field-simulation-view.ts`, `field-simulation-settings.ts` | The Simulation tab and its settings |
+| `src/views/match-view.ts`, `intake-view.ts`, `intake-choice.ts`, `drive-keys-view.ts` | Its score and human players, the intake, and the keys |
 | `src/views/paths-view.ts`, `field-view.ts`, `field-choice.ts` | The Paths tab, the field on it, and which field that is |
 | `mcp/` | The MCP server for AI assistants, see [below](#mcp-server) |
 | `src/ui/redraw.ts` | Redraws an area and keeps the controls that stay |
@@ -211,8 +217,10 @@ On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsys
 A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`). The card shows plainer names, from `src/views/config-names.ts`. Substate templates are called like the `ControlMode` values of the robot library. Their IDs in project files keep the names of Phoenix.
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
+A sensor of type `VISION` has its settings in `camera`, from `CAMERA_SETTINGS` in `src/core/cameras.ts`. Older projects do not have them, so read them with `cameraSettings()`, which adds the defaults. `VERSION` was not raised for it. Its `software` is Limelight or PhotonVision. The export writes `LimelightCamera` or `PhotonVisionCamera`.
+
 `simulation` has a `mechanism` (`elevator`, `arm` or `roller`) and its `params`, from `MECHANISMS` in `src/core/simulation.ts`. It is missing if the subsystem is not simulated. Its units are fixed and do not follow `unitBasis`. The gear ratio and the motors are not repeated there. `VERSION` was not raised for it, because nothing needs converting.
-`intake` says where a roller takes in pieces in the field simulation: `part`, `position`, `depth`, `width`, `height`, `hold`, `inward`, `sensorId`. All are optional, and `fullIntake()` in `src/core/intake.ts` fills in the rest. Lengths are in meters, in robot coordinates.
+`intake` says which rollers of a subsystem take in pieces in the field simulation: `rollers`, each with `part`, `position`, `axis`, `radius`, `width` and `isReversed`, and `inward` and `sensorId`. All are optional, and `fullIntake()` in `src/core/intake.ts` fills in the rest. Lengths are in meters, in robot coordinates, with every joint at rest. Older projects have the box in which a piece was taken instead. It is not used any more.
 `jointName` links the subsystem to a robot model joint. The model is saved beside the project's JSON, not in it, so the name is not checked against it.
 Early drafts have no `format` or `version`. They load unless they hold values outside today's limits, such as a duty cycle of 12. The message names the value. Only the corrections described here are made silently.
 Raise `VERSION` in `validate.ts` when old files need converting. In version 2, decisions had options and requests were a kind of their own: `old-formats.ts` reads both as decisions. In version 3, there was one state machine: it becomes MAIN. Up to version 4, decisions were a kind of their own, and triggers were linked to them: each linked trigger becomes a decision, and a decision without a trigger becomes one that is not on the board. Up to version 5, motors were part of their subsystem: each leader and follower becomes a motor of its own, with the name of its subsystem or follower.
@@ -229,7 +237,7 @@ Triggers and substates have a `source`: `"template"` (with `templateId` and `par
 
 A subsystem with `swerve` is a swerve drive. Ask with `isSwerve()`, not with `classId`.
 
-- `swerve` has `gyroId`, `params` (`SWERVE_SETTINGS`), and `modules`: for each of the four corners `driveMotorId`, `steerMotorId`, `encoderId` and `params` (`MODULE_SETTINGS`). `tunerFile` is the text of the file that was loaded last, for the Java export. An ID that is `""` is still to be chosen. Lengths are in inches, like in Tuner X.
+- `swerve` has `gyroId`, `params` (`SWERVE_SETTINGS`), and `modules`: for each of the four corners `driveMotorId`, `steerMotorId`, `encoderId` and `params` (`MODULE_SETTINGS`). `tunerFile` is the text of the file that was loaded last, for the Java export. `field` is the field that was chosen on the Paths tab: `{ season }`, or `{ id, name, length, width }` for one of the user's own. It is missing for that of 2026. An ID that is `""` is still to be chosen. Lengths are in inches, like in Tuner X.
 - `slotsOf()` lists its 13 devices with the path to each field. Checks, dropdowns and loading all use that list.
 - Gains, directions and current limits of motors are in the `config` of each motor, as for other subsystems. Phoenix replaces the stator limit of drive motors with the slip current, so the file's own is not read.
 - `templatesFor(subsystem)` gives the substate templates that fit. A project with others is refused.
@@ -296,7 +304,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - DEFAULT does not wait for a machine below without a target. That happens after a change of mode, and waiting would never end.
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
-- **What cannot be written yet** (vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
+- **What cannot be written yet** (color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
   - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
   - A substate of a drive that the library cannot do yet is written as standing still (`whyNotYetDriven()`). A path is then never finished, so a state that waits for it is never left. It must not count as finished, or the robot would go on without having driven it.
 - `prepareJava()` reads the project at once and returns a function that finishes the export, because reading the 3D robot takes a moment and the project could change meanwhile.
@@ -354,7 +362,8 @@ The paths of PathPlanner belong to the robot project, not to the project of the 
 - `saveToFolder()` writes the changed paths after the project, also if the project itself is not kept in the folder.
 - `path-substates.ts` gives each path a substate. `main.ts` calls it after every change, because a path can come from the folder, the user, or a project that is opened. What it adds is made a part of the step before (`history.amend()`), or else undo would only take away what comes back at once. The drive remembers these paths (`loadedPaths`), so a deleted substate stays deleted. `WHY_PATHS_WAIT` there is the reason why the robot cannot follow paths yet. The Paths tab, the warnings and the Java export show it.
 - `field-view.ts` knows only places in meters and handles with a key. `paths-view.ts` says what they mean. While something is dragged, it is in `draggedPath` or `draggedPoint`, and becomes an edit when it is dropped.
-- `field-choice.ts` has the fields to choose from: that of the season (`FIELD_2026` in `fields.ts` and its picture) and the user's own. Those are in IndexedDB, with their pictures. They are not part of the project or of undo, because places are in meters. The background behind the picture is a setting of this browser too. What is drawn on the field has light and dark edges, so it can be seen on any picture.
+- `field-choice.ts` has the fields to choose from: those of the seasons (`season-fields.ts` and their pictures) and the user's own. Those are in IndexedDB, with their pictures. The choice is a setting of the swerve drive (`swerve.field`), with the size of an own field, because the Java export and the link to the robot code convert places with it (`shapeOf()`). The picture is not in the project. Without a swerve drive, and for a new one, the field that was chosen last in this browser counts. The background behind the picture is a setting of this browser too. What is drawn on the field has light and dark edges, so it can be seen on any picture.
+- `season-fields.ts` also has the default points of each season, as the place that the robot faces. `paramsOf()` works out where the middle of this robot is then, from its size with bumpers. They become points only when the user adds them, because each one is a substate, which the Java export writes too. A new season needs an entry there, its picture in `vendor/pathplanner/`, and that picture in `SEASON_PICTURES` of `field-choice.ts`.
 
 ## Robot models
 
@@ -469,20 +478,44 @@ The field is shown if the open state machine, or one below it, runs a swerve dri
 - The camera looks at a point that `scene.ts` works out (`aimedAt`). How far the user moved the view from there is kept for each kind of view, until the page closes or a double-click.
 - The view's origin is the middle of the field. Places are measured from the blue corner, as in PathPlanner. Only the blue alliance is shown.
 - `path-drive.ts` works out the speed from the limits of the path, its bends and how fast the robot has to turn. It leaves out constraint zones and "point towards" zones, and knows nothing about the motors.
-- The 3D preview only has the field of 2026. A user's own field is its picture, on the floor.
+- The 3D preview only has the field of 2026. Every other field is its picture, on the floor.
 - `field26.glb` has no normals, to be small. So its surfaces are drawn flat.
 - The camera is a setting of this browser. While a part is being set up in the 3D tab, it shows only the robot.
 
 ## Field simulation
 
-The Simulation tab runs the robot on the 2023 field. `session.ts` starts a Web Worker (`worker.ts`), so that drawing does not slow the world down. The worker sends the state of the world about 60 times a second, and `scene.ts` draws it.
+The Simulation tab runs the robot on the field of a game. `session.ts` starts a Web Worker (`worker.ts`), so that drawing does not slow the world down. The worker sends the state of the world about 60 times a second, and `scene.ts` draws it.
 
-- `world.ts` has the field, cones, cubes and the robot as bodies of [Rapier](https://rapier.rs). It uses the coordinates of the 3D view. The field's shape is that of `field23.glb`, which is also what is drawn.
-- `drive.ts` has the swerve wheels. Each one is a ray to the ground with a spring, and pushes with as much grip as its load gives. `mechanism.ts` is an elevator, arm or roller with one motion, from the subsystem's simulation card. These, `charge-station.ts` and `motors.ts` are calculated here and not by Rapier, because motors behind a gear ratio need small and exact steps.
-- `intake.ts` is the intake: a roller on the frame or on a part that moves. A cone or cube whose middle is in its box moves with the roller's surface along a short path to the holding point (`hold`). While it is on this path it is not a body of the physics engine, so it touches nothing. At the end it blocks the roller like a hard stop, so the motor stalls and its current rises by itself. Nothing in the link knows about this. It takes a piece only while the motor pulls inward, and lets go of one that is not all the way in when the roller stops. Pushed out, a piece goes straight from the holding point to the middle of the box and leaves with the speed of its surface and a little more.
-- Where the intake is, is in the project, as `intake` of the roller. Its place counts with every joint of the robot model at rest. Only the 3D view knows how the parts move, with linkages and stages, so after each state `preview-view.ts` tells the worker how far the intake's part is from its rest (`partMotion()`). That is one frame late at most.
-- `robot-description.ts` turns the project into numbers in SI units, and names what is missing.
-- Without robot code, `built-in-driver.ts` drives and runs the intake with the gamepad.
+Everything moves by forces only. Nothing is ever put into the intake or onto a node.
+
+- `world.ts` has the field, the pieces and the robot as bodies of [Rapier](https://rapier.rs), and makes steps of 4 ms at most. It uses the coordinates of the 3D view. What the field is and what the rules are comes from `src/games`.
+- `robot-bodies.ts` has the robot: the frame, and a body with a joint for each part of the model that a subsystem moves. A motor behind a gearbox pushes with a torque that falls in a straight line with its speed. Rapier calls that a motor with a target speed and a damping, and solves it without overshoot. Parts that Rapier cannot move, such as those of a linkage, are put where the 3D view draws them. `robot-masses.ts` shares the weight, from the simulation cards.
+- `physical-robot.ts` gets the meshes of all parts out of the robot model, and `mesh-solids.ts` makes a hull of each. A large part with a hollow becomes several hulls. Parts of the robot do not touch each other. **Show colliders** draws all of them.
+- `rollers.ts` is the intake. A roller is a row of soft wheels: a spring pushes what they squeeze away, and friction pulls it along with their surface. Their friction is a spring too, which bends until the piece slips, so a piece that is held does not creep out. `outlines.ts` says how deep a wheel is in a piece. A cone is exactly round there. In Rapier it has ten sides, and a held one would roll from side to side.
+- `cameras.ts` says which AprilTags a camera sees. A ray to each corner of a tag finds what hides it: the field and the pieces, but not the robot itself. Without robot code, the size of the picture is that of the simulators in the robot library.
+- `drive.ts` has the swerve wheels. Each one is a ray to the ground with a spring, and pushes with as much grip as its load gives.
+- The wheels and rollers push before Rapier makes its step, so they cannot know what it will do. `expectation.ts` learns that from the steps before. Without it, a robot with a raised arm creeps while it stands.
+- `match.ts` is the clock. A few times a second, the referee of the game looks at where the pieces and the robot are, and counts.
+- `robot-description.ts` turns the project into numbers in SI units, and names what is missing. `mechanism.ts` has the rollers, and elevators and arms whose part of the model is not known. `motors.ts` has the motors and the battery.
+- Without robot code, `project-runner.ts` runs the state machines of the project, as the robot library does (`state-machines.ts`), with the gains and current limits of each motor (`motor-control.ts`). `project-code.ts` makes plain data of them for the worker. What no state machine uses, and everything if the user wants that, is moved by the gamepad.
+
+The sensor of the intake is a beam along the middle between the rollers. Which rollers there are is in the project. A click on one in the 3D view finds its axis, radius and width (`round-part.ts`), and those with the same shape on the same part come along.
+
+Everything in `src/simulation` but `session.ts` and `worker.ts` runs in Node, and so do the tests: `simulation`, `intake`, `games`, `project-code` and `physical-robot`. `tests/simulated-robot.js` has their robots, which are made of boxes.
+
+### Add a game
+
+A game is a folder in `src/games` that exports a `Game`, and an entry in `registry.ts`. Nothing else knows the year. `game.ts` explains all of it, and `2023/` is an example. `2024/` to `2026/` are only fields so far: `driving-only.ts` makes a game of a model and its AprilTags. To add the pieces and rules of one of them, write out what `drivingOnly()` leaves empty. The last test in `tests/games.test.js` makes up a small game.
+
+1. **The field.** Run `vendor/advantagescope/shrink-field.mjs` on AdvantageScope's model of the field, and put the result into `vendor/advantagescope/`. It is drawn, and is what things hit, from both sides of each triangle, since the models do not say which side is outside. Tape on the carpet is only drawn. Measure your places in it. If the model is too rough somewhere, such as the poles of 2023, name the box in `leftOut` and add exact `solids` there. `symmetry` says how the red side follows from the blue one.
+2. **The pieces.** Each kind has `solids` for the physics, which may be hollow together, `outlines` for the rollers, and `looks` for the eye. `staged` says where they are at the start, and `stock` how many the human players have.
+3. **Moving parts**, if the field has any. `charge-station.ts` is a seesaw.
+4. **Human stations.** Each says where a piece starts, and how fast. A shelf can be filled beforehand.
+5. **The referee.** It gets the places of everything, and returns the points. It should only look at where things are, not at what the robot did. Without one (`createReferee: null`), the tab shows only the clock.
+
+Also give the field its `tags`, where WPILib's JSON file of that year has them, because the robot library uses that file. `tag-list.ts` takes them as measured from the blue corner. WPILib's files for 2027 measure from the middle, with X to the blue alliance, so turn them around.
+
+The dropdown of the Simulation tab lists all games. Its choice is a setting of this browser, and not `swerve.field` of the project, which is for the Paths tab and the robot code. So it is easy to look at another field, and the exported code does not change by that. The two only matter to each other with real robot code for the red alliance. `otherFieldHint()` in `field-simulation-view.ts` says so if they differ, and can set the one of the project.
 
 ### The link to the robot code
 
@@ -492,8 +525,9 @@ The robot code runs in WPILib's simulation, whose extension `halsim_ws_server` i
 - The robot code gives the time: after all voltages of a round, it sends `<time`. The world then makes a step that long and answers. So both stay together, also at a breakpoint.
 - Values are named after the subsystem, such as `ELEVATOR/voltage`, and the modules `DRIVE/0/...` in the order front left, front right, back left, back right. Motors are in turns of the rotor, the gyro in degrees. Positions of the robot are measured from the red corner, as in Phoenix.
 - The driver station, gamepad, DIO, CANrange and battery voltage use the messages that WPILib and Phoenix already have.
-- The sensor at the intake is the other way around while a piece is held. The worker adds that to what the page sends.
+- The sensor at the intake is the other way around while a piece is between the rollers. The worker adds that to what the page sends.
 - While the editor is connected, triggers with `tunableInSim()` also fire by their own condition, so exported beam breaks and current spikes see the simulated pieces.
+- Cameras: the editor sends the season, where the robot is (`robot/...`), and which AprilTags nothing hides from each camera (`camera/FRONT/unblocked`, a number with one binary digit for each ID). The library knows the tags of each season from WPILib. It gives all that to the simulator of LimelightLib or PhotonLib, which makes the same results as the real camera, with noise and delay. So the robot code finds its place as on the real field. Back come the tags in the picture (`camera/FRONT/seen`) and where the robot code thinks it is (`DRIVE/estimateX`).
 - The exported `SwerveDrive.java` stops its own simulation while the editor is connected.
 
 ## Extending

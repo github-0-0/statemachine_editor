@@ -11,7 +11,7 @@ let shown = { length: 0, width: 0, margin: 0 };
 export interface FieldRobot {
     readonly at: Place;
     readonly heading: number;
-    readonly look: "start" | "end" | "target" | "point";
+    readonly look: "start" | "end" | "target" | "point" | "offset";
 }
 export interface FieldHandle {
     readonly key: string; // reported when it is dragged
@@ -67,6 +67,10 @@ function drawRobot({ at, heading, look }: FieldRobot, size: RobotSize) {
         x: (size.offsetX - size.length / 2) * 100, y: (-size.offsetY - size.width / 2) * 100,
         width: size.length * 100, height: size.width * 100, rx: 8,
     }));
+    if (look === "offset") { // it has no handle at its front
+        const [front, side] = [(size.offsetX + size.length / 2) * 100, size.width * 30];
+        group.append(shape("path", { d: `M ${front} ${-size.offsetY * 100 - side} V ${-size.offsetY * 100 + side}`, class: "front" }));
+    }
     return group;
 }
 

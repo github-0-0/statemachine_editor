@@ -1,3 +1,4 @@
+import { pointWithId } from "./path-substates.ts";
 import { TRIGGER_TEMPLATES } from "./registry.ts";
 import * as store from "./store.ts";
 import { slotsOf } from "./swerve.ts";
@@ -35,6 +36,7 @@ export function brokenLinks(entity: Entity | Links, get: GetEntity): BrokenLink[
         const id = params[`${kind}Id`] as string;
         if (id && get(id)?.kind !== kind) report(`${kind}Id`, `a deleted ${kind === "machine" ? "state machine" : kind}`);
     }
+    if (params.pointId && !pointWithId(params.pointId as string)) report("pointId", "a deleted point");
     const isMotor = (id: string | undefined) => !id || get(id)?.kind === "motor"; // none is chosen yet, or it is there
     if (!isMotor(motorId)) report("motorId", "a deleted motor");
     for (const follower of followers) if (!isMotor(follower.motorId)) report([follower.id, "motorId"], "a deleted motor");

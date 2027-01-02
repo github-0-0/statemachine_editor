@@ -4,7 +4,7 @@ Run from the project root: python3 tests/guide_pictures.py  (needs Playwright an
 Run it again when the editor looks different, then look at the changed pictures in guide/pictures.
 
 The guide's example is the robot juan. Its project and CAD are in the robot code, which is not public. To renew the
-three pictures of the whole robot too, give the folder of the robot code: python3 tests/guide_pictures.py ../monophonic_robot
+pictures of the whole robot too, give the folder of the robot code: python3 tests/guide_pictures.py ../monophonic_robot
 """
 import pathlib
 import sys
@@ -342,7 +342,7 @@ if ROBOT_CODE:
                 archive.write(file, f"Robot_juan/{file.name}")
         page.set_input_files("#robotModelFiles", robot)
         page.wait_for_selector("#removeRobotBtn", timeout=60000)
-    page.select_option("#previewStatePicker select", label="L2")
+    page.select_option("#previewStatePicker select", label="HIGH")
     page.wait_for_timeout(5000)
     page.hover("#previewMain canvas")
     for _ in range(4):
@@ -352,6 +352,37 @@ if ROBOT_CODE:
     page.mouse.move(0, 0)
     picture("robot-model")
     picture("juan", "#previewMain canvas")
+
+    # --- The field simulation ---
+    def set_up(**changes):
+        """Changes settings of the Simulation tab, such as where the robot starts."""
+        page.evaluate("""async (changes) => {
+            (await import('/src/views/field-simulation-settings.ts')).changeSettings(changes);
+            (await import('/src/views/field-simulation-view.ts')).renderSimulation();
+            (await import('/src/views/preview-view.ts')).refreshPreview();
+        }""", changes)
+
+    def zoom(steps):
+        page.hover("#simulationMain canvas")
+        for _ in range(abs(steps)):
+            page.mouse.wheel(0, -200 if steps > 0 else 200)
+            page.wait_for_timeout(200)
+        page.mouse.move(0, 0)
+
+    tab("Simulation")
+    page.set_viewport_size({**WINDOW, "height": 1100})
+    set_up(x=1.85, y=1.627, heading=180, preload="cone", camera="robot")
+    zoom(9)
+    page.locator("#simulationSide h2", has_text="Intake").scroll_into_view_if_needed()
+    picture("simulation-intake")
+    page.set_viewport_size(WINDOW)
+    page.click("#simulationSide button:text-is('Start')")
+    page.click("#simulationSide button:text-is('Start match')")
+    page.wait_for_selector(".score-blue:text-is('6')", timeout=30000)
+    picture("simulation")
+    page.get_by_label("Show colliders").check()
+    page.wait_for_timeout(1000)
+    picture("simulation-colliders", "#simulationMain canvas")
 
 browser.close()
 playwright.stop()

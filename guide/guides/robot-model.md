@@ -2,7 +2,7 @@
 
 The 3D preview starts with simple shapes. You can show your own robot instead, such as juan:
 
-![juan in the state L2, with its settings](../pictures/robot-model.jpg)
+![juan in the state HIGH, with its settings](../pictures/robot-model.jpg)
 
 {% hint style="warning" %}
 The 3D preview is unfinished. Gears and other relations between turning parts do not work yet. This changes nothing about your state machine.
@@ -60,7 +60,7 @@ juan's arm is a telescope on a pivot, with the intake at its end. These are its 
 | WRIST | End Effector | The intake turns |
 | INTAKE | None | Its rollers are not a part of their own in the export |
 
-EXTENSION is linked to Stage 2, the last one, so its setpoint of 40 inches for L2 is how far the whole arm slides out. All scales are 1 and all offsets 0, because the joints of the CAD are used.
+EXTENSION is linked to Stage 2, the last one, so its setpoint of 44.3 inches for HIGH is how far the whole arm slides out. All scales are 1 and all offsets 0, because the joints of the CAD are used.
 
 ## Linkages
 

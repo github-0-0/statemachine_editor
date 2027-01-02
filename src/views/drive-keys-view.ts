@@ -45,7 +45,7 @@ function assignKey(action: DriveAction, code: string) {
 
 const isTyping = (target: EventTarget | null) => target instanceof HTMLElement && target.matches("select, textarea, input:not([type=checkbox])");
 
-export function setupDriveKeys(isActive: () => boolean, render: () => void) {
+export function setupDriveKeys(isActive: () => boolean, render: () => void, givePiece: () => void) {
     const actionOf = ({ code, target }: KeyboardEvent) => (isTyping(target) ? undefined : DRIVE_ACTIONS.find(({ id }) => driveKeys()[id] === code)?.id);
 
     // Before all others, because the next key belongs to the list, whatever it does elsewhere.
@@ -72,6 +72,7 @@ export function setupDriveKeys(isActive: () => boolean, render: () => void) {
         const action = actionOf(event);
         if (!action) return;
         event.preventDefault(); // Space must not press a button, and the arrows must not scroll
+        if (action === "humanPlayer" && !event.repeat) givePiece();
         pressAction(action, true);
     });
     window.addEventListener("keyup", (event) => {

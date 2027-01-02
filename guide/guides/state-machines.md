@@ -5,7 +5,7 @@ A project can hold several state machines, each with its own board. A machine on
 - **MAIN** moves juan's pivot, extension, wrist and intake safely from state to state.
 - **TELEOP** and one machine for each auto routine, such as AUTO 1, are on top. They tell MAIN where to go. Only one of them runs at a time, so they can share it.
 
-A new project has one state machine, called MAIN. In the [tutorial](../tutorial/overview.md), it listens to the buttons itself. On the real juan, TELEOP has the buttons, and MAIN has only [decisions](decisions.md) and PIECE DETECTED. So an auto routine can use the same MAIN without a driver.
+A new project has one state machine, called MAIN. In the [tutorial](../tutorial/overview.md), it listens to the buttons itself. On the real juan, TELEOP has the buttons, and MAIN has only [decisions](decisions.md), PIECE DETECTED and a timer. So an auto routine can use the same MAIN without a driver.
 
 ## Add a machine above or below
 
@@ -27,7 +27,7 @@ For example, to put TELEOP on top of MAIN:
 
 MAIN does not jump to L1. It goes there along its own arrows, by the path with the fewest states.
 
-The buttons are between the states of TELEOP. On juan, it goes from DEFAULT to INTAKE with the left bumper, from STOW CRYSTAL to L1 with A or to L2 with B, and on to SCORE with the right trigger.
+The buttons are between the states of TELEOP. On juan, it goes from DEFAULT to FLOOR with the left bumper, from HOLD to LOW with A, to MID with B or to HIGH with Y, and on to PLACE HIGH with the right trigger.
 
 ## Duplicate a machine
 
@@ -69,12 +69,12 @@ You rarely need it: a state that uses the machine below is finished only when th
 
 The robot leaves a state only when it is finished: when all its subsystems have done what it asks for. Every way out waits for this, also one with a button, sensor, timer or decision. So the robot never starts the next movement halfway through the last one.
 
-- **Go on at once:** draw an arrow straight from one state to the next. Click the first state, then the second one, and choose the first entry, such as **INTAKE is finished**. juan's TELEOP goes from INTAKE to STOW CRYSTAL like this.
+- **Go on at once:** draw an arrow straight from one state to the next. Click the first state, then the second one, and choose the first entry, such as **INTAKE is finished**. juan's TELEOP goes from PLACE HIGH to DEFAULT like this.
 - **Wait for more:** put a trigger between the states. The robot goes on when the state is finished and the trigger is true. A button must be pressed at that moment, so the driver may have to hold it.
 - **Do not wait for a subsystem:** select the state and uncheck the subsystem under **Must be finished** in the inspector. If you uncheck all of them, a trigger can interrupt the state at any time.
 
 {% hint style="warning" %}
-A subsystem that never gets there keeps the robot in the state. A timer does not help, because it waits too. For example, a crystal stops juan's rollers from reaching their speed. So INTAKE is unchecked in the state INTAKE.
+A subsystem that never gets there keeps the robot in the state. A timer does not help, because it waits too. For example, a cone stops juan's rollers from reaching their speed. So INTAKE is unchecked in the state FLOOR GRAB.
 {% endhint %}
 
 {% hint style="info" %}

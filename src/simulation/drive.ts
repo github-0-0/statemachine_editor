@@ -1,6 +1,8 @@
 // The swerve drive: four wheels that carry the robot, steer, push and slip.
 import type { Collider, RigidBody, Vector, World } from "@dimforge/rapier3d-compat";
 import { frictionTorque, speedAfter, supplyCurrent, torqueOf } from "./motors.ts";
+import { createExpectation } from "./expectation.ts";
+import { mobility } from "./impulses.ts";
 import { GROUPS, type Physics } from "./physics.ts";
 import type { DriveDescription, ModuleDescription } from "./robot-description.ts";
 import { add, cross, dot, length, scaled, turned } from "./vectors.ts";
@@ -43,22 +45,13 @@ interface Contact {
     pushed: readonly [along: number, across: number];
 }
 
-export function createDrive(RAPIER: Physics, world: World, body: RigidBody, { wheelRadius, coupleRatio, modules }: DriveDescription, gravity: number) {
+// `mass` is that of the whole robot. Its frame, `body`, can be lighter, because an arm is a body of its own.
+export function createDrive(RAPIER: Physics, world: World, body: RigidBody, { wheelRadius, coupleRatio, modules }: DriveDescription, mass: number, gravity: number) {
     const wheels: Wheel[] = modules.map((module) => ({ ...module, angle: 0, steerSpeed: 0, turned: 0, speed: 0, slip: 0, braked: 0 }));
-    const mass = body.mass();
     const stiffness = (mass * gravity) / wheels.length / SAG;
     const damping = 2 * DAMPING * Math.sqrt((stiffness * mass) / wheels.length);
 
-    // How easily an impulse at a point changes the velocity there, in its own direction.
-    function mobility(point: Vector, direction: Vector) {
-        const lever = cross(add(point, scaled(body.worldCom(), -1)), direction);
-        const { m11, m12, m13, m22, m23, m33 } = body.effectiveWorldInvInertia();
-        const turning = {
-            x: m11 * lever.x + m12 * lever.y + m13 * lever.z, y: m12 * lever.x + m22 * lever.y + m23 * lever.z,
-            z: m13 * lever.x + m23 * lever.y + m33 * lever.z,
-        };
-        return 1 / mass + dot(turning, lever);
-    }
+    const expectation = createExpectation(body);
 
     function push(point: Vector, impulse: Vector, collider: Collider, pushGround: PushGround) {
         body.applyImpulseAtPoint(impulse, point, true);
@@ -86,14 +79,14 @@ export function createDrive(RAPIER: Physics, world: World, body: RigidBody, { wh
         const across = cross(normal, along);
         return {
             wheel, point, collider: hit.collider, grip: support * GRIP, along, across, pushed: [0, 0],
-            alongMass: 1 / (mobility(point, along) + wheelRadius ** 2 / WHEEL_INERTIA), acrossMass: 1 / mobility(point, across),
+            alongMass: 1 / (mobility(body, point, along) + wheelRadius ** 2 / WHEEL_INERTIA), acrossMass: 1 / mobility(body, point, across),
         };
     }
 
     // The tread sticks to the ground until it would need more than its grip.
     function hold(contact: Contact, pushGround: PushGround) {
         const { wheel, point, collider, grip, along, across, alongMass, acrossMass, pushed } = contact;
-        const velocity = body.velocityAtPoint(point);
+        const velocity = add(body.velocityAtPoint(point), expectation.changeAt(point));
         const [rolling, sliding] = [dot(velocity, along) - wheel.speed * wheelRadius, dot(velocity, across)];
         const wanted = [pushed[0] - rolling * alongMass, pushed[1] - sliding * acrossMass] as const;
         const share = Math.min(1, grip / (Math.hypot(...wanted) || 1));
@@ -138,9 +131,12 @@ export function createDrive(RAPIER: Physics, world: World, body: RigidBody, { wh
                 current += supplyCurrent(drive, torqueOf(wheel.drive, drive, wheel.speed).current, batteryVoltage)
                     + supplyCurrent(steer, torqueOf(wheel.steer, steer, wheel.steerSpeed).current, batteryVoltage);
             });
+            expectation.watch();
             return current;
         },
+        learn: expectation.learn, // called after each step of the engine
         reset() {
+            expectation.forget();
             for (const wheel of wheels) Object.assign(wheel, { steerSpeed: 0, speed: 0, slip: 0 }); // the robot code knows where they point
         },
         modules: () => wheels.map(({ angle, speed, slip }) => ({ angle, speed: speed * wheelRadius, slip })),

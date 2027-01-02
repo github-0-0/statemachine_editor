@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-    appendWaypoint, directionOf, followLinks, formatPath, insertWaypoint, moveControl, moveWaypoint, newPath, parsePath, placeOnPath,
+    appendWaypoint, directionOf, followLinks, formatPath, insertWaypoint, moveControl, moveWaypoint, newPath, parsePath, placeAt, placeOnPath,
     removeWaypoint, setDirection, setEnd, setLocked, setRotationTargets, wrapAngle,
 } from "../src/core/path-file.ts";
 import {
@@ -11,6 +11,8 @@ import {
 } from "../src/core/robot-paths.ts";
 import { FIELD_2026, fieldFromFile, fieldWidth, pixelsPerMeter, sizeProblem } from "../src/core/fields.ts";
 import { findProblems } from "../src/core/problems.ts";
+import { SEASON_FIELDS, paramsOf, shapeOf } from "../src/core/season-fields.ts";
+import { NO_OFFSET, offsetParams } from "../src/core/point-offset.ts";
 import * as store from "../src/core/store.ts";
 import { deletePathWithSubstates, loadPathSubstates, pathWarnings } from "../src/core/path-substates.ts";
 import { newSwerve } from "../src/core/swerve.ts";
@@ -284,4 +286,62 @@ test("a field gets its size from the name of its picture, like in PathPlanner, o
     assert.equal(sizeProblem(withRoom), undefined);
     assert.match(sizeProblem({ ...withRoom, length: 1, margin: 40 }), /nothing is left/);
     assert.equal(fieldWidth(FIELD_2026).toFixed(2), "8.07");
+});
+
+test("the drawing of each season has the size of its field", () => {
+    const sizes = SEASON_FIELDS.map(({ year, scale }) => [year, scale.length.toFixed(2), fieldWidth(scale).toFixed(2)]);
+    assert.deepEqual(sizes, [[2026, "16.54", "8.07"], [2025, "17.55", "8.05"], [2024, "16.54", "8.21"], [2023, "16.54", "8.02"]]);
+});
+
+const robot = { length: 0.9, width: 0.8, offsetX: 0, offsetY: 0 };
+
+test("a robot fits at each default point, and the names are unique", () => {
+    for (const { name: season, scale, points } of SEASON_FIELDS) {
+        assert.equal(new Set(points.map(({ name }) => name)).size, points.length, season);
+        for (const point of points) {
+            const { x, y, heading } = paramsOf(point, robot);
+            const front = placeAt({ x, y }, heading, robot.length / 2);
+            const isOnField = front.x > -0.01 && front.y > -0.01 && front.x < scale.length + 0.01 && front.y < fieldWidth(scale) + 0.01;
+            assert.ok(isOnField && heading > -180 && heading <= 180, `${season}: ${point.name} at ${x}, ${y}`);
+        }
+    }
+});
+
+test("the bumpers touch the place of a default point, wherever they are on the robot", () => {
+    const point = (touches) => ({ name: "", x: 5, y: 4, heading: 90, touches });
+    assert.deepEqual(paramsOf(point("front"), robot), { x: 5, y: 3.55, heading: 90 });
+    assert.deepEqual(paramsOf(point("middle"), robot), { x: 5, y: 4, heading: 90 });
+    assert.deepEqual(paramsOf(point("front"), { ...robot, offsetX: 0.1, offsetY: 0.2 }), { x: 5.2, y: 3.45, heading: 90 });
+});
+
+test("the pipes of the reef are left and right of the middle of their face, and A is farther from the processor than B", () => {
+    const reef = SEASON_FIELDS.find(({ year }) => year === 2025).points;
+    const at = (name) => paramsOf(reef.find((point) => point.name === name), robot);
+    assert.deepEqual([at("REEF A"), at("ALGAE AB"), at("REEF B")].map(({ x, y }) => [x, y]), [[3.21, 4.19], [3.21, 4.03], [3.21, 3.86]]);
+    assert.ok(at("REEF E").x < at("REEF F").x && at("REEF G").y < at("REEF H").y);
+});
+
+test("red has its AprilTags where the symmetry of the field puts those of blue", () => {
+    // The tags at the same place for both alliances, in the layouts of WPILib.
+    const TAGS = {
+        2026: { blue: [0.008, 0.666], red: [16.533, 7.403] }, // outpost
+        2025: { blue: [5.988, -0.004], red: [11.561, 8.056] }, // processor
+        2024: { blue: [-0.038, 5.548], red: [16.579, 5.548] }, // speaker
+        2023: { blue: [1.027, 1.072], red: [15.514, 1.072] }, // grid
+    };
+    for (const { year, symmetry } of SEASON_FIELDS) {
+        const { length, width } = shapeOf({ season: year });
+        const { blue: [x, y], red } = TAGS[year];
+        const other = [length - x, symmetry === "mirrored" ? y : width - y];
+        other.forEach((value, i) => assert.ok(Math.abs(value - red[i]) < 0.02, `${year}: ${other} is not ${red}`));
+    }
+});
+
+test("an offset moves a point as its robot faces or along the field, and turns it on the spot", () => {
+    const point = { x: 5, y: 4, heading: 90, mirrorForRed: true };
+    const after = (changes) => offsetParams(point, { ...NO_OFFSET, ...changes });
+    assert.deepEqual(after({ forward: 0.5, left: 0.1 }), { ...point, x: 4.9, y: 4.5 });
+    assert.deepEqual(after({ along: "field", forward: 0.5, left: 0.1 }), { ...point, x: 5.5, y: 4.1 });
+    assert.deepEqual(after({ turn: 180 }), { ...point, heading: -90 });
+    assert.deepEqual(after({ forward: -0.5, turn: 180 }), { ...point, y: 3.5, heading: -90 }, "it moves before it turns");
 });

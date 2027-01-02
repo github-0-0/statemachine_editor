@@ -1,6 +1,7 @@
 // The files of a swerve drive: its settings and substates, and the class that they build on.
 import { busOf } from "../devices.ts";
 import { FOLLOW_PATH, GO_TO_POINT, WHY_PATHS_WAIT, isChosen } from "../path-substates.ts";
+import { shapeOf } from "../season-fields.ts";
 import * as store from "../store.ts";
 import { CORNERS, type SwerveSubsystem } from "../swerve.ts";
 import { changeConfig } from "../talonfx-config.ts";
@@ -9,14 +10,15 @@ import type { Corner, FromTemplate, Motor, MotorConfig, Params, Substate } from 
 import type { Imports, JavaClass, Unit } from "./imports.ts";
 import { HEADER, createJavaFile, type JavaContext, type Report } from "./java-file.ts";
 import { checkNames, needsRobotCode, settingGroups, settingsOf, symbolOf } from "./subsystems.ts";
-import { SWERVE_DRIVE } from "./swerve-drive.ts";
+import { swerveDriveCode } from "./swerve-drive.ts";
 import { isForExport } from "./tuner-file.ts";
 import { call, comment, createNames, indent, number, text } from "./text.ts";
 
 export const SWERVE_CLASS = "SwerveDrive";
 
 // The class that the files of all drives build on.
-export const swerveClass = (packageName: string) => `${HEADER}\npackage ${packageName};\n\n${SWERVE_DRIVE}`;
+export const swerveClass = (packageName: string, { swerve }: SwerveSubsystem) =>
+    `${HEADER}\npackage ${packageName};\n\n${swerveDriveCode(shapeOf(swerve.field))}`;
 
 // A substate has params, and so do the drive and each wheel.
 type WithParams = Pick<FromTemplate, "params">;

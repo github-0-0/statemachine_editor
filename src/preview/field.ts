@@ -11,7 +11,7 @@ import type { FieldPlace } from "./field-place.ts";
 export interface ShownField {
     readonly camera: "field" | "robot"; // what it looks at: the whole field, or the robot on it
     readonly scale: FieldScale;
-    readonly picture: string | null; // the address of the picture of a user's own field, or null for the 3D field of the season
+    readonly picture: string | null; // the address of a picture of the field, or null for the 3D field of 2026
     readonly place: FieldPlace;
     readonly size: RobotSize;
 }

@@ -1,10 +1,26 @@
-// The Java class that adds to the library's SwerveDriveSubsystem what the editor needs and the library does not have. It is
-// the same in all projects. What a project chooses is in the file that swerve.ts writes.
-import { FIELD_2026, fieldWidth } from "../fields.ts";
+// The Java class that adds to the library's SwerveDriveSubsystem what the editor needs and the library does not have. Only
+// the field differs between projects. What else a project chooses is in the file that swerve.ts writes.
+import type { FieldShape } from "../season-fields.ts";
+import { comment } from "./text.ts";
 
 const inMeters = (length: number) => length.toFixed(2);
 
-export const SWERVE_DRIVE = `import static org.wpilib.units.Units.Meters;
+const MIRROR = `
+	/** The same place on the side of the other alliance. This field is mirrored at the line in its middle. */
+	private static Pose2d mirror(Pose2d pose) {
+		return new Pose2d(FIELD_LENGTH - pose.getX(), pose.getY(), Rotation2d.PI.minus(pose.getRotation()));
+	}
+`;
+
+// How a point of the blue alliance is written for the red one, measured from the red corner.
+const FOR_RED = {
+    rotated: { note: " The field looks the same from both.", point: "fromBlue", methods: "" },
+    mirrored: { note: "", point: "turnAround(mirror(fromBlue))", methods: MIRROR },
+};
+
+export function swerveDriveCode({ name, length, width, symmetry }: FieldShape) {
+    const forRed = FOR_RED[symmetry];
+    return `import static org.wpilib.units.Units.Meters;
 import static org.wpilib.units.Units.Radians;
 
 import com.ctre.phoenix6.Utils;
@@ -25,14 +41,16 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.simulation.SimDeviceSim;
 import org.wpilib.system.Notifier;
 import org.wpilib.system.RobotController;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
 
 /**
  * The library's {@link SwerveDriveSubsystem} with more substates: points for both alliances, locked wheels and idle. It also
  * tells when a point is reached, and moves in simulation.
  */
 public class SwerveDrive extends SwerveDriveSubsystem {
-	private static final double FIELD_LENGTH = ${inMeters(FIELD_2026.length)}; // in meters, of the season 2026
-	private static final double FIELD_WIDTH = ${inMeters(fieldWidth(FIELD_2026))};
+	private static final double FIELD_LENGTH = ${inMeters(length)}; // in meters, of ${comment(name)}
+	private static final double FIELD_WIDTH = ${inMeters(width)};
 	private static final double SIMULATION_SECONDS = 0.004; // faster than the loop, so that the gains behave as on the robot
 
 	/** CTRE's drivetrain, for example for {@code seedFieldCentric()} or {@code resetPose(pose)}. */
@@ -64,14 +82,17 @@ public class SwerveDrive extends SwerveDriveSubsystem {
 
 	/** Whether the robot is at the point of this substate, within the tolerances of the config. */
 	public boolean isFinished(String name) {
-		return getSubstate(name) instanceof GoToPoint point && isNear(point.target());
+		return isAligned(name, config.epsilonTranslation(), config.epsilonRotation());
 	}
 
-	private boolean isNear(Pose2d target) {
+	/** Whether the robot is close enough to the point of this substate, whatever it does now. */
+	public boolean isAligned(String name, Distance maxDistance, Angle headingTolerance) {
+		if (!(getSubstate(name) instanceof GoToPoint point)) return false;
+		Pose2d target = point.target();
 		Pose2d pose = drivetrain.getState().Pose;
 		Rotation2d turn = target.getRotation().minus(pose.getRotation());
-		return pose.getTranslation().getDistance(target.getTranslation()) <= config.epsilonTranslation().in(Meters)
-				&& Math.abs(turn.getRadians()) <= config.epsilonRotation().in(Radians);
+		return pose.getTranslation().getDistance(target.getTranslation()) <= maxDistance.in(Meters)
+				&& Math.abs(turn.getRadians()) <= headingTolerance.in(Radians);
 	}
 
 	/* ---- Substates ---- */
@@ -82,12 +103,12 @@ public class SwerveDrive extends SwerveDriveSubsystem {
 	 * @param mirrorForRed whether the red alliance goes to the same place on its own side
 	 */
 	public State goToPoint(String name, Pose2d fromBlue, boolean mirrorForRed) {
-		// Phoenix measures from the corner of the red alliance. The field looks the same from both.
+		// Phoenix measures from the corner of the red alliance.${forRed.note}
 		Pose2d fromRed = turnAround(fromBlue);
 		return new GoToPoint(
 				this,
 				name,
-				new AlignToPoint(this, mirrorForRed ? fromBlue : fromRed, name),
+				new AlignToPoint(this, mirrorForRed ? ${forRed.point} : fromRed, name),
 				new AlignToPoint(this, fromRed, name));
 	}
 
@@ -95,7 +116,7 @@ public class SwerveDrive extends SwerveDriveSubsystem {
 		return new Pose2d(
 				FIELD_LENGTH - pose.getX(), FIELD_WIDTH - pose.getY(), pose.getRotation().plus(Rotation2d.PI));
 	}
-
+${forRed.methods}
 	/** The wheels form an X, so that the robot is hard to push. */
 	public State lockWheels(String name) {
 		return new Hold(this, name, new SwerveRequest.SwerveDriveBrake());
@@ -154,3 +175,4 @@ public class SwerveDrive extends SwerveDriveSubsystem {
 	}
 }
 `;
+}

@@ -1136,12 +1136,24 @@ body:not(:has(.view-panel.active .machine-bar)) .machine-path { display: none; }
 .robot-part h3 { font-size: 14px; overflow-wrap: anywhere; }
 .preview-setup .leftright > .form-input-65 { flex: none; width: 170px; }
 
-.simulation-side { overflow-y: auto; }
+.simulation-side { overflow-y: auto; padding-right: 14px; } /* room for a scrollbar that lies on top, as in Firefox */
 .simulation-side > * { flex-shrink: 0; margin-block: 0; }
 .simulation-side .leftright > .form-input-65 { flex: none; width: 170px; }
 .preview-host canvas.picking { cursor: crosshair; }
 .simulation-keys summary { cursor: pointer; font-size: 12px; text-transform: none; }
 .simulation-keys > :not(summary) { margin-top: 6px; }
+.simulation-roller { font-size: 12px; text-transform: none; }
+.simulation-roller summary { cursor: pointer; overflow-wrap: anywhere; }
+.simulation-roller > :not(summary) { margin-top: 6px; }
+.simulation-board { padding: 6px 12px; text-transform: none; border-bottom: 1px solid rgba(255, 255, 255, 0.35); }
+.score-totals { display: flex; justify-content: center; align-items: stretch; gap: 2px; }
+.score-total { min-width: 72px; padding: 4px 10px; font-size: 26px; font-weight: 700; text-align: center; color: #fff; font-variant-numeric: tabular-nums; }
+.score-blue { background: #1d4ed8; }
+.score-red { background: #b91c1c; }
+.score-clock { display: flex; flex-direction: column; align-items: center; min-width: 96px; padding: 4px 10px; font-size: 12px; background: #111827; color: #fff; }
+.score-clock strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.score-clock.is-endgame { background: #92400e; }
+.score-details { margin: 4px 0 0; min-height: 1.3em; font-size: 12px; text-align: center; }
 .simulation-help { font-size: 12px; text-transform: none; overflow-wrap: anywhere; }
 .simulation-help summary { cursor: pointer; }
 .simulation-help li { user-select: text; margin-top: 6px; }
@@ -1830,9 +1842,11 @@ h3 { overflow-wrap: anywhere; }
 #pathsList input,
 #pathsView select,
 [data-param="pathName"] select { text-transform: none; }
+.tick-all { display: flex; align-items: center; gap: 6px; font-size: 12px; text-transform: none; cursor: pointer; }
 #pathsList small { font-size: 11px; text-transform: none; }
 #pathSettings h3 { margin: 0 0 8px; }
 #pathSettings .leftright > .form-input-65 { flex: none; width: 90px; margin-left: auto; }
+#pathSettings .leftright > select.form-input-65 { width: 170px; }
 #pathSettings .substate-editor-row { margin-top: 8px; gap: 8px; }
 #pathSettings .substate-editor-row .leftright { margin-top: 0; }
 #pathSettings .inspector-hint { margin: 8px 0 0; }
@@ -1848,9 +1862,9 @@ h3 { overflow-wrap: anywhere; }
 .field { flex: 0 1 auto; width: 100%; min-height: 0; border-radius: 10px; background: #e6e8ec; user-select: none; }
 .field[data-background="dark"],
 :root[data-theme="dark"] .field:not([data-background="light"]) { background: #1b1e25; }
-/* The black lines of this picture become gray on a dark background. Its white lines stay white. */
-.field[data-background="dark"] .field-2026,
-:root[data-theme="dark"] .field:not([data-background="light"]) .field-2026 { filter: contrast(0.6) brightness(1.5); }
+/* The black lines of these pictures become gray on a dark background. White lines stay white. */
+.field[data-background="dark"] .season-field,
+:root[data-theme="dark"] .field:not([data-background="light"]) .season-field { filter: contrast(0.6) brightness(1.5); }
 .field-path-edge { fill: none; stroke: #fff; stroke-width: 13; }
 .field-path { fill: none; stroke: #b0126b; stroke-width: 7; }
 .field-robot rect { fill: rgba(255, 255, 255, 0.55); stroke: #333; stroke-width: 5; }
@@ -1858,6 +1872,9 @@ h3 { overflow-wrap: anywhere; }
 .field-robot.end rect { stroke: #b91c1c; }
 .field-robot.point rect { stroke: #b0126b; }
 .field-robot.target rect { stroke-dasharray: 12 8; }
+/* Where a ticked point will be. The line is its front. */
+.field-robot.offset rect { fill: rgba(255, 255, 255, 0.3); stroke: #b0126b; stroke-dasharray: 12 8; }
+.field-robot .front { stroke: #b0126b; stroke-width: 9; }
 .field-control-edge { stroke: #fff; stroke-width: 8; }
 .field-control-line { stroke: #111; stroke-width: 4; }
 .field-marker .dot { fill: #f59e0b; stroke: #111; stroke-width: 3; }

@@ -11,7 +11,8 @@ Press **+ Trigger** at the top left and choose a preset. Then select it on the b
 | At setpoint | The subsystem has reached its setpoint | Subsystem, tolerance, hold time |
 | Current spike | The motor draws more current than the threshold | Subsystem, threshold, debounce |
 | Timer elapsed | The time is over | Duration |
-| Vision aligned | The camera sees the target close and straight enough | Camera, maximum distance, yaw tolerance |
+| Target seen | The camera sees a target | Camera, debounce |
+| Drive aligned | The [swerve drive](../guides/swerve-drive.md) is at the point and faces the right way, whatever it does at the time | Point, point tolerance, heading tolerance, debounce |
 | Arrived | The [machine below](../guides/state-machines.md) has reached the chosen state | State machine |
 | Decision | The way to the target leads [through it](../guides/decisions.md) | None |
 
@@ -21,9 +22,11 @@ A `CANRANGE` works as a beam break too: it sees something that is closer than th
 
 **Beam break** on a DIO port sees something while the input is on (`true`). Many sensors work the other way round: check **Inverted** on the sensor's card or **Sensor inverted** in the trigger for those, but not both.
 
-**Current spike** needs no sensor. juan sees a game piece this way: when its rollers hold one, their motor draws more than 20 amps. Without a **debounce**, the short spike when a motor starts can count too.
+**Current spike** needs no sensor. juan sees a game piece this way: when its rollers hold one, their motor draws more than 40 amps. Without a **debounce**, the short spike when a motor starts can count too.
 
 **At setpoint** with a tolerance of 0 uses the tolerance of the subsystem.
+
+**Drive aligned** uses the points of the **Paths** tab. It also works while a driver steers. In older projects it replaces **Vision aligned**, so choose a point there.
 
 **Debounce** and **hold** are times in seconds. The signal must stay that long before it counts.
 

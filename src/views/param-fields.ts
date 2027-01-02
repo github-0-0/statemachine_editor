@@ -1,5 +1,6 @@
 // The controls for the parameters of a trigger or substate.
 import { offeredTo, openMachine } from "../core/machines.ts";
+import { GO_TO_POINT, drivesWith } from "../core/path-substates.ts";
 import { choicesOf, type Param, type Template } from "../core/registry.ts";
 import { arePathsOpen, pathNames } from "../core/robot-paths.ts";
 import { isSwerve } from "../core/swerve.ts";
@@ -31,6 +32,7 @@ function pathControl(value: string, save: (value: string) => void) {
 
 // What a parameter that holds an ID can link to, or null for one that holds a value.
 function linkTargets([, , type, , limits]: Param) {
+    if (type === "point") return drivesWith(GO_TO_POINT).map(({ substate }) => substate);
     if (!store.KINDS.includes(type as Kind)) return null;
     // The inspector shows only triggers of the open state machine.
     if (type === "machine") return offeredTo(openMachine()).filter(({ kind }) => kind === "machine");
@@ -47,6 +49,7 @@ export function paramControl(param: Param, params: Params, save: (value: ParamVa
         const options: SelectOption[] = [["", "Choose…"], ...targets.map(({ id, name }) => [id, name] as const)];
         return select(withLinked(options, value as string, type === "machine" ? "state machine" : type), value as string, save);
     }
+    if (type === "text") return textInput(value as string, save);
     if (type === "boolean") return checkbox(value, save);
     if (type === "choice") return select(limits!.map((choice) => [choice, choice]), value as string, save);
     const choices = choicesOf(type);

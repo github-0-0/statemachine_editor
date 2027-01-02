@@ -1,53 +1,74 @@
-// Shows in the field simulation where the intake takes pieces. Loaded together with scene.ts.
+// Shows in the field simulation which rollers take in pieces, and which way they turn. Loaded together with scene.ts.
 import * as THREE from "../../vendor/three/three.module.js";
-import type { IntakePlace } from "../simulation/intake.ts";
-
-export interface ShownIntake extends IntakePlace {
-    readonly part: string | null; // the part of the robot model that it is on
-}
+import type { RollerDescription } from "../simulation/robot-description.ts";
 
 const COLOR = 0xff7a00;
-const POINT = 0.03; // the radius of the holding point in meters
+const ARROWS = 3; // around each roller
+const ARROW = { radius: 0.012, height: 0.035 }; // meters
+const Y = new THREE.Vector3(0, 1, 0);
 
-// The box in which the middle of a piece has to be, and the point where it is held, with a line between them.
-function shapesOf({ position, size, hold }: IntakePlace) {
-    const box = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)),
-        new THREE.LineBasicMaterial({ color: COLOR }));
-    box.position.copy(position as THREE.Vector3);
-    // The holding point is often inside the robot, so these are drawn over everything.
-    const onTop = { color: COLOR, depthTest: false, transparent: true };
-    const point = new THREE.Mesh(new THREE.SphereGeometry(POINT, 16, 12), new THREE.MeshBasicMaterial(onTop));
-    point.position.copy(hold as THREE.Vector3);
-    const way = new THREE.LineSegments(
-        new THREE.BufferGeometry().setFromPoints([position, hold] as THREE.Vector3[]), new THREE.LineBasicMaterial(onTop));
-    for (const shape of [point, way]) shape.renderOrder = 1;
-    return [box, point, way];
+// A roller stands along Y here. The arrows point the way its surface moves when it pulls a piece in.
+function shapesOf({ radius, width }: RollerDescription, direction: number) {
+    const onTop = { color: COLOR, depthTest: false, transparent: true }; // rollers are often inside the robot
+    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(radius, radius, width, 12)), new THREE.LineBasicMaterial({ ...onTop, opacity: 0.6 }));
+    const arrows = Array.from({ length: ARROWS }, (_, i) => {
+        const arrow = new THREE.Mesh(new THREE.ConeGeometry(ARROW.radius, ARROW.height, 8), new THREE.MeshBasicMaterial(onTop));
+        const outward = new THREE.Vector3(1, 0, 0).applyAxisAngle(Y, (i * 2 * Math.PI) / ARROWS);
+        arrow.position.copy(outward).multiplyScalar(radius + ARROW.radius);
+        arrow.quaternion.setFromUnitVectors(Y, Y.clone().multiplyScalar(direction).cross(outward));
+        return arrow;
+    });
+    const shapes = [outline, ...arrows];
+    for (const shape of shapes) shape.renderOrder = 1;
+    return shapes;
 }
 
 export function createIntakeMarker(robot: THREE.Group) {
-    const marker = new THREE.Group();
-    marker.matrixAutoUpdate = false;
-    robot.add(marker);
-    let shapes: ReturnType<typeof shapesOf> = [];
     let shownKey = "";
+    let parts = new Map<string | null, THREE.Group>(); // the rollers on each part
+
+    function clear() {
+        for (const part of parts.values()) {
+            robot.remove(part);
+            part.traverse((object) => {
+                const { geometry, material } = object as Partial<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>;
+                geometry?.dispose();
+                material?.dispose();
+            });
+        }
+        parts = new Map();
+    }
+    function groupOn(part: string | null) {
+        if (!parts.has(part)) {
+            const group = new THREE.Group();
+            group.matrixAutoUpdate = false;
+            parts.set(part, group);
+            robot.add(group);
+        }
+        return parts.get(part)!;
+    }
 
     return {
-        show(intake: ShownIntake | null) {
-            const key = JSON.stringify(intake);
+        // `inward` is the sign of the voltage that pulls a piece in.
+        show(rollers: readonly RollerDescription[], inward: 1 | -1) {
+            const key = JSON.stringify([rollers, inward]);
             if (key === shownKey) return;
             shownKey = key;
-            for (const { geometry, material } of shapes) {
-                geometry.dispose();
-                material.dispose();
+            clear();
+            for (const roller of rollers) {
+                const shown = new THREE.Group();
+                shown.add(...shapesOf(roller, roller.spin * inward));
+                shown.position.copy(roller.position);
+                shown.quaternion.setFromUnitVectors(Y, new THREE.Vector3().copy(roller.axis));
+                groupOn(roller.part).add(shown);
             }
-            marker.clear();
-            shapes = intake ? shapesOf(intake) : [];
-            if (shapes.length) marker.add(...shapes);
         },
-        move(motion: THREE.Matrix4) {
-            marker.matrix.copy(motion);
-            marker.matrixWorldNeedsUpdate = true;
+        // `motionOf` says how far a part is from its rest.
+        move(motionOf: (part: string | null) => THREE.Matrix4) {
+            for (const [part, group] of parts) {
+                group.matrix.copy(motionOf(part));
+                group.matrixWorldNeedsUpdate = true;
+            }
         },
     };
 }
