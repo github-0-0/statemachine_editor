@@ -63,7 +63,7 @@ Your robot code sees a piece in two ways:
 - The rollers cannot turn further, so the **current rises**. **Current spike** fires by itself.
 - The **sensor** is a beam between the rollers. A digital input turns on, or off if it is set to inverted. A CANrange measures 2 cm. So **Beam break** and **Object near** fire by themselves.
 
-For exported triggers, the robot library needs a version whose `tunableInSim()` knows this simulation. With an older one, use the [switches on the dashboard](java-export.md#game-pieces-in-the-simulation). Other sensors are switched by hand under **Sensors**, because the simulation does not know where they are.
+For exported triggers, the robot library needs a version whose `tunableInSim()` knows this simulation. With an older one, use the [switches on the dashboard](java-export.md#game-pieces-and-targets-in-the-simulation). Other sensors are switched by hand under **Sensors**, because the simulation does not know where they are.
 
 {% hint style="info" %}
 How high the current gets depends on your gains. If a **Current spike** never fires, look at the amperes below the view while the rollers hold a piece.

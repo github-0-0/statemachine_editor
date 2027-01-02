@@ -20,6 +20,7 @@
 | `src/core/registry.ts`, `talonfx-config.ts` | Trigger and substate templates, TalonFX settings |
 | `src/core/devices.ts`, `storage.ts` | CAN/DIO addresses, limits and conflicts, safe `localStorage` |
 | `src/core/swerve.ts`, `swerve-devices.ts` | The settings and device slots of a swerve drive, creating and updating its devices |
+| `src/core/cameras.ts` | The settings of vision cameras, and what is wrong or missing in them |
 | `src/core/simulation.ts` | The constants to simulate a subsystem, and what is wrong or missing in them |
 | `src/core/tuner-constants.ts` | Reads the `TunerConstants.java` of CTRE's Tuner X |
 | `src/core/java-numbers.ts` | Works out numbers in Java code, for that file |
@@ -213,6 +214,8 @@ On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsys
 A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`). The card shows plainer names, from `src/views/config-names.ts`. Substate templates are called like the `ControlMode` values of the robot library. Their IDs in project files keep the names of Phoenix.
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
+A sensor of type `VISION` has its settings in `camera`, from `CAMERA_SETTINGS` in `src/core/cameras.ts`. Older projects do not have them, so read them with `cameraSettings()`, which adds the defaults. `VERSION` was not raised for it. Its `software` is Limelight or PhotonVision. The export leaves out cameras of PhotonVision while `WHY_PHOTON_WAITS` is there. Once PhotonLib is out, remove that and what uses it: the export already writes `PhotonVisionCamera` for them.
+
 `simulation` has a `mechanism` (`elevator`, `arm` or `roller`) and its `params`, from `MECHANISMS` in `src/core/simulation.ts`. It is missing if the subsystem is not simulated. Its units are fixed and do not follow `unitBasis`. The gear ratio and the motors are not repeated there. `VERSION` was not raised for it, because nothing needs converting.
 `intake` says which rollers of a subsystem take in pieces in the field simulation: `rollers`, each with `part`, `position`, `axis`, `radius`, `width` and `isReversed`, and `inward` and `sensorId`. All are optional, and `fullIntake()` in `src/core/intake.ts` fills in the rest. Lengths are in meters, in robot coordinates, with every joint at rest. Older projects have the box in which a piece was taken instead. It is not used any more.
 `jointName` links the subsystem to a robot model joint. The model is saved beside the project's JSON, not in it, so the name is not checked against it.
@@ -298,7 +301,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - DEFAULT does not wait for a machine below without a target. That happens after a change of mode, and waiting would never end.
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
-- **What cannot be written yet** (vision, color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
+- **What cannot be written yet** (color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
   - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
   - A substate of a drive that the library cannot do yet is written as standing still (`whyNotYetDriven()`). A path is then never finished, so a state that waits for it is never left. It must not count as finished, or the robot would go on without having driven it.
 - `prepareJava()` reads the project at once and returns a function that finishes the export, because reading the 3D robot takes a moment and the project could change meanwhile.

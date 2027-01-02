@@ -25,10 +25,13 @@ LINKED["notBlocks"] = [{"id": "not", "position": [400, 100]}]
 LINKED = json.dumps(LINKED)
 
 
+WIDTH, HEIGHT = 1400, 2200  # as tall as the longest tab
+
+
 def start_tall(text=LINKED):
     """Everything fits, so nothing has to be scrolled into view."""
     start(text)
-    page.set_viewport_size({"width": 1400, "height": 2000})
+    page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
     page.add_style_tag(content="*, ::before, ::after { transition: none !important; animation: none !important; }"
                                " ::details-content { transition: none !important; }")
     page.evaluate("for (const el of document.querySelectorAll('details')) el.open = true;")
@@ -134,7 +137,7 @@ def measure(scene, root="body"):
             right, bottom = (max(text["box"][i] for text in texts) for i in (2, 3))
             left, top = max(int(left) - 1, 0), max(int(top) - 1, 0)
             hiding = page.add_style_tag(content=HIDE_TEXT)
-            image = page.screenshot(clip={"x": left, "y": top, "width": min(right + 1, 1400) - left, "height": min(bottom + 1, 2000) - top})
+            image = page.screenshot(clip={"x": left, "y": top, "width": min(right + 1, WIDTH) - left, "height": min(bottom + 1, HEIGHT) - top})
             hiding.evaluate("el => el.remove()")
             contrasts = page.evaluate(CONTRASTS, [texts, base64.b64encode(image).decode(), left, top])
             for text, (contrast, behind) in zip(texts, contrasts):
@@ -247,7 +250,7 @@ SPAN = "async (images) => {" + PIXELS + """
 
 def ring_is_shown(box):
     left, top = max(box[0] - 6, 0), max(box[1] - 6, 0)
-    clip = {"x": left, "y": top, "width": min(box[2] + 6, 1400) - left, "height": min(box[3] + 6, 2000) - top}
+    clip = {"x": left, "y": top, "width": min(box[2] + 6, WIDTH) - left, "height": min(box[3] + 6, HEIGHT) - top}
     shown = page.screenshot(clip=clip)
     hiding = page.add_style_tag(content="* { outline: none !important; }")
     images = [base64.b64encode(image).decode() for image in (shown, page.screenshot(clip=clip))]

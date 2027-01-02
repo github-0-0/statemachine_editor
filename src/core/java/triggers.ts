@@ -1,4 +1,6 @@
 // Triggers as Java code. Each use of a trigger is a new SmTrigger, because a debounce or a timer remembers what it has seen.
+import { whyCameraWaits } from "../cameras.ts";
+import { pointWithId } from "../path-substates.ts";
 import * as store from "../store.ts";
 import { isDefaultState } from "../default-state.ts";
 import { statesOf } from "../machines.ts";
@@ -20,7 +22,6 @@ const PRESSED = 0.5; // how far an analog trigger must be pulled
 
 // What the export cannot write yet.
 const NOT_YET: Readonly<Record<string, string>> = {
-    vision_aligned: "vision cannot be exported yet",
     color_seen: "color sensors cannot be exported yet",
 };
 // The substates of a swerve drive that come to an end. The others count as finished at once.
@@ -28,7 +29,7 @@ const ENDING_DRIVES = ["swerve.follow_path", "swerve.go_to_point"];
 
 // Triggers that wait for something the simulation does not have, such as a game piece. There, a switch on the dashboard
 // replaces them.
-const SWITCHED_IN_SIM = ["beam_break", "object_near", "current_spike"];
+const SWITCHED_IN_SIM = ["beam_break", "object_near", "current_spike", "target_seen"];
 
 export interface TriggerContext extends JavaContext {
     fieldOf(entityId: string): string; // of a subsystem, sensor, machine, state or decision
@@ -42,11 +43,13 @@ function* awaitedBy({ assignments = {}, notAwaited = [] }: State) {
     for (const [id, chosenId] of Object.entries(assignments)) if (!notAwaited.includes(id)) yield [id, chosenId] as const;
 }
 
-export const isNotYetSupported = ({ templateId }: Trigger) => Object.hasOwn(NOT_YET, templateId ?? "");
-
 // Why a trigger cannot be written yet, if that is so. It must not become true or false instead: the robot would move at the
 // wrong time.
-export const whyNotYet = (trigger: Trigger): string | undefined => (isNotYetSupported(trigger) ? NOT_YET[trigger.templateId!] : undefined);
+export function whyNotYet(trigger: Trigger): string | undefined {
+    if (trigger.source === "custom") return undefined;
+    const sensor = store.getAs("sensor", trigger.params.sensorId as string);
+    return NOT_YET[trigger.templateId] ?? (sensor && whyCameraWaits(sensor));
+}
 
 function toleranceOf({ id, name, positionTolerance, velocityTolerance }: Subsystem, measured: "position" | "velocity", { report }: JavaContext) {
     const tolerance = (measured === "position" ? positionTolerance : velocityTolerance) ?? 0;
@@ -125,6 +128,13 @@ function conditionOf(trigger: Trigger, params: Params, from: State, context: Tri
             return sensor ? `() -> ${sensorIsTriggered(sensor, params, context)}` : null;
         case "object_near":
             return sensor ? `() -> ${context.fieldOf(sensor.id)}.getDistance().getValue().in(${imports.unit("Meters")}) < ${number(Number(params.maxDistM))}` : null;
+        case "target_seen":
+            return sensor ? `${context.fieldOf(sensor.id)}::hasTarget` : null;
+        case "drive_aligned": {
+            const point = pointWithId(params.pointId as string);
+            const tolerances = `${imports.amount("Meters", number(Number(params.maxDistM)))}, ${imports.amount("Degrees", number(Number(params.headingTolDeg)))}`;
+            return point ? `() -> ${context.fieldOf(point.drive.id)}.isAligned(${text(point.substate.name)}, ${tolerances})` : null;
+        }
         case "at_setpoint": {
             const measured = subsystem && measuredIn(from, subsystem, trigger, context);
             if (!measured) return null;
