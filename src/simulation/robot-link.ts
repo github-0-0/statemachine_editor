@@ -65,10 +65,36 @@ const numberOf = (tags: readonly number[]) => tags.reduce((sum, id) => sum + 2 *
 const HIGHEST_TAG = 52;
 const tagsIn = (number: number) => Array.from({ length: HIGHEST_TAG + 1 }, (_, id) => id).filter((id) => Math.floor(number / 2 ** id) % 2 === 1);
 
+/* ---- Answers that come late ---- */
+const LONGEST_PAUSE = 0.05; // seconds. A longer one, such as a breakpoint, says nothing about the next
+const MEMORY = 0.2; // seconds that the usual pause looks back
+// The robot code takes the sensors one pause after they are sent, and its voltages last until the pause after that.
+const PAUSES_AHEAD = 1.5;
+
+type Sensors = ReturnType<SimulatedWorld["sensors"]>;
+
+// What the sensors will say in `seconds`, if nothing speeds up or slows down. With older values, the gains of the robot code
+// would stop a wheel or an arm too late, and it would swing.
+function sensorsIn(seconds: number, { gyro, modules, mechanisms, ...others }: Sensors): Sensors {
+    return {
+        ...others,
+        gyro: { ...gyro, yaw: gyro.yaw + gyro.yawRate * seconds },
+        modules: modules.map((module) => ({
+            ...module,
+            drivePosition: module.drivePosition + module.driveVelocity * seconds,
+            steerPosition: module.steerPosition + module.steerVelocity * seconds,
+            encoderPosition: module.encoderPosition + module.encoderVelocity * seconds,
+        })),
+        mechanisms: Object.fromEntries(Object.entries(mechanisms).map(([name, { position, velocity }]) =>
+            [name, { position: position + velocity * seconds, velocity }])),
+    };
+}
+
 // `drive` is the name of the swerve drive in the robot code, or null without one.
 export function createRobotLink(drive: string | null, field: FieldShape = shapeOf()) {
     const received: Record<string, number> = {};
     let time: number | null = null; // of the robot code, in seconds
+    let usualPause = 0; // seconds between two answers of the robot code
     let placed = 0;
 
     return {
@@ -78,11 +104,13 @@ export function createRobotLink(drive: string | null, field: FieldShape = shapeO
             if (type !== "SimDevice" || device !== WORLD) return null;
             for (const [key, value] of Object.entries(data)) if (key[0] === "<" && typeof value === "number") received[key.slice(1)] = value;
             if (typeof data["<time"] !== "number") return null;
-            const passed = time === null ? 0 : data["<time"] - time;
+            const passed = time === null ? 0 : Math.max(0, data["<time"] - time);
             time = data["<time"];
-            return Math.max(0, passed);
+            usualPause += (Math.min(passed, LONGEST_PAUSE) - usualPause) * Math.min(1, passed / MEMORY);
+            return passed;
         },
         isWorldKnown: () => time !== null,
+        usualPause: () => usualPause,
         voltages(mechanisms: readonly string[]): Voltages {
             return {
                 mechanisms: Object.fromEntries(mechanisms.map((name) => [name, received[`${name}/voltage`] ?? 0])),
@@ -115,7 +143,8 @@ export function createRobotLink(drive: string | null, field: FieldShape = shapeO
             return x === undefined ? null : fromOtherCorner({ x, y, heading }, field);
         },
         connectMessage: (isConnected: boolean) => message("SimDevice", WORLD, { ">connected": isConnected }),
-        sensorMessages({ battery, gyro, modules, mechanisms, pose }: ReturnType<SimulatedWorld["sensors"]>) {
+        sensorMessages(sensors: Sensors) {
+            const { battery, gyro, modules, mechanisms, pose } = sensorsIn(usualPause * PAUSES_AHEAD, sensors);
             const data: Data = { ">supplyVoltage": battery };
             const put = (name: string, values: object) => { for (const [key, value] of Object.entries(values)) data[`>${name}/${key}`] = value; };
             for (const [name, rotor] of Object.entries(mechanisms)) put(name, rotor);

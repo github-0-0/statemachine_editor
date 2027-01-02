@@ -56,6 +56,7 @@
 | `src/preview/field-place.ts` | Where a substate of the swerve drive puts the robot on the field, no graphics |
 | `src/preview/field.ts` | Draws the field and the path, and moves the robot on it, see [below](#the-field-in-3d) |
 | `src/preview/live-world.ts`, `intake-marker.ts`, `field-model.ts` | Draws the field simulation and the rollers of the intake, and loads the 3D fields |
+| `src/preview/playback.ts` | Makes even motion of the states that the field simulation sends, no graphics |
 | `src/preview/scene.ts` | Draws the robot model or the placeholder in Three.js, loaded when a preview is first shown |
 | `src/preview/physical-robot.ts`, `round-part.ts`, `solid-mesh.ts` | The robot model as the physics needs it, the roller in a mesh that was clicked, and the solids of a game as meshes |
 | `src/games/` | The games of the field simulation, one folder for each year, see [below](#add-a-game) |
@@ -463,7 +464,7 @@ The field is shown if the open state machine, or one below it, runs a swerve dri
 
 ## Field simulation
 
-The Simulation tab runs the robot on the field of a game. `session.ts` starts a Web Worker (`worker.ts`), so that drawing does not slow the world down. The worker sends the state of the world about 60 times a second, and `scene.ts` draws it.
+The Simulation tab runs the robot on the field of a game. `session.ts` starts a Web Worker (`worker.ts`), so that drawing does not slow the world down. The worker sends the state of the world about 60 times a second, and `scene.ts` draws it. The steps between two states are not even, above all with robot code. So `playback.ts` draws about 40 ms late, between two states that it already has.
 
 Everything moves by forces only. Nothing is ever put into the intake or onto a node.
 
@@ -476,7 +477,7 @@ Everything moves by forces only. Nothing is ever put into the intake or onto a n
 - The wheels and rollers push before Rapier makes its step, so they cannot know what it will do. `expectation.ts` learns that from the steps before. Without it, a robot with a raised arm creeps while it stands.
 - `match.ts` is the clock. A few times a second, the referee of the game looks at where the pieces and the robot are, and counts.
 - `robot-description.ts` turns the project into numbers in SI units, and names what is missing. `mechanism.ts` has the rollers, and elevators and arms whose part of the model is not known. `motors.ts` has the motors and the battery.
-- Without robot code, `project-runner.ts` runs the state machines of the project, as the robot library does (`state-machines.ts`), with the gains and current limits of each motor (`motor-control.ts`). `project-code.ts` makes plain data of them for the worker. What no state machine uses, and everything if the user wants that, is moved by the gamepad.
+- Without robot code, `project-runner.ts` runs the state machines of the project, as the robot library does (`state-machines.ts`), with the gains and current limits of each motor (`motor-control.ts`). `project-code.ts` makes plain data of them for the worker. What no state machine uses, and everything if the user wants that, is moved by the gamepad. `gamepadSpeeds()` in `drive-control.ts` is the library's `TeleopDrive`, so that the robot drives the same with and without its code.
 
 The sensor of the intake is a beam along the middle between the rollers. Which rollers there are is in the project. A click on one in the 3D view finds its axis, radius and width (`round-part.ts`), and those with the same shape on the same part come along.
 
@@ -502,6 +503,7 @@ The robot code runs in WPILib's simulation, whose extension `halsim_ws_server` i
 
 - Phoenix's own devices are updated only once in a robot loop (20 ms), too slow for the gains. So the library's class `OutsideWorld` has a device of its own, `Monophonic World`, and exchanges its values every 4 ms.
 - The robot code gives the time: after all voltages of a round, it sends `<time`. The world then makes a step that long and answers. So both stay together, also at a breakpoint.
+- A computer that is busy makes the answers come every 8 or 16 ms. The gains of the robot code then work with old positions, and the wheels would swing. So `sensorsIn()` sends where the motors will be when the voltages work, one and a half of the usual pauses later.
 - Values are named after the subsystem, such as `ELEVATOR/voltage`, and the modules `DRIVE/0/...` in the order front left, front right, back left, back right. Motors are in turns of the rotor, the gyro in degrees. Positions of the robot are measured from the red corner, as in Phoenix.
 - The driver station, gamepad, DIO, CANrange and battery voltage use the messages that WPILib and Phoenix already have.
 - The sensor at the intake is the other way around while a piece is between the rollers. The worker adds that to what the page sends.

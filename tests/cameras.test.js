@@ -114,9 +114,9 @@ test("without robot code, the trigger Target seen fires when a camera sees a tag
     const controls = { isEnabled: true, mode: "teleop", alliance: "blue", gamepad: { axes: [0, 0, 0, 0, 0, 0], buttons: [] }, sensors: [] };
     const wait = () => { for (let i = 0; i < 5; i++) runner.voltages(controls, 0.02); };
     wait();
-    assert.deepEqual(runner.states(), { m: "wait" });
+    assert.equal(runner.states().m.stateId, "wait");
     world.reset(facing(tagOf(7), 2));
     wait();
-    assert.deepEqual(runner.states(), { m: "found" });
+    assert.equal(runner.states().m.stateId, "found");
     world.free();
 });

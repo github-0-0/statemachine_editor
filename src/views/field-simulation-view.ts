@@ -12,6 +12,7 @@ import type { TrippedSensor } from "../simulation/robot-link.ts";
 import {
     connectedGamepad, currentSession, driverStation, onSession, placeRobot, refillShelves, setDriverStation, showEdges, startSession, stopSession,
 } from "../simulation/session.ts";
+import type { MachineState } from "../simulation/state-machines.ts";
 import type { LinkState, ShownCamera, SimulationReport } from "../simulation/worker.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
@@ -64,18 +65,23 @@ function sensorField({ id, name, deviceType, port }: SimulatedSensor) {
 }
 
 /* ---- Starting ---- */
+let startedCode = ""; // what the simulation that runs knows about the project
+const projectCode = () => describeCode(boardOf, simulationSettings().machineIds);
+
 async function toggleSimulation() {
     if (currentSession()) return stopSession();
     clearError();
     stopPicking();
-    const { address, mass, hasColliders, hasStateMachines, machineIds } = simulationSettings();
+    const { address, mass, hasColliders, hasStateMachines } = simulationSettings();
     if (!/^wss?:\/\/./.test(address)) return showBanner("The address of the robot code has to start with ws://, such as ws://localhost:3300/wpilibws.");
     setDriverStation({ sensors: sensorStates() });
     refillShelves(refillKind());
     showEdges(hasColliders);
     const model = await physicalRobot(describeRobot(mass, null).robot.mechanisms);
     const { robot } = describeRobot(mass, describeIntake(loadedRobot()?.joints), model?.bodies);
-    startSession({ game: simulatedGame().id, address, robot, meshes: model?.meshes ?? [], pose: startPose(), held: preloadKind(), code: hasStateMachines ? describeCode(boardOf, machineIds) : null });
+    const code = projectCode();
+    startedCode = JSON.stringify(code);
+    startSession({ game: simulatedGame().id, address, robot, meshes: model?.meshes ?? [], pose: startPose(), held: preloadKind(), code: hasStateMachines ? code : null });
 }
 
 function setNumber(key: "mass" | "x" | "y" | "heading") {
@@ -100,8 +106,11 @@ function runCard() {
     }));
     enable.setAttribute("aria-pressed", String(isEnabled));
     enable.disabled = isInMatch; // the clock of the match does it then
+    const isOutdated = JSON.stringify(projectCode()) !== startedCode;
     return [
-        buttonRow(start, enable), keyed("match", buttonRow(...matchButtons())),
+        buttonRow(start, enable),
+        ...(isOutdated ? [keyed("outdated", hint("The project has changed since the start. Press Stop and Start to simulate it as it is now. Robot code has to be exported again."))] : []),
+        keyed("match", buttonRow(...matchButtons())),
         ...(isInMatch ? [] : [keyed("mode", field("Mode", select(MODES, mode, (next) => setDriverStation({ mode: next as typeof mode }))))]),
         keyed("alliance", field("Alliance", select(ALLIANCES, alliance, (next) => {
             setDriverStation({ alliance: next as typeof alliance });
@@ -119,7 +128,7 @@ function codeFields() {
         renderSimulation();
     })));
     if (!hasStateMachines || machines.length < 2) return [choice];
-    const { topIds } = describeCode(boardOf, machineIds);
+    const { topIds } = projectCode();
     const options = machines.map(({ id, name }): SelectOption => [id, name]);
     const machineOf = (mode: keyof typeof machineIds, label: string) => keyed(mode, field(label, select(options, topIds[mode] ?? "", (id) =>
         changeSettings({ machineIds: { ...simulationSettings().machineIds, [mode]: id } }))));
@@ -217,9 +226,16 @@ function mechanismText({ id, angle, travel, speed, current }: SimulationReport["
     return `${nameOf(id)} ${travel !== null ? `${rounded(travel, 2)} m` : turned}, ${rounded(current, 0)} A`;
 }
 
-// The state of each state machine that the editor itself runs.
-function machineTexts({ machines }: SimulationReport) {
-    return Object.entries(machines).flatMap(([id, stateId]) => (stateId ? [`${nameOf(id)}: ${nameOf(stateId)}`] : []));
+// Robot code that answers rarely drives worse than on the real robot, so the pause is worth a look.
+function linkText({ link, usualPause }: SimulationReport) {
+    if (link === "waiting") return `${LINKS.waiting}, so ${simulationSettings().hasStateMachines ? "the editor runs the state machines" : "the gamepad drives the robot directly"}`;
+    return LINKS[link] + (link === "connected" ? `, which answers every ${rounded(usualPause * 1000, 0)} ms` : "");
+}
+
+// The state of each state machine that the editor itself runs, since when, and why no trigger can end it yet.
+function machineText([id, { stateId, seconds, awaited }]: [string, MachineState]) {
+    const waiting = awaited.length ? `, waits for ${awaited.map(nameOf).join(" and ")}` : "";
+    return `${nameOf(id)}: ${nameOf(stateId)} for ${rounded(seconds)} s${waiting}`;
 }
 
 function cameraText({ name, seen }: ShownCamera) {
@@ -241,12 +257,11 @@ function readings() {
     const { report, robot } = session;
     const { pose, speed, battery, mechanisms, seen, touched, seconds } = report.state;
     const isRoller = (id: string) => robot.mechanisms.find((mechanism) => mechanism.id === id)?.type === "roller";
-    const states = machineTexts(report);
-    const without = simulationSettings().hasStateMachines ? "the editor runs the state machines" : "the gamepad drives the robot directly";
+    const states = Object.entries(report.machines).map(machineText);
     // Always there, because another line would change the size of the 3D view.
     const held = seen ? `There is a ${simulatedGame().kinds[seen].label} between the rollers` : touched ? "The rollers touch a piece" : "The intake is empty";
     return [
-        `${LINKS[report.link]}${report.link === "waiting" ? `, so ${without}` : ""}. ${connectedGamepad() ? "Gamepad connected" : "No gamepad, so use the keyboard"}.`,
+        `${linkText(report)}. ${connectedGamepad() ? "Gamepad connected" : "No gamepad, so use the keyboard"}.`,
         `${rounded(seconds)} s, robot at X ${rounded(pose.x, 2)} m, Y ${rounded(pose.y, 2)} m, ${rounded(speed, 2)} m/s`,
         `Battery ${rounded(battery.voltage)} V, ${rounded(battery.current, 0)} A, lowest ${rounded(battery.lowest)} V`,
         ...(mechanisms.length ? [mechanisms.map((mechanism) => mechanismText(mechanism, isRoller(mechanism.id))).join(" · ")] : []),

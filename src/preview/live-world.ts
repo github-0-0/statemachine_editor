@@ -8,6 +8,7 @@ import { TAG_SIZE } from "../simulation/cameras.ts";
 import type { ShownCamera } from "../simulation/worker.ts";
 import type { WorldState } from "../simulation/world.ts";
 import { loadFieldModel } from "./field-model.ts";
+import type { Moment } from "./playback.ts";
 import { groupOf, meshOf, put } from "./solid-mesh.ts";
 
 export interface ShownWorld {
@@ -57,11 +58,11 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
     let ownParts = new THREE.Group(); // what is made here for that game, and not loaded
     let moving: THREE.Group[] = []; // one for each of `game.moving`
     const pieces = new Map<number, THREE.Group>(); // by the number that the world gave them
-    let state: WorldState | null = null;
+    let moment: Moment | null = null; // of the simulation, or null before it starts
 
     function showGame(next: Game) {
         game = next;
-        state = null;
+        moment = null;
         for (const [id, piece] of pieces) removePiece(id, piece);
         group.clear();
         dispose(ownParts);
@@ -140,13 +141,15 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
         sights.geometry = new THREE.BufferGeometry().setFromPoints(ends.map(({ x, y, z }) => new THREE.Vector3(x, y, z)));
     }
 
-    function update(next: WorldState, edges: Float32Array | null = null, cameras: readonly ShownCamera[] = []) {
-        showEdges(edges);
-        showSights(cameras);
-        state = next;
-        placePieces(next.pieces);
-        placeMoving(next.moving);
-        put(robot, next.robot);
+    function update(next: Moment) {
+        const { state, edges, cameras } = next;
+        // These stay the same between two states, and are made anew each time.
+        if (edges !== moment?.edges) showEdges(edges);
+        if (cameras !== moment?.cameras) showSights(cameras);
+        moment = next;
+        placePieces(state.pieces);
+        placeMoving(state.moving);
+        put(robot, state.robot);
         robot.updateMatrixWorld();
     }
 
@@ -158,7 +161,7 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
         }
         if (game !== next.game) showGame(next.game);
         group.visible = true;
-        if (state) return update(state);
+        if (moment) return update(moment);
         const { x, y, heading } = next.start;
         robot.position.set(x - next.game.field.length / 2, 0, next.game.field.width / 2 - y);
         robot.rotation.set(0, THREE.MathUtils.degToRad(heading), 0);
@@ -166,7 +169,7 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
 
     // Goes back to the field before the start.
     function forget() {
-        state = null;
+        moment = null;
         showEdges(null);
         if (!game) return;
         showSights([]);

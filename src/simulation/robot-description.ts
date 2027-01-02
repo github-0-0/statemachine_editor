@@ -77,6 +77,8 @@ export interface DriveDescription {
     readonly name: string;
     readonly wheelRadius: number;
     readonly coupleRatio: number;
+    readonly topSpeed: number; // meters per second with a full stick
+    readonly turnRate: number; // radians per second with a full stick
     readonly modules: readonly ModuleDescription[]; // in the order of CORNERS, as in the robot code
     readonly field: FieldShape; // that the exported code knows
 }
@@ -129,6 +131,7 @@ function driveOf({ name, swerve }: SwerveSubsystem): DriveDescription | string {
     const gearbox = (motor: Motor | undefined, ratio: string): Gearbox => ({ model: motor?.model ?? "X60", count: 1, ratio: Number(params[ratio]) });
     return {
         name, wheelRadius: Number(params.wheelRadius) * INCH, coupleRatio: Number(params.coupleRatio), field: shapeOf(swerve.field),
+        topSpeed: Number(params.speedAt12Volts), turnRate: Number(params.maxTurnRate) * 2 * Math.PI,
         modules: CORNERS.map(({ corner }) => {
             const { driveMotorId, steerMotorId, params: place } = modules[corner];
             const [driveMotor, steerMotor] = [driveMotorId, steerMotorId].map((id) => store.getAs("motor", id));

@@ -74,7 +74,7 @@ The robot leaves a state only when it is finished: when all its subsystems have 
 - **Do not wait for a subsystem:** select the state and uncheck the subsystem under **Must be finished** in the inspector. If you uncheck all of them, a trigger can interrupt the state at any time.
 
 {% hint style="warning" %}
-A subsystem that never gets there keeps the robot in the state. A timer does not help, because it waits too. For example, a cone stops juan's rollers from reaching their speed. So INTAKE is unchecked in the state FLOOR GRAB.
+A subsystem that never gets there keeps the robot in the state. A timer does not help, because it waits too: it counts from when the robot enters the state, and is ignored until the state is finished. For example, a cone stops juan's rollers from reaching their speed. So INTAKE is unchecked in the state FLOOR GRAB.
 {% endhint %}
 
 {% hint style="info" %}

@@ -53,6 +53,10 @@ def begin():
     wait_until(state, "the simulation did not start")
 
 
+def side():
+    return page.inner_text("#simulationSide")
+
+
 def start_at(x, y, heading):
     for label, value in (("Start X (m)", x), ("Start Y (m)", y), ("Start heading (°)", heading)):
         type_in(label, value)
@@ -259,7 +263,13 @@ def state_machines():
     begin()
     wait_until(lambda: "The state machines start when the robot is enabled" in readings(), "the readings do not say when they start")
     press("Enable")
-    wait_until(lambda: "MAIN: DEFAULT" in readings(), "the state machine does not run")
+    wait_until(lambda: "MAIN: DEFAULT for 0." in readings(), "the state machine does not run")
+    assert "The project has changed" not in side(), side()
+    page.evaluate("""async () => {
+        const store = await import('./src/core/store.ts');
+        store.add('state', { machineId: store.list('machine')[0].id, name: 'NEW' });
+    }""")
+    wait_until(lambda: "The project has changed since the start" in side(), "nothing says that the simulation runs the old project")
     press("Stop")
     set_to("Without robot code", "Only drive with the gamepad")
     begin()

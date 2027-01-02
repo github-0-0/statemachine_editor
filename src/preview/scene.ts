@@ -4,13 +4,12 @@ import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import type { RobotSize } from "../core/robot-paths.ts";
 import type { AxisName, Motion, Vector } from "../core/types.ts";
 import type { IntakeDescription, PartMotion } from "../simulation/robot-description.ts";
-import type { ShownCamera } from "../simulation/worker.ts";
-import type { WorldState } from "../simulation/world.ts";
 import { cornersOf, createField, type ShownField } from "./field.ts";
 import { createIntakeMarker } from "./intake-marker.ts";
 import { createLiveWorld, type ShownWorld } from "./live-world.ts";
 import { motionOf, placePart, posedCorners, setMotion } from "./model-loader.ts";
 import { cornersAtRest, describeParts, meshesOf, motionData, partOf, type Carried, type Driver } from "./physical-robot.ts";
+import { createPlayback, type Moment } from "./playback.ts";
 import { MAX_SPIN } from "./pose.ts";
 import { roundPartOf, type RoundPart } from "./round-part.ts";
 import type { Part, Robot, ShownJoint } from "./types.ts";
@@ -107,6 +106,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     const field = createField(scene, standing, () => start(), report);
     const marker = createIntakeMarker(standing);
     const live = createLiveWorld(scene, standing, () => start(), report);
+    const playback = createPlayback();
 
     let model = new THREE.Group();
     let joints = new Map<string, MovingJoint>(); // by the subsystem's ID
@@ -418,17 +418,29 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         aimedAt.add(moved);
     }
 
-    // Draws the next state of the field simulation. `positions` has the joints that it moves, by the subsystem's ID.
-    function showWorld(state: WorldState, positions: ReadonlyMap<string, number>, edges: Float32Array | null, cameras: readonly ShownCamera[]) {
+    /* ---- The field simulation ---- */
+    // Draws this soon, at the pace of the simulation.
+    function showWorld(moment: Moment) {
         if (!shown.world) return;
-        const from = standing.position.clone();
-        live.update(state, edges, cameras);
-        followRobot(from);
-        for (const [id, value] of positions) {
+        playback.add(moment, performance.now() / 1000);
+        start();
+    }
+
+    // Returns whether there is more to draw.
+    function playWorld(now: number) {
+        const moment = shown.world && playback.at(now);
+        if (!moment) return false;
+        live.update(moment);
+        for (const [id, value] of moment.positions) {
             const joint = joints.get(id);
             if (joint) Object.assign(joint, { value, target: value, speed: 0 });
         }
-        start();
+        return !playback.isOver(now);
+    }
+
+    function forgetWorld() {
+        playback.clear();
+        live.forget();
     }
 
     // How far a part of the robot is from its rest. `positions` says where subsystems are, by ID. The others are where the
@@ -487,6 +499,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         last = now;
         const from = standing.position.clone();
         let busy = field.step(seconds, stillness.matches);
+        busy = playWorld(now / 1000) || busy;
         followRobot(from);
         for (const joint of joints.values()) {
             const value = joint.value ?? 0;
@@ -585,5 +598,5 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         start();
     }
 
-    return { show, showWorld, pickRollers, physicalRobot, motionsOf, forgetWorld: live.forget, resize, camera, fieldPose: field.pose, values: () => Object.fromEntries([...joints].map(([id, joint]) => [id, joint.value])) };
+    return { show, showWorld, pickRollers, physicalRobot, motionsOf, forgetWorld, resize, camera, fieldPose: field.pose, values: () => Object.fromEntries([...joints].map(([id, joint]) => [id, joint.value])) };
 }

@@ -12,6 +12,13 @@ export interface Surroundings {
     enter(subsystemId: string, substateId: string): void;
 }
 
+// Of a machine that was started.
+export interface MachineState {
+    readonly stateId: string;
+    readonly seconds: number; // since it was entered
+    readonly awaited: readonly string[]; // the subsystems and machines that must still get there before any way out opens
+}
+
 interface Running {
     readonly code: MachineCode;
     state: StateCode | null; // null until it is started
@@ -89,14 +96,16 @@ export function createStateMachines(machines: readonly MachineCode[], around: Su
     }
 
     /* ---- Triggers ---- */
-    function isFinished(state: StateCode): boolean {
-        return state.awaited.every((id) => {
+    // What this state told to go somewhere and is not there yet.
+    function awaitedBy(state: StateCode): string[] {
+        return state.awaited.filter((id) => {
             const below = running.get(id);
-            if (!below) return around.isDone(id, state.substates[id]);
-            if (state.isDefault && !below.target) return true; // it may never get there
-            return below.state?.id === state.machines[id] && isFinished(below.state);
+            if (!below) return !around.isDone(id, state.substates[id]);
+            if (state.isDefault && !below.target) return false; // it may never get there
+            return below.state?.id !== state.machines[id] || !isFinished(below.state);
         });
     }
+    const isFinished = (state: StateCode) => awaitedBy(state).length === 0;
 
     function isTrue(machine: Running, { condition }: Check): boolean {
         switch (condition.type) {
@@ -147,7 +156,9 @@ export function createStateMachines(machines: readonly MachineCode[], around: Su
             const machine = running.get(machineId);
             if (machine) step(machine);
         },
-        states: () => Object.fromEntries([...running].map(([id, { state }]) => [id, state?.id ?? null])),
+        // By the ids of the machines.
+        states: (): Record<string, MachineState> => Object.fromEntries([...running].flatMap(([id, { state, enteredAt }]) =>
+            (state ? [[id, { stateId: state.id, seconds: now - enteredAt, awaited: awaitedBy(state) }]] : []))),
     };
 }
 export type StateMachines = ReturnType<typeof createStateMachines>;

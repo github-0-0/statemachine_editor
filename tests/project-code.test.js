@@ -66,6 +66,8 @@ const button = (name) => check({ type: "button", button: name });
 const state = (id, others) => ({ id, name: id, isDefault: false, machines: {}, substates: {}, awaited: [], ...others });
 const way = (from, to, ...checks) => ({ from, to, ways: [checks] });
 
+const stateIds = (running) => Object.fromEntries(Object.entries(running.states()).map(([id, { stateId }]) => [id, stateId]));
+
 // `seen` can be changed while it runs: the pressed buttons and the subsystems that are where they should be.
 function start(machines, top) {
     const seen = { pressed: new Set(), done: new Set(), amperes: 0, entered: [] };
@@ -74,8 +76,8 @@ function start(machines, top) {
         isDone: (id) => seen.done.has(id), enter: (id, substate) => seen.entered.push(`${id} ${substate}`),
     });
     running.start(top);
-    const wait = (seconds) => { for (let time = 0; time < seconds - 1e-9; time += 0.02) running.step(top, 0.02); return running.states(); };
-    return { seen, wait };
+    const wait = (seconds) => { for (let time = 0; time < seconds - 1e-9; time += 0.02) running.step(top, 0.02); return stateIds(running); };
+    return { seen, wait, running };
 }
 
 test("a state is left only when it is finished, and a trigger can have to hold", () => {
@@ -99,6 +101,21 @@ test("a state is left only when it is finished, and a trigger can have to hold",
     seen.amperes = 40;
     assert.equal(wait(0.08).m, "up");
     assert.equal(wait(0.06).m, "home");
+});
+
+test("a timer counts from when the state is entered, and the machine tells what the way out still waits for", () => {
+    const { seen, wait, running } = start([{
+        id: "m", name: "M",
+        states: [state("home", { isDefault: true, substates: { arm: "down" }, awaited: ["arm"] }), state("up")],
+        transitions: [way("home", "up", check({ type: "timer", seconds: 0.5 }))],
+    }], "m");
+    assert.equal(wait(0.6).m, "home", "the timer is over, but the arm still moves");
+    const { seconds, awaited } = running.states().m;
+    near(seconds, 0.6, 1e-9);
+    assert.deepEqual(awaited, ["arm"]);
+    seen.done.add("arm");
+    assert.deepEqual(running.states().m.awaited, []);
+    assert.equal(wait(0.02).m, "up");
 });
 
 test("a machine goes the shortest way to what the one above wants, and only then it is finished", () => {
@@ -169,6 +186,20 @@ test("the limit of the current is a limit of the force", () => {
 });
 
 /* ---- The drive ---- */
+// As TeleopDrive of the robot library has it.
+test("the sticks mean the same speeds as in the robot code", () => {
+    const { topSpeed, turnRate } = DRIVER.drive;
+    const speedsAt = (...axes) => gamepadSpeeds({ axes, buttons: [] }, DRIVER.drive, 0, "blue");
+    near(speedsAt(0, -1, 0).forward, topSpeed, 1e-9);
+    near(speedsAt(0, -0.5, 0).forward, topSpeed / 4, 1e-9);
+    const { forward, left } = speedsAt(-1, -1, 0);
+    near(Math.hypot(forward, left), topSpeed, 1e-9);
+    near(forward, left, 1e-9);
+    near(speedsAt(0, 0, -1).turn, turnRate, 1e-9);
+    near(speedsAt(0, 0, 0.525).turn, -turnRate / 2, 1e-9);
+    assert.deepEqual(Object.values(speedsAt(0.03, 0.03, 0.05)).map(Math.abs), [0, 0, 0]);
+});
+
 test("away from the driver is the same for both alliances", () => {
     const stick = { axes: [0, -1, 0, 0, 0, 0], buttons: [] };
     const blue = gamepadSpeeds(stick, DRIVER.drive, 0, "blue");
@@ -229,7 +260,7 @@ test("without robot code, a button moves the robot through its state machines", 
         for (let time = 0; time < seconds; time += STEP) {
             world.step(runner.voltages({ isEnabled, mode: "teleop", alliance: "blue", gamepad: driverGamepad(null, actions), sensors: [] }, STEP), STEP);
         }
-        return { state: runner.states().teleop, height: world.state().mechanisms[0].travel / 0.0254 };
+        return { state: runner.states().teleop?.stateId, height: world.state().mechanisms[0].travel / 0.0254 };
     };
     const press = (action) => { actions.add(action); play(0.06); actions.delete(action); };
 
@@ -244,7 +275,12 @@ test("without robot code, a button moves the robot through its state machines", 
     press("y");
     play(0.5);
     runner.restart();
-    assert.equal(play(0.1).state, "home");
+    assert.equal(play(1.5).state, "home");
+
+    press("y");
+    assert.equal(play(0.1).state, "high");
+    play(0.1, false);
+    assert.equal(play(0.1).state, "home", "as in the robot code, the machine starts each time the robot is enabled");
     world.free();
     store.replaceAll([]);
 });
