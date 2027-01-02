@@ -2,8 +2,8 @@
 // The protocol is hardware_ws_api.md of allwpilib. Everything about motors goes through one device of the robot library's
 // class OutsideWorld, because the devices of Phoenix itself are only updated once in a robot loop, which is too slow for gains.
 import { CORNERS } from "../core/swerve.ts";
-import { FIELD_2026, fieldWidth } from "../core/fields.ts";
 import type { FieldPose } from "../core/path-drive.ts";
+import { shapeOf, type FieldShape } from "../core/season-fields.ts";
 import type { Game } from "../games/game.ts";
 import type { CameraView } from "./cameras.ts";
 import type { SimulatedWorld, Voltages } from "./world.ts";
@@ -56,9 +56,9 @@ export const controlMessages = ({ isEnabled, mode, alliance, gamepad: { axes, bu
     message("DriverStation", "", { ">ds": true, ">enabled": isEnabled, ">robotMode": MODES[mode], ">station": `${alliance}1`, ">new_data": true }),
 ];
 
-// Phoenix measures from the corner of the red alliance. The exported SwerveDrive.java turns points around in the same way, with
-// the size of the 2026 field. So that size counts on other fields too. It is its own inverse.
-const fromOtherCorner = ({ x, y, heading }: FieldPose): FieldPose => ({ x: FIELD_2026.length - x, y: fieldWidth(FIELD_2026) - y, heading: heading + 180 });
+// Phoenix measures from the corner of the red alliance. The exported SwerveDrive.java turns points around in the same way, so
+// both need the field that the project has, also if the simulated one is another. It is its own inverse.
+const fromOtherCorner = ({ x, y, heading }: FieldPose, { length, width }: FieldShape): FieldPose => ({ x: length - x, y: width - y, heading: heading + 180 });
 
 // A set of AprilTags is a number, with the binary digit for 2^ID set for each of them.
 const numberOf = (tags: readonly number[]) => tags.reduce((sum, id) => sum + 2 ** id, 0);
@@ -66,7 +66,7 @@ const HIGHEST_TAG = 52;
 const tagsIn = (number: number) => Array.from({ length: HIGHEST_TAG + 1 }, (_, id) => id).filter((id) => Math.floor(number / 2 ** id) % 2 === 1);
 
 // `drive` is the name of the swerve drive in the robot code, or null without one.
-export function createRobotLink(drive: string | null) {
+export function createRobotLink(drive: string | null, field: FieldShape = shapeOf()) {
     const received: Record<string, number> = {};
     let time: number | null = null; // of the robot code, in seconds
     let placed = 0;
@@ -94,12 +94,12 @@ export function createRobotLink(drive: string | null) {
         // Tells the robot code where it stands, as if it had seen that with a camera.
         placeMessage(pose: FieldPose) {
             if (drive === null) return [];
-            const { x, y, heading } = fromOtherCorner(pose);
+            const { x, y, heading } = fromOtherCorner(pose, field);
             return [message("SimDevice", WORLD, { [`>${drive}/startX`]: x, [`>${drive}/startY`]: y, [`>${drive}/startHeading`]: heading, [`>${drive}/placed`]: ++placed })];
         },
         // Which field it is. The robot library knows the AprilTags of each year.
         fieldMessage({ year, field: { length, width } }: Game) {
-            const { x, y } = fromOtherCorner({ x: length / 2, y: width / 2, heading: 0 });
+            const { x, y } = fromOtherCorner({ x: length / 2, y: width / 2, heading: 0 }, field);
             return message("SimDevice", WORLD, { ">field/season": year, ">field/centerX": x, ">field/centerY": y });
         },
         camerasMessage: (cameras: readonly CameraView[]) =>
@@ -112,7 +112,7 @@ export function createRobotLink(drive: string | null) {
         // Where the robot code thinks that the robot is, or null if it does not say.
         estimate(): FieldPose | null {
             const [x, y, heading] = ["X", "Y", "Heading"].map((key) => received[`${drive}/estimate${key}`]);
-            return x === undefined ? null : fromOtherCorner({ x, y, heading });
+            return x === undefined ? null : fromOtherCorner({ x, y, heading }, field);
         },
         connectMessage: (isConnected: boolean) => message("SimDevice", WORLD, { ">connected": isConnected }),
         sensorMessages({ battery, gyro, modules, mechanisms, pose }: ReturnType<SimulatedWorld["sensors"]>) {
@@ -121,7 +121,7 @@ export function createRobotLink(drive: string | null) {
             for (const [name, rotor] of Object.entries(mechanisms)) put(name, rotor);
             if (drive !== null) {
                 put(drive, gyro);
-                put("robot", { ...fromOtherCorner(pose), z: pose.height, pitch: gyro.pitch, roll: gyro.roll }); // for its cameras
+                put("robot", { ...fromOtherCorner(pose, field), z: pose.height, pitch: gyro.pitch, roll: gyro.roll }); // for its cameras
                 modules.forEach((module, i) => put(`${drive}/${i}`, module));
             }
             return [message("SimDevice", WORLD, data), message("Systemcore", "", { ">vin_voltage": battery })];

@@ -58,7 +58,7 @@ const tell = (message: FromWorker) => postMessage(message);
 function run(world: SimulatedWorld, robot: RobotDescription, { address, game, code, pose: start }: SimulationStart) {
     const runner = createProjectRunner(code, robot, gameOf(game).field, world);
     const names = robot.mechanisms.map(({ name }) => name);
-    let link = createRobotLink(robot.drive?.name ?? null);
+    let link = createRobotLink(robot.drive?.name ?? null, robot.drive?.field);
     let socket: WebSocket | null = null; // only while it is open
     let openedAt = 0;
     let controls: Controls | null = null;
@@ -78,7 +78,7 @@ function run(world: SimulatedWorld, robot: RobotDescription, { address, game, co
         next.onopen = () => {
             socket = next;
             openedAt = performance.now();
-            link = createRobotLink(robot.drive?.name ?? null);
+            link = createRobotLink(robot.drive?.name ?? null, robot.drive?.field);
             send([link.fieldMessage(gameOf(game)), link.connectMessage(true), ...link.placeMessage(pose)]);
         };
         next.onmessage = ({ data }) => {

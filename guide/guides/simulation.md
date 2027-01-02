@@ -113,4 +113,4 @@ Subsystems and the drive are matched by their names, so they have to be the same
 - Parts of the robot do not hit each other, and nothing stops a wrist whose cables would.
 - The parts of a [linkage](robot-model.md#linkages) push pieces, but nothing pushes them back.
 - There are no other robots, fouls or ranking points.
-- Paths and points use the size of the 2026 field, which is 6 cm wider.
+- The field here is always that of 2023. To go to points with your robot code for the red alliance, choose **Charged Up (2023)** on the [Paths tab](paths.md#default-points) and export again.

@@ -132,6 +132,23 @@ test("a swerve drive is exported with its substates, and Finished waits for a pa
     assert.doesNotMatch(exported().files[0].code, /drive\.isFinished/);
 });
 
+test("the exported drive knows the field of the project, and how its red side follows from the blue one", () => {
+    const driveCode = (field) => {
+        restoreGraph(javaProjectWithDrive);
+        store.edit("drive", ({ swerve }) => ({ swerve: { ...swerve, field } }));
+        return exported("Robot With Drive").files.find(({ path }) => path.endsWith("/SwerveDrive.java")).code;
+    };
+    const turned = driveCode({ season: 2025 });
+    assert.match(turned, /FIELD_LENGTH = 17\.55; .*Reefscape \(2025\)\n.*FIELD_WIDTH = 8\.05;/);
+    assert.match(turned, /mirrorForRed \? fromBlue : fromRed/);
+    assert.doesNotMatch(turned, /mirror\(/);
+    const mirrored = driveCode({ season: 2024 });
+    assert.match(mirrored, /FIELD_WIDTH = 8\.21;/);
+    assert.match(mirrored, /mirrorForRed \? turnAround\(mirror\(fromBlue\)\) : fromRed/);
+    assert.match(mirrored, /FIELD_LENGTH - pose\.getX\(\), pose\.getY\(\), Rotation2d\.PI\.minus\(pose\.getRotation\(\)\)/);
+    assert.match(driveCode({ id: "f", name: "Shop \n*/", length: 9, width: 4 }), /FIELD_LENGTH = 9\.00; \/\/ in meters, of Shop \* \/\n/);
+});
+
 test("a drive below that has not arrived keeps its machine from arriving", () => {
     restoreGraph(javaProjectWithDrive);
     for (const id of ["oDefault", "oPath", "oScore"]) store.update(id, { assignments: { main: "mDefault" } }); // one machine at a time has the drive

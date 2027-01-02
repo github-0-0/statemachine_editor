@@ -41,7 +41,7 @@ export function makeSelectable(el: HTMLElement, name: HTMLElement, isSelected: b
     name.setAttribute("role", "button");
     name.setAttribute("aria-pressed", String(isSelected));
     on(el, "click", (event) => {
-        if (!(event.target as Element).closest("button, .inline-rename-row")) open();
+        if (!(event.target as Element).closest("button, input, .inline-rename-row")) open();
     });
     on(name, "keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
