@@ -1,6 +1,8 @@
 // The Simulation tab: the robot of the project on the field of a game, moved by its own code or by a gamepad.
 import { boardOf } from "../core/boards.ts";
 import { wrapAngle } from "../core/path-file.ts";
+import { drives } from "../core/path-substates.ts";
+import { shapeOf } from "../core/season-fields.ts";
 import * as store from "../core/store.ts";
 import { GAMES } from "../games/registry.ts";
 import { keyHelp } from "../simulation/gamepad.ts";
@@ -16,6 +18,7 @@ import { byId } from "../ui/by-id.ts";
 import { button, buttonRow, checkbox, element, field, numberInput, select, textInput, type SelectOption } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { driveKeys, keyList, setupDriveKeys } from "./drive-keys-view.ts";
+import { chooseSeason, chosenSeason } from "./field-choice.ts";
 import { changeSettings, preloadKind, refillKind, simulatedGame, simulationSettings, startPose, type SimulationSettings } from "./field-simulation-settings.ts";
 import { describeIntake, intakeSensor, simulatedSensors, type SimulatedSensor } from "./intake-choice.ts";
 import { intakeFields } from "./intake-view.ts";
@@ -24,7 +27,7 @@ import { loadedRobot, onRobotChange, physicalRobot, previewPanel, refreshPreview
 
 const READINGS = 100; // milliseconds between two updates of the numbers
 const CAMERAS: readonly SelectOption[] = [["field", "Whole field"], ["driver", "From the drivers"], ["robot", "Robot on the field"]];
-const GAME_OPTIONS = GAMES.map(({ id, name, year }): SelectOption => [id, `${year}, ${name}`]);
+const FIELDS = GAMES.map(({ id, name, year }): SelectOption => [id, `${name} (${year})`]); // as on the Paths tab
 const MODES: readonly SelectOption[] = [["teleop", "Teleop"], ["autonomous", "Autonomous"]];
 const ALLIANCES: readonly SelectOption[] = [["blue", "Blue"], ["red", "Red"]];
 const LINKS: Readonly<Record<LinkState, string>> = {
@@ -123,23 +126,41 @@ function codeFields() {
     return [choice, machineOf("autonomous", "In autonomous"), machineOf("teleop", "In teleop")];
 }
 
-function setupFields() {
-    const { address, mass, x, y, heading: turned } = simulationSettings();
-    const { id, kinds, field: { length, width } } = simulatedGame();
-    const preloads: SelectOption[] = [["", "Nothing"], ...Object.entries(kinds).map(([kind, { label }]): SelectOption => [kind, `A ${label}`])];
-    const game = keyed("game", field("Game", select(GAME_OPTIONS, id, (gameId) => {
+// The Paths tab can have another field, because that one is for the robot code. Says so, and offers to change it.
+function otherFieldHint() {
+    const [drive] = drives();
+    const { name, year } = simulatedGame();
+    if (!drive || chosenSeason()?.year === year) return [];
+    const inCode = shapeOf(drive.swerve.field).name;
+    return [
+        keyed("other field", hint(`The Paths tab and the exported code have ${inCode}. Robot code with that field sends the red alliance to wrong places here.`)),
+        keyed("same field", buttonRow(button(`Use ${name} there too`, "Changes the field of the Paths tab, and that of the code when you export it again", () => chooseSeason(year)))),
+    ];
+}
+
+function gameFields() {
+    const { id, createReferee } = simulatedGame();
+    const choice = keyed("game", field("Field", select(FIELDS, id, (gameId) => {
         changeSettings({ gameId });
         renderSimulation();
         refreshPreview();
     })));
+    const only = keyed("only driving", hint("This field is only for driving so far. It has the walls and AprilTags, but no pieces, human players or points."));
+    return [choice, ...(createReferee ? [] : [only]), ...otherFieldHint()];
+}
+
+function setupFields() {
+    const { address, mass, x, y, heading: turned } = simulationSettings();
+    const { kinds, field: { length, width } } = simulatedGame();
+    const preloads: SelectOption[] = [["", "Nothing"], ...Object.entries(kinds).map(([kind, { label }]): SelectOption => [kind, `A ${label}`])];
+    const hasPieces = preloads.length > 1;
     return [
-        ...(GAMES.length > 1 ? [game] : []),
         keyed("address", field("Robot code", textInput(address, (next) => changeSettings({ address: next })))),
         ...codeFields(),
         keyed("mass", field("Robot mass (kg)", numberInput(mass, { min: 5, max: 100 }, setNumber("mass")))),
         keyed("x", field("Start X (m)", numberInput(x, { min: 0, max: length }, setNumber("x")))),
         keyed("y", field("Start Y (m)", numberInput(y, { min: 0, max: width }, setNumber("y")))),
-        ...(describeIntake() ? [keyed("preload", field("Starts with", select(preloads, preloadKind() ?? "", (preload) => changeSettings({ preload }))))] : []),
+        ...(hasPieces && describeIntake() ? [keyed("preload", field("Starts with", select(preloads, preloadKind() ?? "", (preload) => changeSettings({ preload }))))] : []),
         keyed("heading", field("Start heading (°)", numberInput(turned, { min: -360, max: 360 }, setNumber("heading")))),
     ];
 }
@@ -167,7 +188,7 @@ export function renderSimulation() {
     const sensors = simulatedSensors();
     const { name, year } = simulatedGame();
     redraw(byId("simulationSide"), "", () => [
-        heading(`Field simulation: ${year}, ${name}`), ...runCard(),
+        heading(`Field simulation: ${year}, ${name}`), ...(isRunning ? [] : gameFields()), ...runCard(),
         keyed("camera", field("Show", select(CAMERAS, camera, (next) => {
             changeSettings({ camera: next as typeof camera });
             refreshPreview();
@@ -177,7 +198,7 @@ export function renderSimulation() {
             showEdges(next);
         }))),
         ...(isRunning ? [] : [...setupFields(), heading("Intake"), ...intakeFields(renderSimulation)]),
-        heading("Human players"), ...humanPlayerFields(),
+        ...humanPlayerFields(),
         ...(sensors.length ? [heading("Sensors"), ...sensors.map(sensorField)] : []),
         ...(problems.length ? [heading("Not simulated"), ...problems.map((problem) => keyed(problem, hint(`${problem}.`)))] : []),
         heading("Driving"), keyed("keys", hint(keyHelp(driveKeys()))), keyList(renderSimulation), helpText(),
@@ -240,7 +261,8 @@ function showReadings() {
     const view = byId("simulationView");
     const list = view.querySelector<HTMLElement>(".simulation-readings");
     const state = currentSession()?.report?.state;
-    const stock = state ? [`The human players have ${updateStations(byId("simulationSide"), state)}`] : [];
+    const left = state && updateStations(byId("simulationSide"), state);
+    const stock = left ? [`The human players have ${left}`] : [];
     if (list) redraw(list, "", () => [...readings(), ...stock].map((text) => element("li", text)));
     const board = view.querySelector<HTMLElement>(".simulation-board")!;
     board.hidden = !state;

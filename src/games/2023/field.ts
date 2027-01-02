@@ -3,6 +3,7 @@
 import type { Vector } from "@dimforge/rapier3d-compat";
 import { ALLIANCES, sideOf, type Alliance, type Box, type FieldDescription, type HumanStation, type Look, type SimpleSolid, type Solid } from "../game.ts";
 import { turnAbout } from "../../simulation/vectors.ts";
+import { wallsAround } from "../walls.ts";
 import { HEIGHTS } from "./pieces.ts";
 import { TAGS } from "./tags.ts";
 
@@ -90,14 +91,7 @@ function stationsOf(alliance: Alliance): HumanStation[] {
 export const HUMAN_STATIONS = ALLIANCES.flatMap(stationsOf);
 
 /* ---- All of it ---- */
-const BEHIND = { ends: 0.9, sides: 1.2 }; // how far behind the field the last walls are, so that human players have room
-const WALL = 0.5;
-const walls = [-1, 1].flatMap((side): Solid[] => [
-    { shape: "box", size: { x: 2 * WALL, y: 6, z: 14 }, at: { x: side * (LENGTH / 2 + BEHIND.ends + WALL), y: 3, z: 0 } },
-    { shape: "box", size: { x: 24, y: 6, z: 2 * WALL }, at: { x: 0, y: 3, z: side * (WIDTH / 2 + BEHIND.sides + WALL) } },
-]);
-
 export const FIELD: FieldDescription = {
     length: LENGTH, width: WIDTH, symmetry: "mirrored", model: new URL("../../../vendor/advantagescope/field23.glb", import.meta.url).href,
-    leftOut: [...poleSkins, ...curtains], solids: [...poles, ...shelves, ...sheets], walls, looks: SHELF_LOOKS, tags: TAGS,
+    leftOut: [...poleSkins, ...curtains], solids: [...poles, ...shelves, ...sheets], walls: wallsAround({ length: LENGTH, width: WIDTH }), looks: SHELF_LOOKS, tags: TAGS,
 };

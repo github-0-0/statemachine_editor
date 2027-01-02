@@ -483,17 +483,17 @@ Everything in `src/simulation` but `session.ts` and `worker.ts` runs in Node, an
 
 ### Add a game
 
-A game is a folder in `src/games` that exports a `Game`, and an entry in `registry.ts`. Nothing else knows the year. `game.ts` explains all of it, and `2023/` is an example. The last test in `tests/games.test.js` makes up a small game.
+A game is a folder in `src/games` that exports a `Game`, and an entry in `registry.ts`. Nothing else knows the year. `game.ts` explains all of it, and `2023/` is an example. `2024/` to `2026/` are only fields so far: `driving-only.ts` makes a game of a model and its AprilTags. To add the pieces and rules of one of them, write out what `drivingOnly()` leaves empty. The last test in `tests/games.test.js` makes up a small game.
 
 1. **The field.** Run `vendor/advantagescope/shrink-field.mjs` on AdvantageScope's model of the field, and put the result into `vendor/advantagescope/`. It is drawn, and is what things hit, from both sides of each triangle, since the models do not say which side is outside. Tape on the carpet is only drawn. Measure your places in it. If the model is too rough somewhere, such as the poles of 2023, name the box in `leftOut` and add exact `solids` there. `symmetry` says how the red side follows from the blue one.
 2. **The pieces.** Each kind has `solids` for the physics, which may be hollow together, `outlines` for the rollers, and `looks` for the eye. `staged` says where they are at the start, and `stock` how many the human players have.
 3. **Moving parts**, if the field has any. `charge-station.ts` is a seesaw.
 4. **Human stations.** Each says where a piece starts, and how fast. A shelf can be filled beforehand.
-5. **The referee.** It gets the places of everything, and returns the points. It should only look at where things are, not at what the robot did.
+5. **The referee.** It gets the places of everything, and returns the points. It should only look at where things are, not at what the robot did. Without one (`createReferee: null`), the tab shows only the clock.
 
-Also give the field its `tags`, where WPILib's JSON file of that year has them, because the robot library uses that file. There, X points to the blue alliance, so turn it around.
+Also give the field its `tags`, where WPILib's JSON file of that year has them, because the robot library uses that file. `tag-list.ts` takes them as measured from the blue corner. WPILib's files for 2027 measure from the middle, with X to the blue alliance, so turn them around.
 
-With two games in the list, the tab shows a choice.
+The dropdown of the Simulation tab lists all games. Its choice is a setting of this browser, and not `swerve.field` of the project, which is for the Paths tab and the robot code. So it is easy to look at another field, and the exported code does not change by that. The two only matter to each other with real robot code for the red alliance. `otherFieldHint()` in `field-simulation-view.ts` says so if they differ, and can set the one of the project.
 
 ### The link to the robot code
 

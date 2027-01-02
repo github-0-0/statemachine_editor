@@ -35,11 +35,16 @@ function detailsOf({ lines, counts }: AllianceScore) {
 }
 
 export function scoreboard(state: WorldState) {
+    const { score } = state;
     const own = driverStation().alliance;
     const other = ALLIANCES.find((alliance) => alliance !== own)!;
     const top = keyed("totals", element("div", "", "score-totals"));
-    top.append(totalBox(own, state.score[own]), clockBox(state), totalBox(other, state.score[other]));
-    return [top, detailsOf(state.score[own])];
+    if (!score) { // nobody counts the points of this game
+        top.append(clockBox(state));
+        return [top];
+    }
+    top.append(totalBox(own, score[own]), clockBox(state), totalBox(other, score[other]));
+    return [top, detailsOf(score[own])];
 }
 
 /* ---- The side panel ---- */
@@ -64,15 +69,19 @@ function stationRow({ id, label, kinds }: HumanStation) {
 
 export function humanPlayerFields() {
     const { kinds, stations } = simulatedGame();
+    if (!stations.length) return [];
     const options: SelectOption[] = [...Object.entries(kinds).map(([id, { label }]): SelectOption => [id, `${capitalized(label)}s`]), ["", "Nothing"]];
     const refill = keyed("refill", field("Put on empty shelves", select(options, refillKind() ?? "", (next) => {
         changeSettings({ refill: next });
         refillShelves(refillKind());
     })));
-    return [...(stations.some(({ isShelf }) => isShelf) ? [refill] : []), ...(currentSession() ? ownStations().map(stationRow) : [])];
+    return [
+        keyed("human players", element("h2", "Human players", "hw-section-title")),
+        ...(stations.some(({ isShelf }) => isShelf) ? [refill] : []), ...(currentSession() ? ownStations().map(stationRow) : []),
+    ];
 }
 
-// A station can only give a piece while there is room and something left.
+// A station can only give a piece while there is room and something left. Returns what is left, as a text.
 export function updateStations(area: HTMLElement, { ready, stock }: WorldState) {
     for (const give of area.querySelectorAll<HTMLButtonElement>("button[data-station]")) give.disabled = !ready.includes(give.dataset.station!);
     return Object.entries(stock).map(([kind, count]) => `${count} ${simulatedGame().kinds[kind].label}s`).join(" and ");
