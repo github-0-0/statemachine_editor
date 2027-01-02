@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { add, boardOf, placesOf } from "../src/core/boards.ts";
+import { add, allBoards, boardOf, placesOf, remove } from "../src/core/boards.ts";
 import { exportJava } from "../src/core/java/export.ts";
 import { camelCase, comment, createNames, number, text } from "../src/core/java/text.ts";
 import { restoreGraph } from "../src/core/project.ts";
@@ -120,6 +120,25 @@ test("the export names what is missing instead of writing code that fails", () =
             assert.ok(list.some((finding) => expected.test(finding.text) && store.get(finding.entityId)), `${expected} is not in ${list.map((f) => f.text)}`);
         });
     }
+});
+
+test("a trigger that is not connected yet does not stop the export, and is listed", () => {
+    const arrowsAt = (side, triggerId) => allBoards().arrows.filter((arrow) => placesOf(triggerId).some(({ id }) => id === arrow[side])).map(({ id }) => id);
+    const cases = [
+        [["startNodeId"], "TOO LONG leads nowhere yet (MAIN), so the robot ignores it there"],
+        [["endNodeId"], "TOO LONG has no way in yet (MAIN), so the robot ignores it there"],
+        [["startNodeId", "endNodeId"], "TOO LONG is not connected yet (MAIN), so the robot ignores it there"],
+    ];
+    for (const [sides, expected] of cases) {
+        load();
+        remove(...sides.flatMap((side) => arrowsAt(side, "tooLong")));
+        store.update("tooLong", { source: "custom", symbol: "" }); // what it still misses does not matter either
+        const { files, leftOut, findings: list } = exported();
+        assert.ok(files, `${expected}: ${list?.map(({ text }) => text)}`);
+        assert.deepEqual(leftOut.map(({ text }) => text), [expected]);
+        assert.ok(files[0].code.includes(`// - ${expected}.`));
+    }
+    withChange("tooLong", { source: "custom", symbol: "" }, () => assert.deepEqual(findings(), ["TOO LONG: enter its symbol (MAIN)"], "one that is connected needs it"));
 });
 
 test("a swerve drive is exported with its substates, and Finished waits for a path", () => {
