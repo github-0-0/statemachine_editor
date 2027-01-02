@@ -47,6 +47,7 @@
 | `src/preview/linkages.ts` | Moves the parts of a linkage together, works without WebGL |
 | `src/preview/continuous.ts` | Finds continuous elevators, and which stage is where, no graphics |
 | `src/preview/attachments.ts` | Changes which part of a robot folder sits on which, no graphics |
+| `src/preview/part-masses.ts` | The constants of a simulation that the masses in `mates.json` give, no graphics |
 | `src/preview/robot-model.ts` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.ts` | Reads `.glb` files and moves their parts, works without WebGL |
 | `src/preview/project-model.ts` | Which robot model the open project has, and saving it |
@@ -375,6 +376,8 @@ FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
   - A mate that holds no part closes a loop of parts, so they are a linkage. See below.
   - Relations that are not supported are named to the user. So is a loop with a mate that moves in several ways.
   - A damaged file, or one of a newer format, is refused with the reason.
+  - A body can have `inertial`: its mass, its center of mass in robot coordinates, and its inertia about that center along the robot's axes. `partsWithoutMass` names what it leaves out. Only the Robot exporter mod writes them, from version 0.5.0.
+- `measureConstants()` turns these masses into the constants of a simulation. A part counts with all that sits on it, in the exported pose. A stage of an elevator that moves half as far as the linked one counts with half of its mass. In a continuous elevator, only the linked stage and what sits on it count. A part of a linkage gives nothing, because its inertia changes while it moves.
 - These changes describe the robot, not the project, so they are not part of the project's JSON or of undo. They are in localStorage (`monophonic_robot_parts`), by the names of the robot and its parts, and are used again for later exports. An exported project has them in its file, and importing it replaces the ones in the browser.
 
 #### Linkages

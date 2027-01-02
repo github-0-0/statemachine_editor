@@ -32,6 +32,11 @@ export function simulationOf(mechanism: MechanismType, previous?: Simulation): S
     return { mechanism, params: defaultParams(MECHANISMS[mechanism], previous && MECHANISMS[previous.mechanism], previous?.params) };
 }
 
+// Changes some of the constants, if the subsystem still has this mechanism.
+export const editConstants = (id: string, mechanism: MechanismType, changes: Params) =>
+    store.edit(id, ({ simulation }: Subsystem): Partial<Subsystem> =>
+        (simulation?.mechanism === mechanism ? { simulation: { mechanism, params: { ...simulation.params, ...changes } } } : {}));
+
 export interface SimulatedMotors {
     readonly leader: Motor;
     readonly count: number;
