@@ -26,7 +26,7 @@ function draw({ findings = [], leftOut = [] }: JavaExport) {
         if (!findings.length && !leftOut.length) return [element("p", "Everything is there now. Export it again.")];
         return [
             ...issueSection("Before the Java export", "The robot code needs these first.", "", findings, sidePanels),
-            ...issueSection("Left out of the Java", "These cannot be exported yet. Everything else is written.", "", leftOut, sidePanels),
+            ...issueSection("Left out of the Java", "The robot code does not have these. Everything else is written.", "", leftOut, sidePanels),
         ];
     });
 }
