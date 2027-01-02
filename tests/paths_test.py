@@ -92,6 +92,45 @@ def points():
     assert page.is_visible(FIELD)
 
 
+def offset_points():
+    """Ticked points are moved and turned together, as one step for undo. The others stay."""
+    start()
+    add_drive()
+    tab("paths")
+    page.click("text=+ Add all 10")
+    places = lambda: {point["name"]: tuple(point["params"][key] for key in ("x", "y", "heading")) for point in substates()[1:]}
+    before = places()
+    chosen = page.locator("#pathSettings h3").all_inner_texts()
+    page.get_by_label("Tick POINT OUTPOST", exact=True).check()
+    page.get_by_label("Tick POINT FUEL LEFT", exact=True).check()
+    assert page.locator("#pathSettings h3").all_inner_texts()[1:] == chosen, "ticking a point opens it"
+    assert page.locator(f"{FIELD} .field-robot.offset").count() == 2
+    page.click("text=Apply offset")
+    banner("Enter how far")
+    enter(setting("Offset Forward (m)"), "-0.1")
+    setting("Offset Turn (deg)").fill("180")
+    assert places() == before, "it moves them too early"
+    page.click("text=Apply offset")  # without leaving the field first
+    banner("Offset 2 points.")
+    after = places()
+    assert after["POINT OUTPOST"] == (0.55, 0.67, 0), after
+    assert after["POINT FUEL LEFT"] == (round(before["POINT FUEL LEFT"][0] - 0.1, 3), before["POINT FUEL LEFT"][1], 180), after
+    assert {name for name in after if after[name] != before[name]} == {"POINT OUTPOST", "POINT FUEL LEFT"}, after
+    assert setting("Offset Forward (m)").input_value() == "0"
+    page.click("#undoBtn")
+    assert places() == before, places()
+
+    page.get_by_label("Tick all points", exact=True).check()
+    page.get_by_label("Offset direction", exact=True).select_option("field")
+    enter(setting("Offset Y (m)"), "0.02")
+    page.click("text=Apply offset")
+    banner("Offset 10 points.")
+    after = places()
+    assert all(after[name] == (x, round(y + 0.02, 3), heading) for name, (x, y, heading) in before.items()), after
+    page.click("text=Untick all")
+    assert not page.locator("text=Apply offset").count() and not page.locator(f"{FIELD} .field-robot.offset").count()
+
+
 def drive_aligned():
     """The trigger Drive aligned offers the points of the drive. Without one, or after its point is deleted, that is a problem."""
     robot = json.loads(project(("AT REEF", "trigger", 100, 100)))
@@ -383,12 +422,13 @@ def changed_in_path_planner():
     assert not page.locator(f"{FIELD} .anchor").count()
 
 
-run([("points", points), ("drive aligned", drive_aligned), ("own field", own_field), ("background", background), ("default points", default_points)] if BROWSER == "firefox" else [
+run([("points", points), ("drive aligned", drive_aligned), ("own field", own_field), ("background", background), ("default points", default_points), ("offset points", offset_points)] if BROWSER == "firefox" else [
     ("points", points),
     ("drive aligned", drive_aligned),
     ("own field", own_field),
     ("background", background),
     ("default points", default_points),
+    ("offset points", offset_points),
     ("edit path", edit_path),
     ("waypoints", waypoints),
     ("choose path", choose_path),

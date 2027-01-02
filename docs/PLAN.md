@@ -400,6 +400,7 @@ In the editor:
 - [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming paths and autos. The 3D preview plays a path, but not at the exact speed.
 - [x] Own fields from a picture.
 - [x] The fields of 2023 to 2025, and default points for each season.
+- [x] Move and turn several points together.
 - [x] The Java export uses the size of the chosen field, and mirrors points for red on those of 2023 and 2024, which are not turned around.
 - [ ] The field of the 2027 season, once there is a drawing of it (`src/core/season-fields.ts`, `src/views/field-choice.ts`) and a 3D model (`vendor/advantagescope/`).
 

@@ -12,6 +12,7 @@ import {
 import { FIELD_2026, fieldFromFile, fieldWidth, pixelsPerMeter, sizeProblem } from "../src/core/fields.ts";
 import { findProblems } from "../src/core/problems.ts";
 import { SEASON_FIELDS, paramsOf, shapeOf } from "../src/core/season-fields.ts";
+import { NO_OFFSET, offsetParams } from "../src/core/point-offset.ts";
 import * as store from "../src/core/store.ts";
 import { deletePathWithSubstates, loadPathSubstates, pathWarnings } from "../src/core/path-substates.ts";
 import { newSwerve } from "../src/core/swerve.ts";
@@ -334,4 +335,13 @@ test("red has its AprilTags where the symmetry of the field puts those of blue",
         const other = [length - x, symmetry === "mirrored" ? y : width - y];
         other.forEach((value, i) => assert.ok(Math.abs(value - red[i]) < 0.02, `${year}: ${other} is not ${red}`));
     }
+});
+
+test("an offset moves a point as its robot faces or along the field, and turns it on the spot", () => {
+    const point = { x: 5, y: 4, heading: 90, mirrorForRed: true };
+    const after = (changes) => offsetParams(point, { ...NO_OFFSET, ...changes });
+    assert.deepEqual(after({ forward: 0.5, left: 0.1 }), { ...point, x: 4.9, y: 4.5 });
+    assert.deepEqual(after({ along: "field", forward: 0.5, left: 0.1 }), { ...point, x: 5.5, y: 4.1 });
+    assert.deepEqual(after({ turn: 180 }), { ...point, heading: -90 });
+    assert.deepEqual(after({ forward: -0.5, turn: 180 }), { ...point, y: 3.5, heading: -90 }, "it moves before it turns");
 });

@@ -9,6 +9,7 @@ import {
     FOLLOW_PATH, GO_TO_POINT, WHY_PATHS_WAIT, addPathSubstate, addPointSubstates, deletePathWithSubstates, drives, drivesWith, pointName,
 } from "../core/path-substates.ts";
 import { addPath, arePathsOpen, editPath, pathNamed, pathNames, problemOf, robotSize, unsavedPaths } from "../core/robot-paths.ts";
+import { NO_OFFSET, offsetParams, offsetPoints, type PointOffset } from "../core/point-offset.ts";
 import { paramsOf, type SeasonField } from "../core/season-fields.ts";
 import * as store from "../core/store.ts";
 import type { FromTemplate, Params, Substate } from "../core/types.ts";
@@ -34,6 +35,8 @@ type Chosen = { readonly path: string } | { readonly point: PointRef };
 /* ---- What is shown. Not part of the project ---- */
 let chosen: Chosen | null = null;
 let selectedWaypoint = 0;
+let ticked: ReadonlySet<string> = new Set(); // the IDs of the substates of the points to offset together
+let offset = NO_OFFSET; // what is entered for them
 let selectedDefault = ""; // the name of the default point that can be added next
 // What is being dragged, until it is dropped. So a drag is one step for undo, and Escape only has to forget it.
 let draggedPath: FieldPath | null = null;
@@ -78,10 +81,12 @@ function listCard(key: string, title: string, ...content: HTMLElement[]) {
 
 const hint = (text: string) => element("p", text, "inspector-hint");
 
-function listRow(key: string, name: string, kind: string, isChosen: boolean, note: string, open: () => void, remove?: () => void) {
+function listRow(
+    key: string, name: string, kind: string, isChosen: boolean, note: string, open: () => void, remove?: () => void, tickBox?: HTMLElement,
+) {
     const row = keyed(key, element("div", "", "hw-list-item"));
     const label = named(`${kind} ${name}`, element("span", name, "hw-item-name"));
-    row.append(label, ...(note ? [element("small", note)] : []),
+    row.append(...(tickBox ? [tickBox] : []), label, ...(note ? [element("small", note)] : []),
         ...(remove ? [ignoreHeldKeys(named(`Delete ${kind} ${name}`, button("×", "Delete", remove)))] : []));
     makeSelectable(row, label, isChosen, open);
     return row;
@@ -161,6 +166,61 @@ function defaultPoints({ name: seasonName, points }: SeasonField) {
     ];
 }
 
+/* ---- Points that are offset together ---- */
+const tickedPoints = () => drivesWith(GO_TO_POINT).filter(({ substate }) => ticked.has(substate.id)); // without deleted ones
+
+function tick(ids: readonly string[], isOn: boolean) {
+    const next = new Set(ticked);
+    for (const id of ids) {
+        if (isOn) next.add(id);
+        else next.delete(id);
+    }
+    ticked = next;
+    renderPaths();
+}
+
+function tickAll() {
+    const ids = drivesWith(GO_TO_POINT).map(({ substate }) => substate.id);
+    const box = named("Tick all points", checkbox(ids.every((id) => ticked.has(id)), (isOn) => tick(ids, isOn)));
+    const label = keyed("tick all", element("label", "", "tick-all"));
+    label.append(box, "All, to offset them together");
+    return label;
+}
+
+function applyOffset() {
+    const { forward, left, turn } = offset;
+    if (!forward && !left && !turn) return showBanner("Enter how far to move or turn the points first.");
+    const count = tickedPoints().length;
+    offsetPoints(ticked, offset);
+    offset = { ...NO_OFFSET, along: offset.along }; // so a second click does not move them again
+    renderPaths();
+    showBanner(`Offset ${count === 1 ? "1 point" : `${count} points`}.`, true);
+}
+
+const DIRECTIONS = [["robot", "As each robot faces"], ["field", "Along the field"]] as const;
+
+function offsetCard() {
+    const count = tickedPoints().length;
+    if (!count) return [];
+    const change = (changes: Partial<PointOffset>) => {
+        offset = { ...offset, ...changes };
+        renderPaths(); // the field shows where the points would be
+    };
+    const isField = offset.along === "field";
+    const title = `Offset ${count === 1 ? "1 point" : `${count} points`}`;
+    return [settingsCard("offset", title,
+        keyed("along", field("Direction", named("Offset direction", select(DIRECTIONS, offset.along, (along) => change({ along: along as PointOffset["along"] }))))),
+        numberRow("forward", isField ? "X (m)" : "Forward (m)", "Offset", offset.forward, (forward) => change({ forward })),
+        numberRow("left", isField ? "Y (m)" : "Left (m)", "Offset", offset.left, (left) => change({ left })),
+        numberRow("turn", "Turn (deg)", "Offset", offset.turn, (turn) => change({ turn })),
+        hint("The dashed robots show where the ticked points will be. Negative values go the other way."),
+        buttonRow(
+            ignoreHeldKeys(button("Apply offset", "Move and turn the ticked points", applyOffset)),
+            button("Untick all", "Keep the points as they are", () => tick([...ticked], false)),
+        ),
+    )];
+}
+
 function lists(shown: Chosen | null) {
     const unsaved = unsavedPaths();
     const paths = pathNames().map((name) => listRow(name, name, "path", shown !== null && "path" in shown && shown.path === name,
@@ -168,14 +228,15 @@ function lists(shown: Chosen | null) {
     const points = drivesWith(GO_TO_POINT).map(({ drive, substate }) => {
         const point = { driveId: drive.id, substateId: substate.id };
         const isShown = shown !== null && "point" in shown && shown.point.substateId === substate.id;
-        return listRow(substate.id, substate.name, "point", isShown, drives().length > 1 ? drive.name : "", () => choose({ point }), () => removePoint(point));
+        const tickBox = named(`Tick ${substate.name}`, checkbox(ticked.has(substate.id), (isOn) => tick([substate.id], isOn)));
+        return listRow(substate.id, substate.name, "point", isShown, drives().length > 1 ? drive.name : "", () => choose({ point }), () => removePoint(point), tickBox);
     });
     const season = chosenSeason();
     return [
         listCard("paths", "PATHS", ...(pathsClosed() ?? [addRow("path", "Add a path to the robot project", addNamedPath), ...paths])),
         ...(season && drives().length ? [listCard("defaults", "DEFAULT POINTS", ...defaultPoints(season))] : []),
         listCard("points", "POINTS TO GO TO", ...(drives().length
-            ? [addRow("point", "Add a substate that goes to a point", addPoint), ...points]
+            ? [addRow("point", "Add a substate that goes to a point", addPoint), ...(points.length ? [tickAll()] : []), ...points]
             : [hint("Add a swerve drive on the Subsystems tab to go to points.")])),
     ];
 }
@@ -353,11 +414,20 @@ function pathScene(path: FieldPath): FieldScene {
 
 const EMPTY: FieldScene = { curve: [], lines: [], markers: [], robots: [], handles: [] };
 
-function sceneOf(shown: Chosen | null) {
+function chosenScene(shown: Chosen | null) {
     if (!shown) return EMPTY;
     if ("point" in shown) return pointScene(draggedPoint ?? pointOf(shown.point)!.substate.params);
     const path = draggedPath ?? pathNamed(shown.path);
     return path ? pathScene(path) : EMPTY;
+}
+
+function sceneOf(shown: Chosen | null): FieldScene {
+    const scene = chosenScene(shown);
+    const offsetRobots = tickedPoints().map(({ substate }): FieldRobot => {
+        const params = offsetParams(substate.params, offset);
+        return { at: placeIn(params), heading: Number(params.heading), look: "offset" };
+    });
+    return { ...scene, robots: [...offsetRobots, ...scene.robots] };
 }
 
 // Whole degrees are easier to read, and exact enough for a hand.
@@ -429,7 +499,7 @@ export function renderPaths() {
     const subject = !shown ? "" : "path" in shown ? `path ${shown.path}` : `point ${shown.point.substateId}`;
     redraw(byId("pathSettings"), subject, () => {
         if (!shown) return [settingsCard("nothing", "Nothing to show yet", hint("Choose a path or a point on the left."))];
-        return "path" in shown ? pathSettings(shown.path) : pointSettings(shown.point);
+        return [...offsetCard(), ...("path" in shown ? pathSettings(shown.path) : pointSettings(shown.point))];
     });
 }
 

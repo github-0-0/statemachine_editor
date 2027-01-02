@@ -52,6 +52,16 @@ Choose the year of the field below the drawing: 2023, 2024, 2025 or 2026. **Defa
 
 They are for the blue alliance. The front bumper of the robot touches the place, or the robot stands on it, such as on the charge station. The size of the robot comes from the settings of PathPlanner, or is 0.9 m by 0.9 m without a robot project. Your robot may need more distance or its other side there, so check each point, and move it as you like. Choosing another year later keeps the points that you have.
 
+## Offset several points
+
+If all your points are a little off, you do not have to change them one by one. Tick them in the list on the left, or tick **All**. Then enter on the right how far to move them, and press **Apply offset**.
+
+- **As each robot faces** moves every robot forward or to its left. For example, −0.05 m forward gives it 5 cm more distance everywhere.
+- **Along the field** moves all of them the same way, along X and Y.
+- **Turn** turns each robot on the spot, after it moved. With 180, a robot that scores at its back has it where its front was.
+
+The dashed robots on the field show where the points will be. Undo takes the offset back in one step. Paths do not move.
+
 ## The field counts for your robot too
 
 The field that you choose is saved in the project, as a setting of the swerve drive, and undo takes the choice back. The exported Java code uses its size, and the way in which its red side follows from the blue one: the fields of 2023 and 2024 are mirrored, and those of 2025 and 2026 are turned by half a turn. So choose the field on which the robot plays, and export again after you change it. Projects that never chose one have that of 2026.

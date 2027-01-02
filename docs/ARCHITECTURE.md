@@ -64,6 +64,7 @@
 | `src/pictures/` | Pictures of motors and sensors. The SVG drawings were made for this editor, so they are free to publish. The Kraken PNGs are renders of the real motors. The makers do not allow copies of their photos. `tab-icon.svg` is the logo for the browser's tab; the one in the header is in `idx.html`, because it follows the theme switch |
 | `src/core/fields.ts` | The size of a playing field, from its picture |
 | `src/core/season-fields.ts` | The fields of past games, and their default points |
+| `src/core/point-offset.ts` | Moves and turns several points together |
 | `src/core/path-substates.ts` | Gives each path a substate of the swerve drive |
 | `src/views/field-simulation-view.ts`, `field-simulation-settings.ts` | The Simulation tab and its settings |
 | `src/views/match-view.ts`, `intake-view.ts`, `intake-choice.ts`, `drive-keys-view.ts` | Its score and human players, the intake, and the keys |
