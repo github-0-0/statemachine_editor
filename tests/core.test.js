@@ -1375,6 +1375,18 @@ test("each motor gets a color of its own while there are enough", () => {
 
 const TUNER_FILE = readFileSync(new URL("TunerConstants.java", import.meta.url), "utf8");
 
+test("a drive keeps the field of a season or an own one, and nothing else", () => {
+    const withField = (field) => {
+        const drive = driveWith({ source: "template", templateId: "swerve.idle", params: {} });
+        return current([MAIN, { ...drive, swerve: { ...drive.swerve, field } }]);
+    };
+    const own = { id: "f", name: "Shop", length: 9, width: 4 };
+    for (const field of [{ season: 2024 }, own]) assert.deepEqual(itemsOf(withField(field))[0].swerve.field, field);
+    for (const field of [null, {}, { season: 1999 }, { season: "2024" }, { ...own, width: 0 }, { ...own, name: "" }]) {
+        assert.throws(() => parseProject(withField(field)), /field of DRIVE/, JSON.stringify(field));
+    }
+});
+
 test("a drive saved before the Java export gets the new settings", () => {
     const names = MOTION_SETTINGS.map(([key]) => key);
     const { startsHere, ...path } = defaultParams(SWERVE_TEMPLATES["swerve.follow_path"]);

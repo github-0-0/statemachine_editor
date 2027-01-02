@@ -11,7 +11,7 @@ import {
 } from "../src/core/robot-paths.ts";
 import { FIELD_2026, fieldFromFile, fieldWidth, pixelsPerMeter, sizeProblem } from "../src/core/fields.ts";
 import { findProblems } from "../src/core/problems.ts";
-import { SEASON_FIELDS, paramsOf } from "../src/core/season-fields.ts";
+import { SEASON_FIELDS, paramsOf, shapeOf } from "../src/core/season-fields.ts";
 import * as store from "../src/core/store.ts";
 import { deletePathWithSubstates, loadPathSubstates, pathWarnings } from "../src/core/path-substates.ts";
 import { newSwerve } from "../src/core/swerve.ts";
@@ -318,4 +318,20 @@ test("the pipes of the reef are left and right of the middle of their face, and 
     const at = (name) => paramsOf(reef.find((point) => point.name === name), robot);
     assert.deepEqual([at("REEF A"), at("ALGAE AB"), at("REEF B")].map(({ x, y }) => [x, y]), [[3.21, 4.19], [3.21, 4.03], [3.21, 3.86]]);
     assert.ok(at("REEF E").x < at("REEF F").x && at("REEF G").y < at("REEF H").y);
+});
+
+test("red has its AprilTags where the symmetry of the field puts those of blue", () => {
+    // The tags at the same place for both alliances, in the layouts of WPILib.
+    const TAGS = {
+        2026: { blue: [0.008, 0.666], red: [16.533, 7.403] }, // outpost
+        2025: { blue: [5.988, -0.004], red: [11.561, 8.056] }, // processor
+        2024: { blue: [-0.038, 5.548], red: [16.579, 5.548] }, // speaker
+        2023: { blue: [1.027, 1.072], red: [15.514, 1.072] }, // grid
+    };
+    for (const { year, symmetry } of SEASON_FIELDS) {
+        const { length, width } = shapeOf({ season: year });
+        const { blue: [x, y], red } = TAGS[year];
+        const other = [length - x, symmetry === "mirrored" ? y : width - y];
+        other.forEach((value, i) => assert.ok(Math.abs(value - red[i]) < 0.02, `${year}: ${other} is not ${red}`));
+    }
 });

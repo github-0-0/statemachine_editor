@@ -114,12 +114,22 @@ export interface SwerveModule {
     readonly params: Params; // see MODULE_SETTINGS in swerve.ts
 }
 
+// A field on which the robot plays: that of a season, or one of the user's own. Its picture stays in the browser.
+export interface OwnField {
+    readonly id: string;
+    readonly name: string;
+    readonly length: number; // meters
+    readonly width: number;
+}
+export type ChosenField = { readonly season: number } | OwnField;
+
 export interface Swerve {
     readonly gyroId: string;
     readonly params: Params; // see SWERVE_SETTINGS in swerve.ts
     readonly modules: Readonly<Record<Corner, SwerveModule>>;
     readonly tunerFile?: string; // the text of the TunerConstants.java that was loaded last. The Java export is built on it
     readonly loadedPaths?: readonly string[]; // the paths that got a substate, see path-substates.ts
+    readonly field?: ChosenField; // that of 2026 if it is missing
 }
 
 export type MechanismType = "elevator" | "arm" | "roller";

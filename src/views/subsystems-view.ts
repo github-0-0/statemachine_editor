@@ -13,6 +13,7 @@ import {
 import { keyed, redraw } from "../ui/redraw.ts";
 import { devicePicture, inMotorColor } from "./device-look.ts";
 import { ADD_SUBSTATE, goToDevice } from "./go-to.ts";
+import { fieldForNewDrive } from "./field-choice.ts";
 import { paramFields, withLinked } from "./param-fields.ts";
 import { whereOnField } from "./paths-view.ts";
 import { chooseSubstate, chosenSubstate, followSubstate, previewPanel, previewedSubstate } from "./preview-view.ts";
@@ -187,7 +188,7 @@ export function renderSubsystem() {
 function swerveFields(): Pick<Subsystem, "classId" | "swerve" | "substates"> {
     const templateId = "swerve.drive";
     const drive: Substate = { id: crypto.randomUUID(), name: "DRIVE", source: "template", templateId, params: defaultParams(SUBSTATE_TEMPLATES[templateId]) };
-    return { classId: "SwerveDrive", swerve: newSwerve(), substates: [drive] };
+    return { classId: "SwerveDrive", swerve: { ...newSwerve(), field: fieldForNewDrive() }, substates: [drive] };
 }
 
 export function setupSubsystemAdder() {

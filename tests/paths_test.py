@@ -225,12 +225,12 @@ def picture(width, height):
 
 
 def own_field():
-    """A picture becomes a field of its own size. It stays after a reload, and the paths and the project do not change."""
+    """A picture becomes a field of its own size. It stays after a reload, and the project keeps its size but not the picture."""
     start()
     add_drive()
     tab("paths")
     page.click("text=+ Add point")
-    before = snapshot()
+    in_project = lambda: {key: value for key, value in (item("DRIVETRAIN")["swerve"].get("field") or {}).items() if key != "id"}
     chosen = lambda: page.locator("#fieldChoice [data-key=field] select").evaluate("el => el.selectedOptions[0].label")
     view = lambda: page.locator(FIELD).get_attribute("viewBox")
     choose_picture = lambda name, content: page.set_input_files("#fieldPicture", files=[{"name": name, "mimeType": "image/png", "buffer": content}])
@@ -256,7 +256,14 @@ def own_field():
     x = substates()[1]["params"]["x"]
     assert x == 9, f"a point can be dragged off the field, to {x}"
     page.click("#undoBtn")
-    assert snapshot() == before, "a field is a part of the project"
+    assert in_project() == {"name": "Gym", "length": 9, "width": 4}, in_project()
+    assert substates()[1]["params"]["x"] == 2, "choosing a field moves a point"
+
+    # Undo takes the size in the project back, but not the one of the picture, so the tab offers it again.
+    page.click("#undoBtn")
+    wait_until(lambda: in_project()["width"] == 4.5, "undo does not take the size back")
+    page.click("text=Use its size here")
+    assert in_project()["width"] == 4 and not page.locator("text=Use its size here").count(), in_project()
 
     save_as("robot")
     reload_page()
@@ -276,6 +283,7 @@ def default_points():
     add_drive()
     tab("paths")
     names = lambda: [substate["name"] for substate in substates()[1:]]
+    chosen = lambda: page.locator("#fieldChoice [data-key=field] select").evaluate("el => el.selectedOptions[0].label")
     page.get_by_label("Default point", exact=True).select_option("OUTPOST")
     page.get_by_role("button", name="+ Add", exact=True).click()
     outpost = substates()[1]
@@ -290,13 +298,27 @@ def default_points():
     page.locator("#fieldChoice [data-key=field] select").select_option(label="Reefscape (2025)")
     x, y, width, height = map(float, page.locator(FIELD).get_attribute("viewBox").split())
     assert (x, y, round(width), round(height)) == (0, 0, 1755, 805), (x, y, width, height)
-    assert "size of the 2026 field" in page.inner_text("#pathsList")
+    assert item("DRIVETRAIN")["swerve"]["field"] == {"season": 2025}
+    page.click("#undoBtn")
+    assert chosen() == "Rebuilt (2026)" and "field" not in item("DRIVETRAIN")["swerve"], "undo does not bring the field back"
+    page.click("#redoBtn")
+    assert chosen() == "Reefscape (2025)", chosen()
     page.click("text=+ Add all 28")
     assert "POINT REEF A" in names() and "POINT HUB" not in names() and "POINT OUTPOST" in names(), names()
+    save_as("robot")
     reload_page()
     tab("paths")
-    chosen = page.locator("#fieldChoice [data-key=field] select")
-    assert chosen.evaluate("el => el.selectedOptions[0].label") == "Reefscape (2025)"
+    assert chosen() == "Reefscape (2025)", "the field is gone after a reload"
+
+    # The project comes from another browser, which has the picture of its field.
+    page.evaluate("""async () => {
+        const store = await import('./src/core/store.ts');
+        const { id, swerve } = store.list('subsystem')[0];
+        store.update(id, { swerve: { ...swerve, field: { id: 'other', name: 'Shop', length: 12, width: 6 } } });
+    }""")
+    wait_until(lambda: chosen() == "Shop (no picture here)", "the field of the project is not named")
+    assert page.locator(FIELD).get_attribute("viewBox") == "0 0 1200 600"
+    assert "DEFAULT POINTS" not in page.inner_text("#pathsList")
 
 
 def background():

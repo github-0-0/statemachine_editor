@@ -2,6 +2,7 @@
 // worker.
 import { robotSize, type RobotSize } from "../core/robot-paths.ts";
 import { missingConstants, simulatedMotors } from "../core/simulation.ts";
+import { shapeOf, type FieldShape } from "../core/season-fields.ts";
 import * as store from "../core/store.ts";
 import { CORNERS, isSwerve, missingSettings, type SwerveSubsystem } from "../core/swerve.ts";
 import type { MechanismType, Motor, Subsystem } from "../core/types.ts";
@@ -29,6 +30,7 @@ export interface DriveDescription {
     readonly wheelRadius: number;
     readonly coupleRatio: number;
     readonly modules: readonly ModuleDescription[]; // in the order of CORNERS, as in the robot code
+    readonly field: FieldShape; // that the exported code knows
 }
 export interface RobotDescription {
     readonly size: RobotSize;
@@ -69,7 +71,7 @@ function driveOf({ name, swerve }: SwerveSubsystem): DriveDescription | string {
     if (missing.length) return `${name} has no ${missing.map(([, label]) => label.toLowerCase()).join(" and no ")}`;
     const gearbox = (motor: Motor | undefined, ratio: string): Gearbox => ({ model: motor?.model ?? "X60", count: 1, ratio: Number(params[ratio]) });
     return {
-        name, wheelRadius: Number(params.wheelRadius) * INCH, coupleRatio: Number(params.coupleRatio),
+        name, wheelRadius: Number(params.wheelRadius) * INCH, coupleRatio: Number(params.coupleRatio), field: shapeOf(swerve.field),
         modules: CORNERS.map(({ corner }) => {
             const { driveMotorId, steerMotorId, params: place } = modules[corner];
             return {

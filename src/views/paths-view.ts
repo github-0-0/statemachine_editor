@@ -18,7 +18,7 @@ import { addOnEnter, button, buttonRow, checkbox, element, emptyField, field, ig
 import { keyed, redraw } from "../ui/redraw.ts";
 import { showView } from "../ui/shell.ts";
 import { makeSelectable } from "./entity-lists.ts";
-import { chosenSeason, setupFieldChoice } from "./field-choice.ts";
+import { chosenSeason, setupFieldChoice, showChosenField } from "./field-choice.ts";
 import { drawField, frontOf, setupField, type FieldHandle, type FieldRobot, type FieldScene } from "./field-view.ts";
 import { goToSubsystem } from "./go-to.ts";
 import { paramFields } from "./param-fields.ts";
@@ -35,7 +35,6 @@ type Chosen = { readonly path: string } | { readonly point: PointRef };
 let chosen: Chosen | null = null;
 let selectedWaypoint = 0;
 let selectedDefault = ""; // the name of the default point that can be added next
-const EXPORTED_YEAR = 2026; // whose field SwerveDrive.java knows
 // What is being dragged, until it is dropped. So a drag is one step for undo, and Escape only has to forget it.
 let draggedPath: FieldPath | null = null;
 let draggedPoint: Params | null = null;
@@ -146,7 +145,7 @@ function addDefaults(points: SeasonField["points"]) {
 }
 
 // Offers the default points that the drive does not have yet.
-function defaultPoints({ name: seasonName, year, points }: SeasonField) {
+function defaultPoints({ name: seasonName, points }: SeasonField) {
     const existing = new Set(drives()[0].substates?.map(({ name }) => name));
     const missing = points.filter(({ name }) => !existing.has(pointName(name)));
     if (!missing.length) return [hint(`All default points of ${seasonName} are in the list below.`)];
@@ -161,7 +160,6 @@ function defaultPoints({ name: seasonName, year, points }: SeasonField) {
         hint(`Useful places on the field of ${seasonName}, for the blue alliance. The front of the robot faces them.`),
         buttonRow(ignoreHeldKeys(button(`+ Add all ${missing.length}`, "Add a substate for each of these points", () => addDefaults(missing)))),
         row,
-        ...(year === EXPORTED_YEAR ? [] : [hint(`The exported Java code has the size of the ${EXPORTED_YEAR} field, so a real robot misses points on this one.`)]),
     ];
 }
 
@@ -424,6 +422,7 @@ function appendAt(at: Place) {
 
 export function renderPaths() {
     if (!byId("pathsView").classList.contains("active")) return;
+    showChosenField();
     const shown = current();
     const path = shown && "path" in shown && pathNamed(shown.path);
     if (path) selectedWaypoint = Math.min(selectedWaypoint, path.waypoints.length - 1); // undo can remove some

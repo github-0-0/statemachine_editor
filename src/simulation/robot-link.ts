@@ -2,8 +2,8 @@
 // The protocol is hardware_ws_api.md of allwpilib. Everything about motors goes through one device of the robot library's
 // class OutsideWorld, because the devices of Phoenix itself are only updated once in a robot loop, which is too slow for gains.
 import { CORNERS } from "../core/swerve.ts";
-import { FIELD_2026, fieldWidth } from "../core/fields.ts";
 import type { FieldPose } from "../core/path-drive.ts";
+import { shapeOf, type FieldShape } from "../core/season-fields.ts";
 import type { SimulatedWorld, Voltages } from "./world.ts";
 
 export const DEFAULT_ADDRESS = "ws://localhost:3300/wpilibws";
@@ -53,13 +53,14 @@ export const controlMessages = ({ isEnabled, mode, alliance, gamepad: { axes, bu
     message("DriverStation", "", { ">ds": true, ">enabled": isEnabled, ">robotMode": MODES[mode], ">station": `${alliance}1`, ">new_data": true }),
 ];
 
-// Phoenix measures from the corner of the red alliance. The exported SwerveDrive.java turns points around in the same way.
-function startOf({ x, y, heading }: FieldPose) {
-    return { X: FIELD_2026.length - x, Y: fieldWidth(FIELD_2026) - y, Heading: heading + 180 };
+// Phoenix measures from the corner of the red alliance. The exported SwerveDrive.java turns points around in the same way, so both
+// need the field that the project has, also if the simulated one is another.
+function startOf({ x, y, heading }: FieldPose, { length, width }: FieldShape) {
+    return { X: length - x, Y: width - y, Heading: heading + 180 };
 }
 
 // `drive` is the name of the swerve drive in the robot code, or null without one.
-export function createRobotLink(drive: string | null) {
+export function createRobotLink(drive: string | null, field: FieldShape = shapeOf()) {
     const received: Record<string, number> = {};
     let time: number | null = null; // of the robot code, in seconds
     let placed = 0;
@@ -87,7 +88,7 @@ export function createRobotLink(drive: string | null) {
         // Tells the robot code where it stands, as if it had seen that with a camera.
         placeMessage(pose: FieldPose) {
             if (drive === null) return [];
-            const place = Object.entries(startOf(pose)).map(([key, value]) => [`>${drive}/start${key}`, value]);
+            const place = Object.entries(startOf(pose, field)).map(([key, value]) => [`>${drive}/start${key}`, value]);
             return [message("SimDevice", WORLD, { ...Object.fromEntries(place), [`>${drive}/placed`]: ++placed })];
         },
         connectMessage: (isConnected: boolean) => message("SimDevice", WORLD, { ">connected": isConnected }),

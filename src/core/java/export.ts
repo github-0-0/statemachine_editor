@@ -336,8 +336,9 @@ export function prepareJava(projectName: string, boardOf: BoardOf): (model: Mode
         ].filter(Boolean).join("\n\n");
         const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
         const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.flatMap((subsystem) => subsystem.files)];
-        if (allSubsystems.some(isSwerve)) {
-            files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClass(`${packageName}.${MECHANISMS_FOLDER}`) });
+        const drive = allSubsystems.find(isSwerve); // a robot has only one
+        if (drive) {
+            files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClass(`${packageName}.${MECHANISMS_FOLDER}`, drive) });
         }
         return { className, leftOut, files };
     };

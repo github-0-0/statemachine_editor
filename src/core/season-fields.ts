@@ -1,9 +1,10 @@
 // The fields of past games and their default points: the places where a robot scores, picks up pieces or climbs. Pure.
 // Places are those of the blue alliance, in meters from the blue corner, and headings in degrees, as in PathPlanner.
 // They come from the AprilTag layouts of WPILib, the sizes in the game manuals and, where noted, from the drawings.
-import { FIELD_2026, type FieldScale } from "./fields.ts";
+import { FIELD_2026, fieldWidth, type FieldScale } from "./fields.ts";
 import { placeAt, type Place } from "./path-file.ts";
 import type { RobotSize } from "./robot-paths.ts";
+import type { ChosenField } from "./types.ts";
 
 interface DefaultPoint extends Place {
     readonly name: string;
@@ -11,11 +12,14 @@ interface DefaultPoint extends Place {
     // What is at the place: the front edge of the bumpers, or the middle of the robot.
     readonly touches: "front" | "middle";
 }
+// How the red side follows from the blue one: the field is turned by half a turn, or mirrored at the line in its middle.
+type Symmetry = "turned" | "mirrored";
 export interface SeasonField {
     readonly id: string; // kept in the settings of the browser, so it never changes
     readonly year: number;
     readonly name: string;
     readonly scale: FieldScale;
+    readonly symmetry: Symmetry;
     readonly points: readonly DefaultPoint[];
 }
 
@@ -119,11 +123,27 @@ const CHARGED_UP: readonly DefaultPoint[] = [
 /* ---- All of them ---- */
 // The first is the one that the tab starts with.
 export const SEASON_FIELDS: readonly SeasonField[] = [
-    { id: "", year: 2026, name: "Rebuilt (2026)", scale: FIELD_2026, points: REBUILT },
-    { id: "2025", year: 2025, name: "Reefscape (2025)", scale: drawing(3510, 1610, 200), points: REEFSCAPE },
-    { id: "2024", year: 2024, name: "Crescendo (2024)", scale: drawing(3256, 1616, 196.85), points: CRESCENDO },
-    { id: "2023", year: 2023, name: "Charged Up (2023)", scale: drawing(3256, 1578, 196.85), points: CHARGED_UP },
+    { id: "", year: 2026, name: "Rebuilt (2026)", scale: FIELD_2026, symmetry: "turned", points: REBUILT },
+    { id: "2025", year: 2025, name: "Reefscape (2025)", scale: drawing(3510, 1610, 200), symmetry: "turned", points: REEFSCAPE },
+    { id: "2024", year: 2024, name: "Crescendo (2024)", scale: drawing(3256, 1616, 196.85), symmetry: "mirrored", points: CRESCENDO },
+    { id: "2023", year: 2023, name: "Charged Up (2023)", scale: drawing(3256, 1578, 196.85), symmetry: "mirrored", points: CHARGED_UP },
 ];
+
+export const seasonOf = (year: number) => SEASON_FIELDS.find((season) => season.year === year);
+
+// What converts places between the two alliances. Lengths are in meters.
+export interface FieldShape {
+    readonly name: string;
+    readonly length: number;
+    readonly width: number;
+    readonly symmetry: Symmetry;
+}
+// A user's own field counts as turned, like those since 2025.
+export function shapeOf(field: ChosenField = { season: SEASON_FIELDS[0].year }): FieldShape {
+    if (!("season" in field)) return { name: field.name, length: field.length, width: field.width, symmetry: "turned" };
+    const { name, scale, symmetry } = seasonOf(field.season)!;
+    return { name, length: scale.length, width: fieldWidth(scale), symmetry };
+}
 
 const toCentimeters = (value: number) => Math.round(value * 100) / 100;
 

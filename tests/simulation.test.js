@@ -7,6 +7,7 @@ import { driveWithGamepad, intakeWithGamepad } from "../src/simulation/built-in-
 import { readFieldMesh } from "../src/simulation/field-mesh.ts";
 import { DEFAULT_KEYS, driverGamepad, isUsableKey, keyName, withKey } from "../src/simulation/gamepad.ts";
 import { controlMessages, createRobotLink, withPieceHeld } from "../src/simulation/robot-link.ts";
+import { shapeOf } from "../src/core/season-fields.ts";
 import { createWorld } from "../src/simulation/world.ts";
 
 await RAPIER.init();
@@ -82,6 +83,8 @@ test("a step begins when the robot code sent its time, with all voltages before 
     near(data[">DRIVE/startX"], 14.54, 0.001);
     assert.equal(data[">DRIVE/startHeading"], 180);
     assert.notEqual(JSON.parse(link.placeMessage({ x: 2, y: 1, heading: 0 })[0]).data[">DRIVE/placed"], data[">DRIVE/placed"]);
+    const [other] = createRobotLink("DRIVE", shapeOf({ season: 2025 })).placeMessage({ x: 2, y: 1, heading: 0 });
+    near(JSON.parse(other).data[">DRIVE/startX"], 15.55, 0.001);
 });
 
 test("the robot rests, drives, turns, and the battery feels it", () => {

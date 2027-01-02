@@ -52,9 +52,9 @@ Choose the year of the field below the drawing: 2023, 2024, 2025 or 2026. **Defa
 
 They are for the blue alliance. The front bumper of the robot touches the place, or the robot stands on it, such as on the charge station. The size of the robot comes from the settings of PathPlanner, or is 0.9 m by 0.9 m without a robot project. Your robot may need more distance or its other side there, so check each point, and move it as you like. Choosing another year later keeps the points that you have.
 
-{% hint style="warning" %}
-The exported Java code has the size of the 2026 field. On a field of another year, a real robot misses these points.
-{% endhint %}
+## The field counts for your robot too
+
+The field that you choose is saved in the project, as a setting of the swerve drive, and undo takes the choice back. The exported Java code uses its size, and the way in which its red side follows from the blue one: the fields of 2023 and 2024 are mirrored, and those of 2025 and 2026 are turned by half a turn. So choose the field on which the robot plays, and export again after you change it. Projects that never chose one have that of 2026.
 
 ## What stays in PathPlanner
 
@@ -68,7 +68,7 @@ The tab starts with the field of the 2026 season. **Field** below the drawing ha
 - **Room around it** is how much the picture shows beyond the edge of the field, on each side. X and Y start at the bottom left corner of the field, not of the picture.
 - A picture that is named like the custom fields of PathPlanner, such as `Shop_200.png` with 200 pixels per meter, gets its size from its name.
 
-The 3D preview shows your picture on the floor, and the drawings of 2023 to 2025 too. Your fields stay in this browser. They are not part of the project, and choosing another one does not move your paths and points.
+The 3D preview shows your picture on the floor, and the drawings of 2023 to 2025 too. The picture stays in this browser. The project only has the size of the chosen field, so in another browser the tab shows it empty. The Java code treats your field as turned by half a turn for red, like that of 2026. Choosing another field does not move your paths and points.
 
 ## Light or dark background
 

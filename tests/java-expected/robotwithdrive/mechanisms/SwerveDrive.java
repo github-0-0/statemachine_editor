@@ -29,7 +29,7 @@ import org.wpilib.system.RobotController;
  * tells when a point is reached, and moves in simulation.
  */
 public class SwerveDrive extends SwerveDriveSubsystem {
-	private static final double FIELD_LENGTH = 16.54; // in meters, of the season 2026
+	private static final double FIELD_LENGTH = 16.54; // in meters, of Rebuilt (2026)
 	private static final double FIELD_WIDTH = 8.07;
 	private static final double SIMULATION_SECONDS = 0.004; // faster than the loop, so that the gains behave as on the robot
 

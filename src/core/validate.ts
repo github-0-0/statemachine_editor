@@ -6,6 +6,7 @@ import {
     SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, templatesFor, type Param, type Template,
 } from "./registry.ts";
 import { isIntake } from "./intake.ts";
+import { seasonOf } from "./season-fields.ts";
 import { MECHANISMS, isMechanism } from "./simulation.ts";
 import { CORNERS, MODULE_SETTINGS, MOTION_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, upgradeConfig } from "./talonfx-config.ts";
@@ -115,10 +116,16 @@ function isTunerFile(java: unknown) {
     }
 }
 
+const isSize = (value: unknown) => Number.isFinite(value) && (value as number) > 0;
+const isChosenField = (field: Unchecked) => isObject(field) && ("season" in field
+    ? seasonOf(field.season as number) !== undefined
+    : isText(field.id) && isText(field.name) && isSize(field.length) && isSize(field.width));
+
 function checkSwerve({ name, swerve }: Unchecked) {
     if (swerve === undefined) return;
     check(isObject(swerve) && typeof swerve.gyroId === "string" && isObject(swerve.modules), `swerve drive ${name}`);
-    const { loadedPaths = [], tunerFile } = swerve;
+    const { loadedPaths = [], tunerFile, field } = swerve;
+    check(field === undefined || isChosenField(field), `field of ${name}`);
     check(tunerFile === undefined || isTunerFile(tunerFile), `TunerConstants.java of ${name}`);
     check(Array.isArray(loadedPaths) && loadedPaths.every(isText), `paths of ${name}`);
     checkParams(name, swerve.params, SWERVE_SETTINGS);

@@ -73,4 +73,4 @@ Under **Sensors** you switch the other digital inputs and CANranges by hand, bec
 - The weight and damping of the charge stations are guesses, as is the height of the robot's center of mass.
 - Only the wheels touch the ramps of a charge station, not the frame.
 - The intake holds one piece. A held piece weighs nothing and touches nothing, and so do the arm and the other moving parts.
-- Paths and points use the size of the 2026 field, which is 6 cm wider.
+- The field here is always that of 2023. To go to points with your robot code for the red alliance, choose **Charged Up (2023)** on the [Paths tab](paths.md#default-points) and export again.
