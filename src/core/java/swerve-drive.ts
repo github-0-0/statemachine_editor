@@ -14,7 +14,7 @@ const MIRROR = `
 
 // How a point of the blue alliance is written for the red one, measured from the red corner.
 const FOR_RED = {
-    turned: { note: " The field looks the same from both.", point: "fromBlue", methods: "" },
+    rotated: { note: " The field looks the same from both.", point: "fromBlue", methods: "" },
     mirrored: { note: "", point: "turnAround(mirror(fromBlue))", methods: MIRROR },
 };
 
@@ -41,6 +41,8 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.simulation.SimDeviceSim;
 import org.wpilib.system.Notifier;
 import org.wpilib.system.RobotController;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
 
 /**
  * The library's {@link SwerveDriveSubsystem} with more substates: points for both alliances, locked wheels and idle. It also
@@ -80,14 +82,17 @@ public class SwerveDrive extends SwerveDriveSubsystem {
 
 	/** Whether the robot is at the point of this substate, within the tolerances of the config. */
 	public boolean isFinished(String name) {
-		return getSubstate(name) instanceof GoToPoint point && isNear(point.target());
+		return isAligned(name, config.epsilonTranslation(), config.epsilonRotation());
 	}
 
-	private boolean isNear(Pose2d target) {
+	/** Whether the robot is close enough to the point of this substate, whatever it does now. */
+	public boolean isAligned(String name, Distance maxDistance, Angle headingTolerance) {
+		if (!(getSubstate(name) instanceof GoToPoint point)) return false;
+		Pose2d target = point.target();
 		Pose2d pose = drivetrain.getState().Pose;
 		Rotation2d turn = target.getRotation().minus(pose.getRotation());
-		return pose.getTranslation().getDistance(target.getTranslation()) <= config.epsilonTranslation().in(Meters)
-				&& Math.abs(turn.getRadians()) <= config.epsilonRotation().in(Radians);
+		return pose.getTranslation().getDistance(target.getTranslation()) <= maxDistance.in(Meters)
+				&& Math.abs(turn.getRadians()) <= headingTolerance.in(Radians);
 	}
 
 	/* ---- Substates ---- */

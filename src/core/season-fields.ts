@@ -13,7 +13,7 @@ interface DefaultPoint extends Place {
     readonly touches: "front" | "middle";
 }
 // How the red side follows from the blue one: the field is turned by half a turn, or mirrored at the line in its middle.
-type Symmetry = "turned" | "mirrored";
+type Symmetry = "rotated" | "mirrored";
 export interface SeasonField {
     readonly id: string; // kept in the settings of the browser, so it never changes
     readonly year: number;
@@ -123,8 +123,8 @@ const CHARGED_UP: readonly DefaultPoint[] = [
 /* ---- All of them ---- */
 // The first is the one that the tab starts with.
 export const SEASON_FIELDS: readonly SeasonField[] = [
-    { id: "", year: 2026, name: "Rebuilt (2026)", scale: FIELD_2026, symmetry: "turned", points: REBUILT },
-    { id: "2025", year: 2025, name: "Reefscape (2025)", scale: drawing(3510, 1610, 200), symmetry: "turned", points: REEFSCAPE },
+    { id: "", year: 2026, name: "Rebuilt (2026)", scale: FIELD_2026, symmetry: "rotated", points: REBUILT },
+    { id: "2025", year: 2025, name: "Reefscape (2025)", scale: drawing(3510, 1610, 200), symmetry: "rotated", points: REEFSCAPE },
     { id: "2024", year: 2024, name: "Crescendo (2024)", scale: drawing(3256, 1616, 196.85), symmetry: "mirrored", points: CRESCENDO },
     { id: "2023", year: 2023, name: "Charged Up (2023)", scale: drawing(3256, 1578, 196.85), symmetry: "mirrored", points: CHARGED_UP },
 ];
@@ -138,9 +138,9 @@ export interface FieldShape {
     readonly width: number;
     readonly symmetry: Symmetry;
 }
-// A user's own field counts as turned, like those since 2025.
+// A user's own field counts as rotated, like those since 2025.
 export function shapeOf(field: ChosenField = { season: SEASON_FIELDS[0].year }): FieldShape {
-    if (!("season" in field)) return { name: field.name, length: field.length, width: field.width, symmetry: "turned" };
+    if (!("season" in field)) return { name: field.name, length: field.length, width: field.width, symmetry: "rotated" };
     const { name, scale, symmetry } = seasonOf(field.season)!;
     return { name, length: scale.length, width: fieldWidth(scale), symmetry };
 }

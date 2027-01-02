@@ -3,13 +3,16 @@ import * as THREE from "../../vendor/three/three.module.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import type { RobotSize } from "../core/robot-paths.ts";
 import type { AxisName, Motion, Vector } from "../core/types.ts";
-import type { PartMotion } from "../simulation/intake.ts";
-import { FIELD_2023, type WorldState } from "../simulation/world.ts";
+import type { IntakeDescription, PartMotion } from "../simulation/robot-description.ts";
+import type { ShownCamera } from "../simulation/worker.ts";
+import type { WorldState } from "../simulation/world.ts";
 import { cornersOf, createField, type ShownField } from "./field.ts";
-import { createIntakeMarker, type ShownIntake } from "./intake-marker.ts";
+import { createIntakeMarker } from "./intake-marker.ts";
 import { createLiveWorld, type ShownWorld } from "./live-world.ts";
 import { motionOf, placePart, posedCorners, setMotion } from "./model-loader.ts";
+import { cornersAtRest, describeParts, meshesOf, motionData, partOf, type Carried, type Driver } from "./physical-robot.ts";
 import { MAX_SPIN } from "./pose.ts";
+import { roundPartOf, type RoundPart } from "./round-part.ts";
 import type { Part, Robot, ShownJoint } from "./types.ts";
 
 // What moves for one subsystem.
@@ -39,12 +42,11 @@ interface Shown {
     readonly isWide: boolean; // shows all of the placeholder, also if one subsystem is in focus
     readonly field: ShownField | null; // null shows only the robot
     readonly world: ShownWorld | null; // the field simulation, instead of `field`
-    readonly intake: ShownIntake | null;
+    readonly intake: IntakeDescription | null;
 }
-// In robot coordinates and meters.
-export interface PickedPlace {
-    readonly part: string | null;
-    readonly position: Vector;
+// A roller that the user clicked, as the robot is at rest.
+export interface PickedRoller extends RoundPart {
+    readonly part: string | null; // null for the frame
 }
 export type PreviewScene = ReturnType<typeof createScene>;
 
@@ -58,10 +60,12 @@ const VIEW_DIRECTION = new THREE.Vector3(0.32, 0.2, 1); // from the model to the
 const FIELD_DIRECTION = new THREE.Vector3(0, 0.8, 1); // the blue alliance is on the left, as on the Paths tab
 const ROBOT_ON_FIELD_DIRECTION = new THREE.Vector3(0.32, 0.6, 1);
 const SURROUNDINGS = 2.2;  // how much farther away the camera is from a robot on the field, to show what is around it
+const DRIVER = { height: 1.75, behind: 0.7, ahead: 5 }; // meters: the eyes, and what they look at
 const FARTHEST = 100;      // meters from which the whole field is certainly in view
 const REFIT_MARGIN = 1.1;
 const SPARE = 0.01;        // how much narrower the view may get before the camera moves back
 const MAX_GAP = 1e6;       // meters or radians; a joint jumps over more, which would take minutes or overflow
+const SAME_SIZE = 0.001;   // meters
 const FOCUS_LAYER = 1;     // has only the lights and the colored part
 const AXES: Record<AxisName, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const COLORS = { base: 0x4b5563, frame: 0x9ca3af, moving: 0xec320d, dim: 0x8b8f98 };
@@ -342,7 +346,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     }
 
     function aimAtField() {
-        const points = shown.world ? cornersOf(FIELD_2023.length, FIELD_2023.width) : field.corners();
+        const points = shown.world ? cornersOf(shown.world.game.field.length, shown.world.game.field.width) : field.corners();
         const center = new THREE.Vector3();
         let [near, far] = [0, FARTHEST];
         while (far - near > 0.1) {
@@ -353,6 +357,17 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         aimed = { aspect: camera.aspect, widest: Infinity };
         setDepth(far / 100, far * 10, 1, far * 3);
         look(center, far, FIELD_DIRECTION);
+    }
+
+    // From where the drivers of the alliance stand.
+    function aimAtFieldFromDriver({ game: { field: { length } }, alliance }: ShownWorld) {
+        const side = alliance === "blue" ? -1 : 1;
+        const { height, behind, ahead } = DRIVER;
+        const eye = new THREE.Vector3(side * (length / 2 + behind), height, 0);
+        const target = new THREE.Vector3(side * (length / 2 - ahead), 0, 0);
+        aimed = { aspect: camera.aspect, widest: Infinity };
+        setDepth(NEAR, FAR, 0.5, FAR / 2);
+        look(target, eye.distanceTo(target), eye.sub(target));
     }
 
     function aimAtRobotOnField({ robot }: Shown) {
@@ -396,7 +411,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
 
     // Moves the camera as far as the robot moved, if it looks at it.
     function followRobot(from: THREE.Vector3) {
-        if (cameraOnField() === "field") return;
+        if (!["robot", "close"].includes(cameraOnField()!)) return;
         const moved = standing.position.clone().sub(from);
         camera.position.add(moved);
         controls.target.add(moved);
@@ -404,10 +419,10 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     }
 
     // Draws the next state of the field simulation. `positions` has the joints that it moves, by the subsystem's ID.
-    function showWorld(state: WorldState, positions: ReadonlyMap<string, number>) {
+    function showWorld(state: WorldState, positions: ReadonlyMap<string, number>, edges: Float32Array | null, cameras: readonly ShownCamera[]) {
         if (!shown.world) return;
         const from = standing.position.clone();
-        live.update(state);
+        live.update(state, edges, cameras);
         followRobot(from);
         for (const [id, value] of positions) {
             const joint = joints.get(id);
@@ -424,31 +439,46 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         return motionOf(shown.robot, part, new Map(values));
     }
 
-    // The same for the simulation, as plain data.
-    function partMotion(part: string | null, positions: ReadonlyMap<string, number>): PartMotion {
-        const [position, rotation, scale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
-        matrixOf(part, positions).decompose(position, rotation, scale);
-        const { x, y, z, w } = rotation;
-        return { position: { x: position.x, y: position.y, z: position.z }, rotation: { x, y, z, w } };
+    /* ---- The robot for the physics engine ---- */
+    // `placesOf` says where the subsystems are, by ID, while the mechanisms of the simulation are somewhere.
+    function physicalRobot(size: RobotSize, drivers: readonly Driver[], placesOf: (mechanisms: Readonly<Record<string, number>>) => ReadonlyMap<string, number>) {
+        const { robot } = shown;
+        if (!robot) return null;
+        const parts = describeParts(robot, drivers, (part, mechanisms) => matrixOf(part, placesOf(mechanisms)).clone());
+        return { ...parts, meshes: meshesOf(robot, size, restOf) };
     }
 
-    // What is at this place of the window: a part of the robot, or null for its frame, and the point on it, as seen from the
-    // robot with every joint at rest. Null if the robot is not there.
-    function pick(x: number, y: number): PickedPlace | null {
+    // The way of what is drawn on a part to where it is on the robot at rest.
+    function restOf(part: string | null) {
+        standing.updateMatrixWorld();
+        return standing.matrixWorld.clone().multiply(matrixOf(part)).invert();
+    }
+
+    // How far each of these parts is from its rest on the one that carries it.
+    const motionsOf = (carried: readonly Carried[], positions: ReadonlyMap<string, number>): Record<string, PartMotion> =>
+        Object.fromEntries(carried.map(({ part, base }) => [part, motionData(matrixOf(base, positions).clone().invert().multiply(matrixOf(part, positions)))]));
+
+    // The roller at this place of the window, with those on the same part that have the same shape, such as the other one of
+    // a pair. Empty if what is there is not round, and null if the robot is not there.
+    function pickRollers(x: number, y: number): PickedRoller[] | null {
         const { robot } = shown;
         if (!robot) return null;
         const { left, top, width, height } = canvas.getBoundingClientRect();
         const ray = new THREE.Raycaster();
         ray.setFromCamera(new THREE.Vector2(((x - left) / width) * 2 - 1, 1 - ((y - top) / height) * 2), camera);
-        const [hit] = ray.intersectObjects(robot.meshes.map(({ mesh: object }) => object), false);
+        const meshes = robot.meshes.map(({ mesh: object }) => object);
+        const hit = ray.intersectObjects(meshes, false)[0]?.object as THREE.Mesh | undefined;
         if (!hit) return null;
-        const names = new Map<THREE.Object3D, string>([...robot.parts].map(([name, { node }]) => [node, name]));
-        let object: THREE.Object3D | null = hit.object;
-        while (object && !names.has(object)) object = object.parent;
-        const part = object && names.get(object)!;
-        const point = standing.worldToLocal(hit.point.clone()).applyMatrix4(matrixOf(part).invert());
-        return { part, position: [point.x, -point.z, point.y] };
+        const part = partOf(robot, hit);
+        const roundAt = (object: THREE.Mesh) => roundPartOf(cornersAtRest(object, restOf(part)));
+        const clicked = roundAt(hit);
+        if (!clicked) return [];
+        const countOf = ({ geometry }: THREE.Mesh) => geometry.getAttribute("position").count;
+        const twins = meshes.filter((object) => object !== hit && countOf(object) === countOf(hit) && partOf(robot, object) === part).map(roundAt)
+            .filter((other) => other !== null && isSameShape(other, clicked)) as RoundPart[];
+        return [clicked, ...twins].map((round) => ({ ...round, part }));
     }
+    const isSameShape = (a: RoundPart, b: RoundPart) => Math.abs(a.radius - b.radius) < SAME_SIZE && Math.abs(a.width - b.width) < SAME_SIZE;
 
     function tick(now: number) {
         frame = null;
@@ -473,7 +503,7 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
             }
             place(joint, joint.value ?? 0);
         }
-        if (shown.intake) marker.move(matrixOf(shown.intake.part));
+        marker.move(matrixOf);
         sizeLabels();
         renderer.render(scene, camera);
         if (hasFocus) drawFocus();
@@ -516,13 +546,13 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         if (!shown.world) live.show(null);
         field.show(shown.field);
         if (shown.world) live.show(shown.world);
-        marker.show(shown.intake);
+        marker.show(shown.intake?.rollers ?? [], shown.intake?.inward ?? 1);
         controls.enableZoom = zoom; // elsewhere the wheel scrolls the page
         const nextModel = JSON.stringify([robot?.version, robot ? null : (shown.world ?? shown.field)?.size, focusId, list.map(({ id, name, shape, joint, part, pose }) => [id, name, shape, joint, part, pose.motion, pose.axis])]);
         if (robot !== oldRobot || nextModel !== modelKey) build(shown, oldRobot);
         modelKey = nextModel;
         if (robot !== oldRobot) cameraKey = "";
-        const nextCamera = JSON.stringify([zoom, shown.field && [shown.field.camera, shown.field.scale], shown.world?.camera, robot ? null : [focusId, isWide, list.map((item) => item.id)]]);
+        const nextCamera = JSON.stringify([zoom, shown.field && [shown.field.camera, shown.field.scale], shown.world && [shown.world.camera, shown.world.camera === "driver" && shown.world.alliance, shown.world.game.id], robot ? null : [focusId, isWide, list.map((item) => item.id)]]);
         for (const { id, pose } of list) {
             const joint = joints.get(id);
             if (!joint) continue; // not linked to a part
@@ -538,7 +568,8 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
             const targets = new Map(robot && [...joints.values()].map(({ part, target }) => [part!.joint.name, target]));
             const nextPose = JSON.stringify([robot?.version, ...targets]);
             if (shown.world ?? shown.field) {
-                if (isNewView && cameraOnField() === "field") aimAtField();
+                if (isNewView && shown.world?.camera === "driver") aimAtFieldFromDriver(shown.world);
+                else if (isNewView && cameraOnField() === "field") aimAtField();
                 else if (isNewView) aimAtRobotOnField(shown);
             } else if (robot && (isNewView || nextPose !== poseKey)) {
                 // The pose alone changes how much is shown, not the direction the user turned to.
@@ -554,5 +585,5 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
         start();
     }
 
-    return { show, showWorld, pick, partMotion, forgetWorld: live.forget, resize, camera, fieldPose: field.pose, values: () => Object.fromEntries([...joints].map(([id, joint]) => [id, joint.value])) };
+    return { show, showWorld, pickRollers, physicalRobot, motionsOf, forgetWorld: live.forget, resize, camera, fieldPose: field.pose, values: () => Object.fromEntries([...joints].map(([id, joint]) => [id, joint.value])) };
 }

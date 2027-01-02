@@ -82,7 +82,7 @@ Verified:
 
 ## Phase 3: templates and custom entries
 
-- [x] Trigger templates: button, beam break, object near, color seen, at setpoint, current spike, timer, vision aligned
+- [x] Trigger templates: button, beam break, object near, color seen, at setpoint, current spike, timer, target seen, drive aligned
 - [x] Substate templates: neutral, duty cycle, voltage, velocity voltage, Motion Magic position, custom
 - [x] Explicit `source: "template" | "custom"` on triggers and substates (`kind` is the entity type)
 - [x] Validate parameters against the registry, and TalonFX settings against CTRE's limits
@@ -314,7 +314,8 @@ How the project maps to the library:
 | State | `machine.createSuperstate(Substates.of(...), name)` |
 | Path from state to state | `registerTransition(from, trigger, to)`, where the trigger also waits until `from` is finished. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
-| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" and "Color seen" are never true for now, because a camera has no settings yet and the robot project does not have ReduxLib. The export says so |
+| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Color seen" is never true for now, because the robot project does not have ReduxLib. The export says so |
+| Camera | The library's `LimelightCamera`, which reads it with LimelightLib, or `PhotonVisionCamera`. Both are a `VisionCamera`. `drive.addCamera()` lets it correct the pose of the drive |
 | Finished state, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |
@@ -431,13 +432,14 @@ Still open:
 
 ## Phase 9: field simulation
 
-First version: the robot drives on the 2023 field and picks up cones and cubes, by itself or with its real code. See [how it works](ARCHITECTURE.md#field-simulation). Missing:
+The robot drives on the 2023 field, picks up cones and cubes by friction, and scores. Its state machines run in the editor, or its real code is connected. There is a score, a match clock and human players. See [how it works](ARCHITECTURE.md#field-simulation), and [how to add a game](ARCHITECTURE.md#add-a-game). Missing:
 
-- **Scoring** cones and cubes on the grid.
-- **More sensors that see** the cones and cubes. Only the one at the intake does, the others are switched by hand.
-- **The shape of the robot.** It is a box with bumpers for the physics, whatever the 3D model looks like.
-- **Mass from the CAD.** It is entered by hand.
-- **Vision**, which would need the AprilTags of the field.
+- **More sensors that see** the pieces. Only the one at the intake does, the others are switched by hand.
+- **Mass from the CAD.** The mass of the robot is entered by hand.
+- **Other robots**, fouls and ranking points.
+- **Parts of the robot that hit each other**, and cables that stop a wrist.
+- **Linkages that weigh something.** Their parts push, but nothing pushes them back.
+- **Cameras for pieces.** The cameras see only AprilTags, and the robot itself never hides one.
 
 ## Work order
 

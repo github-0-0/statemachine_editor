@@ -41,6 +41,7 @@ function check(ok: unknown, problem: string) {
 
 // Adding 0 avoids -0.
 export const toView = ([x, y, z]: Vector): Vector => [x, z, -y + 0];
+export const fromView = ([x, y, z]: Vector): Vector => [x, -z + 0, y];
 
 // `prefix` is "" for the body and "zeroed" for a part.
 function readPlace(value: Unchecked, place: string, prefix = ""): Placement {

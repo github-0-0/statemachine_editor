@@ -19,11 +19,11 @@ To wait for a decision and a sensor, put two triggers in a row: the decision **L
 
 ## All of juan
 
-juan has a decision on almost every path: two ways to pick something up, four places for a crystal, one for a gemstone, then SCORE and RETURN. The machine never goes on by itself, except when it has a game piece.
+juan has a decision on almost every path: two ways to pick up a cone, three heights to place it, then PLACE or BACK. The machine only goes on by itself when it has a cone or has let go of one.
 
 ![The state machine MAIN of juan](../pictures/juan-main.jpg)
 
-If the target is SCORE, any of the levels could lead there. The machine takes the path with the fewest states. So the machine on top first chooses a level, and then SCORE.
+The machine takes the path with the fewest states. So each height has a state of its own for placing, such as PLACE HIGH. If there were only one state SCORE, any height could lead there, and the machine on top would have to choose a height first.
 
 ## Who chooses the target
 

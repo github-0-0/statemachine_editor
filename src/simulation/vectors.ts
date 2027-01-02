@@ -19,3 +19,22 @@ export function product(first: Rotation, second: Rotation): Rotation {
     const axis = add(add(scaled(second, first.w), scaled(first, second.w)), cross(first, second));
     return { ...axis, w: first.w * second.w - dot(first, second) };
 }
+
+export const normalized = (vector: Vector): Vector => scaled(vector, 1 / (length(vector) || 1));
+
+export function turnAbout(axis: Vector, angle: number): Rotation {
+    return { ...scaled(axis, Math.sin(angle / 2)), w: Math.cos(angle / 2) };
+}
+
+// The shortest turn from one direction to another one. Both have the length 1.
+export function turnBetween(from: Vector, to: Vector): Rotation {
+    const cosine = dot(from, to);
+    if (cosine < -0.999999) { // half a turn, about anything that is square to it
+        const other = Math.abs(from.x) < 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+        return { ...normalized(cross(from, other)), w: 0 };
+    }
+    const axis = cross(from, to);
+    const size = Math.sqrt(2 * (1 + cosine));
+    return { ...scaled(axis, 1 / size), w: size / 2 };
+}
+export const turnFromX = (axis: Vector) => turnBetween({ x: 1, y: 0, z: 0 }, axis);

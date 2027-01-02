@@ -1,7 +1,8 @@
 // Substate and trigger templates. Each param is [key, label, type, default, limits].
 // "sensor", "subsystem" and "machine" params hold an entity ID.
 // A "button" or "color" param holds one of its CHOICES, and a "choice" param one of the values listed with it.
-// A "path" param holds the name of a path of PathPlanner.
+// A "point" param holds the ID of a substate that goes to a point.
+// A "path" param holds the name of a path of PathPlanner, and a "text" param any text.
 // Limits are { min, max, integer, notZero }, for a sensor the device types that fit, or for a choice its values.
 import type { DeviceType, Params, ParamValue, Subsystem } from "./types.ts";
 
@@ -12,7 +13,7 @@ export interface Limits {
     readonly notZero?: boolean;
 }
 type ParamOf<Type, Value, Extra = undefined> = readonly [key: string, label: string, type: Type, fallback: Value, limits?: Extra];
-export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button" | "color" | "path", string>
+export type Param = ParamOf<"number", number, Limits> | ParamOf<"boolean", boolean> | ParamOf<"button" | "color" | "path" | "point" | "text", string>
     | ParamOf<"choice", string, readonly string[]>
     | ParamOf<"sensor", string, readonly DeviceType[]> | ParamOf<"subsystem" | "machine", string>;
 export interface Template {
@@ -112,9 +113,12 @@ export const TRIGGER_TEMPLATES: Readonly<Record<string, Template>> = {
         ["subsystemId", "Subsystem", "subsystem", ""], ["thresholdAmps", "Threshold (A)", "number", 40, NOT_NEGATIVE],
         ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
     timer_elapsed: { label: "Timer elapsed", params: [["durationSec", "Duration (s)", "number", 1, NOT_NEGATIVE]] },
-    vision_aligned: { label: "Vision aligned", params: [
-        ["sensorId", "Camera", "sensor", "", ["VISION"]], ["maxDistM", "Max distance (m)", "number", 3, NOT_NEGATIVE],
-        ["yawTolDeg", "Yaw tolerance (deg)", "number", 2, NOT_NEGATIVE]] },
+    target_seen: { label: "Target seen", params: [
+        ["sensorId", "Camera", "sensor", "", ["VISION"]], ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]] },
+    drive_aligned: { label: "Drive aligned", params: [
+        ["pointId", "Point", "point", ""], ["maxDistM", "Point tolerance (m)", "number", 0.05, NOT_NEGATIVE],
+        ["headingTolDeg", "Heading tolerance (deg)", "number", 2, NOT_NEGATIVE], ["debounceSec", "Debounce (s)", "number", 0, NOT_NEGATIVE]],
+        hint: "The points are those of the swerve drive. Add them on the Paths tab." },
     finished: { label: "Finished", params: [], hint: "Not needed: every way out of a state waits until the state is finished." },
     arrived: { label: "Arrived", params: [["machineId", "State machine", "machine", ""]] },
     decision: { label: "Decision", params: [], hint: "The state machine turns this on when the way to its target leads through it." },

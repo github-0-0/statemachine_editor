@@ -3,6 +3,7 @@
 package org.redtierobotics.generated.robotwithdrive;
 
 import static org.wpilib.units.Units.Amps;
+import static org.wpilib.units.Units.Degrees;
 import static org.wpilib.units.Units.Inches;
 import static org.wpilib.units.Units.Meters;
 import static org.wpilib.units.Units.Seconds;
@@ -26,6 +27,7 @@ import org.redtierobotics.lib.subsystem.statemachine.State;
 import org.redtierobotics.lib.subsystem.statemachine.StateMachine;
 import org.redtierobotics.lib.subsystem.statemachine.Substates;
 import org.redtierobotics.lib.subsystem.statemachine.Superstate;
+import org.redtierobotics.lib.vision.LimelightCamera;
 import org.wpilib.driverstation.XboxController;
 import org.wpilib.hardware.discrete.DigitalInput;
 import org.wpilib.math.geometry.Pose3d;
@@ -34,7 +36,6 @@ import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.telemetry.Telemetry;
 
 // Left out:
-// - ALIGNED: vision cannot be exported yet, so it never leads from DEFAULT to SCORE or from SCORE to HOLD of MAIN.
 // - IS RED: color sensors cannot be exported yet, so it never leads from INTAKE to HOLD of MAIN.
 // - TO REEF of DRIVE: PathPlannerLib is not out for WPILib 2027 beta yet, so the robot stands still in it, and a state that waits for it is never left.
 /**
@@ -62,8 +63,15 @@ public final class RobotWithDrive {
 
 	public final DigitalInput indexerBeam = new DigitalInput(3);
 	public final CANrange clawRange = new CANrange(24, CV_BUS);
+	public final LimelightCamera backCamera = new LimelightCamera("BACK CAMERA", "limelightsc0", null);
 	private final XboxController controller0 = new XboxController(0);
 	private final XboxController controller1 = new XboxController(1);
+	public final LimelightCamera camera = new LimelightCamera(
+			"CAMERA",
+			"limelight-front",
+			new Pose3d(
+					new Translation3d(Inches.of(11.5), Inches.of(-4), Inches.of(20)),
+					new Rotation3d(Degrees.of(0), Degrees.of(-25), Degrees.of(10))));
 
 	public final StateMachine main = new StateMachine("MAIN");
 	public final Superstate mainDefault;
@@ -87,6 +95,7 @@ public final class RobotWithDrive {
 		this.robotCode = robotCode;
 		arm = Arm.config(robotCode).createSubsystem();
 		drive = Drive.createSubsystem(robotCode);
+		drive.addCamera(camera);
 
 		// Where the parts of the robot model Example are.
 		elevator.visualize(
@@ -124,10 +133,9 @@ public final class RobotWithDrive {
 				mainDefault,
 				mainDefaultWhenFinished().and(mainWantPiece),
 				mainIntake);
-		// Never by ALIGNED: vision cannot be exported yet.
 		main.registerTransition(
 				mainDefault,
-				new SmTrigger(() -> false, "ALIGNED"),
+				mainDefaultWhenFinished().and(mainAligned().not()),
 				mainScore);
 		main.registerTransition(
 				mainIntake,
@@ -141,15 +149,18 @@ public final class RobotWithDrive {
 						.or(mainStalled().and(mainJammed().not()))),
 				mainHold);
 		main.registerTransition(mainHold, mainWantScore, mainScore);
-		main.registerTransition(mainHold, mainDone(), mainDefault);
+		main.registerTransition(
+				mainHold,
+				mainDone()
+						.or(mainSeesTag()),
+				mainDefault);
 		main.registerTransition(
 				mainScore,
 				mainScoreWhenFinished().and(mainDone2().and(mainHasPiece().not())),
 				mainDefault);
-		// Never by ALIGNED: vision cannot be exported yet.
 		main.registerTransition(
 				mainScore,
-				new SmTrigger(() -> false, "ALIGNED"),
+				mainScoreWhenFinished().and(mainAligned()),
 				mainHold);
 		main.setDefault(mainDefault);
 
@@ -231,6 +242,10 @@ public final class RobotWithDrive {
 		return new SmTrigger(this::mainDefaultIsFinished, "DEFAULT is finished");
 	}
 
+	private SmTrigger mainAligned() {
+		return new SmTrigger(() -> drive.isAligned("TO FEEDER", Meters.of(0.1), Degrees.of(2)), "ALIGNED");
+	}
+
 	private SmTrigger mainTooLong() {
 		return SmTrigger.timer(Seconds.of(1.5), "TOO LONG");
 	}
@@ -275,6 +290,12 @@ public final class RobotWithDrive {
 
 	private SmTrigger mainDone() {
 		return new SmTrigger(this::mainHoldIsFinished, "DONE");
+	}
+
+	private SmTrigger mainSeesTag() {
+		return new SmTrigger(backCamera::hasTarget, "SEES TAG")
+				.tunableInSim("MAIN/SEES TAG")
+				.debounce(Seconds.of(0.1), "SEES TAG");
 	}
 
 	private boolean mainScoreIsFinished() {

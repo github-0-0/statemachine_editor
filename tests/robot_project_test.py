@@ -114,30 +114,30 @@ def missing_for_java():
 
 
 def left_out():
-    """Vision does not stop the Java. What is left out is listed."""
+    """A color sensor does not stop the Java. What is left out is listed."""
     state = lambda id, **fields: {"id": id, "kind": "state", "machineId": "main", "name": id.upper(), "assignments": {}, **fields}
-    camera = {"id": "camera", "kind": "sensor", "name": "CAMERA", "deviceType": "VISION", "port": 0, "canBus": ""}
-    aligned = {"id": "aligned", "kind": "trigger", "machineId": "main", "name": "ALIGNED", "source": "template",
-               "templateId": "vision_aligned", "params": {**template_params("vision_aligned"), "sensorId": "camera"}}
+    color = {"id": "color", "kind": "sensor", "name": "COLOR", "deviceType": "CANANDCOLOR", "port": 0, "canBus": ""}
+    is_red = {"id": "red", "kind": "trigger", "machineId": "main", "name": "IS RED", "source": "template",
+              "templateId": "color_seen", "params": {**template_params("color_seen"), "sensorId": "color"}}
     substates = [{"id": "stop", "name": "STOP", "source": "template", "templateId": "talonfx.neutral", "params": {}}]
-    robot_with_vision = json.loads(ROBOT)
-    robot_with_vision["items"][2]["substates"] = substates
-    robot_with_vision["items"] += [camera, state("default", isDefault=True, assignments={"arm": "stop"}), state("score"), aligned]
-    ids = ["default", "aligned", "score"]
-    robot_with_vision["nodes"] = [{"id": f"n-{id}", "itemId": id, "position": [100 + 300 * i, 100], "notSide": None} for i, id in enumerate(ids)]
-    robot_with_vision["arrows"] = [{"id": f"{a}-{b}", "startNodeId": f"n-{a}", "endNodeId": f"n-{b}", "waypoints": []} for a, b in zip(ids, ids[1:])]
-    open_folder(json.dumps(robot_with_vision))
+    robot_with_color = json.loads(ROBOT)
+    robot_with_color["items"][2]["substates"] = substates
+    robot_with_color["items"] += [color, state("default", isDefault=True, assignments={"arm": "stop"}), state("score"), is_red]
+    ids = ["default", "red", "score"]
+    robot_with_color["nodes"] = [{"id": f"n-{id}", "itemId": id, "position": [100 + 300 * i, 100], "notSide": None} for i, id in enumerate(ids)]
+    robot_with_color["arrows"] = [{"id": f"{a}-{b}", "startNodeId": f"n-{a}", "endNodeId": f"n-{b}", "waypoints": []} for a, b in zip(ids, ids[1:])]
+    open_folder(json.dumps(robot_with_color))
     save_as("BOT")
     answer('Add "BOT"', True)
     banner("Saved in Robot, with 2 Java files. 1 thing was left out")
     listed = page.locator("#javaFindings")
-    assert "LEFT OUT" in listed.inner_text().upper() and "vision cannot be exported yet" in listed.inner_text(), listed.inner_text()
-    assert "// - ALIGNED: vision cannot be exported yet" in read(f"{JAVA}/bot/Bot.java")
+    assert "LEFT OUT" in listed.inner_text().upper() and "color sensors cannot be exported yet" in listed.inner_text(), listed.inner_text()
+    assert "// - IS RED: color sensors cannot be exported yet" in read(f"{JAVA}/bot/Bot.java")
     with page.expect_download():
         page.click("#exportJavaBtn")
     banner("Exported Bot.zip with 2 Java files. 1 thing was left out")
-    listed.get_by_role("button", name="ALIGNED").click()
-    assert page.inner_text("#inspectorContent h3") == "ALIGNED", "the line does not lead to the trigger"
+    listed.get_by_role("button", name="IS RED").click()
+    assert page.inner_text("#inspectorContent h3") == "IS RED", "the line does not lead to the trigger"
 
 
 def load_from_folder():
