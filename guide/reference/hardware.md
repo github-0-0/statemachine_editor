@@ -56,8 +56,6 @@ A `VISION` sensor is a camera that looks for AprilTags. **Software** says what r
 - **Limelight** for a Limelight, or for a USB camera plugged into Systemcore.
 - **PhotonVision** for a camera that PhotonVision reads.
 
-PhotonVision's library is not out for WPILib 2027 beta yet. You can already set up its cameras, but the Java leaves them out, and the **Problems** tab warns about it. A state that waits for one is not left that way.
-
 | Field | Meaning |
 |---|---|
 | Camera name | The name on the web page of the camera or of PhotonVision, such as `limelight`. USB cameras on Systemcore are called `limelightsc0` to `limelightsc3` |

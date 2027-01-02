@@ -12,8 +12,8 @@ const group = (own: number, touches: number) => (own << 16) | touches;
 
 // Which things touch each other. Parts of the robot do not touch each other, and its wheels are rays, see drive.ts.
 export const GROUPS = {
-    field: group(FIELD, PIECE | FRAME | WHEEL | ARM),
-    station: group(STATION, PIECE | WHEEL | ARM),
+    field: group(FIELD, PIECE | FRAME | WHEEL | ARM | PROBE),
+    station: group(STATION, PIECE | WHEEL | ARM | PROBE),
     stationEnd: group(STATION_END, FRAME),
     piece: group(PIECE, FIELD | PIECE | FRAME | STATION | ARM | PROBE),
     frame: group(FRAME, FIELD | PIECE | STATION_END),
@@ -21,4 +21,5 @@ export const GROUPS = {
     roller: group(ARM, FIELD | STATION), // pieces feel its soft surface instead, see rollers.ts
     wheel: group(WHEEL, FIELD | STATION),
     beam: group(PROBE, PIECE), // of a sensor that looks for pieces
+    sight: group(PROBE, FIELD | PIECE | STATION), // of a camera. Its own robot never hides anything
 };

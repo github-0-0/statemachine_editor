@@ -3,7 +3,9 @@
 import * as THREE from "../../vendor/three/three.module.js";
 import type { FieldPose } from "../core/path-drive.ts";
 import type { RobotSize } from "../core/robot-paths.ts";
-import type { Game } from "../games/game.ts";
+import type { FieldTag, Game } from "../games/game.ts";
+import { TAG_SIZE } from "../simulation/cameras.ts";
+import type { ShownCamera } from "../simulation/worker.ts";
 import type { WorldState } from "../simulation/world.ts";
 import { loadFieldModel } from "./field-model.ts";
 import { groupOf, meshOf, put } from "./solid-mesh.ts";
@@ -19,12 +21,22 @@ export interface ShownWorld {
 
 const FLOOR = 0x8b8f98;
 const COLLIDERS = 0x00b8d4;
+const TAG = { paper: 0xffffff, ink: 0x111111, edge: 0.03, thickness: 0.004, above: 0.012 }; // meters. It is a little above what it is on
+const SIGHT = 0x22c55e;
 const EDGE = 1; // meters of floor around the field
 
 function buildFloor({ field: { length, width } }: Game) {
     const floor = meshOf({ shape: "box", size: { x: length + 2 * EDGE, y: 0.02, z: width + 2 * EDGE }, color: FLOOR });
     floor.position.y = -0.03; // below that of the model
     return floor;
+}
+
+// An AprilTag, without its pattern.
+function buildTag(tag: FieldTag) {
+    const plate = (size: number, x: number, color: number) => ({ shape: "box" as const, size: { x: TAG.thickness, y: size, z: size }, at: { x, y: 0, z: 0 }, color });
+    const group = groupOf([plate(TAG_SIZE + 2 * TAG.edge, TAG.above, TAG.paper), plate(TAG_SIZE, TAG.above + TAG.thickness / 2, TAG.ink)]);
+    put(group, tag);
+    return group;
 }
 
 // Releases what the graphics card keeps for these.
@@ -59,8 +71,8 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
             part.add(...looks.map((look) => groupOf([look])));
             return part;
         });
-        ownParts.add(buildFloor(next), groupOf(next.field.looks), ...moving);
-        group.add(ownParts, colliders);
+        ownParts.add(buildFloor(next), groupOf(next.field.looks), ...next.field.tags.map(buildTag), ...moving);
+        group.add(ownParts, colliders, sights);
         showStart(next);
         showModel(next);
     }
@@ -117,8 +129,20 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
         colliders.geometry.setAttribute("position", new THREE.BufferAttribute(edges, 3));
     }
 
-    function update(next: WorldState, edges: Float32Array | null = null) {
+    // A line from each camera to each AprilTag in its picture, also through what is in front of it for the viewer.
+    const sights = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: SIGHT, depthTest: false, transparent: true }));
+    sights.frustumCulled = false;
+    sights.renderOrder = 1;
+    function showSights(cameras: readonly ShownCamera[]) {
+        const places = new Map(game!.field.tags.map(({ id, position }) => [id, position]));
+        const ends = cameras.flatMap(({ position, seen }) => (seen ?? []).flatMap((id) => [position, places.get(id) ?? position]));
+        sights.geometry.dispose();
+        sights.geometry = new THREE.BufferGeometry().setFromPoints(ends.map(({ x, y, z }) => new THREE.Vector3(x, y, z)));
+    }
+
+    function update(next: WorldState, edges: Float32Array | null = null, cameras: readonly ShownCamera[] = []) {
         showEdges(edges);
+        showSights(cameras);
         state = next;
         placePieces(next.pieces);
         placeMoving(next.moving);
@@ -144,7 +168,9 @@ export function createLiveWorld(scene: THREE.Scene, robot: THREE.Group, draw: ()
     function forget() {
         state = null;
         showEdges(null);
-        if (game) showStart(game);
+        if (!game) return;
+        showSights([]);
+        showStart(game);
     }
 
     return { show, update, forget };

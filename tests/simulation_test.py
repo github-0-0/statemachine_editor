@@ -83,6 +83,26 @@ def driving():
     assert state() is None and "Press Start" in readings()
 
 
+def cameras():
+    """A camera sees the AprilTags of the grid in front of it, and none after it turned around. One without a place is not simulated."""
+    open_robot()
+    page.evaluate("""async () => {
+        const store = await import('./src/core/store.ts');
+        const add = (name, up) => store.add('sensor', { name, deviceType: 'VISION', port: 0, camera: { cameraName: name.toLowerCase(), up } });
+        add('FRONT', 24);
+        add('LOST', 0);
+    }""")
+    wait_until(lambda: "LOST has no place on the robot" in page.inner_text("#simulationSide"), "the camera without a place is not listed")
+    start_at(3, 4.9, 180)
+    begin()
+    wait_until(lambda: "FRONT sees AprilTag 5, 6" in readings(), "the camera does not see the grid")
+    assert "LOST" not in readings() and "The robot code is" not in readings(), readings()
+    press("Stop")
+    start_at(3, 4.9, 90)
+    begin()
+    wait_until(lambda: "FRONT sees no AprilTag" in readings(), "the camera sees tags that are beside it")
+
+
 def intake():
     """The rollers pull in the cube that the robot drives to, hold it, and push it out. Their sensor sees it."""
     open_robot()
@@ -347,6 +367,7 @@ def missing_field():
 
 run([
     ("driving", driving),
+    ("cameras", cameras),
     ("intake", intake),
     ("rollers of the intake", rollers_of_the_intake),
     ("robot with a model", robot_with_a_model),

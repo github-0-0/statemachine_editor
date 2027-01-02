@@ -2,6 +2,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { FieldPose } from "../core/path-drive.ts";
 import { gameOf } from "../games/registry.ts";
+import type { CameraView } from "./cameras.ts";
 import { readFieldMesh } from "./field-mesh.ts";
 import { withSolids } from "./mesh-solids.ts";
 import type { ProjectCode } from "./project-code.ts";
@@ -29,10 +30,15 @@ export type ToWorker =
     | { readonly type: "carry"; readonly motions: Readonly<Record<string, PartMotion>> } // of the parts that only the 3D view can move
     | { readonly type: "give"; readonly station: string; readonly kind: string } // what a human player does
     | { readonly type: "leave" }; // tells the robot code that the world ends. The page then ends the worker
+export interface ShownCamera extends Omit<CameraView, "seen" | "unblocked"> {
+    readonly seen: readonly number[] | null; // the AprilTags in its picture, or null if the robot code has no such camera
+}
 export interface SimulationReport {
     readonly state: WorldState;
     readonly link: LinkState;
     readonly edges: Float32Array | null; // of all colliders, if wanted
+    readonly cameras: readonly ShownCamera[];
+    readonly estimate: FieldPose | null; // where the robot code thinks that the robot is
     readonly machines: Readonly<Record<string, string | null>>; // the state of each state machine, by the ids, unless robot code runs them
 }
 export type FromWorker =
@@ -73,7 +79,7 @@ function run(world: SimulatedWorld, robot: RobotDescription, { address, game, co
             socket = next;
             openedAt = performance.now();
             link = createRobotLink(robot.drive?.name ?? null);
-            send([link.connectMessage(true), ...link.placeMessage(pose)]);
+            send([link.fieldMessage(gameOf(game)), link.connectMessage(true), ...link.placeMessage(pose)]);
         };
         next.onmessage = ({ data }) => {
             const passed = link.receive(data);
@@ -87,6 +93,9 @@ function run(world: SimulatedWorld, robot: RobotDescription, { address, game, co
         };
     }
     connect();
+
+    // With robot code, what its cameras see.
+    const shownCameras = () => world.cameras().map(({ id, name, position, seen }): ShownCamera => ({ id, name, position, seen: socket ? link.seenBy(name) : seen }));
 
     // What the driver station says now.
     function stationNow() {
@@ -108,11 +117,12 @@ function run(world: SimulatedWorld, robot: RobotDescription, { address, game, co
         if (!socket) stepAlone(passed); // otherwise, the robot code gives the time
     }, STEP);
     setInterval(() => tell({
-        type: "state", state: world.state(), link: linkState(), edges: hasEdges ? world.edges() : null, machines: socket ? {} : runner.states(),
+        type: "state", state: world.state(), link: linkState(), edges: hasEdges ? world.edges() : null,
+        cameras: shownCameras(), estimate: socket && link.estimate(), machines: socket ? {} : runner.states(),
     }), FRAME);
     setInterval(() => {
         const station = socket && stationNow();
-        if (station) send(controlMessages(station));
+        if (station) send([...controlMessages(station), link.camerasMessage(world.cameras())]);
     }, CONTROLS);
 
     return (message: ToWorker) => {

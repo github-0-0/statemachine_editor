@@ -1,5 +1,4 @@
 // Triggers as Java code. Each use of a trigger is a new SmTrigger, because a debounce or a timer remembers what it has seen.
-import { whyCameraWaits } from "../cameras.ts";
 import { pointWithId } from "../path-substates.ts";
 import * as store from "../store.ts";
 import { isDefaultState } from "../default-state.ts";
@@ -46,9 +45,7 @@ function* awaitedBy({ assignments = {}, notAwaited = [] }: State) {
 // Why a trigger cannot be written yet, if that is so. It must not become true or false instead: the robot would move at the
 // wrong time.
 export function whyNotYet(trigger: Trigger): string | undefined {
-    if (trigger.source === "custom") return undefined;
-    const sensor = store.getAs("sensor", trigger.params.sensorId as string);
-    return NOT_YET[trigger.templateId] ?? (sensor && whyCameraWaits(sensor));
+    return trigger.source === "custom" ? undefined : NOT_YET[trigger.templateId];
 }
 
 function toleranceOf({ id, name, positionTolerance, velocityTolerance }: Subsystem, measured: "position" | "velocity", { report }: JavaContext) {

@@ -214,7 +214,7 @@ On the Subsystems tab, `substateIds` in `preview-view.ts` says where each subsys
 A `motorId` that is `""` is still to be chosen. A motor that only follows keeps its own `config`, but has no use for it: a follower has the settings of its leader.
 `config` stores only values that differ from the default, keyed like `Slot0.kP`. Loading corrects values that older editors accepted (`upgradeConfig`). The card shows plainer names, from `src/views/config-names.ts`. Substate templates are called like the `ControlMode` values of the robot library. Their IDs in project files keep the names of Phoenix.
 `visualization` sets how a joint moves in the 3D preview: `motion`, `axis`, `scale`, `offset`, `jointName`. All are optional.
-A sensor of type `VISION` has its settings in `camera`, from `CAMERA_SETTINGS` in `src/core/cameras.ts`. Older projects do not have them, so read them with `cameraSettings()`, which adds the defaults. `VERSION` was not raised for it. Its `software` is Limelight or PhotonVision. The export leaves out cameras of PhotonVision while `WHY_PHOTON_WAITS` is there. Once PhotonLib is out, remove that and what uses it: the export already writes `PhotonVisionCamera` for them.
+A sensor of type `VISION` has its settings in `camera`, from `CAMERA_SETTINGS` in `src/core/cameras.ts`. Older projects do not have them, so read them with `cameraSettings()`, which adds the defaults. `VERSION` was not raised for it. Its `software` is Limelight or PhotonVision. The export writes `LimelightCamera` or `PhotonVisionCamera`.
 
 `simulation` has a `mechanism` (`elevator`, `arm` or `roller`) and its `params`, from `MECHANISMS` in `src/core/simulation.ts`. It is missing if the subsystem is not simulated. Its units are fixed and do not follow `unitBasis`. The gear ratio and the motors are not repeated there. `VERSION` was not raised for it, because nothing needs converting.
 `intake` says which rollers of a subsystem take in pieces in the field simulation: `rollers`, each with `part`, `position`, `axis`, `radius`, `width` and `isReversed`, and `inward` and `sensorId`. All are optional, and `fullIntake()` in `src/core/intake.ts` fills in the rest. Lengths are in meters, in robot coordinates, with every joint at rest. Older projects have the box in which a piece was taken instead. It is not used any more.
@@ -467,6 +467,7 @@ Everything moves by forces only. Nothing is ever put into the intake or onto a n
 - `robot-bodies.ts` has the robot: the frame, and a body with a joint for each part of the model that a subsystem moves. A motor behind a gearbox pushes with a torque that falls in a straight line with its speed. Rapier calls that a motor with a target speed and a damping, and solves it without overshoot. Parts that Rapier cannot move, such as those of a linkage, are put where the 3D view draws them. `robot-masses.ts` shares the weight, from the simulation cards.
 - `physical-robot.ts` gets the meshes of all parts out of the robot model, and `mesh-solids.ts` makes a hull of each. A large part with a hollow becomes several hulls. Parts of the robot do not touch each other. **Show colliders** draws all of them.
 - `rollers.ts` is the intake. A roller is a row of soft wheels: a spring pushes what they squeeze away, and friction pulls it along with their surface. Their friction is a spring too, which bends until the piece slips, so a piece that is held does not creep out. `outlines.ts` says how deep a wheel is in a piece. A cone is exactly round there. In Rapier it has ten sides, and a held one would roll from side to side.
+- `cameras.ts` says which AprilTags a camera sees. A ray to each corner of a tag finds what hides it: the field and the pieces, but not the robot itself. Without robot code, the size of the picture is that of the simulators in the robot library.
 - `drive.ts` has the swerve wheels. Each one is a ray to the ground with a spring, and pushes with as much grip as its load gives.
 - The wheels and rollers push before Rapier makes its step, so they cannot know what it will do. `expectation.ts` learns that from the steps before. Without it, a robot with a raised arm creeps while it stands.
 - `match.ts` is the clock. A few times a second, the referee of the game looks at where the pieces and the robot are, and counts.
@@ -487,6 +488,8 @@ A game is a folder in `src/games` that exports a `Game`, and an entry in `regist
 4. **Human stations.** Each says where a piece starts, and how fast. A shelf can be filled beforehand.
 5. **The referee.** It gets the places of everything, and returns the points. It should only look at where things are, not at what the robot did.
 
+Also give the field its `tags`, where WPILib's JSON file of that year has them, because the robot library uses that file. There, X points to the blue alliance, so turn it around.
+
 With two games in the list, the tab shows a choice.
 
 ### The link to the robot code
@@ -499,6 +502,7 @@ The robot code runs in WPILib's simulation, whose extension `halsim_ws_server` i
 - The driver station, gamepad, DIO, CANrange and battery voltage use the messages that WPILib and Phoenix already have.
 - The sensor at the intake is the other way around while a piece is between the rollers. The worker adds that to what the page sends.
 - While the editor is connected, triggers with `tunableInSim()` also fire by their own condition, so exported beam breaks and current spikes see the simulated pieces.
+- Cameras: the editor sends the season, where the robot is (`robot/...`), and which AprilTags nothing hides from each camera (`camera/FRONT/unblocked`, a number with one binary digit for each ID). The library knows the tags of each season from WPILib. It gives all that to the simulator of LimelightLib or PhotonLib, which makes the same results as the real camera, with noise and delay. So the robot code finds its place as on the real field. Back come the tags in the picture (`camera/FRONT/seen`) and where the robot code thinks it is (`DRIVE/estimateX`).
 - The exported `SwerveDrive.java` stops its own simulation while the editor is connected.
 
 ## Extending

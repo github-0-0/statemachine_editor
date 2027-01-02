@@ -227,9 +227,9 @@ test("the usual name goes and comes with Limelight, and PhotonVision has to be t
     assert.deepEqual(cameraWarnings(), []);
     change("software", "PhotonVision");
     assert.equal(read().cameraName, "");
-    assert.match(cameraWarnings().map(({ text }) => text).join(), /does not use it, because PhotonLib .*enter where it is/);
+    assert.match(cameraWarnings().map(({ text }) => text).join(), /enter where it is/);
     change("up", 20);
-    assert.equal(cameraWarnings().length, 1);
+    assert.deepEqual(cameraWarnings(), []);
     change("software", "Limelight");
     assert.deepEqual([read().cameraName, read().up], ["limelight", 20]);
     change("cameraName", "front");

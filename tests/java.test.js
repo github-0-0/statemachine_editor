@@ -202,21 +202,17 @@ test("a camera is exported with its place, corrects the drive if it should, and 
     assert.match(findings().join(), /Duplicate camera name limelightsc0: CAMERA, BACK CAMERA/);
 });
 
-test("a camera of PhotonVision is left out until its library is there, and nothing waits for it", () => {
+test("a camera of PhotonVision is exported with its own class, and always with a place", () => {
     restoreGraph(javaProjectWithDrive);
     const { camera } = store.get("camera");
-    store.update("seesTag", { params: { sensorId: "camera", debounceSec: 0 } });
-    // The other software may use the same name, and what is left out needs none.
-    for (const cameraName of ["limelightsc0", ""]) {
-        store.update("camera", { camera: { ...camera, software: "PhotonVision", cameraName } });
-        const { files, leftOut } = exported();
-        const java = files[0].code;
-        assert.doesNotMatch(java, /addCamera|PhotonVisionCamera|limelight-front/);
-        assert.match(java, /Never by SEES TAG: PhotonLib is not out/);
-        const texts = leftOut.map(({ text }) => text).join("\n");
-        assert.match(texts, /SEES TAG: PhotonLib is not out .* so it never leads/);
-        assert.match(texts, /CAMERA: PhotonLib is not out .* so it does not correct the position of DRIVE/);
-    }
+    // The other software may use the same name.
+    store.update("camera", { camera: { ...camera, software: "PhotonVision", cameraName: "limelightsc0" } });
+    const java = exported().files[0].code;
+    assert.match(java, /new PhotonVisionCamera\(\s*"CAMERA",\s*"limelightsc0",\s*new Pose3d\(/);
+    assert.match(java, /drive\.addCamera\(camera\);/);
+    assert.match(java, /import org\.redtierobotics\.lib\.vision\.PhotonVisionCamera;/);
+    store.update("camera", { camera: { ...store.get("camera").camera, forward: 0, left: 0, up: 0, roll: 0, tilt: 0, turn: 0 } });
+    assert.doesNotMatch(exported().files[0].code, /PhotonVisionCamera\([^;]*null/);
 });
 
 test("the trigger Drive aligned waits for a point of the drive, which has to be chosen", () => {

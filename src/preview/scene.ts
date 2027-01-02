@@ -4,6 +4,7 @@ import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import type { RobotSize } from "../core/robot-paths.ts";
 import type { AxisName, Motion, Vector } from "../core/types.ts";
 import type { IntakeDescription, PartMotion } from "../simulation/robot-description.ts";
+import type { ShownCamera } from "../simulation/worker.ts";
 import type { WorldState } from "../simulation/world.ts";
 import { cornersOf, createField, type ShownField } from "./field.ts";
 import { createIntakeMarker } from "./intake-marker.ts";
@@ -418,10 +419,10 @@ export function createScene(canvas: HTMLCanvasElement, report: (problem: string)
     }
 
     // Draws the next state of the field simulation. `positions` has the joints that it moves, by the subsystem's ID.
-    function showWorld(state: WorldState, positions: ReadonlyMap<string, number>, edges: Float32Array | null) {
+    function showWorld(state: WorldState, positions: ReadonlyMap<string, number>, edges: Float32Array | null, cameras: readonly ShownCamera[]) {
         if (!shown.world) return;
         const from = standing.position.clone();
-        live.update(state, edges);
+        live.update(state, edges, cameras);
         followRobot(from);
         for (const [id, value] of positions) {
             const joint = joints.get(id);

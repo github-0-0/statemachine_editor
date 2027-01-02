@@ -1,6 +1,6 @@
 // Writes a project as Java for the robot library, or says what is missing for that: a class with the state machines, and
 // a file for each subsystem.
-import { cameraName, cameraSettings, cameras, hasPlace, isPhotonVision, whyCameraWaits } from "../cameras.ts";
+import { cameraName, cameraSettings, cameras, hasPlace, isPhotonVision } from "../cameras.ts";
 import { isDefaultState } from "../default-state.ts";
 import { busOf } from "../devices.ts";
 import { isBelow, statesOf } from "../machines.ts";
@@ -66,7 +66,6 @@ function knownFindings(boardOf: BoardOf) {
     const isInTheWay = ({ entityId }: Finding) => {
         const entity = store.get(entityId);
         if (entity?.kind === "trigger") return !whyNotYet(entity);
-        if (entity?.kind === "sensor") return !whyCameraWaits(entity);
         return entity?.kind !== "state";
     };
     return [...findProblems(), ...findUnfinished(boardOf).filter(isInTheWay)];
@@ -101,10 +100,7 @@ function findLeftOut(paths: readonly Path[]): Finding[] {
     const substates = store.list("subsystem").filter(isSwerve).flatMap((drive) => heldSubstates(drive).map(({ substate, why }) => ({
         entityId: drive.id, path: [substate.id], text: `${substate.name} of ${drive.name}: ${why}, so the robot stands still in it${isPath(substate) ? ", and a state that waits for it is never left" : ""}`,
     })));
-    const lostCameras = correctingCameras().filter(({ sensor }) => whyCameraWaits(sensor)).map(({ drive, sensor }) => ({
-        entityId: sensor.id, path: ["software"], text: `${sensor.name}: ${whyCameraWaits(sensor)}, so it does not correct the position of ${drive.name}`,
-    }));
-    return [...triggers, ...substates, ...lostCameras];
+    return [...triggers, ...substates];
 }
 
 /* ---- Parts of the class ---- */
@@ -120,7 +116,7 @@ function cameraPlace(sensor: Sensor, imports: Imports) {
     ]);
 }
 
-const cameraCode = ({ context: { fieldOf } }: JavaClassParts) => correctingCameras().filter(({ sensor }) => !whyCameraWaits(sensor))
+const cameraCode = ({ context: { fieldOf } }: JavaClassParts) => correctingCameras()
     .map(({ drive, sensor }) => `${fieldOf(drive.id)}.addCamera(${fieldOf(sensor.id)});`);
 
 // Collects what is declared at the top of the class, what the constructor does, and the methods.

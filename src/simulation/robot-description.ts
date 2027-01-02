@@ -8,6 +8,7 @@ import type { MechanismType, Motor, Subsystem } from "../core/types.ts";
 import type { Rotation, Vector } from "@dimforge/rapier3d-compat";
 import type { Solid } from "../games/game.ts";
 import { GRAVITY } from "./physics.ts";
+import { camerasWithoutPlace, describeCameras, type CameraDescription } from "./cameras.ts";
 import type { CurrentLimits, Gearbox } from "./motors.ts";
 
 export interface MechanismDescription {
@@ -84,6 +85,7 @@ export interface RobotDescription {
     readonly drive: DriveDescription | null;
     readonly bodies: readonly BodyDescription[]; // without a robot model, there are none
     readonly frameSolids: readonly Solid[]; // what never moves, besides the bumpers
+    readonly cameras: readonly CameraDescription[];
     readonly intake: IntakeDescription | null; // its roller is one of the mechanisms
 }
 
@@ -145,10 +147,11 @@ export function describeRobot(mass: number, intake: IntakeDescription | null, bo
     const described = subsystems.filter((subsystem) => !isSwerve(subsystem)).map(mechanismOf);
     const mechanisms = described.filter((mechanism) => typeof mechanism !== "string");
     const [drive, ...otherDrives] = subsystems.filter(isSwerve).map(driveOf);
-    const problems = [...described, ...(drive === undefined ? ["The project has no swerve drive, so the robot stands still"] : [drive])];
+    const problems = [...described, ...(drive === undefined ? ["The project has no swerve drive, so the robot stands still"] : [drive]),
+        ...camerasWithoutPlace().map(({ name }) => `${name} has no place on the robot. Enter it on the Hardware tab`)];
     return {
         robot: {
-            size: robotSize(), mass, mechanisms, bodies, frameSolids: [],
+            size: robotSize(), mass, mechanisms, bodies, frameSolids: [], cameras: describeCameras(),
             drive: typeof drive === "object" ? drive : null,
             intake: mechanisms.some(({ name }) => name === intake?.mechanism) ? intake : null,
         },
