@@ -46,26 +46,36 @@ On the **Subsystems** tab, a **Follow path** substate offers all paths of the ro
 
 Enter a name and press **+ Add point**. This adds a **Go to point** substate, such as `POINT L1`. Drag the robot to where it should go, and turn it by its front. This also works without a robot project, and in every browser.
 
+## Default points
+
+Choose the year of the field below the drawing: 2023, 2024, 2025 or 2026. **Default points** on the left then offers the useful places of that game, such as `POINT HUB` and `POINT OUTPOST` in 2026 or `POINT REEF A` in 2025. **+ Add all** adds all of them, and **+ Add** only the chosen one. One undo takes them back.
+
+They are for the blue alliance. The front bumper of the robot touches the place, or the robot stands on it, such as on the charge station. The size of the robot comes from the settings of PathPlanner, or is 0.9 m by 0.9 m without a robot project. Your robot may need more distance or its other side there, so check each point, and move it as you like. Choosing another year later keeps the points that you have.
+
+{% hint style="warning" %}
+The exported Java code has the size of the 2026 field. On a field of another year, a real robot misses these points.
+{% endhint %}
+
 ## What stays in PathPlanner
 
 Speed limits, event markers, constraint zones, point towards zones and autos are changed in PathPlanner, and so are the names and links of waypoints and paths. The editor keeps all of them. It shows event markers as orange dots. The [3D preview](robot-model.md#see-it-on-the-field) plays a path and says about how long it takes.
 
 ## Use your own field
 
-The tab starts with the field of the 2026 season. To use another one, such as the field in your shop, press **+ Add field** below the drawing and choose a picture of it, seen from above. The blue alliance has to be on the left.
+The tab starts with the field of the 2026 season. **Field** below the drawing has those of 2023 to 2025 too. To use another one, such as the field in your shop, press **+ Add field** below the drawing and choose a picture of it, seen from above. The blue alliance has to be on the left.
 
 - **Field length** is the length from left to right. The width follows from the picture.
 - **Room around it** is how much the picture shows beyond the edge of the field, on each side. X and Y start at the bottom left corner of the field, not of the picture.
 - A picture that is named like the custom fields of PathPlanner, such as `Shop_200.png` with 200 pixels per meter, gets its size from its name.
 
-The 3D preview shows your picture on the floor. Your fields stay in this browser. They are not part of the project, and choosing another one does not move your paths and points.
+The 3D preview shows your picture on the floor, and the drawings of 2023 to 2025 too. Your fields stay in this browser. They are not part of the project, and choosing another one does not move your paths and points.
 
 ## Light or dark background
 
 The field is dark in dark mode. **Background** below the drawing makes it always light or always dark. A picture of your own shows it only where the picture is transparent. If its lines are black, choose the light background.
 
-## The drawing of the 2026 field
+## The drawings of the fields
 
-It comes from PathPlanner, Copyright (c) 2022 Michael Jansen, under the [MIT license](https://github.com/mjansen4857/pathplanner/blob/main/LICENSE).
+Those of 2023 to 2026 come from PathPlanner, Copyright (c) 2022 Michael Jansen, under the [MIT license](https://github.com/mjansen4857/pathplanner/blob/main/LICENSE).
 
 The 3D field in the 3D preview comes from AdvantageScope, Copyright (c) 2021-2026 Littleton Robotics, under the [BSD license](https://github.com/Mechanical-Advantage/AdvantageScopeAssets/blob/main/LICENSE). It is simplified for the browser.

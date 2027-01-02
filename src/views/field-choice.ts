@@ -1,7 +1,8 @@
 // Which field the Paths tab shows, and the user's own fields. They are kept in this browser and are not part of the
 // project, because paths and points are in meters and do not depend on the picture.
 import { databaseStore } from "../core/database.ts";
-import { FIELD_2026, fieldFromFile, fieldWidth, sizeProblem, type FieldScale } from "../core/fields.ts";
+import { fieldFromFile, fieldWidth, sizeProblem, type FieldScale } from "../core/fields.ts";
+import { SEASON_FIELDS, type SeasonField } from "../core/season-fields.ts";
 import { readSetting, writeSetting } from "../core/storage.ts";
 import { nameOrNext } from "../core/store.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
@@ -16,9 +17,15 @@ interface CustomField extends FieldScale {
     readonly name: string;
     readonly picture: Blob;
 }
-const NAME_2026 = "Rebuilt (2026)";
-const PICTURE_2026 = new URL("../../vendor/pathplanner/field26.png", import.meta.url).href;
-const CHOSEN = "monophonic_field"; // the ID of the chosen field, or "" for that of 2026
+// The drawings of PathPlanner. Each address is written out, because the build looks for them.
+const SEASON_PICTURES: Readonly<Record<number, string>> = {
+    2023: new URL("../../vendor/pathplanner/field23.png", import.meta.url).href,
+    2024: new URL("../../vendor/pathplanner/field24.png", import.meta.url).href,
+    2025: new URL("../../vendor/pathplanner/field25.png", import.meta.url).href,
+    2026: new URL("../../vendor/pathplanner/field26.png", import.meta.url).href,
+};
+const YEAR_WITH_MODEL = 2026; // the 3D preview has a model of this field
+const CHOSEN = "monophonic_field"; // the ID of the chosen field
 const BACKGROUND = "monophonic_field_background";
 const BACKGROUNDS = [["", "Like the theme"], ["light", "Light"], ["dark", "Dark"]] as const;
 const access = databaseStore("monophonic_fields", "fields");
@@ -31,22 +38,31 @@ let redrawPaths = () => {};
 
 const chosenField = () => fields.find(({ id }) => id === chosenId);
 
+// The game whose field is shown, or null for one of the user's own.
+export const chosenSeason = (): SeasonField | null =>
+    (chosenField() ? null : SEASON_FIELDS.find(({ id }) => id === chosenId) ?? SEASON_FIELDS[0]);
+
 function addressOf({ id, picture }: CustomField) {
     if (!addresses.has(id)) addresses.set(id, URL.createObjectURL(picture));
     return addresses.get(id)!;
 }
 
-// The chosen field for the 3D preview. `picture` is null for the one of 2026, of which there is a 3D model.
-export function chosenFieldFor3d() {
+function shownField(): { readonly scale: FieldScale; readonly picture: string; readonly season: SeasonField | null } {
     const custom = chosenField();
-    const { length, margin, pixelsWide, pixelsHigh }: FieldScale = custom ?? FIELD_2026;
-    return { scale: { length, margin, pixelsWide, pixelsHigh }, picture: custom ? addressOf(custom) : null };
+    if (custom) return { scale: custom, picture: addressOf(custom), season: null };
+    const season = chosenSeason()!;
+    return { scale: season.scale, picture: SEASON_PICTURES[season.year], season };
+}
+
+// The chosen field for the 3D preview. `picture` is null for the one of which there is a 3D model.
+export function chosenFieldFor3d() {
+    const { scale: { length, margin, pixelsWide, pixelsHigh }, picture, season } = shownField();
+    return { scale: { length, margin, pixelsWide, pixelsHigh }, picture: season?.year === YEAR_WITH_MODEL ? null : picture };
 }
 
 function show() {
-    const custom = chosenField();
-    if (custom) showFieldPicture(addressOf(custom), custom);
-    else showFieldPicture(PICTURE_2026, FIELD_2026, "field-2026");
+    const { scale, picture, season } = shownField();
+    showFieldPicture(picture, scale, season ? "season-field" : "");
     showFieldBackground(background);
     redraw(byId("fieldChoice"), chosenId, draw);
     redrawPaths();
@@ -113,7 +129,7 @@ async function removeField({ id, name }: CustomField) {
 }
 
 /* ---- Drawing ---- */
-const namesOf = (list: readonly CustomField[]) => [NAME_2026, ...list.map(({ name }) => name)];
+const namesOf = (list: readonly CustomField[]) => [...SEASON_FIELDS.map(({ name }) => name), ...list.map(({ name }) => name)];
 const shorten = (value: number) => Math.round(value * 1000) / 1000;
 
 function settings(custom: CustomField) {
@@ -141,9 +157,9 @@ function settings(custom: CustomField) {
 
 function draw() {
     const custom = chosenField();
-    const options = [["", NAME_2026], ...fields.map(({ id, name }) => [id, name])] as [string, string][];
+    const options = [...SEASON_FIELDS, ...fields].map(({ id, name }) => [id, name]) as [string, string][];
     return [
-        keyed("field", field("Field", select(options, custom?.id ?? "", choose))),
+        keyed("field", field("Field", select(options, custom?.id ?? chosenSeason()!.id, choose))),
         keyed("background", field("Background", select(BACKGROUNDS, background, chooseBackground))),
         button("+ Add field", "Add your own field from a picture of it, seen from above", () => byId("fieldPicture").click()),
         ...(custom ? settings(custom) : []),
@@ -165,6 +181,6 @@ export async function setupFieldChoice(redrawAll: () => void) {
         fields = [...stored, ...fields].sort((a, b) => a.name.localeCompare(b.name));
         show();
     } catch (error) {
-        console.warn("Fields:", error); // the field of 2026 still works
+        console.warn("Fields:", error); // those of the seasons still work
     }
 }

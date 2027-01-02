@@ -60,6 +60,7 @@
 | `src/views/` | Sidebar lists, inspector, table of substates, cards of motors and sensors, subsystem editor, problems, saves, preview placement |
 | `src/pictures/` | Pictures of motors and sensors. The SVG drawings were made for this editor, so they are free to publish. The Kraken PNGs are renders of the real motors. The makers do not allow copies of their photos. `tab-icon.svg` is the logo for the browser's tab; the one in the header is in `idx.html`, because it follows the theme switch |
 | `src/core/fields.ts` | The size of a playing field, from its picture |
+| `src/core/season-fields.ts` | The fields of past games, and their default points |
 | `src/core/path-substates.ts` | Gives each path a substate of the swerve drive |
 | `src/views/field-simulation-view.ts`, `field-simulation-settings.ts` | The Simulation tab |
 | `src/views/paths-view.ts`, `field-view.ts`, `field-choice.ts` | The Paths tab, the field on it, and which field that is |
@@ -332,7 +333,8 @@ The paths of PathPlanner belong to the robot project, not to the project of the 
 - `saveToFolder()` writes the changed paths after the project, also if the project itself is not kept in the folder.
 - `path-substates.ts` gives each path a substate. `main.ts` calls it after every change, because a path can come from the folder, the user, or a project that is opened. What it adds is made a part of the step before (`history.amend()`), or else undo would only take away what comes back at once. The drive remembers these paths (`loadedPaths`), so a deleted substate stays deleted. `WHY_PATHS_WAIT` there is the reason why the robot cannot follow paths yet. The Paths tab, the warnings and the Java export show it.
 - `field-view.ts` knows only places in meters and handles with a key. `paths-view.ts` says what they mean. While something is dragged, it is in `draggedPath` or `draggedPoint`, and becomes an edit when it is dropped.
-- `field-choice.ts` has the fields to choose from: that of the season (`FIELD_2026` in `fields.ts` and its picture) and the user's own. Those are in IndexedDB, with their pictures. They are not part of the project or of undo, because places are in meters. The background behind the picture is a setting of this browser too. What is drawn on the field has light and dark edges, so it can be seen on any picture.
+- `field-choice.ts` has the fields to choose from: those of the seasons (`season-fields.ts` and their pictures) and the user's own. Those are in IndexedDB, with their pictures. They are not part of the project or of undo, because places are in meters. The background behind the picture is a setting of this browser too. What is drawn on the field has light and dark edges, so it can be seen on any picture.
+- `season-fields.ts` also has the default points of each season, as the place that the robot faces. `paramsOf()` works out where the middle of this robot is then, from its size with bumpers. They become points only when the user adds them, because each one is a substate, which the Java export writes too. A new season needs an entry there, its picture in `vendor/pathplanner/`, and that picture in `SEASON_PICTURES` of `field-choice.ts`.
 
 ## Robot models
 
@@ -447,7 +449,7 @@ The field is shown if the open state machine, or one below it, runs a swerve dri
 - The camera looks at a point that `scene.ts` works out (`aimedAt`). How far the user moved the view from there is kept for each kind of view, until the page closes or a double-click.
 - The view's origin is the middle of the field. Places are measured from the blue corner, as in PathPlanner. Only the blue alliance is shown.
 - `path-drive.ts` works out the speed from the limits of the path, its bends and how fast the robot has to turn. It leaves out constraint zones and "point towards" zones, and knows nothing about the motors.
-- The 3D preview only has the field of 2026. A user's own field is its picture, on the floor.
+- The 3D preview only has the field of 2026. Every other field is its picture, on the floor.
 - `field26.glb` has no normals, to be small. So its surfaces are drawn flat.
 - The camera is a setting of this browser. While a part is being set up in the 3D tab, it shows only the robot.
 

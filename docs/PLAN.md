@@ -398,7 +398,9 @@ In the editor:
 - [x] Each path gets a substate by itself, such as PATH LEFT TO REEF, and a point can have a name.
 - [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming paths and autos. The 3D preview plays a path, but not at the exact speed.
 - [x] Own fields from a picture.
-- [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`) and a 3D model (`vendor/advantagescope/`).
+- [x] The fields of 2023 to 2025, and default points for each season.
+- [ ] The Java export for other fields than that of 2026. Their size differs, and those of 2023 and 2024 are mirrored and not turned around.
+- [ ] The field of the 2027 season, once there is a drawing of it (`src/core/season-fields.ts`, `src/views/field-choice.ts`) and a 3D model (`vendor/advantagescope/`).
 
 - [x] Export it as Java. It builds on `SwerveDriveSubsystem` of the robot library. The class `SwerveDrive` extends it with what the editor needs besides, and each project has a file with its own wheels and substates.
 

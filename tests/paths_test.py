@@ -17,6 +17,7 @@ FIELD = "#field"
 handle = lambda key: page.locator(f"{FIELD} [data-handle='{key}'] .hit")
 setting = lambda label: page.get_by_label(label, exact=True)
 saved_path = lambda name="Score": json.loads(read(f"{PATHS}/{name}.path") or "null")
+SEASONS = ["Rebuilt (2026)", "Reefscape (2025)", "Crescendo (2024)", "Charged Up (2023)"]
 row = lambda name: page.locator("#pathsList .hw-list-item", has_text=name)
 
 
@@ -264,7 +265,38 @@ def own_field():
     page.click("text=Remove field")
     answer('Remove the field "Gym"', True)
     wait_until(lambda: chosen() == "Rebuilt (2026)" and view() == usual, "the usual field does not come back")
-    assert page.locator("#fieldChoice [data-key=field] option").all_text_contents() == ["Rebuilt (2026)", "Shop"]
+    assert page.locator("#fieldChoice [data-key=field] option").all_text_contents() == [*SEASONS, "Shop"]
+
+
+def default_points():
+    """The default points are those of the chosen season. They are added one by one or all at once, without those that are there."""
+    start()
+    tab("paths")
+    assert "DEFAULT POINTS" not in page.inner_text("#pathsList"), "there is no drive that could go to them"
+    add_drive()
+    tab("paths")
+    names = lambda: [substate["name"] for substate in substates()[1:]]
+    page.get_by_label("Default point", exact=True).select_option("OUTPOST")
+    page.get_by_role("button", name="+ Add", exact=True).click()
+    outpost = substates()[1]
+    assert outpost["name"] == "POINT OUTPOST" and outpost["params"]["x"] == 0.45 and outpost["params"]["heading"] == 180, outpost
+    assert "OUTPOST" not in page.get_by_label("Default point", exact=True).locator("option").all_text_contents()
+    page.click("text=+ Add all 9")
+    assert len(names()) == 10 and names().count("POINT OUTPOST") == 1, names()
+    assert "All default points" in page.inner_text("#pathsList")
+    page.click("#undoBtn")
+    assert names() == ["POINT OUTPOST"], names()
+
+    page.locator("#fieldChoice [data-key=field] select").select_option(label="Reefscape (2025)")
+    x, y, width, height = map(float, page.locator(FIELD).get_attribute("viewBox").split())
+    assert (x, y, round(width), round(height)) == (0, 0, 1755, 805), (x, y, width, height)
+    assert "size of the 2026 field" in page.inner_text("#pathsList")
+    page.click("text=+ Add all 28")
+    assert "POINT REEF A" in names() and "POINT HUB" not in names() and "POINT OUTPOST" in names(), names()
+    reload_page()
+    tab("paths")
+    chosen = page.locator("#fieldChoice [data-key=field] select")
+    assert chosen.evaluate("el => el.selectedOptions[0].label") == "Reefscape (2025)"
 
 
 def background():
@@ -309,10 +341,11 @@ def changed_in_path_planner():
     assert not page.locator(f"{FIELD} .anchor").count()
 
 
-run([("points", points), ("own field", own_field), ("background", background)] if BROWSER == "firefox" else [
+run([("points", points), ("own field", own_field), ("background", background), ("default points", default_points)] if BROWSER == "firefox" else [
     ("points", points),
     ("own field", own_field),
     ("background", background),
+    ("default points", default_points),
     ("edit path", edit_path),
     ("waypoints", waypoints),
     ("choose path", choose_path),

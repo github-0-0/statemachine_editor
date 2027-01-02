@@ -1848,9 +1848,9 @@ h3 { overflow-wrap: anywhere; }
 .field { flex: 0 1 auto; width: 100%; min-height: 0; border-radius: 10px; background: #e6e8ec; user-select: none; }
 .field[data-background="dark"],
 :root[data-theme="dark"] .field:not([data-background="light"]) { background: #1b1e25; }
-/* The black lines of this picture become gray on a dark background. Its white lines stay white. */
-.field[data-background="dark"] .field-2026,
-:root[data-theme="dark"] .field:not([data-background="light"]) .field-2026 { filter: contrast(0.6) brightness(1.5); }
+/* The black lines of these pictures become gray on a dark background. White lines stay white. */
+.field[data-background="dark"] .season-field,
+:root[data-theme="dark"] .field:not([data-background="light"]) .season-field { filter: contrast(0.6) brightness(1.5); }
 .field-path-edge { fill: none; stroke: #fff; stroke-width: 13; }
 .field-path { fill: none; stroke: #b0126b; stroke-width: 7; }
 .field-robot rect { fill: rgba(255, 255, 255, 0.55); stroke: #333; stroke-width: 5; }

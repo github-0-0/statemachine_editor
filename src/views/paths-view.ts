@@ -6,18 +6,19 @@ import {
     type Control, type End, type FieldPath, type Place, type RotationTarget,
 } from "../core/path-file.ts";
 import {
-    FOLLOW_PATH, GO_TO_POINT, WHY_PATHS_WAIT, addPathSubstate, addPointSubstate, deletePathWithSubstates, drives,
+    FOLLOW_PATH, GO_TO_POINT, WHY_PATHS_WAIT, addPathSubstate, addPointSubstates, deletePathWithSubstates, drives, pointName,
 } from "../core/path-substates.ts";
 import { addPath, arePathsOpen, editPath, pathNamed, pathNames, problemOf, robotSize, unsavedPaths } from "../core/robot-paths.ts";
+import { paramsOf, type SeasonField } from "../core/season-fields.ts";
 import * as store from "../core/store.ts";
 import type { FromTemplate, Params, Substate } from "../core/types.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
-import { addOnEnter, button, buttonRow, checkbox, element, emptyField, field, ignoreHeldKeys, named, numberInput } from "../ui/controls.ts";
+import { addOnEnter, button, buttonRow, checkbox, element, emptyField, field, ignoreHeldKeys, named, numberInput, select } from "../ui/controls.ts";
 import { keyed, redraw } from "../ui/redraw.ts";
 import { showView } from "../ui/shell.ts";
 import { makeSelectable } from "./entity-lists.ts";
-import { setupFieldChoice } from "./field-choice.ts";
+import { chosenSeason, setupFieldChoice } from "./field-choice.ts";
 import { drawField, frontOf, setupField, type FieldHandle, type FieldRobot, type FieldScene } from "./field-view.ts";
 import { goToSubsystem } from "./go-to.ts";
 import { paramFields } from "./param-fields.ts";
@@ -33,6 +34,8 @@ type Chosen = { readonly path: string } | { readonly point: PointRef };
 /* ---- What is shown. Not part of the project ---- */
 let chosen: Chosen | null = null;
 let selectedWaypoint = 0;
+let selectedDefault = ""; // the name of the default point that can be added next
+const EXPORTED_YEAR = 2026; // whose field SwerveDrive.java knows
 // What is being dragged, until it is dropped. So a drag is one step for undo, and Escape only has to forget it.
 let draggedPath: FieldPath | null = null;
 let draggedPoint: Params | null = null;
@@ -129,9 +132,37 @@ const removePoint = ({ driveId, substateId }: PointRef) => store.editItem(driveI
 
 function addPoint(name: string) {
     const [{ id: driveId }] = drives(); // a robot has only one
-    const substateId = addPointSubstate(driveId, name, { x: 2, y: 4 }); // where it can be seen
+    const [substateId] = addPointSubstates(driveId, [{ name, params: { x: 2, y: 4 } }]); // where it can be seen
     choose({ point: { driveId, substateId } });
     return undefined;
+}
+
+/* ---- The default points of the season ---- */
+// Adds them as one step for undo, and shows the first.
+function addDefaults(points: SeasonField["points"]) {
+    const [{ id: driveId }] = drives();
+    const [substateId] = addPointSubstates(driveId, points.map((point) => ({ name: point.name, params: paramsOf(point, robotSize()) })));
+    choose({ point: { driveId, substateId } });
+}
+
+// Offers the default points that the drive does not have yet.
+function defaultPoints({ name: seasonName, year, points }: SeasonField) {
+    const existing = new Set(drives()[0].substates?.map(({ name }) => name));
+    const missing = points.filter(({ name }) => !existing.has(pointName(name)));
+    if (!missing.length) return [hint(`All default points of ${seasonName} are in the list below.`)];
+    const selected = missing.find(({ name }) => name === selectedDefault) ?? missing[0];
+    const choice = named("Default point", select(missing.map(({ name }) => [name, name]), selected.name, (name) => {
+        selectedDefault = name;
+        renderPaths();
+    }));
+    const row = keyed("one default", element("div", "", "hw-add-row"));
+    row.append(choice, ignoreHeldKeys(button("+ Add", "Add a substate that goes to this point", () => addDefaults([selected]))));
+    return [
+        hint(`Useful places on the field of ${seasonName}, for the blue alliance. The front of the robot faces them.`),
+        buttonRow(ignoreHeldKeys(button(`+ Add all ${missing.length}`, "Add a substate for each of these points", () => addDefaults(missing)))),
+        row,
+        ...(year === EXPORTED_YEAR ? [] : [hint(`The exported Java code has the size of the ${EXPORTED_YEAR} field, so a real robot misses points on this one.`)]),
+    ];
 }
 
 function lists(shown: Chosen | null) {
@@ -143,8 +174,10 @@ function lists(shown: Chosen | null) {
         const isShown = shown !== null && "point" in shown && shown.point.substateId === substate.id;
         return listRow(substate.id, substate.name, "point", isShown, drives().length > 1 ? drive.name : "", () => choose({ point }), () => removePoint(point));
     });
+    const season = chosenSeason();
     return [
         listCard("paths", "PATHS", ...(pathsClosed() ?? [addRow("path", "Add a path to the robot project", addNamedPath), ...paths])),
+        ...(season && drives().length ? [listCard("defaults", "DEFAULT POINTS", ...defaultPoints(season))] : []),
         listCard("points", "POINTS TO GO TO", ...(drives().length
             ? [addRow("point", "Add a substate that goes to a point", addPoint), ...points]
             : [hint("Add a swerve drive on the Subsystems tab to go to points.")])),
