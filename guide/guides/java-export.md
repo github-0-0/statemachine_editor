@@ -110,6 +110,7 @@ These are left out, and everything else is written. The editor lists them after 
 
 - **Some substates of a swerve drive**, such as following a path. The robot [stands still in them](swerve-drive.md#what-the-java-has).
 - **Color seen.** Paths with this trigger are never taken, also with a NOT.
+- **Triggers that are not connected yet.** The robot ignores a trigger that leads nowhere.
 
 {% hint style="warning" %}
 A state machine can stop at such a place and wait. Look at the list before you run the robot.

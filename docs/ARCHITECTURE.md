@@ -305,6 +305,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
 - **What cannot be written yet** (color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
+  - A trigger that is not connected yet is in `leftOut` too. It is on no path, so the code is right without it.
   - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
   - A substate of a drive that the library cannot do yet is written as standing still (`whyNotYetDriven()`). A path is then never finished, so a state that waits for it is never left. It must not count as finished, or the robot would go on without having driven it.
 - `prepareJava()` reads the project at once and returns a function that finishes the export, because reading the 3D robot takes a moment and the project could change meanwhile.
