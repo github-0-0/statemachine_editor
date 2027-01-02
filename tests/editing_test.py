@@ -700,7 +700,7 @@ def camera_settings():
     page.locator(f"#sensorCards .device-card[data-key='{item('BACK')['id']}'] [data-key=software] select").select_option("PhotonVision")
     assert of("BACK", "cameraName").input_value() == "" and problem not in page.text_content("#problemsList")
     tab("problems")
-    page.locator("#problemsList .is-warning").get_by_text("BACK: the robot does not use it, because PhotonLib").click()
+    page.locator("#problemsList .is-warning").get_by_text("BACK: enter where it is on the robot, because PhotonVision").click()
     assert of("BACK", "cameraName").is_visible(), "the warning does not lead to the camera"
 
 

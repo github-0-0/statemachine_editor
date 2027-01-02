@@ -131,15 +131,18 @@ export interface Simulation {
     readonly params: Params; // see MECHANISMS in simulation.ts
 }
 
-// A roller that takes in game pieces. What is missing is not chosen yet, see fullIntake().
+// One roller of an intake. In robot coordinates and meters, with every joint of the robot model at rest.
+export interface IntakeRoller {
+    readonly part: string | null; // the part of the robot model that it is on, or null for the frame
+    readonly position: Vector; // its middle
+    readonly axis: Vector; // of length 1
+    readonly radius: number;
+    readonly width: number; // along its axis
+    readonly isReversed?: boolean; // whether it turns the other way than the editor would choose, see spinsOf()
+}
+// The rollers that take in game pieces. What is missing is not chosen yet, see fullIntake().
 export interface Intake {
-    readonly part?: string | null; // the part of the robot model that it is on, or null for the frame
-    // In robot coordinates and meters, with every joint of the robot model at rest.
-    readonly position?: Vector; // the middle of the box in which it takes a piece
-    readonly depth?: number; // of this box, front to back
-    readonly width?: number; // left to right
-    readonly height?: number;
-    readonly hold?: Vector; // where the middle of a piece is while it holds it
+    readonly rollers?: readonly IntakeRoller[];
     readonly inward?: 1 | -1; // the sign of the voltage that pulls a piece in
     readonly sensorId?: string; // the sensor that sees a piece, or "" for none
 }

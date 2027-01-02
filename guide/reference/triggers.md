@@ -22,7 +22,7 @@ A `CANRANGE` works as a beam break too: it sees something that is closer than th
 
 **Beam break** on a DIO port sees something while the input is on (`true`). Many sensors work the other way round: check **Inverted** on the sensor's card or **Sensor inverted** in the trigger for those, but not both.
 
-**Current spike** needs no sensor. juan sees a game piece this way: when its rollers hold one, their motor draws more than 20 amps. Without a **debounce**, the short spike when a motor starts can count too.
+**Current spike** needs no sensor. juan sees a game piece this way: when its rollers hold one, their motor draws more than 40 amps. Without a **debounce**, the short spike when a motor starts can count too.
 
 **At setpoint** with a tolerance of 0 uses the tolerance of the subsystem.
 

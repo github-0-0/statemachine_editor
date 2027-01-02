@@ -227,9 +227,9 @@ test("the usual name goes and comes with Limelight, and PhotonVision has to be t
     assert.deepEqual(cameraWarnings(), []);
     change("software", "PhotonVision");
     assert.equal(read().cameraName, "");
-    assert.match(cameraWarnings().map(({ text }) => text).join(), /does not use it, because PhotonLib .*enter where it is/);
+    assert.match(cameraWarnings().map(({ text }) => text).join(), /enter where it is/);
     change("up", 20);
-    assert.equal(cameraWarnings().length, 1);
+    assert.deepEqual(cameraWarnings(), []);
     change("software", "Limelight");
     assert.deepEqual([read().cameraName, read().up], ["limelight", 20]);
     change("cameraName", "front");
@@ -1628,21 +1628,26 @@ test("a simulation loads and saves, and a damaged one is refused", () => {
     assert.throws(() => parseProject(current([MAIN, { ...driveWith({ source: "custom" }), simulation: simulationOf("arm") }])), /simulation of DRIVE/);
 });
 
-test("the place of an intake is optional, and a damaged one is refused", () => {
+test("the rollers of an intake are optional, and damaged ones are refused", () => {
     const load = (intake) => parseProject(current([MAIN, { ...simulated("roller"), intake }])).items.find(({ id }) => id === "m").intake;
-    const chosen = { part: "Arm", position: [0.5, 0, 0.3], depth: 0.2, width: 0.4, height: 0.3, hold: [0.4, 0, 0.35], inward: -1, sensorId: "" };
+    const roller = { part: "Arm", position: [0.5, 0, 0.3], axis: [0, 1, 0], radius: 0.03, width: 0.4 };
+    const chosen = { rollers: [roller, { ...roller, isReversed: true }], inward: -1, sensorId: "" };
     assert.deepEqual(load(chosen), chosen);
     assert.deepEqual(load({}), {});
     assert.equal(load(null), undefined);
-    for (const damaged of [5, [], { part: "" }, { position: [1, 2] }, { hold: [1, 2, "3"] }, { width: 0 }, { height: -1 }, { depth: 0 }, { inward: 2 }, { sensorId: 3 }]) {
-        assert.throws(() => load(damaged), /intake of/);
+    for (const change of [{ part: "" }, { position: [1, 2] }, { axis: [0, 0, 0] }, { axis: [0, 1, "0"] }, { radius: 0 }, { width: -1 }, { isReversed: 1 }]) {
+        assert.throws(() => load({ rollers: [{ ...roller, ...change }] }), /intake of/);
     }
+    for (const damaged of [5, [], { rollers: {} }, { inward: 2 }, { sensorId: 3 }]) assert.throws(() => load(damaged), /intake of/);
+    // A project from before there were rollers only said where a piece is taken.
+    assert.doesNotThrow(() => load({ part: "Arm", position: [0.5, 0, 0.3], depth: 0.2, width: 0.4, height: 0.3, hold: [0.4, 0, 0.35], inward: -1 }));
 
+    // Without rollers, two stand in front of the bumpers.
     const size = { length: 0.9, width: 0.8, offsetX: 0.1, offsetY: 0 };
-    const holdOf = (position) => fullIntake({ position }, size).hold;
-    assert.ok(Math.abs(holdOf(undefined)[0] - 0.55) < 1e-9); // at the front bumpers
-    assert.deepEqual(holdOf([-0.5, 0, 0.3]), [-0.375, 0, 0.3]); // always nearer to the middle
-    assert.deepEqual(holdOf([0.1, 0.5, 0.3]), [0.1, 0.375, 0.3]);
+    const { rollers, inward } = fullIntake({ sensorId: "s" }, size);
+    assert.equal(inward, 1);
+    assert.equal(rollers.length, 2);
+    assert.ok(rollers.every(({ position: [x] }) => x > 0.1 + 0.45));
     assert.deepEqual(fullIntake(chosen, size), chosen);
 });
 

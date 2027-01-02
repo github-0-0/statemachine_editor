@@ -43,9 +43,11 @@ You can [change these keys](../guides/simulation.md#drive-it) on the **Simulatio
 |---|---|
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Drive |
 | <kbd>Q</kbd> <kbd>E</kbd> | Turn |
+| <kbd>Shift</kbd> on the left, held | Drive and turn slowly |
 | <kbd>1</kbd> to <kbd>4</kbd> | Buttons A, B, X and Y of the gamepad |
 | <kbd>5</kbd> <kbd>6</kbd> | Left and right bumper |
 | <kbd>7</kbd> <kbd>8</kbd> | Left and right trigger |
+| <kbd>H</kbd> | The human player gives a piece |
 
 ## With the keyboard only
 

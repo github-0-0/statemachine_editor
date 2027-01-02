@@ -7,9 +7,6 @@ import type { Finding, Params, ParamValue, Sensor } from "./types.ts";
 export const LIMELIGHT = "Limelight";
 export const PHOTON_VISION = "PhotonVision";
 
-// Until PhotonLib works with the WPILib of the robot library. Then remove this and what uses it.
-export const WHY_PHOTON_WAITS = "PhotonLib is not out for WPILib 2027 beta yet";
-
 // The place is that of the lens, measured from the middle of the robot on the floor.
 const PLACE_SETTINGS: readonly Param[] = [
     ["forward", "Forward (in)", "number", 0],
@@ -36,9 +33,6 @@ export const cameraSettings = ({ camera }: Sensor): Params => ({ ...defaultParam
 export const cameraName = (sensor: Sensor) => String(cameraSettings(sensor).cameraName).trim();
 
 export const isPhotonVision = (sensor: Sensor) => cameraSettings(sensor).software === PHOTON_VISION;
-
-// Why the robot cannot use a sensor yet, if it is such a camera.
-export const whyCameraWaits = (sensor: Sensor) => (isCamera(sensor) && isPhotonVision(sensor) ? WHY_PHOTON_WAITS : undefined);
 
 // Without a place, the one on a Limelight's own web page counts. PhotonVision does not have one.
 export const hasPlace = (sensor: Sensor) => PLACE_SETTINGS.some(([key]) => cameraSettings(sensor)[key] !== 0);
@@ -68,12 +62,7 @@ export function sameCameraNames(): Finding[] {
 export const unnamedCameras = (): Finding[] =>
     cameras().filter((sensor) => !cameraName(sensor)).map(({ id, name }) => ({ text: `${name}: enter its camera name`, entityId: id, path: ["cameraName"] }));
 
-// What does not stop the Java export: a camera that it leaves out, and one that nobody told where it is.
-export const cameraWarnings = (): Finding[] => cameras().filter(isPhotonVision).flatMap((sensor) => {
-    const { id, name } = sensor;
-    const isLost = cameraSettings(sensor).correctsPose && !hasPlace(sensor);
-    return [
-        { text: `${name}: the robot does not use it, because ${WHY_PHOTON_WAITS}`, entityId: id, path: ["software"] },
-        ...(isLost ? [{ text: `${name}: enter where it is on the robot, because PhotonVision does not know it`, entityId: id, path: ["forward"] }] : []),
-    ];
-});
+// What does not stop the Java export: a camera that nobody told where it is.
+export const cameraWarnings = (): Finding[] => cameras()
+    .filter((sensor) => isPhotonVision(sensor) && cameraSettings(sensor).correctsPose && !hasPlace(sensor))
+    .map(({ id, name }) => ({ text: `${name}: enter where it is on the robot, because PhotonVision does not know it`, entityId: id, path: ["forward"] }));
