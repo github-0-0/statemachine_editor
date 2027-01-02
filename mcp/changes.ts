@@ -2,6 +2,7 @@
 // one of them fails.
 import * as z from "zod";
 import * as boards from "../src/core/boards.ts";
+import { CAMERA_SETTINGS, cameraSettings, changeCamera, newCameraSettings } from "../src/core/cameras.ts";
 import { nextPort } from "../src/core/devices.ts";
 import { whyNotAbove } from "../src/core/machines.ts";
 import { newMotorLook } from "../src/core/motors.ts";
@@ -48,6 +49,7 @@ const Change = z.discriminatedUnion("do", [
     z.object({
         do: z.literal("set_sensor"), name, type: z.enum(Object.keys(SENSOR_TYPES) as [DeviceType, ...DeviceType[]]).optional().describe("Needed for a new one"),
         port, canBus: z.string().optional(), inverted: z.boolean().optional(),
+        camera: settings.describe("Only for a camera: its settings, see list_options"),
     }).describe("Adds a sensor, or changes one"),
     z.object({
         do: z.literal("set_subsystem"), name, motor: name.optional().describe("The leader"),
@@ -103,12 +105,23 @@ function setMotor(change: ChangeOf<"set_motor">) {
     put("motor", current, { ...start, ...sent<Partial<Motor>>({ model: model as MotorModel, port: id, canBus }), ...changeMotorSettings(current?.config, config, label) });
 }
 
+// The software goes first, because another one can change the camera's name.
+function readCamera(current: Sensor | undefined, next: Settings, label: string) {
+    const sensor = { camera: current?.camera ?? newCameraSettings() } as Sensor;
+    const wanted = changeParams({ label: "Camera", params: CAMERA_SETTINGS }, cameraSettings(sensor), next, label);
+    const keys = Object.keys(next).sort((a, b) => Number(b === "software") - Number(a === "software"));
+    return keys.reduce((camera, key) => changeCamera({ ...sensor, camera }, key, wanted[key]), sensor.camera);
+}
+
 function setSensor(change: ChangeOf<"set_sensor">) {
     const current = find("sensor", change.name);
     const { type: deviceType, port: id, canBus, inverted } = change;
     if (!current && !deviceType) throw new Error(`Say which type ${change.name} is: ${Object.keys(SENSOR_TYPES).join(", ")}.`);
     const start = current ? {} : { name: cleanName(change.name), port: nextPort(canBus ?? "rio", deviceType === "DIO_DIGITAL_INPUT") };
-    put("sensor", current, { ...start, ...sent<Partial<Sensor>>({ deviceType, port: id, canBus, inverted }) });
+    const isCamera = (deviceType ?? current?.deviceType) === "VISION";
+    if (change.camera && !isCamera) throw new Error(`${cleanName(change.name)} is not a camera, so it has no camera settings.`);
+    const camera = isCamera ? readCamera(current, change.camera ?? {}, cleanName(change.name)) : undefined;
+    put("sensor", current, { ...start, ...sent<Partial<Sensor>>({ deviceType, port: id, canBus, inverted }), camera });
 }
 
 function readFollowers(followers: ChangeOf<"set_subsystem">["followers"], current: Subsystem | undefined) {

@@ -1,17 +1,27 @@
 // The settings of presets, such as the setpoint of a substate: what there is to choose, checking what an assistant sends,
 // and showing it. A setting that holds an ID in the project file is called by a name here.
+import { GO_TO_POINT, drivesWith } from "../src/core/path-substates.ts";
 import { choicesOf, defaultParams, isParamValue, type Limits, type Param, type Template } from "../src/core/registry.ts";
 import * as store from "../src/core/store.ts";
 import { TALON_FX_CONFIG_SCHEMA, changeConfig, fits, isChoice, type ConfigField } from "../src/core/talonfx-config.ts";
-import type { ConfigValue, DeviceType, Kind, MotorConfig, Params, ParamValue } from "../src/core/types.ts";
+import type { ConfigValue, DeviceType, MotorConfig, Params, ParamValue } from "../src/core/types.ts";
 import { settingLabel } from "../src/views/config-names.ts";
-import { mustFind } from "./find.ts";
+import { mustFind, mustPick } from "./find.ts";
 
 export type Settings = Readonly<Record<string, ParamValue>>;
 
-const LINKS: readonly string[] = ["sensor", "subsystem", "machine"];
-const linkKind = ([, , type]: Param) => (LINKS.includes(type) ? type as Kind & ("sensor" | "subsystem" | "machine") : undefined);
+const LINKS = ["sensor", "subsystem", "machine", "point"] as const;
+const linkKind = ([, , type]: Param) => LINKS.find((kind) => kind === type);
 const nameOfSetting = (param: Param) => linkKind(param) ?? param[0]; // "sensor" instead of "sensorId"
+
+// The substates of swerve drives that go to a point.
+const points = () => drivesWith(GO_TO_POINT).map(({ substate }) => substate);
+
+const findLinked = (kind: typeof LINKS[number], name: string) =>
+    (kind === "point" ? mustPick(points(), name, "point of a swerve drive") : mustFind(kind, name));
+
+const nameOfLinked = (kind: typeof LINKS[number], id: string) =>
+    (kind === "point" ? points().find((point) => point.id === id) : store.get(id))?.name ?? "(deleted)";
 
 function describeLimits({ min, max, integer, notZero }: Limits = {}) {
     return [integer ? "whole number" : "", min === undefined ? "" : `at least ${min}`, max === undefined ? "" : `at most ${max}`, notZero ? "not 0" : ""]
@@ -26,6 +36,8 @@ function allowedBy(param: Param): string {
     if (type === "sensor") return `name of a sensor${limits ? ` of type ${(limits as readonly DeviceType[]).join(" or ")}` : ""}`;
     if (type === "subsystem") return "name of a subsystem";
     if (type === "machine") return "name of a state machine";
+    if (type === "point") return "name of a substate of the swerve drive that goes to a point";
+    if (type === "text") return "text";
     if (type === "path") return "name of a PathPlanner path";
     if (type === "number") return ["number", describeLimits(limits)].filter(Boolean).join(", ");
     return "true or false";
@@ -45,7 +57,8 @@ export const describeMotorSettings = () => Object.fromEntries(Object.entries(TAL
 export function showParams({ params: schema }: Template, params: Params = {}): Settings {
     return Object.fromEntries(schema.map((param) => {
         const value = params[param[0]];
-        return [nameOfSetting(param), linkKind(param) && value ? store.get(value as string)?.name ?? "(deleted)" : value];
+        const kind = linkKind(param);
+        return [nameOfSetting(param), kind && value ? nameOfLinked(kind, value as string) : value];
     }));
 }
 
@@ -55,7 +68,7 @@ function readValue(param: Param, value: ParamValue, owner: string): ParamValue {
     const kind = linkKind(param);
     if (kind) {
         if (typeof value !== "string") throw refuse();
-        return value === "" ? "" : mustFind(kind, value).id; // "" is still to be chosen
+        return value === "" ? "" : findLinked(kind, value).id; // "" is still to be chosen
     }
     const choices = choicesOf(param[2]);
     if (!isParamValue(param, value) || (choices && !Object.hasOwn(choices, value as string))) throw refuse();

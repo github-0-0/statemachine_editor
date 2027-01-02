@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod";
+import { CAMERA_SETTINGS } from "../src/core/cameras.ts";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES } from "../src/core/registry.ts";
 import { listProjects } from "../src/core/robot-project.ts";
 import { MECHANISMS } from "../src/core/simulation.ts";
@@ -62,11 +63,12 @@ function createServer(root: FileSystemDirectoryHandle) {
     }));
 
     server.registerTool("list_options", {
-        description: "Lists the presets of triggers and substates, the settings of motors and simulations, the types of sensors, and the units.",
+        description: "Lists the presets of triggers and substates, the settings of motors, cameras and simulations, the types of sensors, and the units.",
         inputSchema: z.object({}), annotations: READS,
     }, () => answer(async () => ({
         triggerPresets: describeTemplates(TRIGGER_TEMPLATES), substatePresets: describeTemplates(SUBSTATE_TEMPLATES),
-        motorSettings: describeMotorSettings(), simulations: describeTemplates(MECHANISMS), sensorTypes: SENSOR_TYPES, unitBases: UNIT_BASES,
+        motorSettings: describeMotorSettings(), simulations: describeTemplates(MECHANISMS), sensorTypes: SENSOR_TYPES,
+        cameraSettings: describeTemplates({ camera: { label: "Camera", params: CAMERA_SETTINGS } }).camera.settings, unitBases: UNIT_BASES,
     })));
 
     server.registerTool("create_project", {

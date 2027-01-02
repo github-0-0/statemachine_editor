@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { newSwerve } from "../src/core/swerve.ts";
 import { parseProject } from "../src/core/validate.ts";
 import { javaProject } from "./java-project.js";
 
@@ -165,6 +166,24 @@ test("a project with everything is shown with names, and its Java is what the ed
     assert.match((await bot.call("export_java", { project: "bot" })).error, /not a file of the editor/);
     assert.equal(bot.fileOf(written[0]), "class Mine {}");
     assert.deepEqual(bot.filesIn("monophonic"), ["bot.mono"], "no unfinished files are left");
+});
+
+test("a camera has its settings, and a trigger can wait until the drive is at a point", async () => {
+    const drive = { id: "drive", kind: "subsystem", name: "DRIVETRAIN", swerve: newSwerve() };
+    const main = { id: "m", kind: "machine", name: "MAIN" };
+    const bot = await start({ "monophonic/bot.mono": JSON.stringify({ format: "monophonic-project", version: 6, items: [main, drive], nodes: [], arrows: [], notBlocks: [] }) });
+    await bot.edit(
+        { do: "set_sensor", name: "FRONT", type: "VISION", camera: { software: "PhotonVision", cameraName: "front", up: 20 } },
+        { do: "set_sensor", name: "FRONT", camera: { tilt: 10 } },
+        { do: "set_substate", subsystem: "DRIVETRAIN", name: "REEF", preset: "swerve.go_to_point", settings: { x: 3 } },
+        { do: "set_trigger", name: "AT REEF", preset: "drive_aligned", settings: { point: "REEF" } },
+        { do: "set_trigger", name: "SEES TAG", preset: "target_seen", settings: { sensor: "FRONT" } },
+    );
+    const { sensors: [{ camera }], machines: [{ triggers }] } = await bot.read();
+    assert.deepEqual([camera.software, camera.cameraName, camera.up, camera.tilt], ["PhotonVision", "front", 20, 10]);
+    assert.deepEqual([triggers[0].settings.point, triggers[1].settings.sensor], ["REEF", "FRONT"]);
+    assert.match((await bot.edit({ do: "set_trigger", name: "AT REEF", settings: { point: "MOON" } })).error, /no point of a swerve drive "MOON".*REEF/);
+    assert.match((await bot.edit({ do: "set_sensor", name: "BEAM", type: "CANRANGE", camera: { up: 1 } })).error, /not a camera/);
 });
 
 test("every tool and option has a description", async () => {

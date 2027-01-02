@@ -1,6 +1,8 @@
 // The open project as an assistant reads it: with names instead of IDs, and paths instead of nodes and arrows.
 import * as boards from "../src/core/boards.ts";
+import { CAMERA_SETTINGS, cameraSettings, cameraWarnings } from "../src/core/cameras.ts";
 import { usersOf } from "../src/core/machines.ts";
+import { pathWarnings } from "../src/core/path-substates.ts";
 import { findProblems } from "../src/core/problems.ts";
 import { SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, type Template } from "../src/core/registry.ts";
 import { MECHANISMS } from "../src/core/simulation.ts";
@@ -21,7 +23,12 @@ function describeSource(item: { readonly name: string } & (FromTemplate | Custom
 }
 
 const describeMotor = ({ name, model, canBus = "rio", port, config = {} }: Motor) => ({ name, model, canBus, port, settings: config });
-const describeSensor = ({ name, deviceType, canBus, port, inverted }: Sensor) => ({ name, deviceType, canBus, port, inverted });
+
+function describeSensor(sensor: Sensor) {
+    const { name, deviceType, canBus, port, inverted } = sensor;
+    if (deviceType === "VISION") return { name, deviceType, camera: showParams({ label: "", params: CAMERA_SETTINGS }, cameraSettings(sensor)) };
+    return { name, deviceType, canBus, port, inverted };
+}
 
 const describeSwerve = (swerve: Swerve) => ({
     devices: Object.fromEntries(slotsOf(swerve).map(({ role, id }) => [role, nameOf(id)])),
@@ -80,5 +87,6 @@ const textsOf = (findings: readonly Finding[]) => findings.map(({ text }) => tex
 
 // The three lists of the Problems tab.
 export const checkProject = () => ({
-    problems: textsOf(findProblems()), unfinished: textsOf(findUnfinished(boards.boardOf)), warnings: textsOf(findWarnings()),
+    problems: textsOf(findProblems()), unfinished: textsOf(findUnfinished(boards.boardOf)), 
+    warnings: textsOf([...findWarnings(), ...pathWarnings(), ...cameraWarnings()]),
 });
