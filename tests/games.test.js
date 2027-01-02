@@ -8,7 +8,9 @@ import { createReferee } from "../src/games/2023/referee.ts";
 import { GAMES, gameOf } from "../src/games/registry.ts";
 import { poseFor } from "../src/games/sides.ts";
 import { createMatch } from "../src/simulation/match.ts";
-import { DRIVER, EMPTY, RAPIER, run, standing, worldOf } from "./simulated-robot.js";
+import { createWorld } from "../src/simulation/world.ts";
+import { add, scaled, turned } from "../src/simulation/vectors.ts";
+import { DRIVER, EMPTY, RAPIER, meshOf, run, standing, worldOf } from "./simulated-robot.js";
 
 const near = (actual, expected, tolerance) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not about ${expected}`);
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
@@ -178,7 +180,8 @@ test("the red side is mirrored or turned around, as the game says", () => {
 
 test("every game has what the simulation needs", () => {
     assert.equal(new Set(GAMES.map(({ id }) => id)).size, GAMES.length);
-    assert.equal(gameOf("a game that is gone"), GAMES[0]);
+    assert.equal(gameOf("a game that is gone"), CHARGED_UP);
+    assert.equal(gameOf(""), CHARGED_UP);
     for (const { kinds, staged, stock, stations, field, moving } of GAMES) {
         for (const kind of [...staged.map((piece) => piece.kind), ...Object.keys(stock), ...stations.flatMap((station) => station.kinds)]) assert.ok(kinds[kind], kind);
         for (const { solids, outlines, looks, held } of Object.values(kinds)) {
@@ -189,6 +192,47 @@ test("every game has what the simulation needs", () => {
         for (const { position: { x, z } } of staged) assert.ok(Math.abs(x) < field.length / 2 && Math.abs(z) < field.width / 2);
         for (const { looks, rest } of moving) assert.equal(looks.length, rest.length);
     }
+});
+
+// So the tags are at the right ends of the model, and cameras can see them.
+test("the AprilTags of every field are on something, and nothing is in front of them", () => {
+    for (const game of GAMES) {
+        const { vertices, indices } = meshOf(game);
+        const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+        world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices));
+        world.step();
+        for (const { id, position, rotation } of game.field.tags) {
+            const out = turned(rotation, { x: 1, y: 0, z: 0 });
+            const hit = world.castRay(new RAPIER.Ray(add(position, scaled(out, 0.5)), scaled(out, -1)), 1, true);
+            assert.ok(Math.abs(hit?.timeOfImpact - 0.5) < 0.02, `tag ${id} of ${game.year}`);
+        }
+        world.free();
+    }
+});
+
+test("a robot can drive on every field, and points are only counted where the rules are known", () => {
+    for (const game of GAMES) {
+        const world = createWorld(RAPIER, { game: { ...game, staged: [] }, mesh: meshOf(game), robot: DRIVER, start: { x: 2, y: 6.5, heading: 0 } });
+        const { pose, robot, score } = run(world, DRIVER, 1, { stick: [0, -0.5, 0] });
+        assert.ok(pose.x > 2.5, `${game.year}: it is at ${pose.x} m`);
+        near(robot.position.y, 0, 0.01);
+        assert.equal(score === null, game.createReferee === null);
+        world.free();
+    }
+});
+
+test("the bumps of 2026 lift a robot, and a trench does not", () => {
+    const game = gameOf("2026");
+    const highest = (y) => {
+        const world = createWorld(RAPIER, { game, mesh: meshOf(game), robot: DRIVER, start: { x: 2.6, y, heading: 0 } });
+        let height = 0;
+        const { pose } = run(world, DRIVER, 2.5, { stick: [0, -0.7, 0], onStep: (state) => { height = Math.max(height, state.robot.position.y); } });
+        assert.ok(pose.x > 5.8, `it is at ${pose.x} m`);
+        world.free();
+        return height;
+    };
+    near(highest(5.56), 0.15, 0.05);
+    near(highest(0.645), 0, 0.01);
 });
 
 // The smallest game there can be: a ball counts behind a line.
@@ -211,8 +255,7 @@ const ROLL_BALL = {
     },
 };
 
-test("another game needs only its own description", async () => {
-    const { createWorld } = await import("../src/simulation/world.ts");
+test("another game needs only its own description", () => {
     const world = createWorld(RAPIER, { game: ROLL_BALL, mesh: null, robot: DRIVER, start: { x: 5, y: 3, heading: 0 } });
     assert.equal(run(world, DRIVER, 0.3).score.blue.total, 0);
     const { pieces: [ball], score } = run(world, DRIVER, 2.5, { stick: [0, -0.5, 0] });

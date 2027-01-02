@@ -64,7 +64,7 @@ The dashed robots on the field show where the points will be. Undo takes the off
 
 ## The field counts for your robot too
 
-The field that you choose is saved in the project, as a setting of the swerve drive, and undo takes the choice back. The exported Java code uses its size, and the way in which its red side follows from the blue one: the fields of 2023 and 2024 are mirrored, and those of 2025 and 2026 are turned by half a turn. So choose the field on which the robot plays, and export again after you change it. Projects that never chose one have that of 2026.
+The field that you choose is saved in the project, as a setting of the swerve drive, and undo takes the choice back. The exported Java code uses its size, and the way in which its red side follows from the blue one: the fields of 2023 and 2024 are mirrored, and those of 2025 and 2026 are turned by half a turn. So choose the field on which the robot plays, and export again after you change it. The [Simulation tab](simulation.md#choose-the-field) has a choice of its own, and says if it is another field. Projects that never chose one have that of 2026.
 
 ## What stays in PathPlanner
 
@@ -88,4 +88,4 @@ The field is dark in dark mode. **Background** below the drawing makes it always
 
 Those of 2023 to 2026 come from PathPlanner, Copyright (c) 2022 Michael Jansen, under the [MIT license](https://github.com/mjansen4857/pathplanner/blob/main/LICENSE).
 
-The 3D field in the 3D preview comes from AdvantageScope, Copyright (c) 2021-2026 Littleton Robotics, under the [BSD license](https://github.com/Mechanical-Advantage/AdvantageScopeAssets/blob/main/LICENSE). It is simplified for the browser.
+The 3D fields in the 3D preview and the simulation come from AdvantageScope, Copyright (c) 2021-2026 Littleton Robotics, under the [BSD license](https://github.com/Mechanical-Advantage/AdvantageScopeAssets/blob/main/LICENSE). They are simplified for the browser.

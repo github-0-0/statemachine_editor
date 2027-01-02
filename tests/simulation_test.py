@@ -1,4 +1,4 @@
-"""Browser test: the Simulation tab, with the robot on the 2023 field. Each check starts on a new page.
+"""Browser test: the Simulation tab, mostly with the robot on the 2023 field. Each check starts on a new page.
 
 Run from the project root: python3 tests/simulation_test.py [firefox] [--times] [words of a check's name]  (needs Playwright)
 """
@@ -347,6 +347,42 @@ def leaving_the_tab():
     assert "robot at X" in readings(), readings()
 
 
+def other_fields():
+    """A dropdown chooses the field. Only that of 2023 has pieces and points. The one of the robot code is another choice."""
+    open_robot()
+    side = page.locator("#simulationSide")
+    in_project = lambda: page.evaluate("async () => (await import('./src/core/store.ts')).list('subsystem')[0].swerve.field?.season ?? null")
+    field = side.locator("[data-key=game] select")
+    assert field.evaluate("el => [...el.options].map((option) => option.label)") == ["Rebuilt (2026)", "Reefscape (2025)", "Crescendo (2024)", "Charged Up (2023)"]
+    assert field.input_value() == "2023" and "no pieces" not in side.inner_text(), side.inner_text()
+
+    # The project starts with the field of 2026 on the Paths tab.
+    assert "The Paths tab and the exported code have Rebuilt (2026)." in side.inner_text(), side.inner_text()
+    press("Use Charged Up there too")
+    assert in_project() == 2023 and "The Paths tab and the exported code" not in side.inner_text(), side.inner_text()
+    page.keyboard.press("Control+z")
+    assert in_project() is None and "The Paths tab and the exported code" in side.inner_text(), side.inner_text()
+
+    field.select_option("2026")
+    text = side.inner_text()
+    assert "only for driving" in text and "The Paths tab and the exported code" not in text, text
+    assert side.get_by_role("heading", name="Human players").count() == 0 and side.get_by_label("Starts with").count() == 0, text
+    begin()
+    wait_until(lambda: page.locator(".score-clock").count() == 1, "there is no clock")
+    assert state()["pieces"] == [] and page.locator(".score-total").count() == 0, "a field for driving has pieces or points"
+    assert "The human players have" not in readings(), readings()
+    press("Enable")
+    page.keyboard.down("w")
+    wait_until(lambda: state()["speed"] > 0.5, "the robot does not drive on the field of 2026")
+    page.keyboard.up("w")
+    press("Stop")
+
+    # The choice is kept in this browser.
+    page.reload()
+    tab("simulation")
+    assert field.input_value() == "2026"
+
+
 def not_simulated():
     """What has no constants is named, and the rest works. A project without a drive too."""
     start()
@@ -376,6 +412,7 @@ run([
     ("view stays", view_stays),
     ("changing keys", changing_keys),
     ("leaving the tab", leaving_the_tab),
+    ("other fields", other_fields),
     ("not simulated", not_simulated),
     ("missing field", missing_field),
 ])

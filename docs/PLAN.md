@@ -433,8 +433,9 @@ Still open:
 
 ## Phase 9: field simulation
 
-The robot drives on the 2023 field, picks up cones and cubes by friction, and scores. Its state machines run in the editor, or its real code is connected. There is a score, a match clock and human players. See [how it works](ARCHITECTURE.md#field-simulation), and [how to add a game](ARCHITECTURE.md#add-a-game). Missing:
+The robot drives on the field of a year from 2023 to 2026. On that of 2023, it picks up cones and cubes by friction, and scores. Its state machines run in the editor, or its real code is connected. There is a score, a match clock and human players. See [how it works](ARCHITECTURE.md#field-simulation), and [how to add a game](ARCHITECTURE.md#add-a-game). Missing:
 
+- **Pieces, human players and points of 2024 to 2026.** The fields are there, but only for driving.
 - **More sensors that see** the pieces. Only the one at the intake does, the others are switched by hand.
 - **Mass from the CAD.** The mass of the robot is entered by hand.
 - **Other robots**, fouls and ranking points.

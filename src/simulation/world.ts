@@ -144,12 +144,13 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
 
     /* ---- Rules and human players ---- */
     const match = createMatch(game.times);
-    const referee = game.createReferee();
+    const referee = game.createReferee?.() ?? null;
     let alliance: Alliance = firstAlliance;
     let refill: string | null = null; // the kind that human players put on an empty shelf by themselves
     const fullStock = () => Object.fromEntries(ALLIANCES.map((side) => [side, { ...game.stock }]));
     let stock = fullStock();
-    let score = Object.fromEntries(ALLIANCES.map((side) => [side, referee.score(side)])) as Record<Alliance, AllianceScore>;
+    const scoreNow = () => referee && Object.fromEntries(ALLIANCES.map((side) => [side, referee.score(side)])) as Record<Alliance, AllianceScore>;
+    let score = scoreNow(); // null without a referee
     let sinceWatch = 0;
 
     const isFree = ({ space: { middle, radius } }: HumanStation) =>
@@ -185,12 +186,12 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
 
     function watch() {
         const { period, isEndgame } = match.state();
-        referee.watch({
+        referee?.watch({
             period, isEndgame, moving: moving.map((part) => part.places()),
             robot: { ...placeOfBody(frame), alliance, corners: bumperCorners() },
             pieces: pieces.map((piece) => ({ kind: piece.name, ...placeOfBody(piece.body), speed: length(piece.body.linvel()), isOnRobot: isOnRobot(piece) })),
         });
-        score = Object.fromEntries(ALLIANCES.map((side) => [side, referee.score(side)])) as typeof score;
+        score = scoreNow();
         if (refill && period !== "over") for (const station of game.stations) if (station.isShelf && station.alliance === alliance) give(station.id, refill);
     }
 
@@ -259,7 +260,7 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         for (const part of moving) part.reset();
         layOut(held);
         stock = fullStock();
-        referee.reset();
+        referee?.reset();
         sinceWatch = WATCH; // the score changes at once
     }
 

@@ -136,7 +136,7 @@ export interface Game {
     readonly moving: readonly MovingPartKind[];
     readonly stations: readonly HumanStation[];
     readonly times: MatchTimes;
-    createReferee(): Referee;
+    readonly createReferee: (() => Referee) | null; // null as long as the editor does not count the points of this game
 }
 
 /* ---- Help for the files of a game ---- */

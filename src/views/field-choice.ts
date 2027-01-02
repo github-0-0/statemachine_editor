@@ -3,7 +3,7 @@
 import { databaseStore } from "../core/database.ts";
 import { fieldFromFile, fieldWidth, sizeProblem, type FieldScale } from "../core/fields.ts";
 import { drives } from "../core/path-substates.ts";
-import { SEASON_FIELDS, type SeasonField } from "../core/season-fields.ts";
+import { SEASON_FIELDS, seasonOf, type SeasonField } from "../core/season-fields.ts";
 import { readSetting, writeSetting } from "../core/storage.ts";
 import * as store from "../core/store.ts";
 import type { SwerveSubsystem } from "../core/swerve.ts";
@@ -113,6 +113,9 @@ function choose(id: string) {
     if (drive) store.edit(drive.id, ({ swerve }: SwerveSubsystem) => ({ swerve: { ...swerve, field: forProject(id) } }));
     redrawAll();
 }
+
+// For the Simulation tab, where the field of another year can be chosen.
+export const chooseSeason = (year: number) => choose(seasonOf(year)!.id);
 
 function chooseBackground(next: string) {
     background = next;

@@ -1,6 +1,6 @@
 # Simulate the robot on a field
 
-The **Simulation** tab puts your robot on the 2023 field (Charged Up). Everything moves by forces, as on a real field. The arm has weight, the wheels slip, the battery sags, and the rollers of the intake hold a cone only by friction. You can play a whole match with the state machines of your project, or connect your own robot code.
+The **Simulation** tab puts your robot on a field, at first that of 2023 (Charged Up). Everything moves by forces, as on a real field. The arm has weight, the wheels slip, the battery sags, and the rollers of the intake hold a cone only by friction. You can play a whole match with the state machines of your project, or connect your own robot code.
 
 ![juan has placed a cone in autonomous](../pictures/simulation.jpg)
 
@@ -15,6 +15,21 @@ The 3D view can be [turned and moved](robot-model.md#move-the-view), also while 
 To use other keys, open **Change keys**, click the key of an action and press the new one. If another action already has that key, the two swap. **Escape** cancels, and **Reset keys** brings the first ones back. The keys are kept in this browser and are named as on a US keyboard.
 
 **Put back** puts the robot and all cones and cubes back. **Robot mass**, where the robot starts and what it **starts with** are kept in this browser, not in the project. For the red alliance, it starts at the mirrored place. Changes to the project count from the next **Start**.
+
+## Choose the field
+
+**Field** at the top of the side panel has the fields of 2023 to 2026. Press **Stop** first if the simulation runs. The choice is kept in this browser.
+
+| Field | What is there |
+| --- | --- |
+| Charged Up (2023) | The whole game: cones and cubes, human players, charge stations that tilt, and the score |
+| Crescendo (2024), Reefscape (2025), Rebuilt (2026) | Only the field for driving: its walls, everything that stands on it, and its AprilTags |
+
+On the last three, there are no pieces, human players or points yet. **Start match** runs the clock of that year, so you can try an autonomous there. Nothing of these fields moves: chains and cages do not swing.
+
+The bumps of 2026 lift the robot, and a trench is too low for a tall one. Without a 3D robot, there are only bumpers 5 cm above the floor, so a robot that is too slow gets stuck on top of a bump.
+
+The [Paths tab](paths.md#the-field-counts-for-your-robot-too) has a field of its own, which your exported code uses too. If it is another one, the side panel says so, because robot code then sends the red alliance to wrong places. **Use … there too** sets the Paths tab to the field of the simulation. Then export the code again.
 
 ## Your state machines run
 
@@ -78,7 +93,7 @@ With your robot code, the cameras work as on the real field. The code gets resul
 **Target seen** fires by itself, with and without robot code.
 
 {% hint style="info" %}
-In the simulation, the robot code uses the tags of the field that is simulated, so those of 2023. On the real robot, they are those of this season.
+In the simulation, the robot code uses the tags of the field that is simulated. On the real robot, they are those of this season.
 {% endhint %}
 
 ## What the robot can hit
@@ -113,4 +128,5 @@ Subsystems and the drive are matched by their names, so they have to be the same
 - Parts of the robot do not hit each other, and nothing stops a wrist whose cables would.
 - The parts of a [linkage](robot-model.md#linkages) push pieces, but nothing pushes them back.
 - There are no other robots, fouls or ranking points.
-- The field here is always that of 2023. To go to points with your robot code for the red alliance, choose **Charged Up (2023)** on the [Paths tab](paths.md#default-points) and export again.
+
+The 3D models of the fields come from AdvantageScope, see [the drawings of the fields](paths.md#the-drawings-of-the-fields).

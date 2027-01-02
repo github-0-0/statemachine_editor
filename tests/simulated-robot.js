@@ -1,6 +1,7 @@
 // Robots of boxes for the field simulation: one that only drives, one with two rollers in front of its bumpers, and one with
 // a lift and a claw. The claw hangs from a boom and holds a piece from above.
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { CHARGED_UP } from "../src/games/2023/index.ts";
 import { HEIGHTS } from "../src/games/2023/pieces.ts";
@@ -11,8 +12,11 @@ import { createWorld } from "../src/simulation/world.ts";
 
 await RAPIER.init();
 export { RAPIER };
-const file = readFileSync(new URL("../vendor/advantagescope/field23.glb", import.meta.url));
-export const FIELD = readFieldMesh(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+export function meshOf({ field: { model } }) {
+    const file = readFileSync(fileURLToPath(model));
+    return readFieldMesh(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+}
+export const FIELD = meshOf(CHARGED_UP);
 export const STEP = 0.004;
 export const EMPTY = { ...CHARGED_UP, staged: [] }; // without pieces on the field
 
