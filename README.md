@@ -22,6 +22,16 @@ On [Cloudflare Pages](https://developers.cloudflare.com/pages/), connect this re
 
 The guide has a tutorial, how-tos and a reference: http://localhost:8000/guide/index.html, or press **Guide** at the bottom left of **FSM Editor**. Its pages are Markdown files in [guide/](guide/README.md), so you can also read them on GitHub.
 
+## AI assistants
+
+`mcp/server.ts` is an MCP server. With it, an assistant such as Claude can read and change the projects in the folder of a robot project. For Claude Code, run this in that folder, with the full paths:
+
+```
+claude mcp add monophonic -- node /path/to/statemachine_editor/mcp/server.ts /path/to/robot
+```
+
+See [the guide](guide/guides/ai-assistant.md) for Claude Desktop, and for what you can ask.
+
 ## Use
 
 1. In **Hardware**, add your motors and sensors. Each has a card with its address and settings. In **Subsystems**, add the subsystems, and choose the motors and substates of each. For a [swerve drive](guide/guides/swerve-drive.md), you can load the `TunerConstants.java` of CTRE's Tuner X. In **Paths**, change the paths of PathPlanner and the points that the drive goes to, on a drawing of the field.

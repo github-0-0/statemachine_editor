@@ -24,6 +24,7 @@
 * [Export Java](guides/java-export.md)
 * [Save into your robot project](guides/robot-project.md)
 * [Save, back up and share](guides/saving.md)
+* [Let an AI assistant work on your project](guides/ai-assistant.md)
 
 ## Reference
 

@@ -70,6 +70,7 @@
 | `src/views/field-simulation-view.ts`, `field-simulation-settings.ts` | The Simulation tab and its settings |
 | `src/views/match-view.ts`, `intake-view.ts`, `intake-choice.ts`, `drive-keys-view.ts` | Its score and human players, the intake, and the keys |
 | `src/views/paths-view.ts`, `field-view.ts`, `field-choice.ts` | The Paths tab, the field on it, and which field that is |
+| `mcp/` | The MCP server for AI assistants, see [below](#mcp-server) |
 | `src/ui/redraw.ts` | Redraws an area and keeps the controls that stay |
 | `src/ui/press.ts` | Holds drawing back while the mouse button is down |
 | `src/ui/by-id.ts` | Finds an element of `idx.html` |
@@ -331,6 +332,27 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
   - A file is only deleted if the note listed it and a new version of the same robot does not have it. If a project has no robot any more, only its note goes.
 - The browser can ask for access again after a reload. It allows that only after a click or key press.
 - `tests/robot_project_test.py` uses a folder in the browser's own storage, because a test cannot answer the browser's dialog.
+
+## MCP server
+
+`mcp/server.ts` is a program of its own that an AI assistant starts with the folder of a robot project. It talks over stdin and stdout, so nothing else may write to stdout. Node runs it without a build, from the same files in `src/core/`.
+
+| File | Contents |
+|---|---|
+| `server.ts` | The tools, and what the assistant is told about projects |
+| `files.ts` | Opens, saves and exports, with `robot-project.ts` |
+| `node-folder.ts` | A folder on the disk with the methods of a browser's folder |
+| `describe.ts` | The project with names instead of IDs, and the lists of the Problems tab |
+| `changes.ts` | The kinds of changes of `edit_project`, and making them |
+| `board.ts` | Paths instead of nodes and arrows, and places for new nodes |
+| `settings.ts`, `find.ts` | Checks settings of presets, finds items by name |
+
+- Each call reads the file again and keeps nothing from the call before. Calls run one after the other (`inTurn()`), because the store holds one project.
+- The changes of one call are saved together or not at all. The result goes through `parseProject()` first, so the server never writes a file that the editor cannot open.
+- A new preset or setting in `registry.ts` or `talonfx-config.ts` is offered by itself. A new field of an entity must be added in `describe.ts` and `changes.ts`.
+- Names cannot be measured in Node, so the widths of nodes are guesses. New nodes go to a free place. The rest of the board stays, unless it had only DEFAULT.
+- The editor sees a change like one from `git pull`: the project is marked as changed, and **Load** opens it.
+- `mcp/` has its own `tsconfig.json` with the types of Node. `tests/mcp.test.js` uses the server through a real client.
 
 ## Paths
 
