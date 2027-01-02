@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { attachParts } from "../src/preview/attachments.ts";
 import { loadRobotFolder, placePart, posedCorners } from "../src/preview/model-loader.ts";
 import { parseMates } from "../src/preview/mates.ts";
+import { measureConstants } from "../src/preview/part-masses.ts";
 import { poseOf, statePoses } from "../src/preview/pose.ts";
 import { parseRobotFolder } from "../src/preview/robot-folder.ts";
 
@@ -344,4 +345,65 @@ test("only free stages on one line with a hardstop are a continuous elevator", a
     const crossed = stack([[0, 0.3], [0, 0.5]]);
     crossed.mates[2] = mate("s1", ["b1", "b2"], "translation", frame([0, 0, 1], AHEAD), [0, 0.5]);
     assert.deepEqual(await lifts(crossed), [0, 0, 0], "it slides in another direction");
+});
+
+/* ---- Masses ---- */
+const POUND = 0.45359237; // kg
+const INCH = 0.0254; // m
+const weigh = (pounds, center, inertia = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]) =>
+    ({ inertial: { mass: pounds * POUND, centerOfMassInRobot: center, inertia }, partsWithoutMass: [] });
+
+// The joints of a robot whose bodies have these masses, in order.
+function weighed(value, masses) {
+    const bodies = value.bodies.map((other, index) => (index ? { ...other, ...masses[index - 1] } : other));
+    const config = JSON.stringify({ name: "Bot", components: masses.map(() => ({})) });
+    return parseRobotFolder(config, "", JSON.stringify({ ...value, bodies, units: { ...value.units, mass: "kilogram" } })).joints;
+}
+const measured = (mechanism, jointName, joints, visualization = {}) =>
+    measureConstants({ name: "SUB", simulation: { mechanism, params: {} }, visualization: { jointName, ...visualization } }, joints);
+
+test("an arm weighs what sits on it too, about its own pivot", () => {
+    // The pivot is at a height of 1 m and turns about Y.
+    const arm = contents([body(0, "f", "pivot"), body(1, "b0", "wrist")],
+        [mate("pivot", ["f", "b0"], "rotation", frame([0, 0, 1], LEFT)), mate("wrist", ["b0", "b1"], "rotation", frame([0.5, 0, 1], LEFT))]);
+    const about = 12 * POUND * INCH ** 2;
+    const joints = weighed(arm, [weigh(3, [10 * INCH, 5, 1], [[7, 0, 0], [0, about, 0], [0, 0, 9]]), weigh(1, [0, 0, 1 + 20 * INCH])]);
+    const { params, unweighed } = measured("arm", "Part A", joints);
+    assert.deepEqual(unweighed, []);
+    // The centers are 10 in ahead of the pivot and 20 in above it.
+    assert.deepEqual(params, { cogDistance: Number(Math.hypot(7.5, 5).toPrecision(4)), momentOfInertia: 3 * 100 + 12 + 400 });
+    assert.deepEqual(Object.keys(measured("roller", "Part B", joints).params), ["momentOfInertia"]);
+    assert.match(measured("elevator", "Part A", joints).problem, /Part A turns, which does not fit/);
+});
+
+test("the inertia of a slanted axis uses the whole matrix", () => {
+    const slanted = [0, 0, Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)]; // turns X by 45 degrees toward Y
+    const pivot = { ...mate("pivot", ["f", "b0"], "rotation", frame([0, 0, 0], slanted)), degreesOfFreedom: [{ kind: "rotation", axis: "x", limits: null }] };
+    const unit = POUND * INCH ** 2;
+    const joints = weighed(contents([body(0, "f", "pivot")], [pivot]), [weigh(1, [0, 0, 0], [[4 * unit, -unit, 0], [-unit, 4 * unit, 0], [0, 0, 6 * unit]])]);
+    assert.equal(measured("roller", "Part A", joints).params.momentOfInertia, 3);
+});
+
+test("a stage of an elevator counts by how far it moves", () => {
+    const joints = weighed(telescope(), [weigh(50, [0, 0, 1]), weigh(6, [0, 0, 1]), weigh(6, [0, 0, 1]), weigh(6, [0, 0, 1]), weigh(3, [0, 0, 2])]);
+    // The wrist sits on the last stage. The arm that carries all of them does not slide.
+    assert.deepEqual(measured("elevator", "Part D", joints).params, { carriageMass: 2 + 4 + 6 + 3 });
+    assert.deepEqual(measured("elevator", "Part B", joints).params, { carriageMass: 3 * (2 + 4 + 6 + 3) });
+});
+
+test("a roller without a joint turns about its own middle", () => {
+    const joints = weighed(contents([body(0, null, null)], []), [weigh(2, [3, 0, 0], [[5 * POUND * INCH ** 2, 0, 0], [0, 1, 0], [0, 0, 1]])]);
+    const chosen = { motion: "rotational", axis: "x" };
+    assert.deepEqual(measured("roller", "Part A", joints, chosen).params, { momentOfInertia: 5 });
+    assert.match(measured("arm", "Part A", joints, chosen).problem, /does not say where Part A turns/);
+});
+
+test("says what is missing to weigh a subsystem", () => {
+    const slide = contents([body(0, "f", "s")], [mate("s", ["f", "b0"], "translation", frame([0, 0, 0]))]);
+    const elevator = (mass, part = "Part A") => measured("elevator", part, weighed(slide, [mass]));
+    assert.match(elevator({}).problem, /no masses.*0\.5\.0/);
+    assert.match(elevator({ inertial: null, partsWithoutMass: ["Bolt"] }).problem, /material in Onshape/);
+    assert.match(elevator(weigh(1, [0, 0, 0]), "Part Z").problem, /Choose the part/);
+    assert.deepEqual(elevator({ ...weigh(1, [0, 0, 0]), partsWithoutMass: ["Bolt"] }), { params: { carriageMass: 1 }, unweighed: ["Bolt"] });
+    assert.throws(() => elevator(weigh(-1, [0, 0, 0])), /mass of body "Part A"/);
 });

@@ -60,15 +60,21 @@ function machinesFromBelow() {
     return [...sorted];
 }
 
-// What the editor lists anyway and that makes the code wrong or impossible. A state may lead nowhere, such as the last
-// one of an auto routine. What is left out anyway does not have to be finished.
-function knownFindings(boardOf: BoardOf) {
-    const isInTheWay = ({ entityId }: Finding) => {
-        const entity = store.get(entityId);
-        if (entity?.kind === "trigger") return !whyNotYet(entity);
-        return entity?.kind !== "state";
+// Splits what the editor lists anyway into what makes the code wrong or impossible, and triggers that are not connected
+// yet. Those are on no path, so the code is right without them. A state may lead nowhere, such as the last one of an auto
+// routine. A trigger that the code does not use does not have to be finished.
+function knownFindings(boardOf: BoardOf, usedTriggers: ReadonlySet<string>) {
+    const unfinished = findUnfinished(boardOf);
+    const isUnconnected = ({ entityId, nodeId }: Finding) => nodeId !== undefined && store.get(entityId)?.kind === "trigger";
+    const isInTheWay = (finding: Finding) => {
+        const kind = store.get(finding.entityId)?.kind;
+        if (kind === "trigger") return usedTriggers.has(finding.entityId) && !isUnconnected(finding);
+        return kind !== "state";
     };
-    return [...findProblems(), ...findUnfinished(boardOf).filter(isInTheWay)];
+    return {
+        findings: [...findProblems(), ...unfinished.filter(isInTheWay)],
+        unconnected: unfinished.filter(isUnconnected).map((finding) => ({ ...finding, text: `${finding.text}, so the robot ignores it there` })),
+    };
 }
 
 // Each drive with the cameras that correct where it thinks it is.
@@ -321,9 +327,12 @@ export const exportJava = (projectName: string, boardOf: BoardOf, model: ModelFo
 
 // Reads the project now, and returns a function that finishes the export once the 3D robot has been read. Call it once.
 export function prepareJava(projectName: string, boardOf: BoardOf): (model: ModelForExport) => JavaExport {
-    const findings = knownFindings(boardOf);
-    const refuse = () => ({ findings });
     const machines = store.list("machine");
+    const pathsOf = new Map(machines.map(({ id }) => [id, pathsOn(boardOf(id), (itemId) => store.get(itemId)?.kind === "state")]));
+    const paths = [...pathsOf.values()].flat();
+    const usedTriggers = new Set(paths.filter((path) => !blockOf(path)).flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
+    const { findings, unconnected } = knownFindings(boardOf, usedTriggers);
+    const refuse = () => ({ findings });
     if (machines.some(({ id }) => isBelow(id, id))) return refuse; // the machines have no order
 
     const names = namesOf(projectName);
@@ -331,10 +340,7 @@ export function prepareJava(projectName: string, boardOf: BoardOf): (model: Mode
         if (!findings.some((finding) => finding.text === message)) findings.push({ entityId, path, text: message });
     });
     const { declarations, sensors } = parts;
-    const pathsOf = new Map(machines.map(({ id }) => [id, pathsOn(boardOf(id), (itemId) => store.get(itemId)?.kind === "state")]));
-    const paths = [...pathsOf.values()].flat();
     const pathsLeftOut = findLeftOut(paths);
-    const usedTriggers = new Set(paths.filter((path) => !blockOf(path)).flatMap(({ steps }) => steps.map(({ triggerId }) => triggerId)));
 
     declarations.push([]); // of the subsystems
     const subsystems = store.list("subsystem").map((subsystem) => subsystemParts(parts, subsystem, names));
@@ -349,7 +355,7 @@ export function prepareJava(projectName: string, boardOf: BoardOf): (model: Mode
 
     return (model) => {
         const poses = visualize(model, allSubsystems, (id) => used.has(id), parts.context, parts.context.fieldOf);
-        const leftOut = [...pathsLeftOut, ...poses.leftOut];
+        const leftOut = [...unconnected, ...pathsLeftOut, ...poses.leftOut];
         const body = [
             robotInterface,
             parts.constantCode(),

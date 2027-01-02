@@ -2,7 +2,7 @@
 // It is in robot coordinates (X forward, Y left, Z up), in meters and radians. Quaternions are [x, y, z, w].
 import type { AxisName, Motion, Unchecked, Vector } from "../core/types.ts";
 import { readJson } from "../core/validate.ts";
-import type { Follow, Loop } from "./types.ts";
+import type { Follow, Loop, PartMass } from "./types.ts";
 
 export const MATES = "mates.json";
 const VERSION = 1;
@@ -27,6 +27,7 @@ interface MateMotion {
 export interface MatedPart extends MateMotion {
     readonly name: string;
     readonly parent: number | null; // the number of another part, or null for the frame
+    readonly mass: PartMass | null; // null if the export has no masses
     readonly follows: { readonly part: number; readonly ratio: Follow["ratio"] } | null;
 }
 export type MatedLoop = Omit<Loop, "parts"> & { readonly parts: readonly [a: number | null, b: number | null] }; // by their numbers
@@ -90,6 +91,19 @@ function readLimits(limits: Unchecked, place: string): Limits | null {
     const [min, max] = [limits[0] ?? -Infinity, limits[1] ?? Infinity];
     check(min <= max, `${place}: the lower limit is above the upper one`);
     return min === -Infinity && max === Infinity ? null : [min, max];
+}
+
+function readMass({ name, inertial, partsWithoutMass = [] }: Unchecked, units: Unchecked): PartMass | null {
+    if (inertial === undefined) return null;
+    const place = `the mass of body "${name}"`;
+    check(Array.isArray(partsWithoutMass), `${place}: partsWithoutMass must be a list`);
+    const unweighed = partsWithoutMass.map(String);
+    if (inertial === null) return { kilograms: 0, center: [0, 0, 0], inertia: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], unweighed };
+    check(units.mass === "kilogram", "the unit of masses must be kilogram");
+    const { mass, centerOfMassInRobot: center, inertia } = inertial;
+    const isMatrix = Array.isArray(inertia) && inertia.length === 3 && inertia.every((row) => isNumbers(row, 3));
+    check(Number.isFinite(mass) && mass > 0 && isNumbers(center, 3) && isMatrix, `${place} needs a positive mass, a center and an inertia matrix`);
+    return { kilograms: mass, center, inertia: inertia as unknown as PartMass["inertia"], unweighed };
 }
 
 const isMovable = (mate: Unchecked) => Array.isArray(mate.degreesOfFreedom) && mate.degreesOfFreedom.length > 0;
@@ -200,6 +214,7 @@ export function parseMates(text: string, files: readonly string[]): Mates {
     const parts = own.map((body, index) => ({
         name: typeof body.name === "string" && body.name ? body.name : `Part ${index}`,
         parent: numberOf(body.parent),
+        mass: readMass(body, units),
         ...(holders[index] ? readMate(holders[index], poses, holders[index].bodies[0] === body.id) : NO_MOTION),
     }));
 

@@ -47,6 +47,7 @@
 | `src/preview/linkages.ts` | Moves the parts of a linkage together, works without WebGL |
 | `src/preview/continuous.ts` | Finds continuous elevators, and which stage is where, no graphics |
 | `src/preview/attachments.ts` | Changes which part of a robot folder sits on which, no graphics |
+| `src/preview/part-masses.ts` | The constants of a simulation that the masses in `mates.json` give, no graphics |
 | `src/preview/robot-model.ts` | Checks and reads `robot-model.json`, no graphics |
 | `src/preview/model-loader.ts` | Reads `.glb` files and moves their parts, works without WebGL |
 | `src/preview/project-model.ts` | Which robot model the open project has, and saving it |
@@ -305,6 +306,7 @@ Like the robot project, there is one file for each subsystem, in `mechanisms`, a
 - "At setpoint" and "Finished" depend on the state that they lead out of. If that makes the code of one trigger differ, it gets a second method.
 - Whatever cannot be written is reported with `context.report()`. The code after it can then be wrong, because it is thrown away.
 - **What cannot be written yet** (color) does not stop the export. It is in `leftOut`, which the editor lists and the file has as a comment.
+  - A trigger that is not connected yet is in `leftOut` too. It is on no path, so the code is right without it.
   - A path with a trigger that cannot be written stays in the machine with a condition that is never true, also behind a NOT. Leaving out the path instead would make the library take a detour to its target, or throw because there is no way at all.
   - A substate of a drive that the library cannot do yet is written as standing still (`whyNotYetDriven()`). A path is then never finished, so a state that waits for it is never left. It must not count as finished, or the robot would go on without having driven it.
 - `prepareJava()` reads the project at once and returns a function that finishes the export, because reading the 3D robot takes a moment and the project could change meanwhile.
@@ -396,6 +398,8 @@ FRCShaper exports an AdvantageScope robot folder as a `.zip`, for example:
   - A mate that holds no part closes a loop of parts, so they are a linkage. See below.
   - Relations that are not supported are named to the user. So is a loop with a mate that moves in several ways.
   - A damaged file, or one of a newer format, is refused with the reason.
+  - A body can have `inertial`: its mass, its center of mass in robot coordinates, and its inertia about that center along the robot's axes. `partsWithoutMass` names what it leaves out. Only the Robot exporter mod writes them, from version 0.5.0.
+- `measureConstants()` turns these masses into the constants of a simulation. A part counts with all that sits on it, in the exported pose. A stage of an elevator that moves half as far as the linked one counts with half of its mass. In a continuous elevator, only the linked stage and what sits on it count. A part of a linkage gives nothing, because its inertia changes while it moves.
 - These changes describe the robot, not the project, so they are not part of the project's JSON or of undo. They are in localStorage (`monophonic_robot_parts`), by the names of the robot and its parts, and are used again for later exports. An exported project has them in its file, and importing it replaces the ones in the browser.
 
 #### Linkages
