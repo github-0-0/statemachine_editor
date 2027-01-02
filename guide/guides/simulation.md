@@ -63,10 +63,22 @@ Your robot code sees a piece in two ways:
 - The rollers cannot turn further, so the **current rises**. **Current spike** fires by itself.
 - The **sensor** is a beam between the rollers. A digital input turns on, or off if it is set to inverted. A CANrange measures 2 cm. So **Beam break** and **Object near** fire by themselves.
 
-For exported triggers, the robot library needs a version whose `tunableInSim()` knows this simulation. With an older one, use the [switches on the dashboard](java-export.md#game-pieces-in-the-simulation). Other sensors are switched by hand under **Sensors**, because the simulation does not know where they are.
+For exported triggers, the robot library needs a version whose `tunableInSim()` knows this simulation. With an older one, use the [switches on the dashboard](java-export.md#game-pieces-and-targets-in-the-simulation). Other sensors are switched by hand under **Sensors**, because the simulation does not know where they are.
 
 {% hint style="info" %}
 How high the current gets depends on your gains. If a **Current spike** never fires, look at the amperes below the view while the rollers hold a piece.
+{% endhint %}
+
+## Cameras and AprilTags
+
+The cameras of your robot, the `VISION` sensors on the [Hardware tab](../reference/hardware.md#cameras), see the AprilTags of the field. Enter where each camera is on the robot, or it is not simulated. A green line goes from a camera to each tag that it sees, and the line below the view says which ones these are. The field and the pieces hide tags, but parts of your own robot do not.
+
+With your robot code, the cameras work as on the real field. The code gets results with noise and a delay from the simulator of Limelight or PhotonVision, and corrects the position of the drive with them. The last line below the view says how far off that position is. This needs a robot library whose cameras know this simulation. The simulated cameras are a Limelight 4, and for PhotonVision one with 1280 × 800 pixels, whatever you have.
+
+**Target seen** fires by itself, with and without robot code.
+
+{% hint style="info" %}
+In the simulation, the robot code uses the tags of the field that is simulated, so those of 2023. On the real robot, they are those of this season.
 {% endhint %}
 
 ## What the robot can hit

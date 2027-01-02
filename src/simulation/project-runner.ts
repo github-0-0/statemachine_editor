@@ -78,6 +78,7 @@ export function createProjectRunner(code: ProjectCode | null, robot: RobotDescri
     const create = (from: ProjectCode) => createStateMachines(from.machines, {
         isPressed: (name) => isPressed(controls!.gamepad, name),
         isTripped: (sensorId) => controls!.sensors.find(({ id }) => id === sensorId)?.isTripped ?? false,
+        hasTarget: (sensorId) => world.cameras().some(({ id, seen }) => id === sensorId && seen.length > 0),
         isNear: (id, tolerance) => motors.get(id)?.isNear(tolerance) ?? true, // what is not simulated is never waited for
         amperes: currentOf,
         isDone: (id) => (id === from.drive?.id ? drive!.isDone() : motors.get(id)?.isNear() ?? true),

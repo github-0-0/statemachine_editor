@@ -4,6 +4,7 @@ import type { Collider, ColliderDesc, RigidBody, Rotation, Vector } from "@dimfo
 import type { FieldPose } from "../core/path-drive.ts";
 import { wrapAngle } from "../core/path-file.ts";
 import { ALLIANCES, isInside, type Alliance, type AllianceScore, type Game, type HumanStation, type Placed } from "../games/game.ts";
+import { createCameras } from "./cameras.ts";
 import { createDrive } from "./drive.ts";
 import type { FieldMesh } from "./field-mesh.ts";
 import { createMatch } from "./match.ts";
@@ -22,6 +23,7 @@ const FIELD_FRICTION = 0.7;
 const TAPE = 0.01; // meters above the floor. What is lower is only drawn
 const DEGREES = 180 / Math.PI;
 const WATCH = 0.1; // seconds between two looks of the referee and the human players
+const SURFACE = 0.03; // meters in front of an AprilTag that count as the tag, because it is on something
 const NEAR_ROBOT = 2.5; // meters. A piece farther away cannot touch the robot
 
 export interface Voltages {
@@ -243,6 +245,13 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         return pieces.find((piece) => piece.body.handle === body?.handle) ?? null;
     }
 
+    function isHidden(from: Vector, to: Vector) {
+        const way = add(to, scaled(from, -1));
+        const distance = length(way);
+        return world.castRay(new RAPIER.Ray(from, scaled(way, 1 / distance)), distance - SURFACE, true, undefined, GROUPS.sight) !== null;
+    }
+    const look = createCameras(robot.cameras, field.tags, isHidden);
+
     function reset(next: FieldPose, held: string | null) {
         bodies.place(placeAt(next));
         yaw = next.heading;
@@ -280,7 +289,9 @@ export function createWorld(RAPIER: Physics, { game, mesh, robot, start, allianc
         sensors: () => ({
             battery: battery.state().voltage, gyro: gyro(), modules: drive?.rotors() ?? [],
             mechanisms: Object.fromEntries([...mechanisms].map(([name, mechanism]) => [name, mechanism.rotor()])),
+            pose: { ...poseNow(), height: frame.translation().y },
         }),
+        cameras: () => look(placeOfBody(frame)),
         currentOf: (mechanism: string) => mechanisms.get(mechanism)?.state().current ?? 0, // in all its motors
         pose: poseNow,
         // Says where the parts are that the physics engine does not move by itself.

@@ -276,10 +276,10 @@ function showSimulation() {
         scene.forgetWorld();
         return refreshPreview();
     }
-    const { state, edges } = session.report;
+    const { state, edges, cameras } = session.report;
     const positions = placesOf(state.mechanisms);
     if (carried.length) carryParts(scene.motionsOf(carried, positions)); // also while another tab is shown
-    if (isShown) scene.showWorld(state, positions, edges);
+    if (isShown) scene.showWorld(state, positions, edges, cameras);
 }
 onSession(showSimulation);
 

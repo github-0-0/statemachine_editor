@@ -4,6 +4,7 @@ import type { Vector } from "@dimforge/rapier3d-compat";
 import { ALLIANCES, sideOf, type Alliance, type Box, type FieldDescription, type HumanStation, type Look, type SimpleSolid, type Solid } from "../game.ts";
 import { turnAbout } from "../../simulation/vectors.ts";
 import { HEIGHTS } from "./pieces.ts";
+import { TAGS } from "./tags.ts";
 
 export const LENGTH = 16.54;
 export const WIDTH = 8.01;
@@ -98,5 +99,5 @@ const walls = [-1, 1].flatMap((side): Solid[] => [
 
 export const FIELD: FieldDescription = {
     length: LENGTH, width: WIDTH, symmetry: "mirrored", model: new URL("../../../vendor/advantagescope/field23.glb", import.meta.url).href,
-    leftOut: [...poleSkins, ...curtains], solids: [...poles, ...shelves, ...sheets], walls, looks: SHELF_LOOKS,
+    leftOut: [...poleSkins, ...curtains], solids: [...poles, ...shelves, ...sheets], walls, looks: SHELF_LOOKS, tags: TAGS,
 };

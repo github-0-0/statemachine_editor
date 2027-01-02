@@ -28,7 +28,7 @@ export function renderProblems(sides: Sides) {
     redraw(byId("problemsList"), "", () => (issues.length ? [
         ...issueSection("Problems", "These do not fit together.", "is-problem", problems, sides),
         ...issueSection("To finish", "These are not there yet.", "", unfinished, sides),
-        ...issueSection("Warnings", "These settings are 0. Check that this is what you want.", "is-warning", warnings, sides),
+        ...issueSection("Warnings", "These do not stop anything, but may not be what you want.", "is-warning", warnings, sides),
     ] : [element("p", "Nothing to fix. Everything that the editor can check is fine.")]));
 
     const badge = byId("problemsBadge");

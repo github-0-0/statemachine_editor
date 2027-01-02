@@ -22,7 +22,7 @@ const limits = { drive: { stator: 120, supply: 70 }, steer: { stator: 60, supply
 const moduleAt = (x, y) => ({ x, y, drive: gearbox(6.75), steer: gearbox(21.4), limits });
 
 export const DRIVER = {
-    size: { length: 0.85, width: 0.85, offsetX: 0, offsetY: 0 }, mass: 60, mechanisms: [], bodies: [], frameSolids: [], intake: null,
+    size: { length: 0.85, width: 0.85, offsetX: 0, offsetY: 0 }, mass: 60, mechanisms: [], bodies: [], frameSolids: [], cameras: [], intake: null,
     drive: { name: "DRIVE", wheelRadius: 0.0508, coupleRatio: 3.57, modules: [moduleAt(0.25, 0.25), moduleAt(0.25, -0.25), moduleAt(-0.25, 0.25), moduleAt(-0.25, -0.25)] },
 };
 

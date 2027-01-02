@@ -1,5 +1,6 @@
 // The Simulation tab: the robot of the project on the field of a game, moved by its own code or by a gamepad.
 import { boardOf } from "../core/boards.ts";
+import { wrapAngle } from "../core/path-file.ts";
 import * as store from "../core/store.ts";
 import { GAMES } from "../games/registry.ts";
 import { keyHelp } from "../simulation/gamepad.ts";
@@ -9,7 +10,7 @@ import type { TrippedSensor } from "../simulation/robot-link.ts";
 import {
     connectedGamepad, currentSession, driverStation, onSession, placeRobot, refillShelves, setDriverStation, showEdges, startSession, stopSession,
 } from "../simulation/session.ts";
-import type { LinkState, SimulationReport } from "../simulation/worker.ts";
+import type { LinkState, ShownCamera, SimulationReport } from "../simulation/worker.ts";
 import { clearError, showBanner } from "../ui/banner.ts";
 import { byId } from "../ui/by-id.ts";
 import { button, buttonRow, checkbox, element, field, numberInput, select, textInput, type SelectOption } from "../ui/controls.ts";
@@ -200,6 +201,18 @@ function machineTexts({ machines }: SimulationReport) {
     return Object.entries(machines).flatMap(([id, stateId]) => (stateId ? [`${nameOf(id)}: ${nameOf(stateId)}`] : []));
 }
 
+function cameraText({ name, seen }: ShownCamera) {
+    if (!seen) return `${name} is not in the robot code`;
+    return `${name} sees ${seen.length ? `AprilTag ${seen.join(", ")}` : "no AprilTag"}`;
+}
+
+// How far the robot code is wrong about where the robot is.
+function estimateText({ estimate, state: { pose } }: SimulationReport) {
+    if (!estimate) return [];
+    const distance = Math.hypot(estimate.x - pose.x, estimate.y - pose.y) * 100;
+    return [`The robot code is ${rounded(distance, 0)} cm and ${rounded(Math.abs(wrapAngle(estimate.heading - pose.heading)))}° off about where the robot is`];
+}
+
 function readings() {
     const session = currentSession();
     if (!session) return ["Press Start to simulate the robot on the field."];
@@ -218,6 +231,8 @@ function readings() {
         ...(mechanisms.length ? [mechanisms.map((mechanism) => mechanismText(mechanism, isRoller(mechanism.id))).join(" · ")] : []),
         ...(simulationSettings().hasStateMachines ? [states.join(" · ") || "The state machines start when the robot is enabled"] : []),
         ...(robot.intake ? [held] : []),
+        ...(report.cameras.length ? [report.cameras.map(cameraText).join(" · ")] : []),
+        ...estimateText(report),
     ];
 }
 

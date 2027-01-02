@@ -56,6 +56,10 @@ export interface StagedPiece extends Placed {
 }
 
 /* ---- The field ---- */
+// An AprilTag. Its rotation turns X to where its face looks.
+export interface FieldTag extends Placed {
+    readonly id: number; // 52 at most
+}
 export interface FieldDescription {
     readonly length: number;
     readonly width: number;
@@ -64,6 +68,7 @@ export interface FieldDescription {
     readonly leftOut: readonly Box[]; // triangles of the model whose middle is in one of these hit nothing, because `solids` does it better
     readonly solids: readonly (Solid & { readonly friction?: number })[]; // never move, and are not drawn
     readonly looks: readonly Look[]; // what the model lacks
+    readonly tags: readonly FieldTag[]; // must be those that WPILib knows for this year
     readonly walls: readonly Solid[]; // behind the real ones, so that nothing is lost
 }
 

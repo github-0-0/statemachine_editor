@@ -5,6 +5,7 @@ import type { Check, MachineCode, StateCode, TransitionCode } from "./project-co
 export interface Surroundings {
     isPressed(button: string): boolean;
     isTripped(sensorId: string): boolean;
+    hasTarget(sensorId: string): boolean; // whether this camera sees an AprilTag
     isNear(subsystemId: string, tolerance: number | null): boolean; // to what it was told to reach
     amperes(subsystemId: string): number;
     isDone(subsystemId: string, substateId: string): boolean;
@@ -101,6 +102,7 @@ export function createStateMachines(machines: readonly MachineCode[], around: Su
         switch (condition.type) {
             case "button": return around.isPressed(condition.button);
             case "sensor": return around.isTripped(condition.sensorId) !== condition.isInverted;
+            case "target": return around.hasTarget(condition.sensorId);
             case "near": return around.isNear(condition.subsystemId, condition.tolerance);
             case "current": return around.amperes(condition.subsystemId) > condition.amps;
             case "timer": return now - machine.enteredAt >= condition.seconds;

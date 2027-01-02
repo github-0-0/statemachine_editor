@@ -670,13 +670,47 @@ def names_in_use():
     assert snapshot() == before, "a sensor name was accepted twice"
 
 
+def camera_settings():
+    """A camera has a name and a place. A second one with the same name is a problem that leads to its card."""
+    start()
+    tab("hardware")
+    page.select_option("#sensorTypeSelect", "VISION")
+    for name in ("front", "back"):
+        page.fill("#sensorName", name)
+        page.click("#addSensorBtn")
+    of = lambda name, key: page.locator(f"#sensorCards .device-card[data-key='{item(name)['id']}'] [data-key={key}] input")
+    assert of("FRONT", "cameraName").input_value() == "limelight" and of("BACK", "cameraName").input_value() == "", "both got the usual name"
+    assert of("FRONT", "correctsPose").is_checked()
+
+    of("FRONT", "tilt").fill("25")
+    of("FRONT", "correctsPose").uncheck()
+    saved = item("FRONT")["camera"]
+    assert (saved["tilt"], saved["correctsPose"], saved["forward"]) == (25, False, 0), saved
+    page.click("#undoBtn")
+    assert of("FRONT", "correctsPose").is_checked() and item("FRONT")["camera"]["tilt"] == 25, "undo did not take back one change"
+
+    of("BACK", "cameraName").fill("limelight")
+    page.keyboard.press("Tab")
+    problem = "Duplicate camera name limelight: FRONT, BACK"
+    assert problem in page.text_content("#problemsList"), page.text_content("#problemsList")
+    tab("problems")
+    page.locator("#problemsList").get_by_text(problem).click()
+    assert of("FRONT", "cameraName").is_visible(), "the problem does not lead to the camera"
+
+    page.locator(f"#sensorCards .device-card[data-key='{item('BACK')['id']}'] [data-key=software] select").select_option("PhotonVision")
+    assert of("BACK", "cameraName").input_value() == "" and problem not in page.text_content("#problemsList")
+    tab("problems")
+    page.locator("#problemsList .is-warning").get_by_text("BACK: enter where it is on the robot, because PhotonVision").click()
+    assert of("BACK", "cameraName").is_visible(), "the warning does not lead to the camera"
+
+
 def fitting_sensors():
     """A trigger offers the sensors that fit it. A stored link to another one stays, with a warning."""
     sensors = [{"id": name, "kind": "sensor", "name": name.upper(), "port": 0, "deviceType": kind} for name, kind in (
         ("beam", "DIO_DIGITAL_INPUT"), ("range", "CANRANGE"), ("coder", "CANCODER"), ("gyro", "PIGEON2"), ("camera", "VISION"))]
     robot = json.loads(project(("SEEN", "trigger", 100, 100), ("AIMED", "trigger", 500, 100), items=sensors))
     robot["items"][0].update(templateId="beam_break", params={"sensorId": "camera", "inverted": False})
-    robot["items"][1].update(templateId="vision_aligned", params={"sensorId": "", "maxDistM": 3, "yawTolDeg": 2})
+    robot["items"][1].update(templateId="target_seen", params={"sensorId": "", "debounceSec": 0})
     start(json.dumps(robot))
     sensor = page.locator("#inspectorContent [data-key=sensorId] select")
     offered = lambda: sensor.locator("option").all_inner_texts()
@@ -1657,6 +1691,7 @@ run([
     ("refused values", refused_values),
     ("names in use", names_in_use),
     ("fitting sensors", fitting_sensors),
+    ("camera settings", camera_settings),
     ("list and board", list_and_board),
     ("several kinds selected", several_kinds_selected),
     ("tolerance unit", tolerance_unit),

@@ -194,7 +194,7 @@ test("every game has what the simulation needs", () => {
 // The smallest game there can be: a ball counts behind a line.
 const ROLL_BALL = {
     id: "roll-ball", name: "Roll ball", year: 2000,
-    field: { length: 10, width: 6, symmetry: "rotated", model: null, leftOut: [], solids: [], looks: [], walls: [{ shape: "box", size: { x: 1, y: 2, z: 6 }, at: { x: 5.5, y: 1, z: 0 } }] },
+    field: { length: 10, width: 6, symmetry: "rotated", model: null, leftOut: [], solids: [], looks: [], tags: [], walls: [{ shape: "box", size: { x: 1, y: 2, z: 6 }, at: { x: 5.5, y: 1, z: 0 } }] },
     kinds: { ball: {
         label: "ball", mass: 0.3, friction: 0.5, bounce: 0.3, stiffness: 2000, solids: [{ shape: "ball", radius: 0.1, share: 1 }], outlines: [{ shape: "ball", radius: 0.1 }],
         held: { into: { x: 1, y: 0, z: 0 }, along: { x: 0, y: 1, z: 0 }, at: { x: 0, y: 0, z: 0 } }, looks: [{ shape: "ball", radius: 0.1, color: 0xff0000 }],

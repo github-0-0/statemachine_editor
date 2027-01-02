@@ -59,6 +59,7 @@ export interface DriveCode {
 export type Condition =
     | { readonly type: "button"; readonly button: string }
     | { readonly type: "sensor"; readonly sensorId: string; readonly isInverted: boolean }
+    | { readonly type: "target"; readonly sensorId: string } // a camera sees an AprilTag
     | { readonly type: "near"; readonly subsystemId: string; readonly tolerance: number | null } // null for that of the subsystem
     | { readonly type: "current"; readonly subsystemId: string; readonly amps: number }
     | { readonly type: "timer"; readonly seconds: number }
@@ -178,6 +179,7 @@ function conditionOf(trigger: Trigger): Condition {
             return sensor ? { type: "sensor", sensorId: sensor.id, isInverted: (sensor.inverted ?? false) !== params.inverted } : { type: "never" };
         }
         case "object_near": return { type: "sensor", sensorId: String(params.sensorId), isInverted: false };
+        case "target_seen": return { type: "target", sensorId: String(params.sensorId) };
         case "at_setpoint": {
             const subsystem = store.getAs("subsystem", subsystemId);
             const tolerance = Number(params.tolerance);

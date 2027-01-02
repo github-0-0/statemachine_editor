@@ -6,7 +6,7 @@ import {
     type Control, type End, type FieldPath, type Place, type RotationTarget,
 } from "../core/path-file.ts";
 import {
-    FOLLOW_PATH, GO_TO_POINT, WHY_PATHS_WAIT, addPathSubstate, addPointSubstate, deletePathWithSubstates, drives,
+    FOLLOW_PATH, GO_TO_POINT, WHY_PATHS_WAIT, addPathSubstate, addPointSubstate, deletePathWithSubstates, drives, drivesWith,
 } from "../core/path-substates.ts";
 import { addPath, arePathsOpen, editPath, pathNamed, pathNames, problemOf, robotSize, unsavedPaths } from "../core/robot-paths.ts";
 import * as store from "../core/store.ts";
@@ -37,17 +37,15 @@ let selectedWaypoint = 0;
 let draggedPath: FieldPath | null = null;
 let draggedPoint: Params | null = null;
 
-const substatesOf = (templateId: string) => drives().flatMap((drive) =>
-    (drive.substates ?? []).filter((substate): substate is PointSubstate => substate.templateId === templateId).map((substate) => ({ drive, substate })));
 const pointOf = ({ driveId, substateId }: PointRef) =>
-    substatesOf(GO_TO_POINT).find(({ drive, substate }) => drive.id === driveId && substate.id === substateId);
+    drivesWith(GO_TO_POINT).find(({ drive, substate }) => drive.id === driveId && substate.id === substateId);
 
 // Falls back to the first path or point. Null if there is none.
 function current(): Chosen | null {
     if (chosen && ("path" in chosen ? pathNames().includes(chosen.path) : pointOf(chosen.point))) return chosen;
     const [name] = pathNames();
     if (name !== undefined) return { path: name };
-    const [point] = substatesOf(GO_TO_POINT);
+    const [point] = drivesWith(GO_TO_POINT);
     return point ? { point: { driveId: point.drive.id, substateId: point.substate.id } } : null;
 }
 
@@ -138,7 +136,7 @@ function lists(shown: Chosen | null) {
     const unsaved = unsavedPaths();
     const paths = pathNames().map((name) => listRow(name, name, "path", shown !== null && "path" in shown && shown.path === name,
         problemOf(name) && !pathNamed(name) ? "⚠ Unreadable" : unsaved.includes(name) ? "Unsaved" : "", () => choose({ path: name }), pathNamed(name) ? () => removePath(name) : undefined));
-    const points = substatesOf(GO_TO_POINT).map(({ drive, substate }) => {
+    const points = drivesWith(GO_TO_POINT).map(({ drive, substate }) => {
         const point = { driveId: drive.id, substateId: substate.id };
         const isShown = shown !== null && "point" in shown && shown.point.substateId === substate.id;
         return listRow(substate.id, substate.name, "point", isShown, drives().length > 1 ? drive.name : "", () => choose({ point }), () => removePoint(point));
@@ -242,7 +240,7 @@ function rotationsCard(name: string, path: FieldPath) {
 
 // Which substates follow this path, and a button to add one.
 function usesCard(name: string) {
-    const users = substatesOf(FOLLOW_PATH).filter(({ substate }) => substate.params.pathName === name);
+    const users = drivesWith(FOLLOW_PATH).filter(({ substate }) => substate.params.pathName === name);
     const [drive] = drives();
     const add = drive && button(`+ Substate of ${drive.name}`, "Add a substate that follows this path", () => addPathSubstate(drive.id, name));
     return settingsCard("uses", "Followed by",
