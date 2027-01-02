@@ -16,7 +16,7 @@ const aheadOf = ({ pieces: [piece], robot }) => piece.position.x - robot.positio
 const collect = (kind, volts) => {
     const world = worldOf(COLLECTOR, START, { game: { ...EMPTY, staged: [standing(kind, 0.85, 0)] } });
     const free = run(world, COLLECTOR, 0.3, { volts: { CLAW: volts } });
-    run(world, COLLECTOR, 0.6, { volts: { CLAW: volts }, stick: [0, -0.25, 0] });
+    run(world, COLLECTOR, 0.6, { volts: { CLAW: volts }, stick: [0, -0.47, 0] });
     return { world, free, after: run(world, COLLECTOR, 0.6, { volts: { CLAW: volts } }) };
 };
 
@@ -30,7 +30,7 @@ for (const kind of ["cone", "cube"]) test(`the rollers pull a ${kind} in, stall 
     assert.ok(clawOf(after).current > 60, `they take only ${clawOf(after).current} A`);
 
     // It comes along.
-    const moved = run(world, COLLECTOR, 0.8, { volts: { CLAW: 3 }, stick: [0, 0.25, 0] });
+    const moved = run(world, COLLECTOR, 0.8, { volts: { CLAW: 3 }, stick: [0, 0.47, 0] });
     assert.ok(moved.pose.x < after.pose.x - 0.3, "the robot did not drive");
     near(aheadOf(moved), aheadOf(after), 0.03);
 
@@ -91,7 +91,7 @@ test("a cone that is let go over a pole scores", () => {
     run(world, LIFTER, 1.5, { volts: lifting(world, 0.95, 1.5) });
     // Drives until the claw is over the pole, comes down and lets go.
     for (let i = 0; i < 400 && Math.abs(world.state().pieces[0].position.x - place.x) > 0.02; i++) {
-        run(world, LIFTER, 0.02, { volts: lifting(world, 0.95, 1.5), stick: [0, 0.15, 0] });
+        run(world, LIFTER, 0.02, { volts: lifting(world, 0.95, 1.5), stick: [0, 0.36, 0] });
     }
     run(world, LIFTER, 0.6, { volts: lifting(world, 0.7, 1.5) });
     assert.equal(world.state().score.blue.total, 0, "a cone that the robot holds does not count");

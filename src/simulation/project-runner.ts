@@ -65,6 +65,7 @@ export function createProjectRunner(code: ProjectCode | null, robot: RobotDescri
     const requests = new Map(code?.motors.map(({ id, requests: byId }) => [id, byId]));
     const drive = code?.drive ? createDriveRunner(code.drive, robot, field, world) : null;
     let machines: StateMachines | null = null;
+    let startedMode: Controls["mode"] | null = null; // null while the robot is disabled
     let topId: string | null = null; // the machine that runs
     let used: ReadonlySet<string> = new Set(); // the subsystems that it runs
     let controls: Controls | null = null;
@@ -88,9 +89,10 @@ export function createProjectRunner(code: ProjectCode | null, robot: RobotDescri
         },
     });
 
-    // The machine of this mode starts when the robot is enabled in it for the first time.
+    // The machine of this mode starts each time the robot is enabled in it, as in the robot code.
     function startMachine(mode: Controls["mode"]) {
-        if (!code || code.topIds[mode] === topId) return;
+        if (!code || mode === startedMode) return;
+        startedMode = mode;
         topId = code.topIds[mode];
         used = subsystemsOf(code, topId);
         machines ??= create(code);
@@ -113,7 +115,10 @@ export function createProjectRunner(code: ProjectCode | null, robot: RobotDescri
         // The voltages for the next step of the world, which takes `seconds`.
         voltages(next: Controls | null, seconds: number): Voltages {
             controls = next;
-            if (!controls?.isEnabled) return NOTHING;
+            if (!controls?.isEnabled) {
+                startedMode = null;
+                return NOTHING;
+            }
             startMachine(controls.mode);
             sinceLoop += seconds;
             if (topId && sinceLoop >= LOOP) {
@@ -128,9 +133,9 @@ export function createProjectRunner(code: ProjectCode | null, robot: RobotDescri
         },
         // Starts from the beginning when the robot is enabled the next time.
         restart() {
-            [machines, topId, used] = [null, null, new Set()];
+            [machines, startedMode, topId, used] = [null, null, null, new Set()];
         },
-        // The state in which each machine is, by the ids.
+        // Of each machine that was started, by the ids.
         states: () => machines?.states() ?? {},
     };
 }

@@ -9,6 +9,7 @@ import type { ProjectCode } from "./project-code.ts";
 import { createProjectRunner } from "./project-runner.ts";
 import type { PartMesh, PartMotion, RobotDescription } from "./robot-description.ts";
 import { controlMessages, createRobotLink, withPieceHeld, type Controls } from "./robot-link.ts";
+import type { MachineState } from "./state-machines.ts";
 import { createWorld, type SimulatedWorld, type WorldState } from "./world.ts";
 
 // "waiting" for robot code to start, "old library" if it has no OutsideWorld.
@@ -36,10 +37,11 @@ export interface ShownCamera extends Omit<CameraView, "seen" | "unblocked"> {
 export interface SimulationReport {
     readonly state: WorldState;
     readonly link: LinkState;
+    readonly usualPause: number; // seconds between two answers of the robot code
     readonly edges: Float32Array | null; // of all colliders, if wanted
     readonly cameras: readonly ShownCamera[];
     readonly estimate: FieldPose | null; // where the robot code thinks that the robot is
-    readonly machines: Readonly<Record<string, string | null>>; // the state of each state machine, by the ids, unless robot code runs them
+    readonly machines: Readonly<Record<string, MachineState>>; // by the ids, unless robot code runs them
 }
 export type FromWorker =
     | ({ readonly type: "state" } & SimulationReport)
@@ -117,7 +119,7 @@ function run(world: SimulatedWorld, robot: RobotDescription, { address, game, co
         if (!socket) stepAlone(passed); // otherwise, the robot code gives the time
     }, STEP);
     setInterval(() => tell({
-        type: "state", state: world.state(), link: linkState(), edges: hasEdges ? world.edges() : null,
+        type: "state", state: world.state(), link: linkState(), usualPause: link.usualPause(), edges: hasEdges ? world.edges() : null,
         cameras: shownCameras(), estimate: socket && link.estimate(), machines: socket ? {} : runner.states(),
     }), FRAME);
     setInterval(() => {

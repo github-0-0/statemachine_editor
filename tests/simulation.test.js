@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_KEYS, driverGamepad, isPressed, isUsableKey, keyName, withKey } from "../src/simulation/gamepad.ts";
 import { controlMessages, createRobotLink, withPieceHeld } from "../src/simulation/robot-link.ts";
+import { limitedVoltage } from "../src/simulation/motors.ts";
 import { shapeOf } from "../src/core/season-fields.ts";
 import { tiltOf } from "../src/games/2023/charge-station.ts";
 import { DRIVER, EMPTY, LIFTER, STEP, liftTo, run, worldOf } from "./simulated-robot.js";
@@ -30,7 +31,7 @@ test("a key does one thing: taking the key of another action swaps the two", () 
 
 test("a key makes the sticks slow, but not the triggers", () => {
     const { axes } = driverGamepad(null, new Set(["away", "turnLeft", "leftTrigger", "slow"]));
-    [0, -0.3, -0.18, 0, 1, 0].forEach((value, axis) => near(axes[axis], value, 1e-9));
+    [0, -0.5, -0.5, 0, 1, 0].forEach((value, axis) => near(axes[axis], value, 1e-9));
     assert.equal(isPressed({ axes, buttons: [] }, "leftTrigger"), true);
     assert.equal(isPressed({ axes, buttons: [] }, "rightTrigger"), false);
     assert.equal(isPressed(driverGamepad(null, new Set(["y"])), "y"), true);
@@ -81,7 +82,7 @@ test("the robot rests, drives, turns, and the battery feels it", () => {
     near(driven.pose.y, 6, 0.1);
     assert.ok(driven.battery.lowest < 12);
     assert.ok(driven.battery.lowest > BROWNOUT, `the slip current does not save the battery: ${driven.battery.lowest} V`);
-    const turned = run(world, DRIVER, 0.8, { stick: [0, 0, 0.5] });
+    const turned = run(world, DRIVER, 0.8, { stick: [0, 0, 1] });
     assert.ok(turned.pose.heading < -30, `it only turned to ${turned.pose.heading}`);
     // The gyro tells the same as the world.
     const { w, y } = turned.robot.rotation;
@@ -97,6 +98,38 @@ test("wheels turn to where the robot drives, and stop there without swinging", (
     assert.ok(pose.x > 7 && pose.y > 5.5, `it only got to ${pose.x}, ${pose.y}`);
     assert.ok(battery.lowest > BROWNOUT, `the battery fell to ${battery.lowest} V`);
     world.free();
+});
+
+// After half a second, robot code turns all wheels by 90 degrees as Phoenix does, with 100 volts for each turn that is missing.
+// Each `pause` seconds, it tells the voltages and then takes what it heard last. Returns how far the wheels got, in degrees.
+function steerByRobotCode(pause) {
+    const world = worldOf(DRIVER, { x: 6.5, y: 5, heading: 0 }, { game: EMPTY });
+    const link = createRobotLink("DRIVE");
+    const { steer, limits } = DRIVER.drive.modules[0];
+    let [used, heard] = [{}, {}];
+    const steerVoltage = (i, goal) => {
+        const [position = 0, velocity = 0] = ["encoderPosition", "encoderVelocity"].map((name) => used[`>DRIVE/${i}/${name}`]);
+        return limitedVoltage(steer, 100 * (goal - position), velocity * 2 * Math.PI, limits.steer, 12);
+    };
+    let farthest = 0;
+    for (let time = pause; time < 1.5; time += pause) {
+        const volts = Object.fromEntries(DRIVER.drive.modules.map((_, i) => [`<DRIVE/${i}/steerVoltage`, steerVoltage(i, time < 0.5 ? 0 : 0.25)]));
+        used = heard;
+        const passed = link.receive(JSON.stringify({ type: "SimDevice", device: "Monophonic World", data: { ...volts, "<time": time } }));
+        if (passed > 0) world.step(link.voltages([]), passed);
+        heard = JSON.parse(link.sensorMessages(world.sensors())[0]).data;
+        farthest = Math.max(farthest, ...world.state().modules.map(({ angle }) => angle * (180 / Math.PI)));
+    }
+    for (const { angle } of world.state().modules) near(angle, Math.PI / 2, 0.03);
+    world.free();
+    return farthest;
+}
+
+test("wheels do not swing if robot code steers them, also if it answers late", () => {
+    for (const pause of [0.004, 0.016]) {
+        const farthest = steerByRobotCode(pause);
+        assert.ok(farthest < 95, `with ${pause} s between two answers, they got to ${farthest} degrees`);
+    }
 });
 
 test("the gyro counts whole turns", () => {

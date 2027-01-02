@@ -10,11 +10,13 @@ The **Simulation** tab puts your robot on a field, at first that of 2023 (Charge
 2. Open **Simulation** and press **Start**, then **Enable**.
 3. Drive with a gamepad, or with **W A S D** and turn with **Q** and **E**. Hold the left **Shift** to move slowly.
 
+It drives as your exported code does. The speed grows with the square of the stick, so half a stick is a quarter of the speed. How fast a full stick is comes from **Speed at 12 V** and **Max turn rate** of the swerve drive.
+
 The 3D view can be [turned and moved](robot-model.md#move-the-view), also while the robot drives. **Show** chooses whether it shows the whole field, looks from the place of the drivers, or follows the robot.
 
 To use other keys, open **Change keys**, click the key of an action and press the new one. If another action already has that key, the two swap. **Escape** cancels, and **Reset keys** brings the first ones back. The keys are kept in this browser and are named as on a US keyboard.
 
-**Put back** puts the robot and all cones and cubes back. **Robot mass**, where the robot starts and what it **starts with** are kept in this browser, not in the project. For the red alliance, it starts at the mirrored place. Changes to the project count from the next **Start**.
+**Put back** puts the robot and all cones and cubes back. **Robot mass**, where the robot starts and what it **starts with** are kept in this browser, not in the project. For the red alliance, it starts at the mirrored place. Changes to the project count from the next **Start**, and the side panel says so while the old one still runs.
 
 ## Choose the field
 
@@ -33,7 +35,9 @@ The [Paths tab](paths.md#the-field-counts-for-your-robot-too) has a field of its
 
 ## Your state machines run
 
-As long as no robot code is connected, the editor runs the state machines of the project itself. It uses the gains and limits of your motors, so a wrong `kP` is wrong here too. The line below the view says in which state each machine is.
+As long as no robot code is connected, the editor runs the state machines of the project itself. It uses the gains and limits of your motors, so a wrong `kP` is wrong here too. The machine starts in its default state each time the robot is enabled, as in your code. The line below the view says in which state each machine is, for how long, and what it waits for.
+
+A **Timer elapsed** counts from when the robot enters the state. But the robot leaves a state only [when it is finished](state-machines.md#when-a-state-is-finished), so a timer that is over while the arm still moves does nothing until the arm is there. The line then says for example "MAIN: PLACE for 1.4 s, waits for ARM".
 
 - **In autonomous** and **In teleop** choose the machine on top, if there are several.
 - The keys **1** to **8** are the buttons A, B, X and Y, the bumpers and the triggers of the gamepad.
@@ -118,6 +122,8 @@ The code runs on your computer, in WPILib's simulation. The editor sends it what
 3. Start **WPILib: Simulate Robot Code** in VS Code.
 4. If the Sim GUI opens, choose **DS** > **Turn off DS** there. Otherwise it overwrites the gamepad.
 5. Press **Start** on the **Simulation** tab. It finds the code by itself, also if the code starts later. The editor then no longer runs the state machines.
+
+The line below the view says how often the code answers. About every 4 ms is good. If your computer is busy, the answers come later, and the robot then drives a little worse than the real one would.
 
 Subsystems and the drive are matched by their names, so they have to be the same in the editor and in the code. Only one browser tab can be connected at a time.
 
