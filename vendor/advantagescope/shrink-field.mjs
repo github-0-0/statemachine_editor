@@ -1,6 +1,10 @@
 // Makes a small copy of a 3D field of AdvantageScope. Not a part of the editor, so its packages are not in package.json:
 //   npm install @gltf-transform/core @gltf-transform/extensions meshoptimizer
 //   node shrink-field.mjs model.glb field26.glb
+// Everything after that is a part to leave out: how its name starts, as a regular expression.
+//   node shrink-field.mjs model.glb field23.glb "Traffic Cone" "Cube v3" "Charging Station"
+// With --turn, the blue alliance comes to the other end, for a model that does not have it at positive X:
+//   node shrink-field.mjs model.glb field25.glb --turn "CORAL \(GE-25500\)" "ALGAE" "algae"
 import { Document, NodeIO } from "@gltf-transform/core";
 import { KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptSimplifier } from "meshoptimizer";
@@ -11,15 +15,18 @@ const SAME_PLACE = 0.0005; // meters. Points closer than this become one, so tha
 const REACH = 12; // meters from the middle of the field to the farthest point, which 16-bit numbers have to hold
 const LARGEST_NUMBER = 32767;
 
-const [input, output] = process.argv.slice(2);
+const isTurned = process.argv.includes("--turn");
+const [input, output, ...leftOut] = process.argv.slice(2).filter((argument) => argument !== "--turn");
+const leftOutNames = leftOut.map((start) => new RegExp(`^(?:${start})`));
 const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
 
 // The points of a mesh where they are on the field.
 function placedPoints(position, matrix) {
+    const signs = isTurned ? [-1, 1, -1] : [1, 1, 1];
     const points = [];
     for (let i = 0; i < position.getCount(); i++) {
         const [x, y, z] = position.getElement(i, []);
-        points.push([0, 1, 2].map((row) => matrix[row] * x + matrix[4 + row] * y + matrix[8 + row] * z + matrix[12 + row]));
+        points.push(signs.map((sign, row) => sign * (matrix[row] * x + matrix[4 + row] * y + matrix[8 + row] * z + matrix[12 + row])));
     }
     return points;
 }
@@ -55,12 +62,15 @@ function simplify({ places, triangles }) {
     return indices;
 }
 
+const isLeftOut = (node) => node !== null && (leftOutNames.some((name) => name.test(node.getName())) || isLeftOut(node.getParentNode()));
+
 /* ---- Reading. All parts of one material become one mesh ---- */
 await MeshoptSimplifier.ready;
 MeshoptSimplifier.useExperimentalFeatures = true; // "Prune"
 const source = (await io.read(input)).getRoot();
 const byMaterial = new Map();
 (source.getDefaultScene() ?? source.listScenes()[0]).traverse((node) => {
+    if (isLeftOut(node)) return;
     for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
         const points = placedPoints(primitive.getAttribute("POSITION"), node.getWorldMatrix());
         if (sizeOf(points) < SMALLEST_PART) continue;

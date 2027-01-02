@@ -17,17 +17,21 @@ import org.redtierobotics.lib.subsystem.statemachine.State;
 import org.redtierobotics.lib.subsystem.swerve.SwerveDriveSubsystem;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
+import org.wpilib.hardware.hal.SimBoolean;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.simulation.SimDeviceSim;
 import org.wpilib.system.Notifier;
 import org.wpilib.system.RobotController;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
 
 /**
  * The library's {@link SwerveDriveSubsystem} with more substates: points for both alliances, locked wheels and idle. It also
  * tells when a point is reached, and moves in simulation.
  */
 public class SwerveDrive extends SwerveDriveSubsystem {
-	private static final double FIELD_LENGTH = 16.54; // in meters, of the season 2026
+	private static final double FIELD_LENGTH = 16.54; // in meters, of Rebuilt (2026)
 	private static final double FIELD_WIDTH = 8.07;
 	private static final double SIMULATION_SECONDS = 0.004; // faster than the loop, so that the gains behave as on the robot
 
@@ -42,8 +46,13 @@ public class SwerveDrive extends SwerveDriveSubsystem {
 		this.config = config;
 		drivetrain = config.drivetrain();
 		if (Utils.isSimulation()) {
-			simulation = new Notifier(
-					() -> drivetrain.updateSimState(SIMULATION_SECONDS, RobotController.getBatteryVoltage()));
+			// Of the library's class OutsideWorld. Null if the library is too old to have it.
+			SimBoolean isSimulatedOutside = new SimDeviceSim("Monophonic World").getBoolean("connected");
+			simulation = new Notifier(() -> {
+				if (isSimulatedOutside == null || !isSimulatedOutside.get()) {
+					drivetrain.updateSimState(SIMULATION_SECONDS, RobotController.getBatteryVoltage());
+				}
+			});
 			simulation.startPeriodic(SIMULATION_SECONDS);
 		}
 	}
@@ -55,14 +64,17 @@ public class SwerveDrive extends SwerveDriveSubsystem {
 
 	/** Whether the robot is at the point of this substate, within the tolerances of the config. */
 	public boolean isFinished(String name) {
-		return getSubstate(name) instanceof GoToPoint point && isNear(point.target());
+		return isAligned(name, config.epsilonTranslation(), config.epsilonRotation());
 	}
 
-	private boolean isNear(Pose2d target) {
+	/** Whether the robot is close enough to the point of this substate, whatever it does now. */
+	public boolean isAligned(String name, Distance maxDistance, Angle headingTolerance) {
+		if (!(getSubstate(name) instanceof GoToPoint point)) return false;
+		Pose2d target = point.target();
 		Pose2d pose = drivetrain.getState().Pose;
 		Rotation2d turn = target.getRotation().minus(pose.getRotation());
-		return pose.getTranslation().getDistance(target.getTranslation()) <= config.epsilonTranslation().in(Meters)
-				&& Math.abs(turn.getRadians()) <= config.epsilonRotation().in(Radians);
+		return pose.getTranslation().getDistance(target.getTranslation()) <= maxDistance.in(Meters)
+				&& Math.abs(turn.getRadians()) <= headingTolerance.in(Radians);
 	}
 
 	/* ---- Substates ---- */

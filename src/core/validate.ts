@@ -1,10 +1,13 @@
 // Parses a saved project, or throws. Pure: it never touches the store or board.
 import { KINDS, machineIdOf } from "./store.ts";
+import { CAMERA_SETTINGS, cameraSettings } from "./cameras.ts";
 import { isPort } from "./devices.ts";
 import { MOTOR_COLORS, MOTOR_MODELS, withMotorLooks } from "./motors.ts";
 import {
     SUBSTATE_TEMPLATES, TRIGGER_TEMPLATES, defaultParams, inRange, isParamValue, templatesFor, type Param, type Template,
 } from "./registry.ts";
+import { isIntake } from "./intake.ts";
+import { seasonOf } from "./season-fields.ts";
 import { MECHANISMS, isMechanism } from "./simulation.ts";
 import { CORNERS, MODULE_SETTINGS, MOTION_SETTINGS, SWERVE_SETTINGS } from "./swerve.ts";
 import { TALON_FX_CONFIG_SCHEMA, fits, upgradeConfig } from "./talonfx-config.ts";
@@ -69,8 +72,12 @@ function upgradeSubstate(substate: Unchecked): Unchecked {
 const OWNERS: Record<string, string> = {
     assignments: "state", notAwaited: "state", defaultStateId: "machine", params: "trigger", substates: "subsystem", motorId: "subsystem",
     followers: "subsystem", config: "motor", model: "motor", color: "motor", unitBasis: "subsystem", positionTolerance: "subsystem", velocityTolerance: "subsystem", visualization: "subsystem",
-    swerve: "subsystem", simulation: "subsystem",
+    swerve: "subsystem", simulation: "subsystem", intake: "subsystem", camera: "sensor",
 };
+
+// "Vision aligned" compared the distance and angle of a camera's target. Now the drive has to be at a point, which is still to be chosen.
+const upgradeTrigger = (trigger: Unchecked): Unchecked => (trigger.templateId === "vision_aligned"
+    ? { ...trigger, templateId: "drive_aligned", params: defaultParams(TRIGGER_TEMPLATES.drive_aligned) } : trigger);
 
 function upgrade(source: Record<string, unknown>): Unchecked {
     const entity: Unchecked = Object.fromEntries(Object.entries(source).filter(([key, value]) =>
@@ -86,7 +93,7 @@ function upgrade(source: Record<string, unknown>): Unchecked {
     if (isObject(entity.assignments)) {
         entity.assignments = Object.fromEntries(Object.entries(entity.assignments).filter(([, substateId]) => substateId !== ""));
     }
-    return entity;
+    return upgradeTrigger(entity);
 }
 
 // Checks a trigger or substate against its template.
@@ -114,10 +121,16 @@ function isTunerFile(java: unknown) {
     }
 }
 
+const isSize = (value: unknown) => Number.isFinite(value) && (value as number) > 0;
+const isChosenField = (field: Unchecked) => isObject(field) && ("season" in field
+    ? seasonOf(field.season as number) !== undefined
+    : isText(field.id) && isText(field.name) && isSize(field.length) && isSize(field.width));
+
 function checkSwerve({ name, swerve }: Unchecked) {
     if (swerve === undefined) return;
     check(isObject(swerve) && typeof swerve.gyroId === "string" && isObject(swerve.modules), `swerve drive ${name}`);
-    const { loadedPaths = [], tunerFile } = swerve;
+    const { loadedPaths = [], tunerFile, field } = swerve;
+    check(field === undefined || isChosenField(field), `field of ${name}`);
     check(tunerFile === undefined || isTunerFile(tunerFile), `TunerConstants.java of ${name}`);
     check(Array.isArray(loadedPaths) && loadedPaths.every(isText), `paths of ${name}`);
     checkParams(name, swerve.params, SWERVE_SETTINGS);
@@ -133,6 +146,10 @@ function checkSimulation({ name, simulation, swerve }: Unchecked) {
     if (simulation === undefined) return;
     check(isObject(simulation) && isMechanism(simulation.mechanism) && !swerve, `simulation of ${name}`);
     checkParams(`the simulation of ${name}`, simulation.params, MECHANISMS[simulation.mechanism].params);
+}
+
+function checkIntake({ name, intake }: Unchecked) {
+    check(intake === undefined || isIntake(intake), `intake of ${name}`);
 }
 
 function checkVisualization({ name, visualization }: Unchecked) {
@@ -152,7 +169,11 @@ function checkOldMotors({ followers, substates }: Unchecked) {
 // A motor or sensor.
 function checkDevice(device: Unchecked) {
     check(isAddress(device), `address of ${device.name}`);
-    const { model, color } = device;
+    const { model, color, camera, deviceType } = device;
+    if (camera !== undefined) {
+        check(isObject(camera) && deviceType === "VISION", `camera settings of ${device.name}`);
+        checkParams(device.name, cameraSettings(device), CAMERA_SETTINGS);
+    }
     check(model === undefined || (isText(model) && Object.hasOwn(MOTOR_MODELS, model)), `model of ${device.name}`);
     check(color === undefined || MOTOR_COLORS.includes(color), `color of ${device.name}`);
     for (const [key, value] of Object.entries(device.config ?? {})) {
@@ -166,6 +187,7 @@ function checkSubsystem(subsystem: Unchecked) {
     checkVisualization(subsystem);
     checkSwerve(subsystem);
     checkSimulation(subsystem);
+    checkIntake(subsystem);
     const { name, motorId = "", followers = [], substates = [], positionTolerance = 0, velocityTolerance = 0 } = subsystem;
     check([positionTolerance, velocityTolerance].every((tolerance) => inRange(tolerance, { min: 0 })), `tolerance of ${name}`);
     check(typeof motorId === "string", `motor of ${name}`);

@@ -2,7 +2,7 @@
 
 In this tutorial you build a small version of **juan**, a real FRC robot. It picks up a crystal, holds it, and scores it on level 1 when the driver presses a button.
 
-![juan reaches out to level 2](../pictures/juan.jpg)
+![juan reaches up to the high node](../pictures/juan.jpg)
 
 ## The robot
 
@@ -23,7 +23,7 @@ juan needs no sensor to see a crystal. When the rollers have one, they are held 
 4. **L1:** the arm reaches out to level 1. The driver presses a button to score.
 5. **SCORE:** the rollers push the crystal out. After half a second, the robot goes back to DEFAULT.
 
-The real juan also has a swerve drive, more levels and a second kind of game piece. The guides show how to add those.
+The real juan also has a swerve drive. It takes cones instead of crystals, from the floor and from a shelf, and places them at three heights. The guides show how to add more levels and a swerve drive.
 
 ## Before you start
 

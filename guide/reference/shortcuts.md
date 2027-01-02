@@ -35,6 +35,20 @@ On a Mac, use <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd>.
 
 Taking a node off the board does not delete it. It stays in the list on the left. There, **==>** puts it back, and **×** deletes it.
 
+## While the field simulation runs
+
+You can [change these keys](../guides/simulation.md#drive-it) on the **Simulation** tab.
+
+| Keys | What they do |
+|---|---|
+| <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Drive |
+| <kbd>Q</kbd> <kbd>E</kbd> | Turn |
+| <kbd>Shift</kbd> on the left, held | Drive and turn slowly |
+| <kbd>1</kbd> to <kbd>4</kbd> | Buttons A, B, X and Y of the gamepad |
+| <kbd>5</kbd> <kbd>6</kbd> | Left and right bumper |
+| <kbd>7</kbd> <kbd>8</kbd> | Left and right trigger |
+| <kbd>H</kbd> | The human player gives a piece |
+
 ## With the keyboard only
 
 Press <kbd>Tab</kbd> to reach a node, then <kbd>Enter</kbd>. Do the same on the next node to connect the two.

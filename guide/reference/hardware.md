@@ -46,8 +46,24 @@ They have cards on the **Hardware** tab too.
 |---|---|
 | `DIO_DIGITAL_INPUT` | DIO port, inverted |
 | `CANANDCOLOR` | CAN ID. This is the Redux Canandcolor, a color sensor on the CAN bus of the roboRIO |
-| `VISION` | None yet |
+| `VISION` | Limelight or PhotonVision, camera name, its place on the robot, corrects the drive's position. See [below](#cameras) |
 | The others | CAN ID and CAN bus |
+
+### Cameras
+
+A `VISION` sensor is a camera that looks for AprilTags. **Software** says what reads it:
+
+- **Limelight** for a Limelight, or for a USB camera plugged into Systemcore.
+- **PhotonVision** for a camera that PhotonVision reads.
+
+| Field | Meaning |
+|---|---|
+| Camera name | The name on the web page of the camera or of PhotonVision, such as `limelight`. USB cameras on Systemcore are called `limelightsc0` to `limelightsc3` |
+| Forward, left, up | Where the camera is, from the middle of the robot on the floor |
+| Roll, tilt, turn | How the camera is turned. All are 0 if it looks straight ahead |
+| Corrects the drive's position | The robot uses the tags to know where it is on the field. This needs a [swerve drive](../guides/swerve-drive.md) |
+
+If the place and the angles of a Limelight are all 0, those on its own web page count. PhotonVision does not know them, so enter them here.
 
 ## Subsystems
 
@@ -88,7 +104,7 @@ A simulated robot moves without real hardware. For that, the **simulation** card
 - An arm is horizontal at 0 degrees. Its moment of inertia is the one about its pivot. CAD programs can calculate it.
 - **Fill in from 3D robot** takes the mass, the center of gravity and the moment of inertia from your [3D robot](../guides/robot-model.md). Choose the **Part** of the subsystem in **3D Preview** first. Everything that sits on the part counts too, in the pose of the export. You still enter the radius and the ends of the travel yourself.
 
-The editor stores these constants. It does not run a simulation itself.
+The [Simulation tab](../guides/simulation.md) and the exported robot code use these constants.
 
 ## Substate templates
 

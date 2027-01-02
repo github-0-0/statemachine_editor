@@ -17,6 +17,7 @@ FIELD = "#field"
 handle = lambda key: page.locator(f"{FIELD} [data-handle='{key}'] .hit")
 setting = lambda label: page.get_by_label(label, exact=True)
 saved_path = lambda name="Score": json.loads(read(f"{PATHS}/{name}.path") or "null")
+SEASONS = ["Rebuilt (2026)", "Reefscape (2025)", "Crescendo (2024)", "Charged Up (2023)"]
 row = lambda name: page.locator("#pathsList .hw-list-item", has_text=name)
 
 
@@ -89,6 +90,65 @@ def points():
     tab("subsystems")
     page.click("[aria-label='Show POINT 1 on the field']")
     assert page.is_visible(FIELD)
+
+
+def offset_points():
+    """Ticked points are moved and turned together, as one step for undo. The others stay."""
+    start()
+    add_drive()
+    tab("paths")
+    page.click("text=+ Add all 10")
+    places = lambda: {point["name"]: tuple(point["params"][key] for key in ("x", "y", "heading")) for point in substates()[1:]}
+    before = places()
+    chosen = page.locator("#pathSettings h3").all_inner_texts()
+    page.get_by_label("Tick POINT OUTPOST", exact=True).check()
+    page.get_by_label("Tick POINT FUEL LEFT", exact=True).check()
+    assert page.locator("#pathSettings h3").all_inner_texts()[1:] == chosen, "ticking a point opens it"
+    assert page.locator(f"{FIELD} .field-robot.offset").count() == 2
+    page.click("text=Apply offset")
+    banner("Enter how far")
+    enter(setting("Offset Forward (m)"), "-0.1")
+    setting("Offset Turn (deg)").fill("180")
+    assert places() == before, "it moves them too early"
+    page.click("text=Apply offset")  # without leaving the field first
+    banner("Offset 2 points.")
+    after = places()
+    assert after["POINT OUTPOST"] == (0.55, 0.67, 0), after
+    assert after["POINT FUEL LEFT"] == (round(before["POINT FUEL LEFT"][0] - 0.1, 3), before["POINT FUEL LEFT"][1], 180), after
+    assert {name for name in after if after[name] != before[name]} == {"POINT OUTPOST", "POINT FUEL LEFT"}, after
+    assert setting("Offset Forward (m)").input_value() == "0"
+    page.click("#undoBtn")
+    assert places() == before, places()
+
+    page.get_by_label("Tick all points", exact=True).check()
+    page.get_by_label("Offset direction", exact=True).select_option("field")
+    enter(setting("Offset Y (m)"), "0.02")
+    page.click("text=Apply offset")
+    banner("Offset 10 points.")
+    after = places()
+    assert all(after[name] == (x, round(y + 0.02, 3), heading) for name, (x, y, heading) in before.items()), after
+    page.click("text=Untick all")
+    assert not page.locator("text=Apply offset").count() and not page.locator(f"{FIELD} .field-robot.offset").count()
+
+
+def drive_aligned():
+    """The trigger Drive aligned offers the points of the drive. Without one, or after its point is deleted, that is a problem."""
+    robot = json.loads(project(("AT REEF", "trigger", 100, 100)))
+    robot["items"][0].update(source="template", templateId="vision_aligned", params={"sensorId": "", "maxDistM": 3, "yawTolDeg": 2})  # its old name
+    start(json.dumps(robot))
+    add_drive()
+    tab("paths")
+    enter(setting("New point name"), "reef")
+    tab("fsm")
+    node("AT REEF").click()
+    point = page.locator("#inspectorContent [data-key=pointId] select")
+    assert point.locator("option").all_inner_texts() == ["Choose…", "POINT REEF"], point.locator("option").all_inner_texts()
+    assert "AT REEF: choose a point" in page.text_content("#problemsList")
+    point.select_option("POINT REEF")
+    assert "AT REEF" not in page.text_content("#problemsList").replace("AT REEF is not connected", ""), page.text_content("#problemsList")
+    tab("paths")
+    page.get_by_role("button", name="Delete point POINT REEF").click()
+    assert "AT REEF uses a deleted point" in page.text_content("#problemsList"), page.text_content("#problemsList")
 
 
 def edit_path():
@@ -224,12 +284,12 @@ def picture(width, height):
 
 
 def own_field():
-    """A picture becomes a field of its own size. It stays after a reload, and the paths and the project do not change."""
+    """A picture becomes a field of its own size. It stays after a reload, and the project keeps its size but not the picture."""
     start()
     add_drive()
     tab("paths")
     page.click("text=+ Add point")
-    before = snapshot()
+    in_project = lambda: {key: value for key, value in (item("DRIVETRAIN")["swerve"].get("field") or {}).items() if key != "id"}
     chosen = lambda: page.locator("#fieldChoice [data-key=field] select").evaluate("el => el.selectedOptions[0].label")
     view = lambda: page.locator(FIELD).get_attribute("viewBox")
     choose_picture = lambda name, content: page.set_input_files("#fieldPicture", files=[{"name": name, "mimeType": "image/png", "buffer": content}])
@@ -255,7 +315,14 @@ def own_field():
     x = substates()[1]["params"]["x"]
     assert x == 9, f"a point can be dragged off the field, to {x}"
     page.click("#undoBtn")
-    assert snapshot() == before, "a field is a part of the project"
+    assert in_project() == {"name": "Gym", "length": 9, "width": 4}, in_project()
+    assert substates()[1]["params"]["x"] == 2, "choosing a field moves a point"
+
+    # Undo takes the size in the project back, but not the one of the picture, so the tab offers it again.
+    page.click("#undoBtn")
+    wait_until(lambda: in_project()["width"] == 4.5, "undo does not take the size back")
+    page.click("text=Use its size here")
+    assert in_project()["width"] == 4 and not page.locator("text=Use its size here").count(), in_project()
 
     save_as("robot")
     reload_page()
@@ -264,7 +331,53 @@ def own_field():
     page.click("text=Remove field")
     answer('Remove the field "Gym"', True)
     wait_until(lambda: chosen() == "Rebuilt (2026)" and view() == usual, "the usual field does not come back")
-    assert page.locator("#fieldChoice [data-key=field] option").all_text_contents() == ["Rebuilt (2026)", "Shop"]
+    assert page.locator("#fieldChoice [data-key=field] option").all_text_contents() == [*SEASONS, "Shop"]
+
+
+def default_points():
+    """The default points are those of the chosen season. They are added one by one or all at once, without those that are there."""
+    start()
+    tab("paths")
+    assert "DEFAULT POINTS" not in page.inner_text("#pathsList"), "there is no drive that could go to them"
+    add_drive()
+    tab("paths")
+    names = lambda: [substate["name"] for substate in substates()[1:]]
+    chosen = lambda: page.locator("#fieldChoice [data-key=field] select").evaluate("el => el.selectedOptions[0].label")
+    page.get_by_label("Default point", exact=True).select_option("OUTPOST")
+    page.get_by_role("button", name="+ Add", exact=True).click()
+    outpost = substates()[1]
+    assert outpost["name"] == "POINT OUTPOST" and outpost["params"]["x"] == 0.45 and outpost["params"]["heading"] == 180, outpost
+    assert "OUTPOST" not in page.get_by_label("Default point", exact=True).locator("option").all_text_contents()
+    page.click("text=+ Add all 9")
+    assert len(names()) == 10 and names().count("POINT OUTPOST") == 1, names()
+    assert "All default points" in page.inner_text("#pathsList")
+    page.click("#undoBtn")
+    assert names() == ["POINT OUTPOST"], names()
+
+    page.locator("#fieldChoice [data-key=field] select").select_option(label="Reefscape (2025)")
+    x, y, width, height = map(float, page.locator(FIELD).get_attribute("viewBox").split())
+    assert (x, y, round(width), round(height)) == (0, 0, 1755, 805), (x, y, width, height)
+    assert item("DRIVETRAIN")["swerve"]["field"] == {"season": 2025}
+    page.click("#undoBtn")
+    assert chosen() == "Rebuilt (2026)" and "field" not in item("DRIVETRAIN")["swerve"], "undo does not bring the field back"
+    page.click("#redoBtn")
+    assert chosen() == "Reefscape (2025)", chosen()
+    page.click("text=+ Add all 28")
+    assert "POINT REEF A" in names() and "POINT HUB" not in names() and "POINT OUTPOST" in names(), names()
+    save_as("robot")
+    reload_page()
+    tab("paths")
+    assert chosen() == "Reefscape (2025)", "the field is gone after a reload"
+
+    # The project comes from another browser, which has the picture of its field.
+    page.evaluate("""async () => {
+        const store = await import('./src/core/store.ts');
+        const { id, swerve } = store.list('subsystem')[0];
+        store.update(id, { swerve: { ...swerve, field: { id: 'other', name: 'Shop', length: 12, width: 6 } } });
+    }""")
+    wait_until(lambda: chosen() == "Shop (no picture here)", "the field of the project is not named")
+    assert page.locator(FIELD).get_attribute("viewBox") == "0 0 1200 600"
+    assert "DEFAULT POINTS" not in page.inner_text("#pathsList")
 
 
 def background():
@@ -309,10 +422,13 @@ def changed_in_path_planner():
     assert not page.locator(f"{FIELD} .anchor").count()
 
 
-run([("points", points), ("own field", own_field), ("background", background)] if BROWSER == "firefox" else [
+run([("points", points), ("drive aligned", drive_aligned), ("own field", own_field), ("background", background), ("default points", default_points), ("offset points", offset_points)] if BROWSER == "firefox" else [
     ("points", points),
+    ("drive aligned", drive_aligned),
     ("own field", own_field),
     ("background", background),
+    ("default points", default_points),
+    ("offset points", offset_points),
     ("edit path", edit_path),
     ("waypoints", waypoints),
     ("choose path", choose_path),

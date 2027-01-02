@@ -20,6 +20,7 @@
 * [Edit PathPlanner paths](guides/paths.md)
 * [Fix problems](guides/problems.md)
 * [Use your own 3D robot](guides/robot-model.md)
+* [Simulate the robot on a field](guides/simulation.md)
 * [Export Java](guides/java-export.md)
 * [Save into your robot project](guides/robot-project.md)
 * [Save, back up and share](guides/saving.md)

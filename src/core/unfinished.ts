@@ -1,5 +1,6 @@
 // What is still missing before the state machines can work. Not wrong, only unfinished: what contradicts itself is
 // in problems.ts.
+import { unnamedCameras } from "./cameras.ts";
 import { DEFAULT_STATE, isDefaultState } from "./default-state.ts";
 import { TRIGGER_TEMPLATES, choicesOf, type Param } from "./registry.ts";
 import { missingConstants } from "./simulation.ts";
@@ -7,7 +8,7 @@ import { missingSettings as missingDriveSettings, isSwerve, slotsOf, type Swerve
 import * as store from "./store.ts";
 import type { ArrowData, Boards, Finding, Kind, NodeData, Trigger } from "./types.ts";
 
-const isLink = ([, , type]: Param) => store.KINDS.includes(type as Kind);
+const isLink = ([, , type]: Param) => type === "point" || store.KINDS.includes(type as Kind);
 
 // The settings that a trigger cannot work without: { path, text }.
 function missingSettings({ name, source, symbol, templateId, params }: Trigger): Pick<Finding, "path" | "text">[] {
@@ -112,6 +113,6 @@ function unfinishedIn(machineId: string, board: Boards): Finding[] {
 // `boardOf` gives the nodes, arrows and NOT blocks of a state machine.
 export function findUnfinished(boardOf: (machineId: string) => Boards): Finding[] {
     const machines = store.list("machine");
-    return [...missingMotors(), ...unfinishedSimulations(), ...store.list("subsystem").filter(isSwerve).flatMap(unfinishedDrive), ...machines.flatMap(({ id, name }) => unfinishedIn(id, boardOf(id))
+    return [...missingMotors(), ...unnamedCameras(), ...unfinishedSimulations(), ...store.list("subsystem").filter(isSwerve).flatMap(unfinishedDrive), ...machines.flatMap(({ id, name }) => unfinishedIn(id, boardOf(id))
         .map((item) => (machines.length < 2 ? item : { ...item, text: `${item.text} (${name})` })))];
 }

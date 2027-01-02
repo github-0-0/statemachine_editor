@@ -14,6 +14,13 @@ export const WHY_PATHS_WAIT = "PathPlannerLib is not out for WPILib 2027 beta ye
 
 export const drives = () => store.list("subsystem").filter(isSwerve);
 
+// The substates of all drives that are made from a template.
+export const drivesWith = (templateId: string) => drives().flatMap((drive) =>
+    (drive.substates ?? []).filter((substate) => substate.templateId === templateId).map((substate) => ({ drive, substate: substate as Substate & FromTemplate })));
+
+// The point with this ID of its substate, and the drive that goes there.
+export const pointWithId = (id: string) => drivesWith(GO_TO_POINT).find(({ substate }) => substate.id === id);
+
 function newSubstate(name: string, templateId: string, params: Params, others: readonly Substate[]): Substate & FromTemplate {
     return {
         id: crypto.randomUUID(), name: store.nameOrNext(name, others.map((other) => other.name)), source: "template", templateId,
@@ -50,16 +57,22 @@ export const pathWarnings = (): Finding[] => drives().flatMap((drive) => (drive.
     .filter((substate) => substate.templateId === FOLLOW_PATH && isChosen(substate))
     .map((substate) => ({ text: `${substate.name} of ${drive.name}: the robot stands still in it, because ${WHY_PATHS_WAIT}`, entityId: drive.id, path: [substate.id] })));
 
-// Without a name, the point gets a number. Returns the ID of its substate.
-export function addPointSubstate(driveId: string, name: string, params: Params) {
-    let id = "";
+export const pointName = (name: string) => `POINT ${name.toUpperCase()}`;
+
+// Without a name, a point gets a number. Returns the IDs of the new substates.
+export function addPointSubstates(driveId: string, points: readonly { readonly name: string; readonly params: Params }[]) {
+    const ids: string[] = [];
     store.edit(driveId, ({ substates = [] }: Subsystem) => {
-        const label = name ? `POINT ${name.toUpperCase()}` : store.freeName("POINT", substates.map((other) => other.name));
-        const point = newSubstate(label, GO_TO_POINT, params, substates);
-        id = point.id;
-        return { substates: [...substates, point] };
+        const all = [...substates];
+        for (const { name, params } of points) {
+            const label = name ? pointName(name) : store.freeName("POINT", all.map((other) => other.name));
+            const point = newSubstate(label, GO_TO_POINT, params, all);
+            ids.push(point.id);
+            all.push(point);
+        }
+        return { substates: all };
     });
-    return id;
+    return ids;
 }
 
 // Gives each path that is new to the drive a substate, unless one follows it already. The drive remembers the paths, so

@@ -41,6 +41,7 @@ function check(ok: unknown, problem: string) {
 
 // Adding 0 avoids -0.
 export const toView = ([x, y, z]: Vector): Vector => [x, z, -y + 0];
+export const fromView = ([x, y, z]: Vector): Vector => [x, -z + 0, y];
 
 const transposed = ([a, b, c]: PartMass["inertia"]): PartMass["inertia"] =>
     [[a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], b[2], c[2]]];

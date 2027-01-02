@@ -1,21 +1,22 @@
 // Writes a project as Java for the robot library, or says what is missing for that: a class with the state machines, and
 // a file for each subsystem.
+import { cameraName, cameraSettings, cameras, hasPlace, isPhotonVision } from "../cameras.ts";
 import { isDefaultState } from "../default-state.ts";
 import { busOf } from "../devices.ts";
 import { isBelow, statesOf } from "../machines.ts";
 import { findProblems } from "../problems.ts";
 import * as store from "../store.ts";
 import { isSwerve } from "../swerve.ts";
-import type { Boards, Finding, Machine, State, Subsystem } from "../types.ts";
+import type { Boards, Finding, Machine, Sensor, State, Subsystem } from "../types.ts";
 import { findUnfinished } from "../unfinished.ts";
-import { CLASS_NAMES } from "./imports.ts";
+import { CLASS_NAMES, type Imports } from "./imports.ts";
 import { createJavaFile, type Report } from "./java-file.ts";
 import { pathsOn, type Path } from "./paths.ts";
 import { needsRobotCode, subsystemFile } from "./subsystems.ts";
 import { SWERVE_CLASS, heldSubstates, isPath, swerveClass, swerveFile } from "./swerve.ts";
 import { tunerClassName, tunerFile } from "./tuner-file.ts";
-import { call, camelCase, comment, createNames, indent, pascalCase, text } from "./text.ts";
-import { isDecision, isNotYetSupported, stepCode, whenFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
+import { call, camelCase, comment, createNames, indent, number, pascalCase, text } from "./text.ts";
+import { isDecision, stepCode, whenFinished, whyNotYet, type TriggerContext } from "./triggers.ts";
 import { LOG_COMPONENTS, visualize, type ModelForExport } from "./visualize.ts";
 
 export const JAVA_PACKAGE = "org.redtierobotics.generated";
@@ -64,11 +65,15 @@ function machinesFromBelow() {
 function knownFindings(boardOf: BoardOf) {
     const isInTheWay = ({ entityId }: Finding) => {
         const entity = store.get(entityId);
-        if (entity?.kind === "trigger") return !isNotYetSupported(entity);
+        if (entity?.kind === "trigger") return !whyNotYet(entity);
         return entity?.kind !== "state";
     };
     return [...findProblems(), ...findUnfinished(boardOf).filter(isInTheWay)];
 }
+
+// Each drive with the cameras that correct where it thinks it is.
+const correctingCameras = () => store.list("subsystem").filter(isSwerve)
+    .flatMap((drive) => cameras().filter((sensor) => cameraSettings(sensor).correctsPose).map((sensor) => ({ drive, sensor })));
 
 /* ---- What is left out ---- */
 // The first trigger on a path that cannot be written yet, and why.
@@ -99,6 +104,21 @@ function findLeftOut(paths: readonly Path[]): Finding[] {
 }
 
 /* ---- Parts of the class ---- */
+// Where a camera is on the robot, for the library: +x is forward, +y left and +z up. A positive pitch looks down there.
+function cameraPlace(sensor: Sensor, imports: Imports) {
+    if (!hasPlace(sensor) && !isPhotonVision(sensor)) return "null";
+    const settings = cameraSettings(sensor);
+    const { forward, left, up, roll, tilt, turn } = Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, Number(value)]));
+    const amounts = (unit: "Inches" | "Degrees", values: readonly number[]) => values.map((value) => imports.amount(unit, number(value))).join(", ");
+    return call(`new ${imports.use("Pose3d")}`, [
+        `new ${imports.use("Translation3d")}(${amounts("Inches", [forward, left, up])})`,
+        `new ${imports.use("Rotation3d")}(${amounts("Degrees", [roll, -tilt, turn])})`,
+    ]);
+}
+
+const cameraCode = ({ context: { fieldOf } }: JavaClassParts) => correctingCameras()
+    .map(({ drive, sensor }) => `${fieldOf(drive.id)}.addCamera(${fieldOf(sensor.id)});`);
+
 // Collects what is declared at the top of the class, what the constructor does, and the methods.
 function createClass(report: Report) {
     const { context: fileContext, constantCode, fileCode } = createJavaFile(report);
@@ -121,6 +141,11 @@ function createClass(report: Report) {
             if (!sensor) return "missing"; // deleted, which is a problem that stops the export
             const name = newField(camelCase(sensor.name, "sensor"));
             fields.set(entityId, name);
+            if (sensor.deviceType === "VISION") {
+                const type = imports.use(isPhotonVision(sensor) ? "PhotonVisionCamera" : "LimelightCamera");
+                sensors.push(`public final ${type} ${name} = ${call(`new ${type}`, [text(sensor.name), text(cameraName(sensor)), cameraPlace(sensor, imports)])};`);
+                return name;
+            }
             const [type, args] = sensor.deviceType === "CANRANGE"
                 ? [imports.use("CANrange"), `${sensor.port}, ${busName(busOf(sensor.canBus))}`]
                 : [imports.use("DigitalInput"), String(sensor.port)];
@@ -318,7 +343,7 @@ export function prepareJava(projectName: string, boardOf: BoardOf): (model: Mode
 
     const { className, folder, packageName } = names;
     const robotInterface = robotCode(parts, usedTriggers);
-    const creation = [...(robotInterface ? ["this.robotCode = robotCode;"] : []), ...subsystems.flatMap((subsystem) => subsystem.creation)].join("\n");
+    const creation = [...(robotInterface ? ["this.robotCode = robotCode;"] : []), ...subsystems.flatMap((subsystem) => subsystem.creation), ...cameraCode(parts)].join("\n");
     const allSubsystems = store.list("subsystem");
     const used = new Set(machines.flatMap(usedBy).map(({ id }) => id));
 
@@ -336,8 +361,9 @@ export function prepareJava(projectName: string, boardOf: BoardOf): (model: Mode
         ].filter(Boolean).join("\n\n");
         const code = parts.fileCode(packageName, leftOutCode(leftOut) + ABOUT, className, body);
         const files = [{ path: `${folder}/${className}.java`, code }, ...subsystems.flatMap((subsystem) => subsystem.files)];
-        if (allSubsystems.some(isSwerve)) {
-            files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClass(`${packageName}.${MECHANISMS_FOLDER}`) });
+        const drive = allSubsystems.find(isSwerve); // a robot has only one
+        if (drive) {
+            files.push({ path: `${folder}/${MECHANISMS_FOLDER}/${SWERVE_CLASS}.java`, code: swerveClass(`${packageName}.${MECHANISMS_FOLDER}`, drive) });
         }
         return { className, leftOut, files };
     };

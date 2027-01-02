@@ -82,7 +82,7 @@ Verified:
 
 ## Phase 3: templates and custom entries
 
-- [x] Trigger templates: button, beam break, object near, color seen, at setpoint, current spike, timer, vision aligned
+- [x] Trigger templates: button, beam break, object near, color seen, at setpoint, current spike, timer, target seen, drive aligned
 - [x] Substate templates: neutral, duty cycle, voltage, velocity voltage, Motion Magic position, custom
 - [x] Explicit `source: "template" | "custom"` on triggers and substates (`kind` is the entity type)
 - [x] Validate parameters against the registry, and TalonFX settings against CTRE's limits
@@ -315,7 +315,8 @@ How the project maps to the library:
 | State | `machine.createSuperstate(Substates.of(...), name)` |
 | Path from state to state | `registerTransition(from, trigger, to)`, where the trigger also waits until `from` is finished. The library takes only one for each pair of states, so several paths between the same two are joined with `or` |
 | Decision | `SmDecision.named(name)` |
-| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Vision aligned" and "Color seen" are never true for now, because a camera has no settings yet and the robot project does not have ReduxLib. The export says so |
+| Other trigger presets | `SmTrigger` with a condition on the button, sensor or motor. "Color seen" is never true for now, because the robot project does not have ReduxLib. The export says so |
+| Camera | The library's `LimelightCamera`, which reads it with LimelightLib, or `PhotonVisionCamera`. Both are a `VisionCamera`. `drive.addCamera()` lets it correct the pose of the drive |
 | Finished state, Arrived | `SmTrigger` with the generated checks of the state, see below |
 | Triggers in a row, NOT | `a.and(b)`, `a.not()` |
 | Default state | `setDefault(state)`, then `start()` when the mode begins |
@@ -399,7 +400,10 @@ In the editor:
 - [x] Each path gets a substate by itself, such as PATH LEFT TO REEF, and a point can have a name.
 - [ ] Not taken over from PathPlanner: speed limits, event markers, zones, links, renaming paths and autos. The 3D preview plays a path, but not at the exact speed.
 - [x] Own fields from a picture.
-- [ ] The field of the 2027 season, once there is a drawing of it (`src/core/fields.ts`, `src/views/field-choice.ts`) and a 3D model (`vendor/advantagescope/`).
+- [x] The fields of 2023 to 2025, and default points for each season.
+- [x] Move and turn several points together.
+- [x] The Java export uses the size of the chosen field, and mirrors points for red on those of 2023 and 2024, which are not turned around.
+- [ ] The field of the 2027 season, once there is a drawing of it (`src/core/season-fields.ts`, `src/views/field-choice.ts`) and a 3D model (`vendor/advantagescope/`).
 
 - [x] Export it as Java. It builds on `SwerveDriveSubsystem` of the robot library. The class `SwerveDrive` extends it with what the editor needs besides, and each project has a file with its own wheels and substates.
 
@@ -419,7 +423,7 @@ Settled:
 - **`TunerConstants.java` is copied**, as the user asked on 2026-12-28. The project keeps its text. `Drive.java` uses its constants, and sets only what was changed in the editor since it was loaded. Of the file, only `createDrivetrain()` is left out, because it needs CTRE's `CommandSwerveDrivetrain`.
 - **What the library cannot do yet:** the robot stands still in such a substate and is never finished, and the export lists it. It must not move in another way than chosen.
 - **Limits and gains** belong to the drive and not to a substate, because `SwerveConfig` has them once. Older projects are upgraded.
-- **Both alliances:** the editor measures from the blue corner, and Phoenix 27 from the red one. The field looks the same from both, so a mirrored point has the same numbers for red, and is turned around for blue. A point that is not mirrored is always turned around.
+- **Both alliances:** the editor measures from the blue corner, and Phoenix 27 from the red one. On most fields, it looks the same from both, so a mirrored point has the same numbers for red, and is turned around for blue. The fields of 2023 and 2024 are mirrored at the line in their middle instead, so Y and the heading change for red. A point that is not mirrored is always turned around.
 - **How it was tried:** on 2026-12-29, both projects of `tests/java-expected/` were compiled with the robot library, the sources of WPILib 2027 beta 1, and a stand-in for Phoenix, because its download was blocked. With the same stand-in, a simulated robot drove with a controller and went to points, for blue and red. Not yet tried: a build with the real Phoenix, and a robot.
 
 Still open:
@@ -427,6 +431,18 @@ Still open:
 - **Driving slower or robot-centric**, once the library has it.
 - `SwerveDrive` can shrink once the library has locked wheels, idle, "is at the point" and simulation.
 - **What the editor does not read** from `TunerConstants.java`: settings of the Pigeon and simulation.
+
+## Phase 9: field simulation
+
+The robot drives on the field of a year from 2023 to 2026. On that of 2023, it picks up cones and cubes by friction, and scores. Its state machines run in the editor, or its real code is connected. There is a score, a match clock and human players. See [how it works](ARCHITECTURE.md#field-simulation), and [how to add a game](ARCHITECTURE.md#add-a-game). Missing:
+
+- **Pieces, human players and points of 2024 to 2026.** The fields are there, but only for driving.
+- **More sensors that see** the pieces. Only the one at the intake does, the others are switched by hand.
+- **Mass from the CAD.** The mass of the robot is entered by hand.
+- **Other robots**, fouls and ranking points.
+- **Parts of the robot that hit each other**, and cables that stop a wrist.
+- **Linkages that weigh something.** Their parts push, but nothing pushes them back.
+- **Cameras for pieces.** The cameras see only AprilTags, and the robot itself never hides one.
 
 ## Work order
 
@@ -442,3 +458,4 @@ Still open:
 10. Phase 6 (robot project and code export)
 11. Phase 7 (nested state machines)
 12. Phase 8 (swerve drive and PathPlanner)
+13. Phase 9 (field simulation)

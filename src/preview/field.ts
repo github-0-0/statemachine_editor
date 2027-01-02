@@ -1,17 +1,17 @@
 // The playing field in the 3D view, and where the robot is on it. Loaded together with scene.ts.
 // The view's origin is the middle of the field. X points away from the blue alliance, and Y up.
 import * as THREE from "../../vendor/three/three.module.js";
-import { GLTFLoader } from "../../vendor/three/GLTFLoader.js";
 import { fieldWidth, type FieldScale } from "../core/fields.ts";
 import type { Drive, FieldPose } from "../core/path-drive.ts";
 import type { Place } from "../core/path-file.ts";
 import type { RobotSize } from "../core/robot-paths.ts";
+import { loadFieldModel } from "./field-model.ts";
 import type { FieldPlace } from "./field-place.ts";
 
 export interface ShownField {
     readonly camera: "field" | "robot"; // what it looks at: the whole field, or the robot on it
     readonly scale: FieldScale;
-    readonly picture: string | null; // the address of the picture of a user's own field, or null for the 3D field of the season
+    readonly picture: string | null; // the address of a picture of the field, or null for the 3D field of 2026
     readonly place: FieldPlace;
     readonly size: RobotSize;
 }
@@ -23,20 +23,6 @@ const LINE_HEIGHT = 0.04; // meters above the floor
 const LINE_RADIUS = 0.025;
 const OUTLINE = 0.05; // how wide the line around the robot is
 const TOP = 2; // meters. The camera shows the field up to this height
-
-let fieldModel: Promise<THREE.Group> | null = null; // the same one for every view
-
-function loadFieldModel() {
-    fieldModel ??= new GLTFLoader().loadAsync(FIELD_MODEL).then(({ scene }) => {
-        scene.rotation.y = Math.PI; // its blue alliance is at the other end
-        scene.traverse((object) => {
-            const { material } = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-            if (material) material.flatShading = true; // the file has no normals
-        });
-        return scene;
-    });
-    return fieldModel;
-}
 
 // Frees everything below an object, except the field model, which is used again.
 function clear(group: THREE.Group, keep?: THREE.Object3D) {
@@ -67,6 +53,12 @@ function outlineOf({ length, width, offsetX, offsetY }: RobotSize) {
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(offsetX, LINE_HEIGHT, -offsetY);
     return mesh;
+}
+
+// The corners of the space that the camera has to show for a whole field.
+export function cornersOf(length: number, width: number) {
+    const [x, z] = [length / 2, width / 2];
+    return [-x, x].flatMap((a) => [0, TOP].flatMap((b) => [-z, z].map((c) => new THREE.Vector3(a, b, c))));
 }
 
 // `robot` is what stands on the field. `draw` asks for a new frame, and `report` tells the user about a problem.
@@ -103,14 +95,13 @@ export function createField(scene: THREE.Scene, robot: THREE.Group, draw: () => 
             }).catch(() => report("The picture of the field could not be shown in 3D."));
             return;
         }
-        loadFieldModel().then((loaded) => {
+        loadFieldModel(FIELD_MODEL).then((loaded) => {
             model = loaded;
             if (key !== floorKey) return;
             floor.add(loaded);
             draw();
         }).catch((error) => {
             console.warn("3D field:", error);
-            fieldModel = null; // so that it is tried again when the field is chosen again
             report("The 3D field could not be loaded, so only its floor is shown.");
         });
     }
@@ -181,12 +172,7 @@ export function createField(scene: THREE.Scene, robot: THREE.Group, draw: () => 
         return true;
     }
 
-    // The corners of the space that the camera has to show for the whole field.
-    function corners() {
-        const { scale } = shown!;
-        const [x, z] = [scale.length / 2, fieldWidth(scale) / 2];
-        return [-x, x].flatMap((a) => [0, TOP].flatMap((b) => [-z, z].map((c) => new THREE.Vector3(a, b, c))));
-    }
+    const corners = () => cornersOf(shown!.scale.length, fieldWidth(shown!.scale));
 
     return { show, step, corners, pose: () => pose };
 }

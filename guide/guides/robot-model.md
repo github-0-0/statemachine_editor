@@ -2,7 +2,7 @@
 
 The 3D preview starts with simple shapes. You can show your own robot instead, such as juan:
 
-![juan in the state L2, with its settings](../pictures/robot-model.jpg)
+![juan in the state HIGH, with its settings](../pictures/robot-model.jpg)
 
 {% hint style="warning" %}
 The 3D preview is unfinished. Gears and other relations between turning parts do not work yet. This changes nothing about your state machine.
@@ -32,6 +32,13 @@ Any other AdvantageScope robot folder works too. Its parts are then only numbere
 
 A part that sits on another one moves along with it. The list says so, such as *moves with Arm*. If stages slide together in your CAD, choose any of them as the **Part**, and the others follow. The setpoint is how far the chosen stage gets in total. So choose the last stage if your setpoint is the height of the carriage. In a continuous elevator, always choose the last one.
 
+## Move the view
+
+- **Drag** to turn it.
+- **Drag with the right mouse button**, or with **Shift**, to move it. On a touch screen, use two fingers. It stays there when you choose another state.
+- **Scroll** to zoom in the tabs **3D Preview** and **Simulation**.
+- **Double-click** to put the view back.
+
 ## See it on the field
 
 If a state machine runs a [swerve drive](swerve-drive.md), its states show the robot on the field:
@@ -55,7 +62,7 @@ juan's arm is a telescope on a pivot, with the intake at its end. These are its 
 | WRIST | End Effector | The intake turns |
 | INTAKE | None | Its rollers are not a part of their own in the export |
 
-EXTENSION is linked to Stage 2, the last one, so its setpoint of 40 inches for L2 is how far the whole arm slides out. All scales are 1 and all offsets 0, because the joints of the CAD are used.
+EXTENSION is linked to Stage 2, the last one, so its setpoint of 44.3 inches for HIGH is how far the whole arm slides out. All scales are 1 and all offsets 0, because the joints of the CAD are used.
 
 ## Linkages
 

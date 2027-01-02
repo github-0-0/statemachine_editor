@@ -68,6 +68,57 @@ def states():
     assert page.eval_on_selector(SHOW, "(select) => select.selectedOptions[0].text") == "Robot only", "the choice was forgotten"
 
 
+def moving_the_view():
+    """Dragging with the right button or Shift moves the view. It stays moved in other states, until a double-click."""
+    open_robot()
+    page.set_viewport_size({"width": 800, "height": 400})  # drawing the field is slow without a graphics card
+    tab("preview3d")
+    wait_until(lambda: info()["values"] is not None, "the 3D view did not start")
+    for shown in ("Robot on the field", "Robot only"):
+        page.select_option(SHOW, label=shown)
+        page.select_option(STATE, label="NEAR")
+        before = camera_at_rest()
+        drag_view("right")
+        raised = camera_at_rest()[1] - before[1]
+        assert raised > 0.05, f"{shown}: dragging moved the camera by {raised}"
+        page.keyboard.down("Shift")
+        drag_view("left")
+        page.keyboard.up("Shift")
+        assert camera_at_rest()[1] - before[1] > raised * 1.5, f"{shown}: Shift does not move the view"
+        raised = camera_at_rest()[1] - before[1]
+        page.select_option(STATE, label="FAR")
+        camera_at_rest()
+        page.select_option(STATE, label="NEAR")
+        assert abs(camera_at_rest()[1] - before[1] - raised) < 0.01, f"{shown}: another state moved the view"
+        page.mouse.dblclick(*middle_of_view())
+        wait_until(lambda: abs(camera()[1] - before[1]) < 0.01, f"{shown}: a double-click does not put it back")
+
+
+def camera_at_rest():
+    """Where the camera is when some frames in a row did not move it. Without a graphics card, one can take a second."""
+    frames = "async () => { for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame); }"
+    page.evaluate(frames)
+    while True:
+        before = camera()
+        page.evaluate(frames)
+        if camera() == before:
+            return before
+
+
+def middle_of_view():
+    box = page.locator(".preview-host canvas").bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def drag_view(button):
+    """Down, which raises the camera, so that the robot is lower afterwards."""
+    x, y = middle_of_view()
+    page.mouse.move(x, y)
+    page.mouse.down(button=button)
+    page.mouse.move(x, y + 60, steps=4)
+    page.mouse.up(button=button)
+
+
 def without_a_drive():
     """A machine that does not run the drive shows no field."""
     open_robot()
@@ -104,6 +155,7 @@ def missing_model():
 
 run([
     ("states", states),
+    ("moving the view", moving_the_view),
     ("without a drive", without_a_drive),
     ("drive substates", drive_substates),
     ("missing model", missing_model),
